@@ -831,3 +831,16 @@ Uso pessoal e local: nada daqui entra no repositório nem no GitHub Pages.
 3. **Montar o patch** com `data-builder patch` sobre o pack importado (transferências e ajustes da temporada), verificando o hash da base, a aplicação em cadeia e o `report.json`.
 4. **Atualizador da comunidade:** `Brasfoot-Mega-Patch-2026.6.40-linux-x64` só depois de ler o que ele faz (binário de terceiros que busca dados no 365Scores). Os dados dele são só para uso local.
 5. Registrar em `Docs/importador-brasfoot-testes.md` o resultado e o que precisou ser ajustado no importador.
+6. **Fórmulas do Brasfoot no formato real (frente BF, 16/12/2026).** A tabela fica em `Docs/brasfoot-formulas.md`. Feito:
+   - as fórmulas 0 a 10 do `.ces`, lidas do jogo, com o Paulista real;
+   - turnos, grupos e classificados das ligas nacionais pelas regras do Brasfoot;
+   - a Série C com quadrangulares e a Série D real (prévia, 16 grupos de 4 e mata-mata de 32);
+   - acesso e rebaixamento entre as divisões dos estaduais;
+   - os nomes reais dos estaduais ("Campeonato Mineiro");
+   - as taças de `trofeus/` no pack (`assets/trofeus/<competicao>.png`), e o troféu padrão por tipo quando não há taça.
+
+   Falta:
+   - um pareamento "contra todos os outros grupos" no core, para o Paulista (12 jogos) e o Mineiro real (3 grupos);
+   - o acesso pelo playoff (`vagasSobemPeloMataMata`, 13 ligas);
+   - a Copa do Brasil e as copas nacionais no pack importado (no Brasfoot, elas estão no código, sem arquivo);
+   - o desenho no protótipo da taça na ficha da competição e no fim de temporada (hoje é o círculo da tela 45).

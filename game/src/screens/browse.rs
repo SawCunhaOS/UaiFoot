@@ -795,7 +795,11 @@ pub fn competition_sheet(p: P, g: &Game, f: &Fonts) {
     };
     let me = c.my_club();
     crumbs(p, f, tr!("Competições"), Screen::Table, &v.nome);
-    title_mono(p, f, v.nome.clone());
+    p.spawn(row(12)).with_children(|p| {
+        let id = v.competicao.0;
+        ui::trophy(p, f, id, c.trophy_kind(id), 40.0);
+        title_mono(p, f, v.nome.clone());
+    });
     if v.fases.is_empty() {
         label(p, f, tr!("Nenhuma fase em andamento agora."));
     }

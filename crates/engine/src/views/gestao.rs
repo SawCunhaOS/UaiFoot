@@ -1,7 +1,7 @@
 //! Épico 10: Views de treino, base e finanças do clube do usuário.
 
 use uaifoot_core::{
-    Atividade, ClubId, Date, PedidoClube, PlanoTreino, Previsao, UserCommand, World,
+    Atividade, ClubId, CompetitionId, Date, PedidoClube, PlanoTreino, Previsao, UserCommand, World,
     clube_do_usuario, plano_do_auxiliar, plano_do_clube, prever,
 };
 
@@ -373,8 +373,9 @@ pub struct MeuClubeView {
     /// Diretoria: perfil, confiança da diretoria e da torcida.
     pub perfil: uaifoot_core::rules::BoardProfile,
     pub confianca: Option<(u8, u8)>,
-    /// Títulos do clube: `(ano, competição)`, o mais novo primeiro.
-    pub trofeus: Vec<(u16, String)>,
+    /// Títulos do clube: `(ano, competição, id)`, o mais novo primeiro; o id
+    /// acha a taça do pack (frente BF).
+    pub trofeus: Vec<(u16, String, CompetitionId)>,
 }
 
 pub fn meu_clube_view(world: &World, seed: u64) -> Option<MeuClubeView> {
@@ -483,7 +484,7 @@ pub fn meu_clube_view(world: &World, seed: u64) -> Option<MeuClubeView> {
             .then_some((k.board_confidence, k.fan_confidence))
     });
     let nome = |id| super::competitions::nome_clube(world, id);
-    let mut trofeus: Vec<(u16, String)> = world
+    let mut trofeus: Vec<(u16, String, CompetitionId)> = world
         .historico
         .recent_seasons
         .iter()
@@ -506,7 +507,7 @@ pub fn meu_clube_view(world: &World, seed: u64) -> Option<MeuClubeView> {
                 .competicoes
                 .get(id)
                 .map_or_else(|_| "Competição".to_owned(), |k| k.def.nome.clone());
-            (ano, comp)
+            (ano, comp, id)
         })
         .collect();
     trofeus.sort_by(|a, b| b.0.cmp(&a.0).then(a.1.cmp(&b.1)));

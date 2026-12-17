@@ -8,6 +8,7 @@ mod convert;
 mod csv;
 mod fallback_png;
 mod fontes;
+mod formulas;
 mod generate;
 mod java_ser;
 mod patch;
@@ -267,6 +268,10 @@ fn run_brasfoot(args: &[String]) -> Result<()> {
         stats.assets_escudos_mini,
         stats.assets_camisas,
         stats.assets_generated
+    );
+    println!(
+        "  Trofeus:            {} do Brasfoot, {} com o padrao do jogo ({} bytes)",
+        stats.trofeus_brasfoot, stats.trofeus_padrao, stats.trofeus_bytes
     );
     print_problems(&dataset);
     let total: BTreeSet<&String> = stats.simplified.values().flatten().collect();

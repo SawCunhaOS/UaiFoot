@@ -60,7 +60,7 @@ pub struct Records {
     /// Por ano (o do nome `calendario-<ano>.ron`).
     pub amistosos: BTreeMap<u16, Vec<Amistoso>>,
     /// Assets opcionais em PNG (`assets/escudos/<id>.png`, `assets/escudos-mini/<id>.png`,
-    /// `assets/camisas/<id>-<1|2|3>.png`).
+    /// `assets/camisas/<id>-<1|2|3>.png` e a taca `assets/trofeus/<competicao>.png`).
     pub assets: BTreeMap<String, Vec<u8>>,
 }
 
@@ -215,10 +215,11 @@ fn parse_asset(
     Ok(())
 }
 
-/// Extrai o `id` da entidade (clube ou selecao) a partir de `(pasta, stem)` em `assets/`.
+/// Extrai o `id` da entidade (clube ou selecao; competicao em `trofeus/`) a
+/// partir de `(pasta, stem)` em `assets/`.
 fn asset_entity_id<'a>(kind: &str, stem: &'a str) -> Option<&'a str> {
     match kind {
-        "escudos" | "escudos-mini" => Some(stem),
+        "escudos" | "escudos-mini" | "trofeus" => Some(stem),
         "camisas" => {
             let (id, kit) = stem.rsplit_once('-')?;
             matches!(kit, "1" | "2" | "3").then_some(id)
@@ -1108,15 +1109,24 @@ fn check_references(r: &Records) -> Result<(), PackError> {
             && let Some((kind, file)) = subpath.split_once('/')
             && let Some(stem) = file.strip_suffix(".png")
             && let Some(entity_id) = asset_entity_id(kind, stem)
-            && !r.clubes.contains_key(entity_id)
-            && !r.selecoes.contains_key(entity_id)
         {
-            return Err(PackError::UnknownReference {
-                caminho: path.clone(),
-                registro: entity_id.to_owned(),
-                tipo: "clube ou selecao",
-                id: entity_id.to_owned(),
-            });
+            // a taca e da competicao; escudos e camisas, de clube ou selecao
+            let (existe, tipo) = if kind == "trofeus" {
+                (r.competicoes.contains_key(entity_id), "competicao")
+            } else {
+                (
+                    r.clubes.contains_key(entity_id) || r.selecoes.contains_key(entity_id),
+                    "clube ou selecao",
+                )
+            };
+            if !existe {
+                return Err(PackError::UnknownReference {
+                    caminho: path.clone(),
+                    registro: entity_id.to_owned(),
+                    tipo,
+                    id: entity_id.to_owned(),
+                });
+            }
         }
     }
     Ok(())

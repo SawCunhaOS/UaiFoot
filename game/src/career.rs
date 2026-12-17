@@ -689,9 +689,31 @@ pub struct PackPngs {
     /// `ClubId` -> `origem` (o id textual dos caminhos `assets/`). Pelo id,
     /// nao pelo nome: dois clubes com o mesmo nome dividiam o PNG.
     slugs: std::collections::BTreeMap<u32, String>,
+    /// Frente BF: `CompetitionId` -> caminho da taca (`assets/trofeus/`).
+    trofeus: std::collections::BTreeMap<u32, String>,
 }
 
 impl PackPngs {
+    /// A competicao tem taca no pack (senao, o trofeu padrao).
+    pub fn tem_trofeu(&self, comp: u32) -> bool {
+        self.trofeus.contains_key(&comp)
+    }
+
+    /// Le do disco so o PNG da taca da competicao.
+    pub fn trofeu(&self, comp: u32) -> Option<Vec<u8>> {
+        self.png(self.trofeus.get(&comp)?)
+    }
+
+    fn png(&self, path: &str) -> Option<Vec<u8>> {
+        let &(pos, len) = self.indice.get(path)?;
+        if len > MAX_PNG_BYTES {
+            return None;
+        }
+        let mut buf = vec![0; usize::try_from(len).ok()?];
+        store().read_at(&self.pack, pos, &mut buf).ok()?;
+        Some(buf)
+    }
+
     /// O clube tem escudo ou camisa no pack.
     pub fn tem(&self, clube: u32) -> bool {
         self.slugs.contains_key(&clube)
@@ -702,15 +724,7 @@ impl PackPngs {
         let Some(s) = self.slugs.get(&clube) else {
             return ClubPngs::default();
         };
-        let png = |path: String| {
-            let &(pos, len) = self.indice.get(&path)?;
-            if len > MAX_PNG_BYTES {
-                return None;
-            }
-            let mut buf = vec![0; usize::try_from(len).ok()?];
-            store().read_at(&self.pack, pos, &mut buf).ok()?;
-            Some(buf)
-        };
+        let png = |path: String| self.png(&path);
         ClubPngs {
             escudo: png(format!("assets/escudos/{s}.png")),
             camisas: (1..=3)
@@ -1027,8 +1041,22 @@ impl Career {
     }
 
     /// Fase 0d: de onde vem os PNGs do pack do save, sem ler o pack: o
-    /// indice dos cabecalhos e o clube de cada nome que tem PNG. `None` se o
+    /// indice dos cabecalhos, o clube de cada nome que tem PNG e as
+    /// competicoes com taca (frente BF). `None` se o
     /// pack nao esta instalado ou nao traz PNG (o de exemplo nao traz).
+    /// Frente BF: o tipo da competicao, que escolhe a cor do trofeu padrao
+    /// (sem taca no pack).
+    pub fn trophy_kind(&self, comp: u32) -> crate::ui::Taca {
+        use crate::ui::Taca;
+        let w = &self.session.sim_state().world;
+        match w.competicoes.get(uaifoot_engine::CompetitionId(comp)) {
+            Ok(c) if c.def.continental() => Taca::Continental,
+            Ok(c) if c.def.estado.is_some() => Taca::Estadual,
+            Ok(c) if c.def.divisao.is_some() => Taca::Liga,
+            _ => Taca::Copa,
+        }
+    }
+
     pub fn pack_pngs(&self) -> Option<PackPngs> {
         let pack = pack_file(&self.session.sim_state().opcoes_fixas.pack_id);
         let store = store();
@@ -1068,10 +1096,17 @@ impl Career {
                 slugs.insert(id.0, s.to_owned());
             }
         }
-        (!slugs.is_empty()).then_some(PackPngs {
+        let trofeus: std::collections::BTreeMap<u32, String> = w
+            .competicoes
+            .iter()
+            .map(|(id, c)| (id.0, format!("assets/trofeus/{}.png", c.def.id)))
+            .filter(|(_, p)| indice.contains_key(p))
+            .collect();
+        (!slugs.is_empty() || !trofeus.is_empty()).then_some(PackPngs {
             pack,
             indice,
             slugs,
+            trofeus,
         })
     }
 

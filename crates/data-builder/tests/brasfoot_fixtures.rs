@@ -365,6 +365,12 @@ fn write_base(dir: &Path) -> Result<PathBuf> {
     fs::write(estadual.join("SP.ces"), ces(SP))?;
     let sp = ces(SP);
     fs::write(estadual.join("ZZ.ces"), &sp[..sp.len() / 2])?;
+    // frente BF: a taca do Mineiro; a do Brasileiro fica com o padrao
+    fs::create_dir_all(base.join("trofeus"))?;
+    fs::write(
+        base.join("trofeus").join("tr_estadual_MG.png"),
+        b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR",
+    )?;
 
     const NOMES: [&str; 8] = [
         "Atletico Ficticio",
@@ -597,15 +603,21 @@ fn importa_valida_e_aplica_patch() -> Result<()> {
 
     // Validar: o pack carrega e passa no validador
     let pack = load_bytes(&base_bytes)?;
-    ensure!(pack.competicoes.len() == 6, "{:?}", pack.competicoes.keys());
+    ensure!(pack.competicoes.len() == 5, "{:?}", pack.competicoes.keys());
     // frente M2: a copa da Conmebol com as 4 vagas da liga de elite do BRA
     // (semifinal e final), antes das ligas no calendario; o SMR (2 clubes,
     // fora das siglas da Uefa) nao tem copa
     let copa = &pack.competicoes["libertadores"];
     ensure!(copa.fases.len() == 2 && copa.fases[0].clubes() == 4);
     ensure!(pack.calendario.competicoes.first().map(String::as_str) == Some("libertadores"));
-    ensure!(pack.competicoes.contains_key("estadual-mg"));
-    ensure!(pack.competicoes.contains_key("estadual-sp"));
+    // frente BF: o Brasfoot so monta o estadual com ao menos 6 clubes no
+    // estado: MG tem 6 e o nome real; SP tem 5 e fica sem
+    ensure!(pack.competicoes["estadual-mg"].nome == "Campeonato Mineiro");
+    ensure!(!pack.competicoes.contains_key("estadual-sp"));
+    // a taca do Brasfoot ligada a competicao; sem ela, o trofeu padrao
+    ensure!(pack.trofeu("estadual-mg").is_some());
+    ensure!(pack.trofeu("bra-div-1").is_none());
+    ensure!(out.contains("Trofeus:            1 do Brasfoot"), "{out}");
     ensure!(pack.competicoes.contains_key("bra-div-1"));
     ensure!(pack.competicoes.contains_key("bra-div-2"));
     ensure!(pack.competicoes.contains_key("smr-div-1"));

@@ -36,7 +36,7 @@ pub struct Pack {
     /// Em ordem de `(data, mandante, visitante)`.
     pub amistosos: Vec<Amistoso<ClubId, Date>>,
     /// Assets opcionais em PNG (`assets/escudos/<id>.png`, `assets/escudos-mini/<id>.png`,
-    /// `assets/camisas/<id>-<1|2|3>.png`).
+    /// `assets/camisas/<id>-<1|2|3>.png` e `assets/trofeus/<competicao>.png`).
     pub assets: BTreeMap<String, Vec<u8>>,
 }
 
@@ -52,6 +52,14 @@ impl Pack {
     pub fn escudo_mini(&self, id: &str) -> Option<&[u8]> {
         self.assets
             .get(&format!("assets/escudos-mini/{id}.png"))
+            .map(Vec::as_slice)
+    }
+
+    /// Taca PNG opcional da competicao `id` (`assets/trofeus/<id>.png`); sem
+    /// ela, o jogo desenha o trofeu padrao.
+    pub fn trofeu(&self, id: &str) -> Option<&[u8]> {
+        self.assets
+            .get(&format!("assets/trofeus/{id}.png"))
             .map(Vec::as_slice)
     }
 
