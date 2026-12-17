@@ -730,9 +730,14 @@ Ficou de fora: o escudo real no cartão do save da tela inicial (os PNGs do pack
        |---|---|---|---|---|
        | antes | 16 aumento, 42 saída, 4 rescisão | 1 aumento, 1 renovação, 38 saída, 16 rescisão | 61 / 50 | 47 / 14 |
        | depois | 13 saída, 1 rescisão | 1 aumento, 20 saída, 3 rescisão | 66 / 66 | 88 / 100 |
+       | antes, `data/sample` da LB | 9 aumento, 26 saída, 3 rescisão | 5 aumento, 2 renovação, 58 saída, 17 rescisão | 66 / 54 | 22 / 4 |
+       | depois, `data/sample` da LB | 6 saída | 1 aumento, 17 saída, 2 rescisão | 70 / 67 | 88 / 100 |
+
+       As duas primeiras linhas são do `data/sample` de antes da frente LB; as duas últimas, do novo (rebase sobre `de335a3`).
 
        Com `PERDA_POR_TROCA` 2 e o resto igual, o entrosamento ficou em 88/99: quem segura o número é o titular indisponível não contar troca. A menor satisfação do elenco segue chegando a 0 (reserva que não joga por meses);
-     - testes: `semana_do_usuario` em `mercado/tests.rs` (aumento antes de 10 jogos, semestre e contrato perto do fim, lesionado sem queda pelos jogos, teto semanal), `entrosamento::tests` (troca custa 1, lesionado e volta, piso do núcleo, janela das ausências) e `recovery::tests::substituto_do_lesionado_nao_derruba_o_entrosamento`. O `financas_vinte_temporadas` (`--release --ignored`) passa em 96 s, nível por divisão estável (74/68/63/57/46 → 73/67/61/56/45 em 2047).
+     - testes: `semana_do_usuario` em `mercado/tests.rs` (aumento antes de 10 jogos, semestre e contrato perto do fim, lesionado sem queda pelos jogos, teto semanal), `entrosamento::tests` (troca custa 1, lesionado e volta, piso do núcleo, janela das ausências) e `recovery::tests::substituto_do_lesionado_nao_derruba_o_entrosamento`. O `financas_vinte_temporadas` (`--release --ignored`) passa em 104 s com o sample da LB, nível por divisão estável (69/67/64/56/43 em 2027 → 73/67/60/56/43 em 2047).
+     - **achado na junção com a LB** (commit `fix(core): liga própria do estrangeiro evita o que vem da continental`): o `the_national_sample_pack_plays_three_seasons` acusou o clube 240 (`ext-argental`) duas vezes em 18/11/2029, na `liga-ext-conmebol-argental` e no Super Mundial. Ele veio do sorteio de estrangeiros da Libertadores, chegou à final e se classificou ao Mundial; a liga própria (frente SB) só evitava as datas das competições com fonte continental, não as de quem se classifica por elas (Super Mundial, Recopa). O `agendar` agora fecha esse conjunto na ordem das origens. Teste `liga_propria_evita_as_datas_do_que_vem_da_continental`.
 
 ### Décima quarta rodada: ícones, sons e revalidação
 
