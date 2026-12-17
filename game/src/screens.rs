@@ -3242,7 +3242,7 @@ fn help_overlay(p: P, f: &Fonts) {
                 ("F5", tr!("salvar")),
                 ("Ctrl+K", tr!("buscar qualquer nome")),
                 (tr!("Esc"), tr!("voltar ou fechar")),
-                ("X", tr!("comparar jogadores")),
+                ("C", tr!("comparar, na ficha do jogador")),
                 ("Ctrl+Q", tr!("sair ao título")),
             ];
             let ao_vivo = [
@@ -4060,7 +4060,9 @@ fn player_drawer(p: P, g: &Game, f: &Fonts, id: u32) {
                     } else {
                         (tr!("Comparar com o marcado"), Kind::Chip)
                     };
-                    button(p, f, k, t, Action::Compare(id), Some((KeyCode::KeyX, "X")));
+                    // decisao de 17/12: M fica so para Meu clube; Comparar na
+                    // ficha e o C (com a ficha aberta so os atalhos dela valem)
+                    button(p, f, k, t, Action::Compare(id), Some((KeyCode::KeyC, "C")));
                     let esc = Some((KeyCode::Escape, tr!("Esc")));
                     button(p, f, Kind::Chip, tr!("Fechar"), Action::Dismiss, esc);
                 });
