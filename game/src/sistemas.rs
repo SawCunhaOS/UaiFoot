@@ -28,6 +28,7 @@ pub(super) fn type_text(mut input: MessageReader<KeyboardInput>, mut game: ResMu
         return;
     };
     let mut commit = false;
+    let mut salvar_filtro = false;
     for ev in input.read() {
         if !ev.state.is_pressed() {
             continue;
@@ -72,7 +73,13 @@ pub(super) fn type_text(mut input: MessageReader<KeyboardInput>, mut game: ResMu
                 w.focus = None;
                 commit = true;
             }
-            Key::Enter | Key::Escape | Key::Tab => w.focus = None,
+            Key::Enter | Key::Escape | Key::Tab => {
+                w.focus = None;
+                // Story 8.1: o filtro digitado volta na proxima sessao
+                if field == Field::Filter {
+                    salvar_filtro = true;
+                }
+            }
             Key::Character(c) => {
                 let ok = match field {
                     Field::Name | Field::Filter => text.chars().count() < 28,
@@ -100,6 +107,9 @@ pub(super) fn type_text(mut input: MessageReader<KeyboardInput>, mut game: ResMu
     }
     if commit {
         game.handle(Action::Ed(editor::Ed::CommitName));
+    }
+    if salvar_filtro {
+        game.guardar_ao_sair();
     }
 }
 

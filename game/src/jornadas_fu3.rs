@@ -63,3 +63,46 @@ fn celular_postura_numa_faixa_que_rola() {
     // as cinco posturas seguem clicaveis dentro dela
     assert!(ui.has(|a| matches!(a, Action::Posture(_))));
 }
+
+/// Story 8.1 (tela 06b): no Elenco o jogador esconde uma coluna, ordena e
+/// filtra; ao voltar a tela tudo esta como deixou e, numa sessao nova (o
+/// `tabelas.txt` relido), tambem.
+#[test]
+fn colunas_ordem_e_filtro_voltam_na_proxima_sessao() {
+    use crate::fu3::Acao;
+    let mut ui = Ui::com_mercado(27, "Colunas");
+    click!(ui, Action::Go(Screen::Squad));
+    assert!(ui.shows("MORAL"));
+    click!(ui, Action::Fu3(Acao::Colunas));
+    click!(ui, Action::Fu3(Acao::Coluna(5)));
+    click!(ui, Action::Fu3(Acao::Colunas));
+    assert!(!ui.shows("MORAL"), "a coluna escondida segue no titulo");
+    click!(ui, Action::Sort(3));
+    ui.g.filter = "a".into();
+    click!(ui, Action::Go(Screen::Hub));
+    assert_eq!(ui.g.sort, None);
+    click!(ui, Action::Go(Screen::Squad));
+    assert_eq!(ui.g.sort, Some((3, false)));
+    assert_eq!(ui.g.filter, "a");
+    assert!(!ui.shows("MORAL"));
+    // filtros da busca de Contratacoes tambem ficam
+    let mut busca = ui.g.mkt.clone();
+    busca.idade_max = Some(23);
+    ui.g.handle(Action::MktFiltro(busca.clone()));
+    // a proxima sessao le o arquivo que esta gravou
+    let arquivo = ui.g.tabelas.texto();
+    let mut nova = Ui::com_mercado(27, "Colunas2");
+    nova.g.tabelas = crate::career::Tabelas::parse(&arquivo);
+    nova.g.mkt = nova.g.tabelas.mercado.clone();
+    click!(nova, Action::Go(Screen::Squad));
+    assert_eq!(nova.g.sort, Some((3, false)));
+    assert_eq!(nova.g.filter, "a");
+    assert!(!nova.shows("MORAL"));
+    assert_eq!(nova.g.mkt, busca);
+    // "Restaurar padrão" volta tudo
+    click!(nova, Action::Fu3(Acao::Colunas));
+    click!(nova, Action::Fu3(Acao::Restaurar));
+    click!(nova, Action::Fu3(Acao::Colunas));
+    assert!(nova.shows("MORAL"));
+    assert_eq!(nova.g.sort, None);
+}

@@ -436,6 +436,205 @@ impl Prefs {
     }
 }
 
+/// Story 8.1 (frente FU3): a ordem, o filtro e as colunas escondidas de
+/// uma tabela, como o jogador deixou.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Tabela {
+    /// A coluna ordenada e se e decrescente (o `Game::sort`).
+    pub sort: Option<(u8, bool)>,
+    pub filtro: String,
+    /// As colunas escondidas, pela chave de ordenacao de cada tela.
+    pub ocultas: Vec<u8>,
+}
+
+/// Story 8.1 (frente FU3): as escolhas das tabelas que voltam na proxima
+/// sessao. Ficam no aparelho (arquivo `tabelas.txt` ao lado do `prefs.txt`),
+/// nunca no save; uma linha `Tela=sort:3d;ocultas:5,6;filtro:texto` por tela
+/// e `mercado=...` com os filtros da busca de Contratacoes. Linha estragada
+/// fica no padrao. Nos testes nada vai ao disco: as jornadas rodam juntas no
+/// mesmo processo e uma nao pode herdar a ordem da outra.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Tabelas {
+    pub por_tela: std::collections::BTreeMap<String, Tabela>,
+    pub mercado: uaifoot_engine::views::BuscaFiltro,
+}
+
+impl Tabelas {
+    const NAME: &str = "tabelas.txt";
+
+    pub fn parse(text: &str) -> Self {
+        let mut t = Self::default();
+        for (k, v) in text.lines().filter_map(|l| l.split_once('=')) {
+            let k = k.trim();
+            if k == "mercado" {
+                t.mercado = parse_mercado(v);
+            } else if !k.is_empty() {
+                t.por_tela.insert(k.to_owned(), parse_tabela(v));
+            }
+        }
+        t
+    }
+
+    pub fn texto(&self) -> String {
+        let mut out = String::new();
+        for (k, t) in &self.por_tela {
+            let sort = t.sort.map_or(String::new(), |(c, d)| {
+                format!("{c}{}", if d { "d" } else { "a" })
+            });
+            let ocultas: Vec<String> = t.ocultas.iter().map(u8::to_string).collect();
+            // o filtro vai por ultimo: pode ter `;`
+            out.push_str(&format!(
+                "{k}=sort:{sort};ocultas:{};filtro:{}\n",
+                ocultas.join(","),
+                t.filtro.replace('\n', " ")
+            ));
+        }
+        let m = &self.mercado;
+        let opt = |v: Option<u64>| v.map_or(String::new(), |x| x.to_string());
+        out.push_str(&format!(
+            "mercado=setor:{};idade:{};forca:{};valor:{};livres:{}\n",
+            opt(m.setor.map(u64::from)),
+            opt(m.idade_max.map(u64::from)),
+            m.forca_min,
+            m.valor_max.map_or(String::new(), |v| v.0.to_string()),
+            u8::from(m.so_livres),
+        ));
+        out
+    }
+
+    pub fn load() -> Self {
+        if cfg!(test) {
+            return Self::default();
+        }
+        store()
+            .read(Self::NAME, 1 << 16)
+            .ok()
+            .and_then(|b| String::from_utf8(b).ok())
+            .map_or_else(Self::default, |t| Self::parse(&t))
+    }
+
+    pub fn save(&self) -> Res<()> {
+        if cfg!(test) {
+            return Ok(());
+        }
+        store()
+            .write(Self::NAME, self.texto().as_bytes())
+            .map_err(err)
+    }
+
+    /// As escolhas da tela `tela` (o nome do `Screen`); padrao se nunca mudou.
+    pub fn de(&self, tela: &str) -> Tabela {
+        self.por_tela.get(tela).cloned().unwrap_or_default()
+    }
+
+    /// Guarda as escolhas de `tela`; `true` se algo mudou (e vale gravar).
+    pub fn guardar(&mut self, tela: &str, t: Tabela) -> bool {
+        if self.de(tela) == t {
+            return false;
+        }
+        if t == Tabela::default() {
+            self.por_tela.remove(tela);
+        } else {
+            self.por_tela.insert(tela.to_owned(), t);
+        }
+        true
+    }
+}
+
+/// `sort:3d;ocultas:5,6;filtro:texto`, campos em qualquer ordem menos o
+/// filtro, que vai ate o fim da linha.
+fn parse_tabela(v: &str) -> Tabela {
+    let mut t = Tabela::default();
+    let (campos, filtro) = v.split_once("filtro:").unwrap_or((v, ""));
+    t.filtro = filtro.chars().take(28).collect();
+    for (k, x) in campos.split(';').filter_map(|c| c.split_once(':')) {
+        match k.trim() {
+            "sort" => {
+                let x = x.trim();
+                let desc = x.ends_with('d');
+                t.sort = x
+                    .trim_end_matches(['a', 'd'])
+                    .parse::<u8>()
+                    .ok()
+                    .map(|c| (c, desc));
+            }
+            "ocultas" => {
+                t.ocultas = x.split(',').filter_map(|n| n.trim().parse().ok()).collect();
+            }
+            _ => {}
+        }
+    }
+    t
+}
+
+fn parse_mercado(v: &str) -> uaifoot_engine::views::BuscaFiltro {
+    let mut m = uaifoot_engine::views::BuscaFiltro::default();
+    for (k, x) in v.split(';').filter_map(|c| c.split_once(':')) {
+        let x = x.trim();
+        match k.trim() {
+            "setor" => m.setor = x.parse::<u8>().ok().filter(|s| *s < 4),
+            "idade" => m.idade_max = x.parse().ok(),
+            "forca" => m.forca_min = x.parse().unwrap_or(0),
+            "valor" => m.valor_max = x.parse().ok().map(uaifoot_core::Money),
+            "livres" => m.so_livres = x == "1",
+            _ => {}
+        }
+    }
+    m
+}
+
+#[cfg(test)]
+mod tabelas_testes {
+    use super::{Tabela, Tabelas};
+
+    #[test]
+    fn tabelas_voltam_iguais_do_arquivo() {
+        let mut t = Tabelas::default();
+        t.guardar(
+            "Squad",
+            Tabela {
+                sort: Some((3, true)),
+                filtro: "Rub; a=b".into(),
+                ocultas: vec![5, 6],
+            },
+        );
+        t.guardar(
+            "Clubs",
+            Tabela {
+                sort: Some((0, false)),
+                ..Tabela::default()
+            },
+        );
+        t.mercado.setor = Some(2);
+        t.mercado.idade_max = Some(23);
+        t.mercado.forca_min = 60;
+        t.mercado.valor_max = Some(uaifoot_core::Money(5_000_000));
+        t.mercado.so_livres = true;
+        assert_eq!(Tabelas::parse(&t.texto()), t);
+    }
+
+    #[test]
+    fn linha_estragada_fica_no_padrao() {
+        let t = Tabelas::parse("Squad=sort:xx;ocultas:a,7\nlixo\nmercado=setor:9");
+        assert_eq!(t.de("Squad").sort, None);
+        assert_eq!(t.de("Squad").ocultas, vec![7]);
+        assert_eq!(t.mercado.setor, None);
+    }
+
+    #[test]
+    fn guardar_o_padrao_tira_a_tela() {
+        let mut t = Tabelas::default();
+        let s = Tabela {
+            sort: Some((1, false)),
+            ..Tabela::default()
+        };
+        assert!(t.guardar("Squad", s.clone()));
+        assert!(!t.guardar("Squad", s));
+        assert!(t.guardar("Squad", Tabela::default()));
+        assert!(t.por_tela.is_empty());
+    }
+}
+
 pub fn has_save() -> bool {
     !list_saves().is_empty()
 }

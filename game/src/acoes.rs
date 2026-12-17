@@ -7,6 +7,8 @@ use super::*;
 impl Game {
     /// O jogo na tela de titulo, com as preferencias do aparelho.
     pub(crate) fn new() -> Self {
+        // Story 8.1: as escolhas das tabelas da sessao passada
+        let tabelas = career::Tabelas::load();
         Self {
             career: None,
             screen: Screen::Title,
@@ -22,7 +24,9 @@ impl Game {
             squad_filter: 0,
             squad_youth: false,
             mkt_tab: 0,
-            mkt: Default::default(),
+            mkt: tabelas.mercado.clone(),
+            tabelas,
+            fu3: Default::default(),
             editor: Default::default(),
             up: Default::default(),
             trophies: Vec::new(),
@@ -87,8 +91,17 @@ impl Game {
         self.menu = false;
         if self.screen != s {
             self.tactic_pick = None;
-            self.sort = None;
-            self.filter.clear();
+            // Story 8.1: a ordem e o filtro ficam guardados por tela e voltam
+            // quando ela abre de novo, nesta sessao e na proxima
+            self.guardar_ao_sair();
+            let t = if fu3::guarda(s) {
+                self.tabelas.de(&fu3::chave(s))
+            } else {
+                Default::default()
+            };
+            self.sort = t.sort;
+            self.filter = t.filtro;
+            self.fu3.colunas = false;
             if self.wizard.focus == Some(Field::Filter) {
                 self.wizard.focus = None;
             }
@@ -699,6 +712,7 @@ impl Game {
             }
             Action::Ao(e) => ao_vivo::act(self, e),
             Action::Um(a) => um::act(self, a),
+            Action::Fu3(a) => fu3::act(self, a),
             Action::Dismiss => {
                 if self.advancing.take().is_some() {
                     self.auto = false;
@@ -769,6 +783,8 @@ impl Game {
                     Some((c, desc)) if c == col => Some((c, !desc)),
                     _ => Some((col, false)),
                 };
+                // Story 8.1: a ordem escolhida volta na proxima sessao
+                self.guardar_ao_sair();
             }
             Action::SquadFilter(f) => self.squad_filter = f,
             Action::SquadYouth(y) => self.squad_youth = y,
@@ -886,7 +902,16 @@ impl Game {
                 self.sort = None;
                 self.scroll = 0.0;
             }
-            Action::MktFiltro(f) => self.mkt = f,
+            Action::MktFiltro(f) => {
+                // Story 8.1: os filtros da busca voltam na proxima sessao
+                if self.tabelas.mercado != f {
+                    self.tabelas.mercado = f.clone();
+                    if let Err(e) = self.tabelas.save() {
+                        self.fail(e);
+                    }
+                }
+                self.mkt = f;
+            }
             Action::AfterSeason => {
                 let s = self.rest_screen();
                 self.go(s);
