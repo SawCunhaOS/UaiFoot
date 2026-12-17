@@ -746,7 +746,7 @@ pub(super) fn live(p: P, g: &Game, f: &Fonts) {
         && g.live.subs.is_none()
     {
         if let Some(player) = g.live.injury {
-            ao_vivo::injury_modal(p, g, f, &m, t, player);
+            ao_vivo::injury_modal(p, f, &m, t, player);
         } else if g.live.ext.penalty.is_some() {
             ao_vivo::penalty_modal(p, g, f, &m, t);
         } else if g.live.ext.red.is_some() {
