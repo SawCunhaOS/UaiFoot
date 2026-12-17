@@ -1702,7 +1702,9 @@ fn fora_da_janela(g: &mut Game, w: u32, h: u32) -> Vec<String> {
         // 14D: texto espremido a uma letra por linha (a coluna encolheu a
         // zero, como o valor do cartão "Sobre"): bem mais alto que largo
         let espremido = text.is_some_and(|t| t.0.chars().count() > 3 && s.y > 3.0 * s.x);
-        if fora_x || (fora_y && !rola) || espremido {
+        // 14D: texto colado na borda da janela, sem margem (o título no celular)
+        let rente = text.is_some() && !rola_x && (min.x < 4.0 || max.x > fw - 4.0);
+        if fora_x || (fora_y && !rola) || espremido || rente {
             let quem = text.map_or(String::from("no"), |t| format!("{:?}", t.0));
             out.push(format!(
                 "{:?} {w}x{h}: {quem} de {:.0}x{:.0} em ({:.0}, {:.0})",
@@ -1717,8 +1719,8 @@ fn fora_da_janela(g: &mut Game, w: u32, h: u32) -> Vec<String> {
 
 /// Item 22 (16/12/2026): cada tela principal cabe em 1440x900, 1366x768,
 /// 1000x620 e 360x640 (e 2560x1080 desde a 14D). Nada sai da janela, a nao
-/// ser na vertical dentro de uma area que rola (com a barra visivel), e
-/// nenhum texto fica espremido a uma letra por linha.
+/// ser na vertical dentro de uma area que rola (com a barra visivel),
+/// nenhum texto fica espremido a uma letra por linha nem colado na borda.
 #[test]
 fn telas_cabem_nos_tamanhos_padrao() {
     let mut ui = Ui::new();
@@ -1726,6 +1728,7 @@ fn telas_cabem_nos_tamanhos_padrao() {
     let id = ui.wait_offers()[0];
     ui.sign(id);
     let telas = [
+        Screen::Title,
         Screen::Hub,
         Screen::Inbox,
         Screen::Calendar,

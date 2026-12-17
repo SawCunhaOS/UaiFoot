@@ -6,18 +6,22 @@ use crate::ui::{Kind, button, col, crest, label, row, strong, txt};
 use crate::{Action, Game, Screen};
 
 pub(super) fn title(p: P, g: &Game, f: &Fonts) {
+    // celular (200-m-titulo): margem de 14 e o nome numa linha só, menor
+    let ph = phone();
+    let marca = if ph { 36.0 } else { 64.0 };
     centered(p).with_children(|p| {
         p.spawn(Node {
             align_items: AlignItems::Start,
             width: px(480),
             max_width: Val::Percent(100.0),
+            padding: UiRect::horizontal(px(if ph { 14.0 } else { 0.0 })),
             ..col(14)
         })
         .with_children(|p| {
             pill(p, f, tr!("Motor em Rust · 100% offline"), ui::WARN());
             p.spawn(row(14)).with_children(|p| {
-                txt(p, &f.mono, 64.0, ui::TEXT(), "UaiFoot");
-                txt(p, &f.mono, 64.0, ui::ACCENT(), "1.0");
+                txt(p, &f.mono, marca, ui::TEXT(), "UaiFoot");
+                txt(p, &f.mono, marca, ui::ACCENT(), "1.0");
             });
             txt(
                 p,
