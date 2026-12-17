@@ -298,6 +298,17 @@ pub fn posicao_final(world: &World, clube: ClubId, temporada: u16) -> Option<(us
 /// Os termos que uma marca oferece hoje ao clube pela `cota`: valor pela
 /// divisão, reputação e campanha da última temporada.
 pub fn termos(world: &World, seed: u64, clube: ClubId, cota: Cota) -> Termos {
+    termos_em(world, &mapa_de_origem(world), seed, clube, cota)
+}
+
+/// [`termos`] com o mapa de origem já montado ([`mapa_de_origem`]).
+fn termos_em(
+    world: &World,
+    ids: &MapaDeOrigem<'_>,
+    seed: u64,
+    clube: ClubId,
+    cota: Cota,
+) -> Termos {
     let r = regras(world);
     let d = financas::divisao(world, clube);
     let i = cota.indice();
@@ -331,7 +342,7 @@ pub fn termos(world: &World, seed: u64, clube: ClubId, cota: Cota) -> Termos {
     );
     let marca = rng.below(PREFIXOS.len() as u32 * 48).unwrap_or(0) as u16;
     let mut sorte = rng_metas(world, seed, clube, cota);
-    let metas = sortear_metas(world, clube, &mut sorte);
+    let metas = sortear_metas(world, ids, clube, &mut sorte);
     com_valores(&r, cota, marca, mensal, r.meses[i], d, metas)
 }
 
@@ -346,27 +357,52 @@ fn rng_metas(world: &World, seed: u64, clube: ClubId, cota: Cota) -> rand_chacha
     )
 }
 
+/// O `id` de origem (do pack) de cada clube, para achar os participantes de
+/// uma competição. Montado uma vez por dia de patrocínio, não por clube: com
+/// o pack full (8.600 clubes) montá-lo a cada chamada era quadrático.
+pub type MapaDeOrigem<'a> = std::collections::BTreeMap<&'a str, ClubId>;
+
+/// Monta o [`MapaDeOrigem`] do mundo; clubes sem origem ficam de fora.
+pub fn mapa_de_origem(world: &World) -> MapaDeOrigem<'_> {
+    world
+        .clubes
+        .iter()
+        .filter_map(|(id, c)| Some((c.origem.as_ref()?.as_str(), id)))
+        .collect()
+}
+
 /// Item 16: as competições que o clube disputa na temporada, uma por família
 /// no índice de [`Torneio::indice`], com os participantes; na liga, a de
 /// melhor divisão. Os participantes saem da definição vigente (os `id`s de
-/// origem dos clubes).
+/// origem dos clubes). Para um clube só; em laço, use
+/// [`competicoes_do_clube_em`] com o mapa montado uma vez.
 pub fn competicoes_do_clube(
     world: &World,
     clube: ClubId,
 ) -> [Option<(crate::CompetitionId, Torneio, Vec<ClubId>)>; 4] {
+    competicoes_do_clube_em(world, &mapa_de_origem(world), clube)
+}
+
+/// [`competicoes_do_clube`] com o mapa de origem `ids` já montado
+/// ([`mapa_de_origem`]).
+pub fn competicoes_do_clube_em(
+    world: &World,
+    ids: &MapaDeOrigem<'_>,
+    clube: ClubId,
+) -> [Option<(crate::CompetitionId, Torneio, Vec<ClubId>)>; 4] {
     let mut out: [Option<(crate::CompetitionId, Torneio, Vec<ClubId>)>; 4] = Default::default();
-    let Some(origem) = world.clubes.get(clube).ok().and_then(|c| c.origem.clone()) else {
+    let Some(origem) = world
+        .clubes
+        .get(clube)
+        .ok()
+        .and_then(|c| c.origem.as_ref().map(crate::Slug::as_str))
+    else {
         return out;
     };
-    let ids: std::collections::BTreeMap<&str, ClubId> = world
-        .clubes
-        .iter()
-        .filter_map(|(id, c)| Some((c.origem.as_ref()?.as_str(), id)))
-        .collect();
     for (id, c) in world.competicoes.iter() {
         let d = &c.def;
         let vale = d.valid_from <= world.season && d.valid_until.is_none_or(|u| world.season <= u);
-        if !vale || !d.participantes.iter().any(|p| p == origem.as_str()) {
+        if !vale || !d.participantes.iter().any(|p| p == origem) {
             continue;
         }
         let t = financas::torneio(world, d);
@@ -394,11 +430,15 @@ pub fn competicoes_do_clube(
 /// O bônus é preenchido por [`com_valores`].
 fn sortear_metas(
     world: &World,
+    ids: &MapaDeOrigem<'_>,
     clube: ClubId,
     rng: &mut rand_chacha::ChaCha8Rng,
 ) -> [Option<Meta>; 4] {
     let mut metas = [None; 4];
-    for (i, slot) in competicoes_do_clube(world, clube).into_iter().enumerate() {
+    for (i, slot) in competicoes_do_clube_em(world, ids, clube)
+        .into_iter()
+        .enumerate()
+    {
         let Some((_, t, mut clubes)) = slot else {
             continue;
         };
@@ -538,8 +578,19 @@ pub fn bonus_da_temporada(world: &World, clube: ClubId, c: &Contrato) -> Money {
 /// `RegrasPatrocinio::ofertas`. Marcas recusadas na temporada ficam de fora.
 /// Vazia se a cota não vale nada para o clube.
 pub fn ofertas(world: &World, seed: u64, clube: ClubId, cota: Cota) -> Vec<Termos> {
+    ofertas_em(world, &mapa_de_origem(world), seed, clube, cota)
+}
+
+/// [`ofertas`] com o mapa de origem já montado ([`mapa_de_origem`]).
+fn ofertas_em(
+    world: &World,
+    ids: &MapaDeOrigem<'_>,
+    seed: u64,
+    clube: ClubId,
+    cota: Cota,
+) -> Vec<Termos> {
     let r = regras(world);
-    let base = termos(world, seed, clube, cota);
+    let base = termos_em(world, ids, seed, clube, cota);
     if base.mensal.0 <= 0 {
         return Vec::new();
     }
@@ -578,7 +629,7 @@ pub fn ofertas(world: &World, seed: u64, clube: ClubId, cota: Cota) -> Vec<Termo
         let metas = if out.is_empty() {
             base.metas
         } else {
-            sortear_metas(world, clube, &mut sorte)
+            sortear_metas(world, ids, clube, &mut sorte)
         };
         out.push(com_valores(
             &r,
@@ -679,6 +730,12 @@ fn cmd(clube: ClubId, acao: AcaoPatrocinio) -> Command {
 pub(crate) fn diario(world: &World, seed: u64, out: &mut Vec<Command>) {
     let r = regras(world);
     let usuario = super::clube_do_usuario(world);
+    // as ofertas só saem no dia 1: só então vale montar o mapa de origem
+    let ids = if world.data.day() == 1 {
+        mapa_de_origem(world)
+    } else {
+        MapaDeOrigem::new()
+    };
     // as cotas respondidas hoje: a resposta vale mais que o prazo
     let mut respondidas: Vec<(ClubId, Cota)> = Vec::new();
     for p in super::pedidos_de_hoje(world) {
@@ -757,7 +814,7 @@ pub(crate) fn diario(world: &World, seed: u64, out: &mut Vec<Command>) {
             if p.contrato(cota).is_some() || p.oferta(cota).is_some() {
                 continue;
             }
-            let leva = ofertas(world, seed, clube, cota);
+            let leva = ofertas_em(world, &ids, seed, clube, cota);
             // a líder vem primeiro: é a melhor da leva
             let Some(&lider) = leva.first() else {
                 continue;
