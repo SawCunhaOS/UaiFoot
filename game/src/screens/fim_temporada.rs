@@ -462,7 +462,12 @@ fn mundo(p: P, g: &Game, f: &Fonts, ano: u16, campanhas: &[CampanhaView]) {
                 linha(
                     p,
                     trf!("Artilheiro da {}", k.nome),
-                    de("artilheiro").map(|x| trf!("{} ({})", x.vencedor, x.metrica)),
+                    // o premio vai ao clube, com o artilheiro no vinculo
+                    // (frente VI: so o clube aparecia, como se fosse o jogador)
+                    de("artilheiro").map(|x| match &x.vinculo {
+                        Some(j) => format!("{j} · {} ({})", x.vencedor, x.metrica),
+                        None => format!("{} ({})", x.vencedor, x.metrica),
+                    }),
                 );
             }
         });
