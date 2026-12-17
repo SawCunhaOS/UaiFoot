@@ -1699,7 +1699,10 @@ fn fora_da_janela(g: &mut Game, w: u32, h: u32) -> Vec<String> {
         }
         let fora_x = !rola_x && (min.x < -1.0 || max.x > fw + 1.0);
         let fora_y = min.y < -1.0 || max.y > fh + 1.0;
-        if fora_x || (fora_y && !rola) {
+        // 14D: texto espremido a uma letra por linha (a coluna encolheu a
+        // zero, como o valor do cartão "Sobre"): bem mais alto que largo
+        let espremido = text.is_some_and(|t| t.0.chars().count() > 3 && s.y > 3.0 * s.x);
+        if fora_x || (fora_y && !rola) || espremido {
             let quem = text.map_or(String::from("no"), |t| format!("{:?}", t.0));
             out.push(format!(
                 "{:?} {w}x{h}: {quem} de {:.0}x{:.0} em ({:.0}, {:.0})",
@@ -1713,8 +1716,9 @@ fn fora_da_janela(g: &mut Game, w: u32, h: u32) -> Vec<String> {
 }
 
 /// Item 22 (16/12/2026): cada tela principal cabe em 1440x900, 1366x768,
-/// 1000x620 e 360x640. Nada sai da janela, a nao ser na vertical dentro de
-/// uma area que rola (com a barra visivel).
+/// 1000x620 e 360x640 (e 2560x1080 desde a 14D). Nada sai da janela, a nao
+/// ser na vertical dentro de uma area que rola (com a barra visivel), e
+/// nenhum texto fica espremido a uma letra por linha.
 #[test]
 fn telas_cabem_nos_tamanhos_padrao() {
     let mut ui = Ui::new();
@@ -1742,7 +1746,13 @@ fn telas_cabem_nos_tamanhos_padrao() {
     let mut fora = Vec::new();
     for s in telas {
         ui.g.go(s);
-        for (w, h) in [(1440, 900), (1366, 768), (1000, 620), (360, 640)] {
+        for (w, h) in [
+            (1440, 900),
+            (1366, 768),
+            (1000, 620),
+            (360, 640),
+            (2560, 1080),
+        ] {
             fora.extend(fora_da_janela(&mut ui.g, w, h).into_iter().take(3));
         }
     }

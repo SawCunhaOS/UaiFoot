@@ -38,18 +38,25 @@ fn about(p: P, g: &Game, f: &Fonts) {
             .with_children(|p| {
                 txt(p, &f.regular, 14.0, ui::MUTED(), k);
                 // E9/item 22: o `pack_id` (hash de 64 letras) quebra em
-                // qualquer letra em vez de vazar pela borda no celular
+                // qualquer letra em vez de vazar pela borda no celular. A
+                // coluna toma o resto da linha (`flex_grow` sobre base 0):
+                // só com `min_width: 0` ela encolhia a zero e quebrava uma
+                // letra por linha (14D)
                 p.spawn((
                     Node {
                         min_width: px(0),
-                        flex_shrink: 1.0,
+                        flex_basis: px(0),
+                        flex_grow: 1.0,
                         ..default()
                     },
                     Text::new(v),
                     TextFont::from(f.bold.clone())
                         .with_font_size(FontSize::Px(14.0 * ui::font_pct() as f32 / 100.0)),
                     TextColor(ui::TEXT()),
-                    TextLayout::linebreak(bevy::text::LineBreak::AnyCharacter),
+                    TextLayout::new(
+                        bevy::text::Justify::Right,
+                        bevy::text::LineBreak::AnyCharacter,
+                    ),
                 ));
             });
         };
