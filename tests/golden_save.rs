@@ -381,6 +381,11 @@ fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
 
+/// Versao 73 (frente SE): o dia do ultimo pedido de aumento por atleta
+/// (`Mercado::ultimo_aumento`) e as ausencias recentes do clube do usuario
+/// no entrosamento (`Entrosamento::ausencias`). O dourado e o hash da sessao
+/// com virada foram regenerados de proposito.
+///
 /// Versao 72 (frente SB): a cota continental por jogo passa a ser por
 /// divisao (`RegrasFinancas::cota_jogo_continental: [i64; 5]`), as ligas
 /// proprias dos clubes estrangeiros sem liga (`liga-ext-*`) e o estadio
