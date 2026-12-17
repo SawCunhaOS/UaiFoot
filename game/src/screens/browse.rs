@@ -443,6 +443,10 @@ pub fn comp_link(p: P, c: &Career, f: &Fonts, name: &str) {
 pub fn club_sheet(p: P, g: &Game, f: &Fonts) {
     let Some(c) = &g.career else { return };
     let Some(v) = g.club.and_then(|id| c.club_sheet(id).shown()) else {
+        // E27: a view que falhou mostra o motivo, não "não encontrado"
+        if g.club.is_some() {
+            return crate::erros::view_falhou(p, f);
+        }
         body(p, f, tr!("Clube não encontrado."));
         button(
             p,
@@ -717,6 +721,9 @@ pub fn search_overlay(p: P, g: &Game, f: &Fonts, q: &str) {
 pub fn coach_sheet(p: P, g: &Game, f: &Fonts) {
     let Some(c) = &g.career else { return };
     let Some(v) = g.coach.and_then(|id| c.coach_sheet(id).shown()) else {
+        if g.coach.is_some() {
+            return crate::erros::view_falhou(p, f);
+        }
         body(p, f, tr!("Técnico não encontrado."));
         return;
     };
@@ -843,6 +850,9 @@ pub fn competition_sheet(p: P, g: &Game, f: &Fonts) {
     use uaifoot_engine::views::PhaseSheetView as F;
     let Some(c) = &g.career else { return };
     let Some(v) = g.competition.and_then(|id| c.competition_sheet(id).shown()) else {
+        if g.competition.is_some() {
+            return crate::erros::view_falhou(p, f);
+        }
         body(p, f, tr!("Competição não encontrada."));
         return;
     };

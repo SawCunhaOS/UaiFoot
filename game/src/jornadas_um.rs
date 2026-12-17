@@ -227,3 +227,18 @@ fn propostas_de_emprego_com_selo_de_vaga_e_media() {
         "proposta sem a comparação com a média"
     );
 }
+
+/// E27: a ficha cuja view falha mostra o motivo, não some em silêncio.
+#[test]
+fn ficha_que_falha_mostra_o_motivo() {
+    let mut ui = Ui::new();
+    ui.new_career(28, "Erro");
+    let id = ui.wait_offers()[0];
+    ui.sign(id);
+    // o clique já avisa; a gaveta aberta cujo atleta some depois também
+    ui.g.drawer = Some(u32::MAX);
+    assert!(
+        mostra(&ui, "Não deu para mostrar esta tela"),
+        "a ficha falhou sem aviso"
+    );
+}

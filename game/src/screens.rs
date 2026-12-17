@@ -4120,6 +4120,21 @@ fn player_drawer(p: P, g: &Game, f: &Fonts, id: u32) {
     use uaifoot_engine::dto::AttributeGroupKey as K;
     let Some(c) = &g.career else { return };
     let Some(v) = c.player(id).shown() else {
+        // E27: a ficha que não abre mostra o motivo no lugar da gaveta
+        overlay(p).with_children(|p| {
+            p.spawn((
+                Node {
+                    width: px(420),
+                    max_width: Val::Percent(100.0),
+                    padding: UiRect::all(px(20)),
+                    border_radius: BorderRadius::all(px(14)),
+                    ..col(10)
+                },
+                BackgroundColor(ui::SURFACE()),
+                Action::Noop,
+            ))
+            .with_children(|p| crate::erros::view_falhou(p, f));
+        });
         return;
     };
     p.spawn((
