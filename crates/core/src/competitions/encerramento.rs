@@ -243,6 +243,10 @@ fn encerramento(
             },
         ));
     }
+    // item 15 da 4.3: o titulo no historico de cada jogador do campeao
+    commands.extend(crate::career::premios::comandos_titulo_jogadores(
+        world, temporada, competicao, campeao,
+    ));
     commands.push(Command::EncerrarCompeticao {
         temporada,
         competicao,

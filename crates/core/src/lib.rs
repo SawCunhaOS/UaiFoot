@@ -47,8 +47,9 @@ pub use career::{
     resignation, salario_de, termos_de, validar_ficha, validar_vinculo,
 };
 pub use career::{
-    Campanha, Premiacoes, Premiado, Premio, TemporadaCarreira, TipoPremio, VagaAberta, campanha,
-    campanhas, candidatura, premios_anuais, tecnico_do_mes, vagas_abertas,
+    Campanha, FORMACAO_SELECAO, Premiacoes, Premiado, Premio, TemporadaCarreira, TipoPremio,
+    TituloJogador, VagaAberta, campanha, campanhas, candidatura, premios_anuais, tecnico_do_mes,
+    vagas_abertas,
 };
 pub use career::{
     CursoLicenca, Lancamento, OrigemLancamento, Patrimonio, TaxaPendente, comandos_patrimonio,

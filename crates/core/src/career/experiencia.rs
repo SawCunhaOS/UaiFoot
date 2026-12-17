@@ -142,17 +142,28 @@ pub(crate) fn comandos_conquistas(
         // frente C1: a que acabou antes da virada ja registrou o titulo, com o
         // tecnico daquele dia
         .filter(|&(&competicao, _)| !world.historico.decidido.encerrada(resumo.year, competicao))
-        .filter_map(|(&competicao, c)| {
-            let clube = c.campeao?;
-            let coach = world.clubes.get(clube).ok()?.tecnico;
-            world.tecnicos.get(coach).ok()?;
-            Some(Command::Carreira(
-                super::painel::ComandoCarreira::RegistrarTitulo {
-                    coach,
-                    temporada: resumo.year,
-                    titulo: crate::TituloTecnico { competicao, clube },
-                },
-            ))
+        .flat_map(|(&competicao, c)| {
+            let Some(clube) = c.campeao else {
+                return Vec::new();
+            };
+            // item 15 da 4.3: o titulo tambem no historico dos jogadores
+            let mut out: Vec<Command> =
+                super::premios::comandos_titulo_jogadores(world, resumo.year, competicao, clube)
+                    .into_iter()
+                    .collect();
+            let coach = world.clubes.get(clube).map(|k| k.tecnico);
+            if let Ok(coach) = coach
+                && world.tecnicos.get(coach).is_ok()
+            {
+                out.push(Command::Carreira(
+                    super::painel::ComandoCarreira::RegistrarTitulo {
+                        coach,
+                        temporada: resumo.year,
+                        titulo: crate::TituloTecnico { competicao, clube },
+                    },
+                ));
+            }
+            out
         })
         .collect()
 }

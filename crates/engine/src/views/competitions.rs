@@ -204,6 +204,8 @@ pub(super) fn chave_premio(t: uaifoot_core::TipoPremio) -> &'static str {
         T::MelhorDaPosicao(_) => "melhorDaPosicao",
         T::BolaDeOuro => "bolaDeOuro",
         T::Artilheiro(_) => "artilheiro",
+        T::CraqueDoCampeonato(_) => "craqueDoCampeonato",
+        T::SelecaoDoAno { .. } => "selecaoDoAno",
     }
 }
 

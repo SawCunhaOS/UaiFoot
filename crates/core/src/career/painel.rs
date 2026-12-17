@@ -68,6 +68,14 @@ pub enum ComandoCarreira {
     },
     /// O curso acabou: habilitacao, pontos de atributo ou nivel do auxiliar.
     ConcluirCursoTecnico(super::cursos::CursoTecnico),
+    /// Item 15 da 4.3: o titulo no historico de cada jogador do elenco.
+    RegistrarTituloJogadores {
+        titulo: super::premios::TituloJogador,
+        jogadores: Vec<crate::PlayerId>,
+    },
+    /// Itens 16 e 17 da 4.3: premios sem aviso no feed (craque e selecao de
+    /// cada campeonato), no historico permanente.
+    RegistrarPremios(Vec<super::premios::Premio>),
     /// Item 12 da 4.3: debita a contratacao e troca o auxiliar (nivel 1).
     ContratarAuxiliar {
         perfil: super::cursos::PerfilAuxiliar,
@@ -86,7 +94,9 @@ impl ComandoCarreira {
             Self::GanharPontos { .. }
             | Self::IniciarCursoTecnico { .. }
             | Self::ConcluirCursoTecnico(_)
-            | Self::ContratarAuxiliar { .. } => 0,
+            | Self::ContratarAuxiliar { .. }
+            | Self::RegistrarPremios(_) => 0,
+            Self::RegistrarTituloJogadores { titulo, .. } => titulo.clube.0,
             Self::ResponderExclusividade(r) => r.contrato.0,
         }
     }
@@ -277,6 +287,18 @@ pub(crate) fn aplicar(world: &mut World, comando: ComandoCarreira) -> Result<(),
             conclusao,
         } => super::cursos::iniciar(world, curso, custo, conclusao)?,
         ComandoCarreira::ConcluirCursoTecnico(curso) => super::cursos::concluir(world, curso)?,
+        ComandoCarreira::RegistrarTituloJogadores { titulo, jogadores } => {
+            let mapa = &mut world.premiacoes.titulos_jogadores;
+            for j in jogadores {
+                let lista = mapa.entry(j).or_default();
+                if let Err(i) = lista.binary_search(&titulo) {
+                    lista.insert(i, titulo);
+                }
+            }
+        }
+        ComandoCarreira::RegistrarPremios(premios) => {
+            world.premiacoes.historico.extend(premios);
+        }
         ComandoCarreira::ContratarAuxiliar { perfil, custo } => {
             super::cursos::contratar_auxiliar(world, perfil, custo)?;
         }
