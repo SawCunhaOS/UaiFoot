@@ -8,10 +8,10 @@
 //! disputou, nunca a lista do mundo inteiro; os premios completos ficam na
 //! tela de premios, um clique adiante.
 
-use bevy::prelude::*;
 use uaifoot_engine::views::EscopoPremios;
 use uaifoot_engine::views::temporada::CampanhaView;
 
+use super::*;
 use super::{P, card_node, grow, pill, sized_card, spaced, title_mono};
 use crate::ui::{self, Fonts, Kind, body, button, label, overline, row, strong, txt};
 use crate::up::Up;
@@ -380,4 +380,24 @@ fn mundo(p: P, g: &Game, f: &Fonts, ano: u16, campanhas: &[CampanhaView]) {
             }
         });
     });
+}
+
+pub(super) fn comment(k: &str) -> &str {
+    match k {
+        "metaNaoCumprida" => tr!("A meta não foi cumprida."),
+        "metaCumprida" => tr!("A meta foi cumprida."),
+        "metaSuperada" => tr!("A meta foi superada!"),
+        "titulo" | "campeao" => tr!("Teve título na temporada!"),
+        "rebaixamento" | "rebaixado" => tr!("O clube caiu de divisão."),
+        "acesso" | "promovido" => tr!("O clube subiu de divisão!"),
+        "financasSaudaveis" => tr!("As contas fecharam no azul."),
+        "financasEmCrise" => tr!("O clube termina o ano no vermelho."),
+        "baseRevelada" => tr!("A base revelou jogadores para o elenco."),
+        "superouExpectativa" => tr!("O time foi além do esperado."),
+        "dentroDoEsperado" => tr!("O time ficou dentro do esperado."),
+        "abaixoDoEsperado" => tr!("O time ficou abaixo do esperado."),
+        "temporadaExcelente" => tr!("Temporada excelente."),
+        "temporadaInsatisfatoria" => tr!("Temporada insatisfatória."),
+        _ => k,
+    }
 }

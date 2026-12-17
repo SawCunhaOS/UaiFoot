@@ -3,13 +3,14 @@
 //! "Efeitos" do pos-jogo (tela 28) e a demissao como modal sobre o Inicio
 //! (tela 30).
 
-use bevy::prelude::*;
 use uaifoot_engine::views::partida_extras::{LadoExtrasView, PreJogoExtrasView};
 
+use super::*;
 use super::{Modal, P, card_node, grow, modal_shadow, sized_card, spaced};
-use crate::ui::{self, Fonts, Kind, body, button, label, row, strong, txt};
+use crate::career::{Career, Shown};
+use crate::ui::{self, Fonts, Kind, body, button, col, label, overline, row, strong, txt};
 use crate::up::Up;
-use crate::{Action, Game};
+use crate::{Action, Game, Screen};
 
 /// A camisa desenhada (a mesma do gramado da Tatica), de `lado` px.
 fn camisa(p: P, f: &Fonts, cor: Color, lado: f32) {
@@ -434,5 +435,552 @@ pub fn tres_colunas(
             .with_children(|p| centro(p, f, x, cores));
         }
         p.spawn(grow()).with_children(|p| cartao(p, 1));
+    });
+}
+
+/// Por que o apito esta travado: o primeiro titular impedido ou a primeira
+/// trava de posicao; `None` com o apito liberado.
+pub(super) fn block_reason(m: &uaifoot_engine::dto::PreMatchDto) -> Option<String> {
+    if m.can_start || m.started {
+        return None;
+    }
+    let name = |id: u32| {
+        let user = if m.home.is_user { &m.home } else { &m.away };
+        user.lineup
+            .iter()
+            .find(|p| p.player.id == id)
+            .map_or_else(String::new, |p| p.player.name.clone())
+    };
+    let issue = m.lineup_issues.first().map(|i| i.message.clone());
+    let trava = m
+        .lineup_problems
+        .iter()
+        .find(|p| p.severity == uaifoot_engine::dto::SeverityDto::Block)
+        .map(|p| lineup::problem_text(p, &name));
+    issue.or(trava)
+}
+
+pub(super) fn pre_match(p: P, g: &Game, f: &Fonts) {
+    let Some(c) = &g.career else { return };
+    let Some(m) = c.pre_match().shown().flatten() else {
+        button(
+            p,
+            f,
+            Kind::Primary,
+            tr!("Ir para a partida"),
+            Action::StartMatch,
+            None,
+        );
+        return;
+    };
+    p.spawn(spaced(10)).with_children(|p| {
+        p.spawn(col(2)).with_children(|p| {
+            title_mono(p, f, tr!("Dia de jogo"));
+            label(
+                p,
+                f,
+                trf!(
+                    "{} · {} · público estimado {}",
+                    m.competition_name,
+                    fmt_date(&m.date),
+                    m.attendance
+                ),
+            );
+            if m.derby {
+                pill(p, f, tr!("CLÁSSICO"), ui::ACCENT());
+                // item 19: o que o classico muda, em uma linha
+                if let Some((publico, moral)) = c.derby_effect(m.match_id) {
+                    label(
+                        p,
+                        f,
+                        trf!(
+                            "Clássico: público {}% maior e o resultado mexe {}% na moral.",
+                            publico,
+                            moral
+                        ),
+                    );
+                }
+            }
+        });
+        p.spawn(row(8)).with_children(|p| {
+            let s = Some((KeyCode::KeyS, "S"));
+            button(
+                p,
+                f,
+                Kind::Ghost,
+                tr!("Simular direto"),
+                Action::SkipMatch,
+                s,
+            );
+            let go = Action::Go(Screen::Tactics);
+            button(p, f, Kind::Secondary, tr!("Ajustar tática"), go, None);
+        });
+    });
+    if let Some(reason) = &m.lineup_block_reason {
+        txt(
+            p,
+            &f.bold,
+            15.0,
+            ui::WARN(),
+            trf!("Escalação inválida: {}", reason),
+        );
+    }
+    // o auxiliar indica trocas antes do apito; cada uma e um clique
+    if let Some(t) = c.tactics().shown() {
+        let name = |id: u32| {
+            t.players
+                .iter()
+                .find(|p| p.id == id)
+                .map_or_else(String::new, |p| {
+                    format!("{} ({})", p.name, crate::i18n::td(&p.pos))
+                })
+        };
+        lineup::problems_card(p, f, &m.lineup_problems, &name);
+        lineup::suggestion_card(p, f, &t.suggestions, &name, &|s| {
+            Action::SwapLineup(s.out, s.inn, s.moved)
+        });
+    }
+    // tela 25 (G7): o meio com a forca por setor e a chance, o banco e a
+    // camisa de cada lado
+    let extras = c.pre_match_extras();
+    // o DTO do pre-jogo nao traz a camisa da partida: a primaria de cada um
+    let kits = ["", ""];
+    let cores = [0, 1].map(|i| {
+        let club = [m.home.club.id, m.away.club.id][i];
+        let mine = [m.home.is_user, m.away.is_user][i];
+        match (&g.up.camisa, mine) {
+            (Some(k), true) => ui::hex(k),
+            _ if kits[i].is_empty() => c.shirt_on_grass(club),
+            _ => ui::hex(kits[i]),
+        }
+    });
+    dia_de_jogo::tres_colunas(p, extras.as_ref(), f, cores, |p, i| {
+        let side = [&m.home, &m.away][i];
+        {
+            sized_card(
+                p,
+                Node {
+                    width: Val::Percent(100.0),
+                    ..card_node()
+                },
+            )
+            .with_children(|p| {
+                p.spawn(Node {
+                    justify_content: JustifyContent::SpaceBetween,
+                    width: Val::Percent(100.0),
+                    ..row(12)
+                })
+                .with_children(|p| {
+                    p.spawn(row(12)).with_children(|p| {
+                        ui::crest_n(
+                            p,
+                            f,
+                            &side.club.name,
+                            Some(side.club.id),
+                            &c.club_colors(side.club.id),
+                            46.0,
+                            ui::letters_for(&m.home.club.name, &m.away.club.name),
+                        );
+                        p.spawn(col(2)).with_children(|p| {
+                            p.spawn(row(8)).with_children(|p| {
+                                strong(p, f, side.club.name.clone());
+                                if side.is_user {
+                                    pill(p, f, tr!("Você"), ui::ACCENT());
+                                }
+                            });
+                            let info = trf!(
+                                "{} · força média {}",
+                                side.formation_id,
+                                side.average_strength
+                            );
+                            label(p, f, info);
+                        });
+                    });
+                    if side.is_user {
+                        dia_de_jogo::camisas(p, g, f, side.club.id, kits[i]);
+                    }
+                });
+                p.spawn(row(6)).with_children(|p| {
+                    label(p, f, tr!("Forma:"));
+                    if side.form.results.is_empty() {
+                        label(p, f, "—");
+                    }
+                    for r in side.form.results.iter().rev().take(5) {
+                        use uaifoot_engine::dto::FormOutcomeDto as O;
+                        let (s, color) = match r.outcome {
+                            O::Win => ("V", ui::ACCENT()),
+                            O::Draw => ("E", ui::MUTED()),
+                            O::Loss => ("D", ui::DANGER()),
+                        };
+                        pill(p, f, s, color);
+                    }
+                });
+                for pl in &side.lineup {
+                    p.spawn(spaced(8)).with_children(|p| {
+                        p.spawn(row(8)).with_children(|p| {
+                            p.spawn(cell(44.0)).with_children(|p| {
+                                pill(p, f, crate::i18n::td(&pl.player.pos), ui::MUTED())
+                            });
+                            player_link(p, f, pl.player.id, &pl.player.name);
+                        });
+                        // condicao na cor da classe e a forca na vaga
+                        p.spawn(row(8)).with_children(|p| {
+                            let c = pl.player.condition;
+                            txt(p, &f.mono, 12.0, condition_tone(c), format!("{c}%"));
+                            badge(p, f, pl.overall);
+                        });
+                    });
+                }
+                if let Some(x) = &extras {
+                    dia_de_jogo::banco(p, g, f, &x.lados[i], i);
+                }
+            });
+        }
+    });
+    head_to_head(p, f, &m);
+}
+
+/// FR-54: o retrospecto do confronto, do ponto de vista do mandante.
+fn head_to_head(p: P, f: &Fonts, m: &uaifoot_engine::dto::PreMatchDto) {
+    use uaifoot_engine::dto::FormOutcomeDto as O;
+    let h = &m.head_to_head;
+    let count = |o: O| h.iter().filter(|r| r.outcome == o).count();
+    sized_card(p, card_node()).with_children(|p| {
+        overline(p, f, tr!("Histórico do confronto"));
+        if h.is_empty() {
+            label(
+                p,
+                f,
+                tr!("Primeiro encontro entre os dois nas temporadas guardadas."),
+            );
+            return;
+        }
+        let home = &m.home.club.name;
+        label(
+            p,
+            f,
+            trf!(
+                "{} jogos · {} {} vitórias · {} empates · {} derrotas",
+                h.len(),
+                home,
+                count(O::Win),
+                count(O::Draw),
+                count(O::Loss)
+            ),
+        );
+        for r in h.iter().take(5) {
+            let (a, b) = if r.home {
+                (home.as_str(), r.opponent.as_str())
+            } else {
+                (r.opponent.as_str(), home.as_str())
+            };
+            let (x, y) = if r.home {
+                (r.goals_for, r.goals_against)
+            } else {
+                (r.goals_against, r.goals_for)
+            };
+            label(p, f, format!("{} · {a} {x} × {y} {b}", fmt_date(&r.date)));
+        }
+    });
+}
+
+/// Nota de 0 a 10 em meios pontos.
+pub(super) fn stars(half: u8) -> String {
+    ui::decimal(u16::from(half) * 5, 1, 1)
+}
+
+pub(super) fn post_match(p: P, g: &Game, f: &Fonts) {
+    let Some(c) = &g.career else { return };
+    let space = Some((KeyCode::Space, tr!("Espaço")));
+    let Some(m) = c.live().shown().flatten() else {
+        centered(p).with_children(|p| {
+            button(
+                p,
+                f,
+                Kind::Primary,
+                tr!("Continuar"),
+                Action::AfterMatch,
+                space,
+            );
+        });
+        return;
+    };
+    let u = &m.user_match;
+    let (mine, theirs) = user_goals(&m);
+    let (verdict, color) = match mine.cmp(&theirs) {
+        std::cmp::Ordering::Greater => (tr!("Vitória"), ui::ACCENT()),
+        std::cmp::Ordering::Less => (tr!("Derrota"), ui::DANGER()),
+        std::cmp::Ordering::Equal => (tr!("Empate"), ui::MUTED()),
+    };
+    let mine_ids: Vec<u32> = c
+        .squad()
+        .shown()
+        .map(|s| s.professionals.iter().map(|p| p.id).collect())
+        .unwrap_or_default();
+    let ratings = g.last_match.and_then(|id| c.ratings(id).shown());
+    scoreboard(p, c, f, &m, tr!("Fim de jogo").into());
+    p.spawn((
+        Node {
+            flex_grow: 1.0,
+            flex_basis: px(0),
+            padding: UiRect::axes(px(26), px(18)),
+            overflow: Overflow::scroll_y(),
+            ..col(16)
+        },
+        Scrollable,
+        ScrollPosition(Vec2::new(0.0, g.scroll)),
+    ))
+    .with_children(|p| {
+        txt(p, &f.mono, 32.0, color, verdict);
+        p.spawn(Node {
+            align_items: AlignItems::Start,
+            ..row(18)
+        })
+        .with_children(|p| {
+            sized_card(
+                p,
+                Node {
+                    width: px(430),
+                    max_width: Val::Percent(100.0),
+                    ..card_node()
+                },
+            )
+            .with_children(|p| {
+                overline(p, f, tr!("Notas do seu time"));
+                let Some(r) = &ratings else {
+                    label(p, f, tr!("Notas indisponíveis."));
+                    return;
+                };
+                let mut notas: Vec<_> = r
+                    .notas
+                    .iter()
+                    .filter(|n| mine_ids.contains(&n.player_id.0))
+                    .collect();
+                notas.sort_by_key(|n| std::cmp::Reverse(n.half_stars.unwrap_or(0)));
+                label(p, f, tr!("Clique na nota para ver o cálculo."));
+                for n in notas.iter().take(16) {
+                    rating_row(p, f, n, g.expanded == Some(n.player_id.0));
+                }
+            });
+            p.spawn(Node {
+                flex_grow: 1.0,
+                ..col(16)
+            })
+            .with_children(|p| {
+                sized_card(p, card_node()).with_children(|p| {
+                    overline(p, f, tr!("Gols"));
+                    if u.home.scorers.is_empty() && u.away.scorers.is_empty() {
+                        label(p, f, tr!("Ninguém balançou a rede."));
+                        return;
+                    }
+                    // item 17: os gols do mandante à esquerda e os do
+                    // visitante à direita, como no placar
+                    p.spawn(Node {
+                        width: Val::Percent(100.0),
+                        justify_content: JustifyContent::SpaceBetween,
+                        align_items: AlignItems::Start,
+                        flex_wrap: FlexWrap::NoWrap,
+                        ..row(16)
+                    })
+                    .with_children(|p| {
+                        for (side, right) in [(&u.home, false), (&u.away, true)] {
+                            let mut gols: Vec<_> = side.scorers.iter().collect();
+                            gols.sort_by_key(|g| g.minute);
+                            p.spawn(Node {
+                                flex_grow: 1.0,
+                                flex_basis: px(0),
+                                min_width: px(0),
+                                align_items: if right {
+                                    AlignItems::End
+                                } else {
+                                    AlignItems::Start
+                                },
+                                ..col(6)
+                            })
+                            .with_children(|p| {
+                                txt(p, &f.bold, 12.0, ui::MUTED(), side.club.name.clone());
+                                for gl in gols {
+                                    let og = if gl.own_goal { tr!(" (contra)") } else { "" };
+                                    p.spawn(Node {
+                                        flex_direction: if right {
+                                            FlexDirection::RowReverse
+                                        } else {
+                                            FlexDirection::Row
+                                        },
+                                        flex_wrap: FlexWrap::NoWrap,
+                                        ..row(6)
+                                    })
+                                    .with_children(|p| {
+                                        let min = format!("{}'", gl.minute);
+                                        txt(p, &f.mono, 14.0, ui::ACCENT(), min);
+                                        player_link(p, f, gl.player_id, &gl.player_name);
+                                        if !og.is_empty() {
+                                            label(p, f, og.trim());
+                                        }
+                                    });
+                                }
+                            });
+                        }
+                    });
+                });
+                stats(p, f, &m);
+                dia_de_jogo::efeitos(p, g, f);
+                post_table(p, g, c, f);
+                round_scores(p, c, f, &m, 8);
+            });
+        });
+    });
+    p.spawn((
+        Node {
+            width: Val::Percent(100.0),
+            padding: UiRect::axes(px(26), px(12)),
+            justify_content: JustifyContent::End,
+            border: UiRect::top(px(1)),
+            ..default()
+        },
+        BackgroundColor(ui::SURFACE()),
+        BorderColor::all(ui::BORDER()),
+    ))
+    .with_children(|p| {
+        button(
+            p,
+            f,
+            Kind::Primary,
+            tr!("Continuar"),
+            Action::AfterMatch,
+            space,
+        )
+    });
+}
+
+/// Item do extrato da nota (FR-14): o nome do que somou ou tirou.
+fn rating_item_name(k: uaifoot_engine::RatingItemKind) -> &'static str {
+    use uaifoot_engine::RatingItemKind as R;
+    match k {
+        R::Base => tr!("Base pela força do time"),
+        R::Gol => tr!("Gols"),
+        R::Assistencia => tr!("Assistências"),
+        R::PenaltiSofrido => tr!("Pênalti sofrido"),
+        R::FinalizacaoNoAlvo => tr!("Finalizações no alvo"),
+        R::Desarme => tr!("Desarmes"),
+        R::Corte => tr!("Cortes"),
+        R::PasseChave => tr!("Passes decisivos"),
+        R::Cruzamento => tr!("Cruzamentos"),
+        R::FaltaSofrida => tr!("Faltas sofridas"),
+        R::DefesaGoleiro => tr!("Defesas"),
+        R::GolSofridoGoleiro | R::GolSofridoDefensor => tr!("Gols sofridos"),
+        R::PenaltiPerdido => tr!("Pênalti perdido"),
+        R::FaltaCometida => tr!("Faltas cometidas"),
+        R::CartaoAmarelo => tr!("Cartão amarelo"),
+        R::Expulsao => tr!("Expulsão"),
+        R::GolContra => tr!("Gol contra"),
+        R::Vitoria => tr!("Vitória"),
+        R::Derrota => tr!("Derrota"),
+        R::CondicaoBaixa => tr!("Condição física baixa"),
+    }
+}
+
+/// Centesimos com sinal: `+1,50`.
+fn signed_cents(c: i16) -> String {
+    let sign = if c < 0 { '-' } else { '+' };
+    let a = c.unsigned_abs();
+    format!("{sign}{}", ui::decimal(a, 2, 2))
+}
+
+/// Uma linha de nota: nome (abre a ficha), selos e a nota, que abre o extrato.
+fn rating_row(p: P, f: &Fonts, n: &uaifoot_engine::PlayerRatingView, open: bool) {
+    let id = n.player_id.0;
+    p.spawn(spaced(8)).with_children(|p| {
+        p.spawn(row(6)).with_children(|p| {
+            player_link(p, f, id, &n.nome);
+            if n.is_man_of_the_match {
+                pill(p, f, tr!("Craque do jogo"), ui::WARN());
+            } else if n.half_stars.is_some_and(|h| h >= 16) {
+                pill(p, f, tr!("Seleção da rodada"), ui::INFO());
+            }
+        });
+        let s = n.half_stars.map_or("s/n".into(), stars);
+        let kind = if open { Kind::ChipOn } else { Kind::Chip };
+        button(p, f, kind, &s, Action::Expand(id), None);
+    });
+    if !open {
+        return;
+    }
+    p.spawn((
+        Node {
+            padding: UiRect::new(px(16), px(8), px(4), px(8)),
+            border: UiRect::left(px(2)),
+            ..col(2)
+        },
+        BorderColor::all(ui::BORDER()),
+    ))
+    .with_children(|p| {
+        if n.half_stars.is_none() {
+            label(
+                p,
+                f,
+                tr!("Sem nota: jogou menos de 15 minutos e não participou de lance decisivo."),
+            );
+            return;
+        }
+        let mut total = 0i32;
+        for it in &n.items {
+            total += i32::from(it.points_centesimos);
+            p.spawn(spaced(8)).with_children(|p| {
+                let name = rating_item_name(it.kind);
+                let t = if it.count > 1 {
+                    format!("{name} ×{}", it.count)
+                } else {
+                    name.to_owned()
+                };
+                label(p, f, t);
+                let color = if it.points_centesimos < 0 {
+                    ui::DANGER()
+                } else {
+                    ui::ACCENT()
+                };
+                txt(p, &f.mono, 13.0, color, signed_cents(it.points_centesimos));
+            });
+        }
+        let total = i16::try_from(total).unwrap_or(i16::MAX);
+        label(
+            p,
+            f,
+            trf!(
+                "Soma {}: a nota é arredondada para a meia estrela mais próxima (0,5 a 10).",
+                signed_cents(total).trim_start_matches('+')
+            ),
+        );
+    });
+}
+
+/// A tabela da competicao do jogo, ja com o resultado.
+fn post_table(p: P, g: &Game, c: &Career, f: &Fonts) {
+    let w = &c.session.sim_state().world;
+    let Some(comp) = g
+        .last_match
+        .and_then(|m| c.competition_of(m))
+        .and_then(|id| w.competicoes.get(uaifoot_engine::CompetitionId(id)).ok())
+    else {
+        return;
+    };
+    let me = c.my_club();
+    let Some((name, rows, ..)) = c.my_tables().into_iter().find(|t| t.0 == comp.def.nome) else {
+        return;
+    };
+    sized_card(p, card_node()).with_children(|p| {
+        overline(p, f, trf!("Classificação — {}", name));
+        let pos = rows.iter().position(|r| Some(r.clube) == me).unwrap_or(0);
+        let from = pos.saturating_sub(3).min(rows.len().saturating_sub(7));
+        for r in rows.iter().skip(from).take(7) {
+            let cols = [
+                (r.posicao.to_string(), 28.0),
+                (r.nome.clone(), 0.0),
+                (r.jogos.to_string(), 30.0),
+                (r.saldo.to_string(), 36.0),
+                (r.pontos.to_string(), 36.0),
+            ];
+            standing_row(p, f, Some(r.clube) == me, &cols, None);
+        }
     });
 }

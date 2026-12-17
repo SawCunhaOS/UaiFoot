@@ -656,7 +656,7 @@ Ficou de fora: o escudo real no cartão do save da tela inicial (os PNGs do pack
   - a demissão mostra o quadro de jogos (V/E/D) do técnico: acrescentar no `DismissalView`;
   - o cartão "Metas" da tela 29 volta, com as metas da temporada (diretoria e patrocínio) ao lado da avaliação;
   - escudo real no cartão do save da tela de título, sem ler o pack inteiro (guardar o PNG pequeno do escudo no save ou no índice dos saves);
-- dividir o `screens.rs`;
+- ~~dividir o `screens.rs`;~~ (feito na frente FU1, 17/12/2026: o `screens.rs` ficou com o despacho por `Screen`, o toast e os blocos comuns; as telas foram para `screens/` — novos `casca`, `avanco`, `titulo`, `ofertas`, `competicoes`, `calendario`, `partida`, `partidas`, `selecao`, `tecnicos` e `config`; o resto entrou em `novo_jogo`, `caixa`, `elenco`, `tatica`, `carreira`, `dia_de_jogo` e `fim_temporada`. O `main.rs` cedeu o `impl Game` para `acoes.rs` e os sistemas de entrada e tela para `sistemas.rs`.)
 - colunas e filtros salvos (8.1);
 - regulamento e Estaduais (8.2 e 8.3);
 - amistosos com data e mando;

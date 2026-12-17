@@ -5,16 +5,16 @@
 //! jogador com a linha "21 anos · cond. 100% · moral 56%".
 
 use crate::career::Shown;
-use bevy::prelude::*;
 use uaifoot_engine::dto::{SquadPlayerDto, SquadStatusDto};
 use uaifoot_engine::views::career::PlayerSectorDto;
 use uaifoot_engine::views::home::GoalStateDto;
 
+use super::*;
 use super::{
     P, badge, card_node, condition_tone, filter_box, mercado, num, passes, pill, sized_card,
     sort_head, sort_rows, text, tone,
 };
-use crate::ui::{self, Fonts, Kind, button, col, label, row, txt};
+use crate::ui::{self, Fonts, Kind, body, button, col, label, overline, row, txt};
 use crate::{Action, Game, Screen};
 
 /// O ano em que o contrato acaba: o fim vale a partir de 1º/jan, então o
@@ -537,5 +537,263 @@ fn phone_card(p: P, g: &Game, c: &crate::career::Career, f: &Fonts, pl: &SquadPl
         if g.expanded == Some(pl.id) {
             mercado::acoes(p, c, f, pl.id, true);
         }
+    });
+}
+
+fn status_pill(p: P, f: &Fonts, s: &SquadStatusDto) {
+    match s {
+        SquadStatusDto::Apto => pill(p, f, tr!("Apto"), ui::MUTED()),
+        SquadStatusDto::Pendurado => pill(p, f, tr!("Pendurado"), ui::WARN()),
+        SquadStatusDto::Duvida => pill(p, f, tr!("Dúvida"), ui::WARN()),
+        SquadStatusDto::Suspenso { jogos } => pill(p, f, trf!("Suspenso {}j", jogos), ui::DANGER()),
+        SquadStatusDto::Lesionado { dias } => pill(p, f, trf!("Lesão {}d", dias), ui::DANGER()),
+    }
+}
+
+/// Nome de jogador que abre a ficha (FR-18: todo nome e clicavel).
+pub(super) fn player_link(p: P, f: &Fonts, id: u32, name: &str) {
+    p.spawn((
+        Node {
+            padding: UiRect::axes(px(4), px(1)),
+            border_radius: BorderRadius::all(px(6)),
+            ..default()
+        },
+        BackgroundColor(Color::NONE),
+        ui::BtnStyle {
+            idle: Color::NONE,
+            hover: ui::ELEVATED(),
+        },
+        bevy::picking::hover::Hovered::default(),
+        Action::OpenPlayer(id),
+    ))
+    .with_children(|p| ui::link_label(p, &f.bold, 14.0, name.to_owned()));
+}
+
+pub(super) fn attr_name(key: &str) -> &str {
+    match key {
+        "finalizacao" => tr!("Finalização"),
+        "passe" => tr!("Passe"),
+        "drible" => tr!("Drible"),
+        "cruzamento" => tr!("Cruzamento"),
+        "desarme" => tr!("Desarme"),
+        "cabeceio" => tr!("Cabeceio"),
+        "velocidade" => tr!("Velocidade"),
+        "resistencia" => tr!("Resistência"),
+        "forca" => tr!("Força"),
+        "posicionamento" => tr!("Posicionamento"),
+        "decisao" => tr!("Decisão"),
+        "lideranca" => tr!("Liderança"),
+        "temperamento" => tr!("Temperamento"),
+        "reflexo" => tr!("Reflexo"),
+        "saida_do_gol" | "saidaDoGol" => tr!("Saída do gol"),
+        k => k,
+    }
+}
+
+/// A ficha em gaveta: abre de qualquer nome; Esc ou o fundo fecham.
+pub(super) fn player_drawer(p: P, g: &Game, f: &Fonts, id: u32) {
+    use uaifoot_engine::dto::AttributeGroupKey as K;
+    let Some(c) = &g.career else { return };
+    let Some(v) = c.player(id).shown() else {
+        // E27: a ficha que não abre mostra o motivo no lugar da gaveta
+        overlay(p).with_children(|p| {
+            p.spawn((
+                Node {
+                    width: px(420),
+                    max_width: Val::Percent(100.0),
+                    padding: UiRect::all(px(20)),
+                    border_radius: BorderRadius::all(px(14)),
+                    ..col(10)
+                },
+                BackgroundColor(ui::SURFACE()),
+                Action::Noop,
+            ))
+            .with_children(|p| crate::erros::view_falhou(p, f));
+        });
+        return;
+    };
+    p.spawn((
+        Node {
+            position_type: PositionType::Absolute,
+            width: Val::Percent(100.0),
+            height: Val::Percent(100.0),
+            justify_content: JustifyContent::End,
+            ..default()
+        },
+        BackgroundColor(ui::SCRIM()),
+        GlobalZIndex(20),
+        Modal,
+        Action::Dismiss,
+    ))
+    .with_children(|p| {
+        p.spawn((
+            Scrollable,
+            Node {
+                width: px(440),
+                max_width: Val::Percent(100.0),
+                height: Val::Percent(100.0),
+                flex_direction: FlexDirection::Column,
+                padding: UiRect::all(px(22)),
+                row_gap: px(14),
+                overflow: Overflow::scroll_y(),
+                border: UiRect::left(px(1)),
+                ..default()
+            },
+            BackgroundColor(ui::SURFACE()),
+            BorderColor::all(ui::BORDER()),
+            // clicar dentro nao fecha
+            Action::OpenPlayer(id),
+            modal_shadow(),
+        ))
+        .with_children(|p| {
+            p.spawn(spaced(8)).with_children(|p| {
+                overline(p, f, tr!("Ficha do jogador"));
+                p.spawn(row(6)).with_children(|p| {
+                    let (t, k) = if g.compare.contains(&id) {
+                        (tr!("Comparando"), Kind::ChipOn)
+                    } else if g.compare.is_empty() {
+                        (tr!("Comparar"), Kind::Chip)
+                    } else {
+                        (tr!("Comparar com o marcado"), Kind::Chip)
+                    };
+                    // decisao de 17/12: M fica so para Meu clube; Comparar na
+                    // ficha e o C (com a ficha aberta so os atalhos dela valem)
+                    button(p, f, k, t, Action::Compare(id), Some((KeyCode::KeyC, "C")));
+                    let esc = Some((KeyCode::Escape, tr!("Esc")));
+                    button(p, f, Kind::Chip, tr!("Fechar"), Action::Dismiss, esc);
+                });
+            });
+            p.spawn(row(12)).with_children(|p| {
+                let num = v.shirt_number.map(|n| n.to_string()).unwrap_or("–".into());
+                txt(p, &f.mono, 32.0, ui::ACCENT(), num);
+                p.spawn(col(2)).with_children(|p| {
+                    txt(p, &f.display, 22.0, ui::TEXT(), v.name.clone());
+                    let club = v
+                        .club
+                        .as_ref()
+                        .map_or(tr!("Sem clube").into(), |c| c.name.clone());
+                    label(
+                        p,
+                        f,
+                        trf!(
+                            "{} · {} · {} anos · {}",
+                            crate::i18n::td(&v.pos),
+                            club,
+                            v.age,
+                            v.nation_name
+                        ),
+                    );
+                });
+            });
+            p.spawn(row(8)).with_children(|p| {
+                badge(p, f, v.overall);
+                browse::watch_button(p, c, f, id, true);
+                status_pill(p, f, &v.status_tag);
+                for t in &v.traits {
+                    pill(p, f, trait_name(t), ui::INFO());
+                }
+            });
+            let meu = v.club.as_ref().map(|k| k.id) == c.my_club().map(|k| k.0);
+            if meu && let Some(n) = v.shirt_number {
+                // story 11.10: a camisa; quem ja a usa fica com a deste
+                let (fila, pede) = c.shirt(id);
+                p.spawn(Node {
+                    flex_wrap: FlexWrap::Wrap,
+                    row_gap: px(6),
+                    ..row(8)
+                })
+                .with_children(|p| {
+                    label(p, f, tr!("Camisa"));
+                    let atual = fila.unwrap_or(n);
+                    if atual > 1 {
+                        button(p, f, Kind::Chip, "-", Action::Shirt(id, atual - 1), None);
+                    }
+                    txt(p, &f.mono, 16.0, ui::TEXT(), atual.to_string());
+                    if atual < 99 {
+                        button(p, f, Kind::Chip, "+", Action::Shirt(id, atual + 1), None);
+                    }
+                    if let Some(q) = pede.filter(|&q| q != atual) {
+                        let t = trf!("Dar a {} (a do setor)", q);
+                        button(p, f, Kind::Secondary, &t, Action::Shirt(id, q), None);
+                    }
+                    if fila.is_some_and(|x| x != n) {
+                        label(p, f, tr!("muda no próximo dia"));
+                    }
+                });
+            }
+            if c.my_club().is_some() {
+                sized_card(p, card_node()).with_children(|p| {
+                    overline(p, f, tr!("Mercado"));
+                    mercado::acoes(p, c, f, id, false);
+                    mercado::aposentar(p, g, c, f, id);
+                });
+            }
+            sized_card(p, card_node()).with_children(|p| {
+                overline(p, f, tr!("Estado"));
+                for (k, x, cor) in [
+                    (tr!("Condição"), v.condition, condition_tone(v.condition)),
+                    (tr!("Moral"), v.morale, tone(v.morale)),
+                    (tr!("Forma"), v.form, tone(v.form)),
+                ] {
+                    p.spawn(spaced(8)).with_children(|p| {
+                        label(p, f, k);
+                        txt(p, &f.mono, 14.0, cor, format!("{x}%"));
+                    });
+                }
+                let media = v
+                    .avg_rating_tenths
+                    .map_or("s/n".into(), |t| ui::decimal(t, 1, 1));
+                kv(
+                    p,
+                    f,
+                    tr!("Média na temporada"),
+                    trf!("{} ({} jogo(s))", media, v.matches_played),
+                );
+                if let Some(b) = &v.potential_band {
+                    let s = match b {
+                        uaifoot_engine::dto::PotentialBandDto::Medio => tr!("Médio"),
+                        uaifoot_engine::dto::PotentialBandDto::Alto => tr!("Alto"),
+                        uaifoot_engine::dto::PotentialBandDto::MuitoAlto => tr!("Muito alto"),
+                    };
+                    kv(p, f, tr!("Potencial"), s.into());
+                }
+            });
+            // frente UP (item 15 da 4.3): os titulos do jogador
+            let titulos = c.player_titles(id);
+            if !titulos.is_empty() {
+                sized_card(p, card_node()).with_children(|p| {
+                    overline(p, f, trf!("Títulos ({})", titulos.len()));
+                    for (ano, comp, clube) in titulos.iter().take(12) {
+                        p.spawn(spaced(8)).with_children(|p| {
+                            p.spawn(row(6)).with_children(|p| {
+                                pill(p, f, ano.to_string(), ui::WARN());
+                                body(p, f, comp.clone());
+                            });
+                            label(p, f, clube.clone());
+                        });
+                    }
+                    if titulos.len() > 12 {
+                        label(p, f, trf!("··· {} no total", titulos.len()));
+                    }
+                });
+            }
+            for grp in &v.attribute_groups {
+                let name = match grp.group {
+                    K::Tecnicos => tr!("Técnicos"),
+                    K::Fisicos => tr!("Físicos"),
+                    K::Mentais => tr!("Mentais"),
+                    K::Goleiro => tr!("Goleiro"),
+                };
+                sized_card(p, card_node()).with_children(|p| {
+                    overline(p, f, name);
+                    for a in &grp.attributes {
+                        p.spawn(spaced(8)).with_children(|p| {
+                            label(p, f, attr_name(&a.key));
+                            txt(p, &f.mono, 14.0, ovr_color(a.value), a.value.to_string());
+                        });
+                    }
+                });
+            }
+        });
     });
 }
