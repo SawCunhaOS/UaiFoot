@@ -209,6 +209,7 @@ pub fn build(p: P, g: &Game, f: &Fonts) {
         help_overlay(p, f);
     }
     confirmar::confirmacao(p, g, f);
+    confirmar::autosave_falhou(p, g, f);
     if g.screen == Screen::Dismissal {
         dia_de_jogo::demissao(p, g, f);
     }

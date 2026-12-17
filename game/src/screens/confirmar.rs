@@ -46,6 +46,9 @@ pub enum Confirmar {
     Obra {
         tipo: uaifoot_core::gestao::estadio::TipoObra,
     },
+    /// 85: o save `slot` não abriu pelo `motivo`; a cópia `.bak` já aberta
+    /// espera em `Game::bak`.
+    AbrirBak { slot: String, motivo: String },
 }
 
 /// O tom da confirmação: a cor do selo, da borda e do botão da ação.
@@ -104,6 +107,13 @@ pub struct Dialogo {
 
 /// Monta a confirmação aberta, se houver.
 pub fn confirmacao(p: P, g: &Game, f: &Fonts) {
+    // 85: abre sem carreira (ou com a anterior ainda aberta)
+    if let Some(Confirmar::AbrirBak { slot, motivo }) = &g.confirmar {
+        if let Some(d) = abrir_bak(g, slot, motivo) {
+            dialogo(p, f, &d);
+        }
+        return;
+    }
     let (Some(c), Some(k)) = (&g.career, &g.confirmar) else {
         return;
     };
@@ -126,6 +136,7 @@ pub fn confirmacao(p: P, g: &Game, f: &Fonts) {
         Confirmar::AceitarEmprego { item, acao } => aceitar_emprego(c, *item, *acao),
         Confirmar::SairSemSalvar => sair_sem_salvar(c),
         Confirmar::Obra { tipo } => obra(c, *tipo),
+        Confirmar::AbrirBak { .. } => None,
     };
     if let Some(d) = d {
         dialogo(p, f, &d);
@@ -1062,6 +1073,84 @@ fn aceitar_emprego(c: &crate::career::Career, item: u32, acao: u8) -> Option<Dia
 }
 
 /// 71d: sair ao título com dias jogados desde o último save.
+/// 85: o save que não abriu, o motivo e a cópia `.bak` íntegra com a data
+/// dela; "Abrir a cópia .bak" (Enter) abre, "Abrir pasta" mostra os arquivos.
+fn abrir_bak(g: &Game, slot: &str, motivo: &str) -> Option<Dialogo> {
+    let bak = g.bak.as_ref()?;
+    let meta = crate::career::list_saves()
+        .into_iter()
+        .find(|s| s.slot == slot)
+        .unwrap_or_default();
+    let data = dd(bak.today());
+    let ano = bak.today().year();
+    let clube = bak.home().club;
+    let cores = clube
+        .as_ref()
+        .map(|c| bak.club_colors(c.id))
+        .or(meta.colors.clone())
+        .unwrap_or_else(|| ("#2563eb".into(), "#ffffff".into()));
+    let (nome, id) = clube.map_or((String::new(), None), |c| (c.name, Some(c.id)));
+    let (sub, perde) = (
+        trf!("{}/{} · confere", data, ano),
+        trf!("Abrir a cópia perde só o que aconteceu depois de {}.", data),
+    );
+    let miolo: Miolo = Box::new(move |p: P, f: &Fonts| {
+        super::sized_card(
+            p,
+            Node {
+                width: Val::Percent(100.0),
+                ..super::card_node()
+            },
+        )
+        .with_children(|p| {
+            p.spawn(Node {
+                justify_content: JustifyContent::SpaceBetween,
+                width: Val::Percent(100.0),
+                ..row(10)
+            })
+            .with_children(|p| {
+                p.spawn(row(10)).with_children(|p| {
+                    ui::crest(p, f, &nome, id, &cores, 36.0);
+                    p.spawn(col(2)).with_children(|p| {
+                        txt(p, &f.bold, 15.0, ui::TEXT(), tr!("Cópia .bak"));
+                        txt(p, &f.regular, 13.0, ui::MUTED(), sub.clone());
+                    });
+                });
+                super::pill(p, f, tr!("íntegra"), ui::ACCENT());
+            });
+            txt(p, &f.regular, 13.0, ui::MUTED(), perde.clone());
+        });
+    });
+    let termos = [meta.club.as_str(), meta.date.as_str()]
+        .iter()
+        .filter(|s| !s.is_empty() && **s != "—")
+        .copied()
+        .collect::<Vec<_>>()
+        .join(" · ");
+    Some(Dialogo {
+        tom: Tom::Perigo,
+        contexto: tr!("Saves").to_uppercase(),
+        titulo: tr!("Não deu para abrir o save").to_owned(),
+        termos,
+        tabela: Some(Tabela {
+            titulo: String::new(),
+            linhas: vec![(tr!("Motivo").to_owned(), motivo.to_owned(), ui::TEXT())],
+            rodape: None,
+        }),
+        miolo: Some(miolo),
+        // a pasta só existe no desktop
+        alternativa: (!cfg!(target_arch = "wasm32")).then(|| {
+            (
+                tr!("Abrir pasta").to_owned(),
+                Action::OpenSavesFolder,
+                Kind::Ghost,
+            )
+        }),
+        acao: (tr!("Abrir a cópia .bak").to_owned(), Some(Action::AbrirBak)),
+        ..Dialogo::default()
+    })
+}
+
 fn sair_sem_salvar(c: &crate::career::Career) -> Option<Dialogo> {
     let hoje = c.today();
     let (termos, perde, sub) = match c.salvo_em {
@@ -1504,5 +1593,102 @@ fn faixa(p: P, f: &Fonts, t: &str) {
             BackgroundColor(ui::WARN()),
         ));
         txt(p, &f.regular, 13.0, ui::TEXT(), t.to_owned());
+    });
+}
+
+/// Tela 84: o aviso do autosave que falhou, no canto de baixo, sem travar o
+/// jogo: o motivo, o último save bom e "Tentar de novo" (F5).
+pub fn autosave_falhou(p: P, g: &Game, f: &Fonts) {
+    let (Some(c), Some(motivo)) = (&g.career, &g.autosave_falhou) else {
+        return;
+    };
+    let celular = phone();
+    p.spawn((
+        Node {
+            position_type: PositionType::Absolute,
+            right: px(if celular { 8 } else { 24 }),
+            left: if celular { px(8) } else { Val::Auto },
+            bottom: px(if celular { 72 } else { 24 }),
+            width: if celular { Val::Auto } else { px(420) },
+            padding: UiRect::all(px(16)),
+            border: UiRect::all(px(1)),
+            border_radius: BorderRadius::all(px(12)),
+            ..col(12)
+        },
+        BackgroundColor(ui::SURFACE()),
+        BorderColor::all(ui::DANGER().with_alpha(0.7)),
+        modal_shadow(),
+        GlobalZIndex(40),
+    ))
+    .with_children(|p| {
+        p.spawn(Node {
+            align_items: AlignItems::Start,
+            ..row(10)
+        })
+        .with_children(|p| {
+            p.spawn((
+                Node {
+                    width: px(24),
+                    height: px(24),
+                    flex_shrink: 0.0,
+                    border: UiRect::all(px(1.5)),
+                    border_radius: BorderRadius::all(px(12)),
+                    justify_content: JustifyContent::Center,
+                    align_items: AlignItems::Center,
+                    ..default()
+                },
+                BackgroundColor(ui::DANGER().with_alpha(0.15)),
+                BorderColor::all(ui::DANGER()),
+            ))
+            .with_children(|p| txt(p, &f.bold, 13.0, ui::DANGER_TEXT(), "!"));
+            p.spawn(col(2)).with_children(|p| {
+                txt(p, &f.bold, 15.0, ui::TEXT(), tr!("O autosave falhou"));
+                txt(p, &f.regular, 13.0, ui::MUTED(), motivo.clone());
+            });
+        });
+        let (bom, depois) = match c.salvo_em {
+            Some(s) => {
+                let dias = c.today().days().saturating_sub(s.days());
+                (
+                    trf!("{} · {} dia(s) de jogo atrás", dd(s), dias),
+                    dd(s),
+                )
+            }
+            None => (tr!("nenhum").to_owned(), tr!("o começo").to_owned()),
+        };
+        p.spawn((
+            Node {
+                justify_content: JustifyContent::SpaceBetween,
+                padding: UiRect::axes(px(10), px(8)),
+                border_radius: BorderRadius::all(px(6)),
+                width: Val::Percent(100.0),
+                ..row(8)
+            },
+            BackgroundColor(ui::ELEVATED()),
+        ))
+        .with_children(|p| {
+            txt(p, &f.regular, 13.0, ui::MUTED(), tr!("Último save bom"));
+            txt(p, &f.bold, 13.0, ui::TEXT(), bom);
+        });
+        txt(
+            p,
+            &f.regular,
+            13.0,
+            ui::MUTED(),
+            trf!(
+                "Avançar continua, mas o que aconteceu depois de {} só fica na memória até um save dar certo.",
+                depois
+            ),
+        );
+        p.spawn(Node {
+            justify_content: JustifyContent::SpaceBetween,
+            width: Val::Percent(100.0),
+            ..row(8)
+        })
+        .with_children(|p| {
+            button(p, f, Kind::Ghost, tr!("Fechar"), Action::FecharAutosave, None);
+            // o F5 já é o "Salvar" da barra; aqui só o clique
+            button(p, f, Kind::Primary, tr!("Tentar de novo"), Action::Save, None);
+        });
     });
 }

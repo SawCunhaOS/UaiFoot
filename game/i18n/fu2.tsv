@@ -136,3 +136,16 @@ soma {} de {}	total {} of {}	suma {} de {}
 todas menos {}	all but {}	todas menos {}
 {} · {} anos	{} · {} years old	{} · {} años
 Mesmo pack + mesma seed + mesmas decisões = o mesmo mundo. Pesa uns {} MiB.	Same pack + same seed + same decisions = the same world. Takes about {} MiB.	Mismo pack + misma seed + mismas decisiones = el mismo mundo. Pesa unos {} MiB.
+Cópia .bak	.bak copy	Copia .bak
+íntegra	intact	íntegra
+Não deu para abrir o save	The save could not be opened	No se pudo abrir la partida
+Motivo	Reason	Motivo
+Abrir a cópia .bak	Open the .bak copy	Abrir la copia .bak
+O autosave falhou	The autosave failed	El autoguardado falló
+o começo	the start	el comienzo
+Último save bom	Last good save	Último guardado bueno
+{}/{} · confere	{}/{} · checks out	{}/{} · coincide
+Abrir a cópia perde só o que aconteceu depois de {}.	Opening the copy loses only what happened after {}.	Abrir la copia pierde solo lo que pasó después del {}.
+{} · {} dia(s) de jogo atrás	{} · {} game day(s) ago	{} · hace {} día(s) de juego
+Avançar continua, mas o que aconteceu depois de {} só fica na memória até um save dar certo.	Advancing still works, but what happened after {} stays only in memory until a save succeeds.	Avanzar sigue, pero lo que pasó después del {} solo queda en memoria hasta que un guardado funcione.
+Aberta a cópia .bak de {}.	Opened the .bak copy from {}.	Abierta la copia .bak del {}.

@@ -1196,6 +1196,33 @@ impl Career {
         })
     }
 
+    /// Abre só o save principal, sem cair na cópia (tela 85: o jogador
+    /// decide se abre a `.bak`).
+    pub fn load_main(slot: &str) -> Res<Self> {
+        let session = read_save(store(), &save_name(slot))?;
+        Ok(Self::aberta(slot, session, false))
+    }
+
+    /// Abre a cópia `.bak` do último save bom (FR-20, tela 85); a próxima
+    /// gravação não a sobrescreve com o principal estragado.
+    pub fn load_bak(slot: &str) -> Res<Self> {
+        let session = read_save(store(), &bak_name(slot))?;
+        Ok(Self::aberta(slot, session, true))
+    }
+
+    fn aberta(slot: &str, session: GameSession, from_bak: bool) -> Self {
+        let session_date = session.sim_state().world.data;
+        Self {
+            session,
+            slot: slot.to_owned(),
+            autosave_err: None,
+            from_bak,
+            salvo_em: Some(session_date),
+            memo: Default::default(),
+            escolha: Default::default(),
+        }
+    }
+
     /// Grava em arquivo temporario e renomeia: um save pela metade nunca
     /// substitui o anterior. Recusado com partida aberta. O `.meta` ao lado
     /// guarda o que a lista de saves mostra sem decodificar o mundo.

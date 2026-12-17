@@ -286,3 +286,46 @@ fn novo_jogo_tecnico_e_resumo_do_prototipo() {
     click!(ui, Action::WizStep(0));
     assert_eq!(ui.g.wizard.step, 0);
 }
+
+/// Tela 85: o save principal estragado não abre calado pela cópia; a
+/// confirmação mostra o motivo e "Abrir a cópia .bak" abre a cópia.
+#[test]
+fn save_estragado_pergunta_antes_de_abrir_a_bak() {
+    let mut ui = assinada(67, "Bak85");
+    // duas gravações: a segunda deixa a primeira na `.bak`
+    click!(ui, Action::Save);
+    click!(ui, Action::Save);
+    let slot = ui.career().slot.clone();
+    crate::career::gravar_arquivo(&format!("{slot}.uaifoot"), b"lixo").expect("gravar");
+    ui.g.career = None;
+    ui.g.handle(Action::LoadSave(slot.clone()));
+    assert!(ui.g.career.is_none(), "abriu a cópia sem perguntar");
+    assert!(matches!(ui.g.confirmar, Some(Confirmar::AbrirBak { .. })));
+    assert!(
+        mostra(&ui, "Não deu para abrir o save"),
+        "{:?}",
+        texts(&ui.g)
+    );
+    assert!(mostra(&ui, "Cópia .bak"));
+    click!(ui, Action::AbrirBak);
+    assert!(ui.g.career.is_some());
+    assert!(ui.g.confirmar.is_none() && ui.g.bak.is_none());
+    // salvar de novo conserta o principal
+    click!(ui, Action::Save);
+    assert!(crate::career::Career::load_main(&slot).is_ok());
+}
+
+/// Tela 84: o autosave que falha vira o aviso no canto, com "Tentar de
+/// novo"; salvar dá certo e o aviso some.
+#[test]
+fn autosave_que_falha_avisa_no_canto() {
+    let mut ui = assinada(68, "Auto84");
+    ui.g.career.as_mut().expect("carreira").autosave_err = Some("disco cheio".into());
+    click!(ui, Action::StepDay);
+    ui.until(20, "o dia virar", |g| g.advancing.is_none() && !g.auto);
+    assert!(mostra(&ui, "O autosave falhou"), "{:?}", texts(&ui.g));
+    assert!(mostra(&ui, "disco cheio"));
+    click!(ui, Action::Save);
+    assert!(ui.g.autosave_falhou.is_none());
+    assert!(!mostra(&ui, "O autosave falhou"));
+}

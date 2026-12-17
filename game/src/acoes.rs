@@ -37,6 +37,8 @@ impl Game {
             inbox_tab: 1,
             inbox_sel: None,
             confirmar: None,
+            bak: None,
+            autosave_falhou: None,
             drawer: None,
             help: false,
             cal_day: 0,
@@ -133,6 +135,26 @@ impl Game {
     }
 
     /// Para onde ir quando nada pede atencao.
+    /// Abre o save do `slot`; estragado, lê a cópia `.bak` e pergunta na
+    /// tela 85 em vez de abrir a cópia calado (FR-20).
+    fn abrir_save(&mut self, slot: String) {
+        match Career::load_main(&slot) {
+            Ok(c) => {
+                self.career = Some(c);
+                self.auto = false;
+                let s = self.rest_screen();
+                self.go(s);
+            }
+            Err(motivo) => match Career::load_bak(&slot) {
+                Ok(b) => {
+                    self.bak = Some(Box::new(b));
+                    self.confirmar = Some(screens::Confirmar::AbrirBak { slot, motivo });
+                }
+                Err(_) => self.fail(trf!("Não deu para abrir o save: {}", motivo)),
+            },
+        }
+    }
+
     fn rest_screen(&self) -> Screen {
         match &self.career {
             Some(c) if c.my_club().is_none() => Screen::Offers,
@@ -485,7 +507,8 @@ impl Game {
         }
         // o dia fechou; o aviso para o automatico e fica ate a proxima acao
         if let Some(e) = autosave {
-            self.fail(trf!("O jogo continua, mas o autosave falhou: {}", e));
+            // tela 84: o aviso fica no canto até salvar ou fechar
+            self.autosave_falhou = Some(e);
         }
         Ok(stop)
     }
@@ -611,8 +634,13 @@ impl Game {
             self.inbox_sel = Some(screens::cota_sel(*cota));
         }
         // 70 a 73b: qualquer clique fora do proprio dialogo fecha a confirmacao
-        if !matches!(a, Action::Confirmar(Some(_)) | Action::Noop) {
+        if !matches!(
+            a,
+            Action::Confirmar(Some(_)) | Action::Noop | Action::AbrirBak | Action::OpenSavesFolder
+        ) {
             self.confirmar = None;
+            // 85: fechar sem abrir descarta a cópia lida
+            self.bak = None;
         }
         match a {
             Action::NewGame
@@ -653,7 +681,9 @@ impl Game {
             | Action::Quit
             | Action::SaveAndExit
             | Action::AskExit
-            | Action::ExitNoSave => self.act_saves(a),
+            | Action::ExitNoSave
+            | Action::AbrirBak
+            | Action::FecharAutosave => self.act_saves(a),
             Action::ChooseClub(..)
             | Action::Accept(..)
             | Action::Negotiate(..)
@@ -1050,6 +1080,9 @@ impl Game {
             Action::Save => {
                 if let Some(c) = &mut self.career {
                     let r = c.save();
+                    if r.is_ok() {
+                        self.autosave_falhou = None;
+                    }
                     self.done(r, tr!("Carreira salva."));
                 }
             }
@@ -1060,14 +1093,19 @@ impl Game {
                 {
                     return self.fail(trf!("Salve a carreira atual primeiro: {}", e));
                 }
-                match Career::load(&slot) {
-                    Ok(c) => {
-                        self.career = Some(c);
-                        self.auto = false;
-                        let s = self.rest_screen();
-                        self.go(s);
-                    }
-                    Err(e) => self.fail(trf!("Não deu para abrir o save: {}", e)),
+                self.abrir_save(slot);
+            }
+            Action::FecharAutosave => self.autosave_falhou = None,
+            Action::AbrirBak => {
+                self.confirmar = None;
+                if let Some(c) = self.bak.take() {
+                    let quando = c.date();
+                    self.career = Some(*c);
+                    self.auto = false;
+                    let s = self.rest_screen();
+                    self.go(s);
+                    self.toast =
+                        Some((trf!("Aberta a cópia .bak de {}.", quando), TOAST_INFO_SECS));
                 }
             }
             Action::AskDelete(slot) => self.confirm_delete = Some(slot),
@@ -1096,17 +1134,9 @@ impl Game {
                 Ok(None) => {}
                 Err(e) => self.fail(e),
             },
-            Action::Continue => match career::list_saves()
-                .first()
-                .ok_or_else(|| tr!("nenhum save").to_owned())
-                .and_then(|s| Career::load(&s.slot))
-            {
-                Ok(c) => {
-                    self.career = Some(c);
-                    let s = self.rest_screen();
-                    self.go(s);
-                }
-                Err(e) => self.fail(trf!("Não deu para abrir o save: {}", e)),
+            Action::Continue => match career::list_saves().first() {
+                Some(s) => self.abrir_save(s.slot.clone()),
+                None => self.fail(trf!("Não deu para abrir o save: {}", tr!("nenhum save"))),
             },
             Action::Quit => self.quit = true,
             Action::AskExit if self.career.as_ref().is_some_and(Career::unsaved) => {
@@ -1608,7 +1638,7 @@ impl Game {
                 self.up.camisa = None;
                 self.up.banco = None;
                 if let Some(Err(e)) = self.career.as_mut().map(Career::save) {
-                    self.fail(trf!("O jogo continua, mas o autosave falhou: {}", e));
+                    self.autosave_falhou = Some(e);
                 }
                 match self.live.transition.take() {
                     Some(AdvanceTransitionDto::SeasonEnd) => self.go(Screen::SeasonEnd),

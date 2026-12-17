@@ -115,6 +115,10 @@ pub enum Action {
     AskExit,
     /// 71d: sai ao título sem gravar.
     ExitNoSave,
+    /// Tela 85: abre a cópia `.bak` que espera em `Game::bak`.
+    AbrirBak,
+    /// Tela 84: fecha o aviso do autosave que falhou.
+    FecharAutosave,
     Accept(u32),
     /// Abre o dialogo que confirma a proposta.
     AskAccept(u32),
@@ -763,6 +767,13 @@ pub struct Game {
     pub inbox_sel: Option<screens::InboxSel>,
     /// Telas 70 a 73b: a confirmação aberta.
     pub confirmar: Option<screens::Confirmar>,
+    /// Tela 85: a cópia `.bak` já aberta, à espera de "Abrir a cópia .bak"
+    /// (o principal estava estragado).
+    // ponytail: a cópia fica na memória ao lado da carreira aberta até a
+    // resposta; ler de novo no clique se a memória da web apertar
+    pub bak: Option<Box<crate::career::Career>>,
+    /// Tela 84: o motivo do último autosave que falhou, até salvar ou fechar.
+    pub autosave_falhou: Option<String>,
     /// Jogador com a ficha aberta.
     pub drawer: Option<u32>,
     pub help: bool,
