@@ -2,7 +2,7 @@
 //!
 //! Cada tipo recebe IDs a partir de 0, na ordem do `id` textual.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use uaifoot_core::{
     Arena, Club, ClubId, Coach, CoachId, Competition, CompetitionId, Date, EntityId,
@@ -276,6 +276,7 @@ fn index(manifest: PackManifest, records: Records) -> Result<Pack, PackError> {
             rivais: clube.rivais,
             fundacao: clube.fundacao,
             titulos: clube.titulos,
+            so_continental: clube.so_continental,
         };
         insert(&mut clubes, ClubId(n), loaded)?;
     }
@@ -510,6 +511,13 @@ fn world(pack: Pack, seed: u64, data: Date, modo: ModoJogo) -> Result<World, Pac
         .iter()
         .map(|(id, c)| (c.id.clone(), id))
         .collect();
+    // frente SD: os clubes reais so das continentais entram com os gerados
+    let clubes_estrangeiros: BTreeSet<ClubId> = pack
+        .clubes
+        .iter()
+        .filter(|(_, c)| c.so_continental)
+        .map(|(id, _)| id)
+        .collect();
     let mut clubes = Arena::new();
     for (id, c) in pack.clubes.iter() {
         let club = Club {
@@ -622,7 +630,7 @@ fn world(pack: Pack, seed: u64, data: Date, modo: ModoJogo) -> Result<World, Pac
         dia_aberto: None,
         patrimonio: Default::default(),
         recordes: Default::default(),
-        clubes_estrangeiros: Default::default(),
+        clubes_estrangeiros,
         premiacoes: Default::default(),
         historico_carreira: Default::default(),
         gestao: Default::default(),

@@ -1052,6 +1052,23 @@ fn check_references(r: &Records) -> Result<(), PackError> {
             .iter()
             .flat_map(|u| [&u.camisa, &u.calcao, &u.meiao]);
         check_colors(&path, id, pair(&clube.cores).into_iter().chain(kits))?;
+        // frente SD: o clube so das continentais precisa de uma
+        // confederacao, que diz em quais ele joga
+        if clube.so_continental
+            && r.selecoes.get(&clube.pais).is_some_and(|s| {
+                s.geracao
+                    .as_ref()
+                    .map(|g| g.confederacao)
+                    .or(s.confederacao)
+                    .is_none()
+            })
+        {
+            return Err(invalid(
+                &path,
+                id,
+                "clube so continental sem confederacao no pais",
+            ));
+        }
 
         let tecnico = &clube.tecnico;
         if !(1..=20).contains(&tecnico.tatica) {
@@ -1102,6 +1119,7 @@ fn check_references(r: &Records) -> Result<(), PackError> {
             }
             if !selecao {
                 check_ref(&r.clubes, "clube", &path, id, clube)?;
+                so_de_liga(r, &path, clube)?;
             }
             unique(&mut seen, "participante", &path, clube)?;
         }
@@ -1115,11 +1133,13 @@ fn check_references(r: &Records) -> Result<(), PackError> {
     let mut seen = BTreeSet::new();
     for id in &r.calendario.ranking_cbf {
         check_ref(&r.clubes, "clube", CALENDAR_PATH, "ranking_cbf", id)?;
+        so_de_liga(r, CALENDAR_PATH, id)?;
         unique(&mut seen, "clube no ranking", CALENDAR_PATH, id)?;
     }
     seen.clear();
     for id in &r.calendario.conmebol {
         check_ref(&r.clubes, "clube", CALENDAR_PATH, "conmebol", id)?;
+        so_de_liga(r, CALENDAR_PATH, id)?;
         unique(&mut seen, "clube na conmebol", CALENDAR_PATH, id)?;
     }
     seen.clear();
@@ -1157,6 +1177,19 @@ fn check_references(r: &Records) -> Result<(), PackError> {
                 });
             }
         }
+    }
+    Ok(())
+}
+
+/// Frente SD: o clube `so_continental` entra nas continentais pela
+/// classificacao dos estrangeiros, nunca como participante nem no ranking.
+fn so_de_liga(r: &Records, path: &str, clube: &str) -> Result<(), PackError> {
+    if r.clubes.get(clube).is_some_and(|c| c.so_continental) {
+        return Err(invalid(
+            path,
+            clube,
+            "clube so continental listado como participante",
+        ));
     }
     Ok(())
 }

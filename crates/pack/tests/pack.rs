@@ -2748,3 +2748,100 @@ fn entradas_emprestadas_e_mundo_sem_pngs_iguais_aos_copiados() -> TestResult {
     assert_eq!(instantiate_sim_state(&bytes, 9, opcoes)?, do_pack);
     Ok(())
 }
+
+/// Frente SD: `data/sample` com um clube real so das continentais da
+/// Argental, copia do `bassu-sp` com ids proprios.
+fn sample_com_clube_continental() -> Result<Files, Box<dyn Error>> {
+    let mut files = pack_dir("sample")?;
+    let mut club: Value =
+        serde_json::from_slice(files.get("clubes/bassu-sp.json").ok_or("sem clube")?)?;
+    club["id"] = json!("real-argental");
+    club["pais"] = json!("argental");
+    club["estado"] = Value::Null;
+    club["rivais"] = json!([]);
+    club["so_continental"] = json!(true);
+    club["tecnico"]["id"] = json!("tec-real-argental");
+    for lista in ["profissionais", "juniores"] {
+        for j in array(&mut club, lista)? {
+            let id = format!("real-{}", j["id"].as_str().ok_or("sem id")?);
+            j["id"] = json!(id);
+        }
+    }
+    files.insert(
+        "clubes/real-argental.json".to_owned(),
+        serde_json::to_vec(&club)?,
+    );
+    Ok(files)
+}
+
+/// Frente SD: o clube `so_continental` entra nos estrangeiros do mundo e
+/// toma a vaga de um gerado da confederacao, sem mudar o total.
+#[test]
+fn clube_so_continental_toma_a_vaga_de_um_gerado() -> TestResult {
+    let options = || FixedSaveOptions {
+        pack_id: String::new(),
+        seed: 0,
+        modo: ModoJogo::Carreira,
+        selecao_alvo: None,
+    };
+    let conmebol = |w: &uaifoot_core::World| {
+        w.clubes_estrangeiros
+            .iter()
+            .filter(|&&c| {
+                w.clubes.get(c).is_ok_and(|k| {
+                    w.selecoes.get(k.pais).is_ok_and(|s| {
+                        s.confederacao == Some(uaifoot_rules::Confederation::Conmebol)
+                    })
+                })
+            })
+            .count()
+    };
+    let (bytes, _) = build(&pack_dir("sample")?)?;
+    let antes = instantiate_sim_state(&bytes, 0, options())?.world;
+    let (bytes, _) = build(&sample_com_clube_continental()?)?;
+    let depois = instantiate_sim_state(&bytes, 0, options())?.world;
+    let real = depois
+        .clubes
+        .iter()
+        .find(|(_, c)| {
+            c.origem
+                .as_ref()
+                .is_some_and(|o| o.as_str() == "real-argental")
+        })
+        .map(|(id, _)| id)
+        .ok_or("sem o clube real")?;
+    assert!(depois.clubes_estrangeiros.contains(&real));
+    assert_eq!(conmebol(&depois), conmebol(&antes));
+
+    // so o Brasil ativo: o clube real fica, como os gerados
+    let brasil = depois
+        .selecoes
+        .iter()
+        .find(|(_, s)| s.origem.as_ref().is_some_and(|o| o.as_str() == "brasil"))
+        .map(|(id, _)| id)
+        .ok_or("sem o brasil")?;
+    let recorte = uaifoot_core::Recorte {
+        paises_ativos: vec![brasil],
+        ..Default::default()
+    };
+    let so_brasil = uaifoot_pack::instantiate_recortado(&bytes, 0, options(), &recorte)?.world;
+    assert!(so_brasil.clubes.iter().any(|(_, c)| {
+        c.origem
+            .as_ref()
+            .is_some_and(|o| o.as_str() == "real-argental")
+    }));
+    Ok(())
+}
+
+/// Frente SD: o clube `so_continental` nao pode ser participante.
+#[test]
+fn clube_so_continental_nao_e_participante() -> TestResult {
+    let mut files = pack_dir("sample")?;
+    let path = "clubes/bassu-sp.json";
+    let mut club: Value = serde_json::from_slice(files.get(path).ok_or("sem clube")?)?;
+    club["so_continental"] = json!(true);
+    files.insert(path.to_owned(), serde_json::to_vec(&club)?);
+    let error = rejected(&files)?;
+    assert!(error.to_string().contains("so continental"), "{error}");
+    Ok(())
+}

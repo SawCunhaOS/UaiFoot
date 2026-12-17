@@ -876,10 +876,10 @@ fn sem_contrato_fica_fora_do_pack() -> Result<()> {
 }
 
 /// Frente DP: com `--countries BRA`, a Libertadores tem o tamanho do pack
-/// com todos os paises (BRA e ARG: 8 vagas) e a Argentina, fora do recorte,
-/// gera os clubes das vagas que o Brasil nao enche.
+/// com todos os paises (BRA e ARG: 8 vagas) e as vagas que o Brasil nao
+/// enche vao aos clubes reais da Argentina, fora do recorte, e aos gerados.
 #[test]
-fn recorte_completa_a_continental_com_gerados() -> Result<()> {
+fn recorte_completa_a_continental_com_reais_e_gerados() -> Result<()> {
     const ARG: i32 = 3;
     let dir = workdir("recorte-continental")?;
     let base = write_base(&dir)?;
@@ -928,9 +928,23 @@ fn recorte_completa_a_continental_com_gerados() -> Result<()> {
         .iter()
         .find(|(_, s)| s.id == "arg")
         .context("selecao arg")?;
+    // frente SD: os 4 clubes reais da Argentina na base tomam 4 das 8
+    // vagas, so das continentais; a selecao gera as outras 4
     let gera = arg.geracao.as_ref().map_or(0, |g| g.clubes);
-    ensure!(gera == 8, "arg gera {gera} clubes");
-    ensure!(pack.clubes.iter().all(|(_, c)| c.pais != arg_id));
+    ensure!(gera == 4, "arg gera {gera} clubes");
+    let reais: Vec<_> = pack
+        .clubes
+        .iter()
+        .filter(|(_, c)| c.pais == arg_id)
+        .collect();
+    ensure!(reais.len() == 4, "{} clubes reais da arg", reais.len());
+    ensure!(reais.iter().all(|(_, c)| c.so_continental));
+    ensure!(
+        pack.clubes
+            .iter()
+            .filter(|(_, c)| c.so_continental)
+            .all(|(_, c)| c.pais == arg_id)
+    );
     Ok(())
 }
 

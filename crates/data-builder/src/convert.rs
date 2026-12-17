@@ -154,7 +154,7 @@ pub fn convert_to_pack(
             divisao[i] = ultima + 1;
         }
     }
-    let forca_pais: BTreeMap<i32, i32> = by_country
+    let mut forca_pais: BTreeMap<i32, i32> = by_country
         .keys()
         .map(|&p| (p, country_strength(dataset, p)))
         .collect();
@@ -165,7 +165,22 @@ pub fn convert_to_pack(
         .map(|c| c.id);
 
     let forca_selecao = forca_das_selecoes(dataset);
-    let estrangeiros = estrangeiros_do_recorte(dataset, &selected_country_ids, &forca_selecao);
+    let mut estrangeiros = estrangeiros_do_recorte(dataset, &selected_country_ids, &forca_selecao);
+    // frente SD: as vagas das continentais vao aos clubes reais da base, os
+    // mais fortes de cada pais, no fim da lista (fora das divisoes); a
+    // selecao so gera os que a base nao tem
+    let de_liga = selected_teams.len();
+    for (&pais, n) in &mut estrangeiros.clubes {
+        let reais = clubes_continentais(dataset, pais, usize::from(*n));
+        *n -= u16::try_from(reais.len()).unwrap_or(*n);
+        selected_teams.extend(reais);
+    }
+    divisao.resize(selected_teams.len(), 1);
+    for t in &selected_teams[de_liga..] {
+        forca_pais
+            .entry(t.pais)
+            .or_insert_with(|| country_strength(dataset, t.pais));
+    }
 
     // Coleta todos os IDs de paises referenciados (clubes, tecnicos, jogadores
     // e os paises que geram clubes para as continentais).
@@ -407,6 +422,7 @@ pub fn convert_to_pack(
             // reais trazem a fundacao
             fundacao: team.fundacao,
             titulos: Vec::new(),
+            so_continental: idx >= de_liga,
         };
         fichas.push((
             clube.id.clone(),
@@ -1267,7 +1283,8 @@ struct Estrangeiros {
     /// `id` base da copa -> `(clubes, from_rank)`: o tamanho que ela teria
     /// com todos os paises e de onde comecam os gerados que ela pede.
     copas: BTreeMap<&'static str, (u16, u16)>,
-    /// `pais` do Brasfoot -> clubes que a selecao gera (`geracao.clubes`).
+    /// `pais` do Brasfoot -> clubes que ele cede as continentais (reais da
+    /// base e, depois, os que a selecao gera em `geracao.clubes`).
     clubes: BTreeMap<i32, u16>,
 }
 
@@ -1275,9 +1292,11 @@ struct Estrangeiros {
 /// continentais tinham so os clubes das ligas escolhidas: a Libertadores do
 /// `brasfoot-bra` era um mata-mata de 4 brasileiros. Cada copa de uma
 /// confederacao com pais escolhido fica do tamanho que teria com todos os
-/// paises da base, e as vagas que as ligas escolhidas nao enchem vao a clubes
-/// gerados pelo `new_game` nos outros paises da confederacao com liga de
-/// elite na base, em rodizio do mais forte para o mais fraco.
+/// paises da base, e as vagas que as ligas escolhidas nao enchem vao aos
+/// outros paises da confederacao com liga de elite na base, em rodizio do
+/// mais forte para o mais fraco. Frente SD: cada pais preenche a sua parte
+/// com os clubes reais mais fortes da base (`so_continental` no pack) e a
+/// selecao gera so os que faltarem.
 ///
 /// Cada copa tira os gerados de uma faixa propria (`from_rank`), depois da
 /// anterior da mesma confederacao. O core gera `from_rank - 1 + clubes` por
@@ -1357,6 +1376,21 @@ fn estrangeiros_do_recorte(
         }
     }
     out
+}
+
+/// Frente SD: os `n` clubes mais fortes do `pais` na base (nivel,
+/// reputacao e `file_ref`, a ordem das divisoes), para as vagas
+/// continentais do pack com recorte.
+fn clubes_continentais(dataset: &BrasfootDataset, pais: i32, n: usize) -> Vec<&BfTeam> {
+    let mut times: Vec<&BfTeam> = dataset.teams.iter().filter(|t| t.pais == pais).collect();
+    times.sort_by(|a, b| {
+        b.nivel
+            .cmp(&a.nivel)
+            .then_with(|| b.reputacao.cmp(&a.reputacao))
+            .then_with(|| a.file_ref.cmp(&b.file_ref))
+    });
+    times.truncate(n);
+    times
 }
 
 /// Forca do pais, `0..=10`, propria do UaiFoot: o tamanho da piramide na base
