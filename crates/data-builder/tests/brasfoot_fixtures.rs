@@ -373,9 +373,11 @@ fn write_base(dir: &Path) -> Result<PathBuf> {
     )?;
 
     const NOMES: [&str; 8] = [
-        "Atletico Ficticio",
-        "Cruzeiro Ficticio",
+        // frente RV: os nomes do clássico mineiro (os dois de MG) casam com a
+        // tabela de clássicos curados
+        "Atlético Mineiro",
         "Santos Ficticio",
+        "Cruzeiro",
         "Gremio Ficticio",
         "Bahia Ficticio",
         "Ceara Ficticio",
@@ -660,8 +662,22 @@ fn importa_valida_e_aplica_patch() -> Result<()> {
     let clubes = files.keys().filter(|k| k.starts_with("clubes/")).count();
     ensure!(clubes == 13, "clubes: {clubes}");
 
-    // I7: `tid` vira id estavel; repetido ou 0 cai na sequencia
+    // frente RV: o clássico curado vira `rivais` dos dois lados, e o par da
+    // tabela sem clube no pack sai como aviso no resumo
     let bra1 = club_json(&files, "bra1")?;
+    ensure!(
+        bra1["rivais"] == serde_json::json!(["bra3"]),
+        "{}",
+        bra1["rivais"]
+    );
+    ensure!(club_json(&files, "bra3")?["rivais"] == serde_json::json!(["bra1"]));
+    ensure!(out.contains("Classicos:          1 casados"), "{out}");
+    ensure!(
+        out.contains("Flamengo x Fluminense: \"Flamengo\" não achado"),
+        "{out}"
+    );
+
+    // I7: `tid` vira id estavel; repetido ou 0 cai na sequencia
     ensure!(find_player(&bra1, "bf101").is_some(), "bf101 ausente");
     let repetido = club_json(&files, "tid-repetido")?;
     ensure!(
@@ -1188,16 +1204,25 @@ fn csv_ida_e_volta() -> Result<()> {
     Ok(())
 }
 
-/// Base real do usuario: `UAIFOOT_BRASFOOT_DIR=~/Downloads/AP cargo test -p
-/// data-builder --test brasfoot_fixtures -- --ignored base_real`.
+/// Base real do usuario: `UAIFOOT_BRASFOOT_DIR=~/Downloads/Brasfoot/AP cargo
+/// test -p data-builder --test brasfoot_fixtures -- --ignored base_real`.
+/// `UAIFOOT_BRASFOOT_PAISES=""` importa todos os países. `UAIFOOT_PACK_OUT`
+/// grava o pack fora do `target/` (ex.:
+/// `~/Downloads/Brasfoot/uaipacks/brasfoot-bra.uaipack`). Frente RV: com o
+/// Brasil, os classicos casados e os de fora saem no resumo; quase todos os
+/// do Brasil tem de casar.
 #[test]
 #[ignore = "precisa de uma instalacao do Brasfoot em UAIFOOT_BRASFOOT_DIR"]
+#[allow(clippy::print_stderr)]
 fn base_real_do_usuario() -> Result<()> {
     let input = std::env::var("UAIFOOT_BRASFOOT_DIR").context("defina UAIFOOT_BRASFOOT_DIR")?;
     let paises = std::env::var("UAIFOOT_BRASFOOT_PAISES").unwrap_or_else(|_| "BRA".to_owned());
-    let out = workdir("real")?.join("real.uaipack");
+    let out = match std::env::var("UAIFOOT_PACK_OUT") {
+        Ok(p) => PathBuf::from(p),
+        Err(_) => workdir("real")?.join("real.uaipack"),
+    };
     data_builder(&["inspect", "--input", &input])?;
-    data_builder(&[
+    let resumo = data_builder(&[
         "brasfoot",
         "--input",
         &input,
@@ -1208,5 +1233,13 @@ fn base_real_do_usuario() -> Result<()> {
         "--no-assets",
     ])?;
     load_bytes(&fs::read(&out)?)?;
+    let classicos: Vec<&str> = resumo
+        .lines()
+        .skip_while(|l| !l.contains("Classicos:"))
+        .take_while(|l| !l.contains("Arquivos ignorados"))
+        .collect();
+    eprintln!("{}", classicos.join("\n"));
+    let fora_do_brasil = classicos.iter().filter(|l| l.contains("(BRA/")).count();
+    ensure!(fora_do_brasil <= 4, "{}", classicos.join("\n"));
     Ok(())
 }
