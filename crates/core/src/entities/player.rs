@@ -5,8 +5,8 @@ use uaifoot_rules::{Attribute, Familiarity, PlayerRulesDef, Position, TraitId};
 
 use crate::{Date, NameId, NationId, Slug};
 
-/// Setor de campo.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+/// Setor de campo; a ordem e a da declaracao (chave dos indices por setor).
+#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
 pub enum Setor {
     Goleiro,
     Defesa,

@@ -4,6 +4,7 @@
 //! viram amistosos.
 
 use std::cmp::Reverse;
+use std::collections::BTreeMap;
 
 use uaifoot_rules::{Familiarity, FifaWindow};
 
@@ -45,6 +46,8 @@ pub fn register_national_teams(
         .iter()
         .next()
         .ok_or(CoreError::InvalidRange)?;
+    // os jogadores nao mudam no laco: um ranking so para todas as selecoes
+    let ranking = ranking(world, |_| true);
     for def in ordenadas {
         let nacao = world.selecoes.get(def.nacao)?.clone();
         let mut rng = SeedTree::stream(
@@ -91,7 +94,7 @@ pub fn register_national_teams(
             .checked_add(1)
             .ok_or(CoreError::InvalidRange)?;
 
-        let profissionais = elenco(world, def.nacao);
+        let profissionais = elenco(&ranking, def.nacao);
         let club = Club {
             origem: nacao.origem.clone(),
             nome: nacao.nome,
@@ -125,38 +128,50 @@ pub fn register_national_teams(
     Ok(())
 }
 
+/// Os atletas em atividade com posicao natural, por `(nacao, setor)`, do mais
+/// forte ao mais fraco; empate, o menor ID.
+type Ranking = BTreeMap<(crate::NationId, crate::Setor), Vec<PlayerId>>;
+
 /// Os melhores da nacao em cada setor, ate a cota; empate, o menor ID.
-fn elenco(world: &World, nacao: crate::NationId) -> Vec<PlayerId> {
+fn elenco(ranking: &Ranking, nacao: crate::NationId) -> Vec<PlayerId> {
     let mut escolhidos = Vec::new();
     for (n, &(setor, _)) in SETORES.iter().enumerate() {
-        escolhidos.extend(candidatos(world, nacao, setor).take(COTA[n] as usize));
+        let ids = ranking.get(&(nacao, setor)).map_or(&[][..], Vec::as_slice);
+        escolhidos.extend(ids.iter().take(COTA[n] as usize));
     }
     escolhidos.sort();
     escolhidos
 }
 
-/// Os atletas em atividade da nacao com posicao natural no `setor`, do mais
-/// forte ao mais fraco; empate, o menor ID.
-fn candidatos(
-    world: &World,
-    nacao: crate::NationId,
-    setor: crate::Setor,
-) -> impl Iterator<Item = PlayerId> {
-    let mut candidatos: Vec<(Reverse<u16>, PlayerId)> = world
-        .jogadores
-        .iter()
-        .filter(|(_, p)| p.pais == nacao && !p.aposentado && p.setor() == Some(setor))
-        .filter_map(|(id, p)| {
-            let (&posicao, _) = p
-                .posicoes
-                .iter()
-                .find(|&(_, &f)| f == Familiarity::Natural)?;
-            let forca = forca_efetiva_posicao(p, posicao, &world.regras_jogadores);
-            Some((Reverse(forca), id))
+/// O [`Ranking`] dos atletas que passam em `filtro`, numa so varredura dos
+/// jogadores: com 291 mil atletas no pack full, varrer o mundo por selecao e
+/// setor era o grosso do `register_national_teams`.
+fn ranking(world: &World, filtro: impl Fn(&crate::Player) -> bool) -> Ranking {
+    let mut grupos: BTreeMap<_, Vec<(Reverse<u16>, PlayerId)>> = BTreeMap::new();
+    for (id, p) in world.jogadores.iter() {
+        if p.aposentado || !filtro(p) {
+            continue;
+        }
+        let Some(setor) = p.setor() else {
+            continue;
+        };
+        let Some((&posicao, _)) = p.posicoes.iter().find(|&(_, &f)| f == Familiarity::Natural)
+        else {
+            continue;
+        };
+        let forca = forca_efetiva_posicao(p, posicao, &world.regras_jogadores);
+        grupos
+            .entry((p.pais, setor))
+            .or_default()
+            .push((Reverse(forca), id));
+    }
+    grupos
+        .into_iter()
+        .map(|(chave, mut v)| {
+            v.sort();
+            (chave, v.into_iter().map(|(_, id)| id).collect())
         })
-        .collect();
-    candidatos.sort();
-    candidatos.into_iter().map(|(_, id)| id)
+        .collect()
 }
 
 /// Quem entra no elenco da selecao `nacao` no lugar de um atleta do `setor`
@@ -169,7 +184,10 @@ pub(crate) fn substituto(
     setor: crate::Setor,
     elenco: &[PlayerId],
 ) -> Option<PlayerId> {
-    candidatos(world, nacao, setor).find(|id| !elenco.contains(id))
+    ranking(world, |p| p.pais == nacao && p.setor() == Some(setor))
+        .remove(&(nacao, setor))?
+        .into_iter()
+        .find(|id| !elenco.contains(id))
 }
 
 /// Os `Create` dos amistosos da `window` na temporada do mundo: as selecoes
@@ -258,5 +276,79 @@ pub fn limite_de_trocas(tipo: TipoPartida) -> crate::LimiteTrocas {
         TipoPartida::AmistosoSelecao => crate::LimiteTrocas::AmistosoSelecao,
         TipoPartida::AmistosoSelecaoComAcordo => crate::LimiteTrocas::AmistosoSelecaoComAcordo,
         _ => crate::LimiteTrocas::Oficial,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::match_sim::tests::world;
+    use crate::{NationId, Setor};
+    use uaifoot_rules::Position;
+
+    /// A varredura de antes do indice, so para comparar.
+    fn candidatos_antigos(world: &World, nacao: NationId, setor: Setor) -> Vec<PlayerId> {
+        let mut v: Vec<(Reverse<u16>, PlayerId)> = world
+            .jogadores
+            .iter()
+            .filter(|(_, p)| p.pais == nacao && !p.aposentado && p.setor() == Some(setor))
+            .filter_map(|(id, p)| {
+                let (&posicao, _) = p
+                    .posicoes
+                    .iter()
+                    .find(|&(_, &f)| f == Familiarity::Natural)?;
+                Some((
+                    Reverse(forca_efetiva_posicao(p, posicao, &world.regras_jogadores)),
+                    id,
+                ))
+            })
+            .collect();
+        v.sort();
+        v.into_iter().map(|(_, id)| id).collect()
+    }
+
+    /// Tres nacoes, os quatro setores, aposentados, atletas sem posicao
+    /// natural e forcas repetidas (desempate pelo ID).
+    fn mundo_misturado() -> Result<World, CoreError> {
+        let mut w = world()?;
+        let ids: Vec<PlayerId> = w.jogadores.iter().map(|(id, _)| id).collect();
+        for (i, id) in ids.into_iter().enumerate() {
+            let p = w.jogadores.get_mut(id)?;
+            p.pais = NationId(u32::try_from(i % 3).map_err(|_| CoreError::InvalidRange)?);
+            p.aposentado = i % 7 == 0;
+            p.atributos.tecnicos.passe =
+                u8::try_from(40 + i % 5).map_err(|_| CoreError::InvalidRange)?;
+            let posicao = [Position::Gol, Position::Zag, Position::Mc, Position::Ca][i % 4];
+            let f = if i % 11 == 0 {
+                Familiarity::Adaptado
+            } else {
+                Familiarity::Natural
+            };
+            p.posicoes = [(posicao, f)].into();
+        }
+        Ok(w)
+    }
+
+    #[test]
+    fn o_indice_ordena_como_a_varredura_antiga() -> Result<(), CoreError> {
+        let w = mundo_misturado()?;
+        let indice = ranking(&w, |_| true);
+        for n in 0..3 {
+            for &(setor, _) in &SETORES {
+                let antigo = candidatos_antigos(&w, NationId(n), setor);
+                let novo = indice
+                    .get(&(NationId(n), setor))
+                    .cloned()
+                    .unwrap_or_default();
+                assert_eq!(novo, antigo, "nacao {n} setor {setor:?}");
+                // o substituto pula quem ja esta no elenco
+                let elenco: Vec<PlayerId> = antigo.iter().take(2).copied().collect();
+                assert_eq!(
+                    substituto(&w, NationId(n), setor, &elenco),
+                    antigo.get(2).copied()
+                );
+            }
+        }
+        Ok(())
     }
 }

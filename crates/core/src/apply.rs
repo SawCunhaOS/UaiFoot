@@ -17,7 +17,7 @@ use crate::{
     salario_de, termos_de, validar_ficha, validar_vinculo,
 };
 use crate::{
-    Chave, ClubId, Coach, CoachId, Command, CompetitionId, Confronto, CoreError, EntityId,
+    Chave, Club, ClubId, Coach, CoachId, Command, CompetitionId, Confronto, CoreError, EntityId,
     EventPriority, FaseId, FullSeasonHistory, GameEventKind, InboxItemId, InboxKind, InboxOptionId,
     InboxStatus, Liga, MatchId, NewEntity, OpcaoAjustavel, OrderKey, PlayerId, Ref, StadiumId,
     Sumula, SystemTag, TmpRef, UserCommand, VagasContinentais, World,
@@ -148,6 +148,41 @@ pub fn apply(world: &mut World, command: Command) -> Result<Applied, CoreError> 
 /// Jogadores e clubes: estado fisico e disciplinar, evolucao, aposentadoria,
 /// regens, juniores, notas, escalacao, camisas, estadio e publico.
 /// So recebe os comandos do grupo ([`apply`] filtra).
+/// Os clubes (em ordem de `ClubId`) cujo elenco ou base cita `jogador`. O
+/// clube vem do contrato e as selecoes, que nao assinam contrato, de uma
+/// olhada no campo `selecao`: varrer os elencos de todos os clubes custava
+/// caro no pack full (milhares de clubes por aposentadoria). Sem contrato, ou
+/// com contrato de um clube que nao o tem no elenco (regen recem-criado, venda
+/// antes do `sem_contrato` do mercado), cai na varredura antiga.
+// ponytail: supoe que o atleta com contrato valido nao esta em outro elenco
+// de clube; vale enquanto so `transferir`/`vender`/`CriarRegen` mexem nos elencos
+fn clubes_do_jogador(world: &World, jogador: PlayerId) -> Vec<ClubId> {
+    let no_elenco = |c: &Club| c.profissionais.contains(&jogador) || c.juniores.contains(&jogador);
+    let contratado = world
+        .mercado
+        .contratos
+        .get(&jogador)
+        .map(|k| k.clube)
+        .filter(|&id| world.clubes.get(id).is_ok_and(no_elenco));
+    let Some(contratado) = contratado else {
+        return world
+            .clubes
+            .iter()
+            .filter(|(_, c)| no_elenco(c))
+            .map(|(id, _)| id)
+            .collect();
+    };
+    let mut clubes: Vec<ClubId> = world
+        .clubes
+        .iter()
+        .filter(|(id, c)| *id != contratado && c.selecao.is_some() && no_elenco(c))
+        .map(|(id, _)| id)
+        .collect();
+    clubes.push(contratado);
+    clubes.sort_unstable();
+    clubes
+}
+
 fn aplicar_elenco(world: &mut World, command: Command) -> Result<Applied, CoreError> {
     match command {
         Command::DeltaMoral { jogador, delta } => {
@@ -225,17 +260,10 @@ fn aplicar_elenco(world: &mut World, command: Command) -> Result<Applied, CoreEr
         Command::AposentarJogador { jogador } => {
             let setor = world.jogadores.get(jogador)?.setor();
             world.jogadores.get_mut(jogador)?.aposentado = true;
+            let clubes = clubes_do_jogador(world, jogador);
             // aposentado nao segue na folha nem na lista de livres
             world.mercado.contratos.remove(&jogador);
             world.mercado.livres.remove(&jogador);
-            let clubes: Vec<ClubId> = world
-                .clubes
-                .iter()
-                .filter(|(_, c)| {
-                    c.profissionais.contains(&jogador) || c.juniores.contains(&jogador)
-                })
-                .map(|(id, _)| id)
-                .collect();
             for id in clubes {
                 // a selecao repoe a vaga com o melhor do setor
                 let c = world.clubes.get(id)?;
@@ -2146,4 +2174,54 @@ fn criar_tecnico(world: &mut World, regras: &str, ficha: Ficha) -> Result<Alloca
     world.tecnicos.insert(id, coach)?;
     world.ids.coach = next;
     Ok(AllocatedId::Coach(id))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::match_sim::tests::world;
+
+    /// A varredura de antes, so para comparar.
+    fn clubes_antigos(world: &World, jogador: PlayerId) -> Vec<ClubId> {
+        world
+            .clubes
+            .iter()
+            .filter(|(_, c)| c.profissionais.contains(&jogador) || c.juniores.contains(&jogador))
+            .map(|(id, _)| id)
+            .collect()
+    }
+
+    #[test]
+    fn o_clube_pelo_contrato_bate_com_a_varredura_dos_elencos() -> Result<(), CoreError> {
+        let mut w = world()?;
+        let fim = w.data.add_days(365)?;
+        // clubes 0 a 3 com contrato; 4 a 7 sem (regen recem-criado)
+        for c in 0..4 {
+            for &j in &w.clubes.get(ClubId(c))?.profissionais.clone() {
+                let k = crate::mercado::novo_contrato(&w, ClubId(c), Money(100), fim);
+                w.mercado.contratos.insert(j, k);
+            }
+        }
+        // venda sem contrato novo: o contrato ainda cita o clube 0
+        let vendido = w.clubes.get(ClubId(0))?.profissionais[0];
+        w.clubes
+            .get_mut(ClubId(0))?
+            .profissionais
+            .retain(|&p| p != vendido);
+        w.clubes.get_mut(ClubId(5))?.juniores.push(vendido);
+        // uma selecao com atletas de clubes com e sem contrato
+        let mut selecao = w.clubes.get(ClubId(0))?.clone();
+        selecao.selecao = Some(NationId(0));
+        selecao.profissionais = vec![
+            w.clubes.get(ClubId(1))?.profissionais[0],
+            w.clubes.get(ClubId(6))?.profissionais[0],
+            vendido,
+        ];
+        w.clubes.insert(ClubId(8), selecao)?;
+        let ids: Vec<PlayerId> = w.jogadores.iter().map(|(id, _)| id).collect();
+        for j in ids {
+            assert_eq!(clubes_do_jogador(&w, j), clubes_antigos(&w, j), "{j:?}");
+        }
+        Ok(())
+    }
 }
