@@ -178,8 +178,8 @@ pub fn responder_pedido_exclusividade(
     Ok(vec![
         Command::Carreira(super::painel::ComandoCarreira::ResponderExclusividade(
             RespostaExclusividade {
-            data: world.data,
-            contrato,
+                data: world.data,
+                contrato,
                 recusa,
             },
         )),
@@ -523,8 +523,12 @@ pub fn comandos_carreira(world: &World, seed: u64) -> Result<Vec<Command>, CoreE
         };
         if let (InboxStatus::Respondido(OPCAO_NEGOCIAR), Some(pedido)) =
             (item.estado, proposta.pedido)
-            && let Contraoferta::Contra(termos) =
-                contraproposta(r, &proposta, &pedido, world.tecnicos.get(coach_id)?.reputacao)
+            && let Contraoferta::Contra(termos) = contraproposta(
+                r,
+                &proposta,
+                &pedido,
+                world.tecnicos.get(coach_id)?.reputacao,
+            )
         {
             let contra = Proposta {
                 termos,

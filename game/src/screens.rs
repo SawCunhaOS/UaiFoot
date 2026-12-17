@@ -3165,6 +3165,24 @@ fn offers(p: P, g: &Game, f: &Fonts) {
                     trf!("{} ano(s)", offer.duration_years),
                 );
                 kv(p, f, tr!("Verba"), ui::money(offer.transfer_budget.0));
+                // item 6: a exclusividade e negociavel na contraproposta
+                let excl = c
+                    .career_view()
+                    .propostas
+                    .into_iter()
+                    .find(|x| x.item.0 == offer.item_id)
+                    .and_then(|x| x.sem_exclusividade);
+                if let Some(livre) = excl {
+                    pill(p, f, tr!("Exclusividade"), ui::WARN());
+                    label(p, f, exclusivity_hint());
+                    if let Err(m) = livre {
+                        label(
+                            p,
+                            f,
+                            trf!("A diretoria não abre mão: {}", exclusivity_reason(&m)),
+                        );
+                    }
+                }
                 let key = keys.get(i).map(|k| (*k, hints[i]));
                 button(
                     p,
@@ -3185,6 +3203,10 @@ fn offers(p: P, g: &Game, f: &Fonts) {
                             Action::Negotiate(id),
                             None,
                         );
+                    }
+                    if offer.negotiable && matches!(excl, Some(Ok(()))) {
+                        let a = Action::NegotiateNoExclusivity(offer.item_id);
+                        button(p, f, Kind::Chip, tr!("Sem exclusividade (−10%)"), a, None);
                     }
                     button(
                         p,
@@ -3820,8 +3842,37 @@ fn inbox_text(c: &Career, item: &InboxItemDto) -> (&'static str, String) {
         ),
         InboxKindDto::ConviteSelecao => (
             tr!("Convite da seleção"),
-            tr!("A federação quer você no comando da seleção.").into(),
+            if c.career_view().exclusividade_ativa {
+                tr!("A federação quer você no comando da seleção, mas o seu contrato é exclusivo: peça a liberação à diretoria antes de aceitar.").into()
+            } else {
+                tr!("A federação quer você no comando da seleção.").into()
+            },
         ),
+        InboxKindDto::Contrato => match c.career_view().exclusividade_resposta {
+            Some(r)
+                if format!(
+                    "{:04}-{:02}-{:02}",
+                    r.data.year(),
+                    r.data.month(),
+                    r.data.day()
+                ) == item.created_on =>
+            {
+                match r.recusa {
+                    None => (
+                        tr!("Exclusividade retirada"),
+                        tr!("A diretoria liberou você: agora pode acumular uma seleção.").into(),
+                    ),
+                    Some(m) => (
+                        tr!("Exclusividade mantida"),
+                        trf!("A diretoria recusou: {}", exclusivity_reason(&m)),
+                    ),
+                }
+            }
+            _ => (
+                tr!("Resposta da diretoria"),
+                tr!("A diretoria não aceitou o pedido de renovação agora.").into(),
+            ),
+        },
         InboxKindDto::Convocacao => (
             tr!("Data FIFA"),
             tr!("Hora de convocar. O auxiliar sugere a lista padrão.").into(),
@@ -3979,6 +4030,19 @@ fn inbox(p: P, g: &Game, f: &Fonts) {
                     return;
                 }
                 p.spawn(row(10)).with_children(|p| {
+                    // item 6: o convite com contrato exclusivo pede a liberacao
+                    let v = c.career_view();
+                    if item.kind == InboxKindDto::ConviteSelecao && v.exclusividade_pode_pedir {
+                        let a = Action::AskExclusivityRelease;
+                        button(
+                            p,
+                            f,
+                            Kind::Secondary,
+                            tr!("Pedir liberação à diretoria"),
+                            a,
+                            None,
+                        );
+                    }
                     for a in item.actions.iter().filter(|a| a.direct) {
                         let t = action_name(&a.label_key);
                         let kind = if a.is_default {
@@ -5567,6 +5631,21 @@ fn career(p: P, g: &Game, f: &Fonts) {
             }
             if v.exclusividade_ativa {
                 pill(p, f, tr!("Exclusividade"), ui::WARN());
+                label(p, f, exclusivity_hint());
+                if v.exclusividade_pode_pedir {
+                    let a = Action::AskExclusivityRelease;
+                    button(p, f, Kind::Chip, tr!("Pedir liberação"), a, None);
+                } else if let Some(d) = v.exclusividade_proximo_pedido {
+                    let d = format!("{:02}/{:02}/{}", d.day(), d.month(), d.year());
+                    label(p, f, trf!("Novo pedido a partir de {}.", d));
+                }
+            }
+            if let Some(r) = v.exclusividade_resposta {
+                let t = match r.recusa {
+                    None => tr!("A diretoria retirou a exclusividade.").to_owned(),
+                    Some(m) => trf!("Liberação recusada: {}", exclusivity_reason(&m)),
+                };
+                label(p, f, t);
             }
             // story 8.6: renovar, pedir aumento ou sair
             p.spawn(Node {
@@ -5595,6 +5674,30 @@ fn career(p: P, g: &Game, f: &Fonts) {
     history_card(p, c, f);
     license_card(p, c, f);
     wealth_card(p, c, f);
+}
+
+/// Item 6 de 16/12/2026: o que a exclusividade faz, em uma linha.
+fn exclusivity_hint() -> &'static str {
+    tr!("Exclusividade: o contrato impede assumir uma seleção ao mesmo tempo.")
+}
+
+/// Item 6: o motivo da diretoria para manter a exclusividade.
+fn exclusivity_reason(m: &uaifoot_engine::MotivoExclusividade) -> String {
+    use uaifoot_engine::MotivoExclusividade as M;
+    match *m {
+        M::ConfiancaBaixa { confianca, minima } => {
+            trf!(
+                "a confiança dela em você é {}, e ela exige {}.",
+                confianca,
+                minima
+            )
+        }
+        M::ReputacaoBaixa { reputacao, minima } => trf!(
+            "sua reputação é {}, e ela exige {}.",
+            ui::decimal(u32::from(reputacao), 3, 1),
+            ui::decimal(u32::from(minima), 3, 1)
+        ),
+    }
 }
 
 /// Story 8.6: confirma o pedido de demissão, com a multa que sai do patrimônio.

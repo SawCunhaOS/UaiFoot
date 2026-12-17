@@ -306,9 +306,26 @@ pub struct CoachRankingWeights {
     pub titulo_pontos: i64,
     pub acesso_pontos: i64,
     pub superacao_pontos: i64,
-    /// Peso das duas ultimas temporadas e das anteriores (pontos-base).
+    /// Obsoletos desde o item 27 de 16/12/2026 (o decaimento por ano,
+    /// `decaimento_bps`, os substitui); ficam para os packs que ainda os
+    /// trazem.
     pub peso_ultimas_duas_temporadas_bp: u32,
     pub peso_anteriores_bp: u32,
+    /// Item 27: peso (pontos-base) de cada temporada em relacao a seguinte; a
+    /// atual vale `10_000`, a anterior `decaimento_bps`, a de antes o
+    /// quadrado, e assim por diante. 6_000: um titulo de tres anos atras vale
+    /// pouco mais de um terco do deste ano.
+    pub decaimento_bps: u32,
+    /// Item 27: nivel da competicao (%) sobre jogos e titulos, por divisao da
+    /// liga (`[0]` = elite). O campeao da Serie A vale quase tres vezes o da
+    /// Serie D, com o mesmo aproveitamento.
+    pub peso_divisao_pct: Vec<i32>,
+    /// Estaduais (competicao com `estado`), em %.
+    pub peso_estadual_pct: i32,
+    /// Copa nacional (nem liga, nem estadual, nem continental), em %.
+    pub peso_copa_nacional_pct: i32,
+    /// Continentais, em %.
+    pub peso_continental_pct: i32,
     /// Pontos que valem `10_000` de reputacao-alvo: a reputacao caminha ate
     /// `pontuacao * 10_000 / pontos_para_reputacao_maxima`.
     pub pontos_para_reputacao_maxima: i64,
@@ -333,6 +350,11 @@ impl Default for CoachRankingWeights {
             superacao_pontos: 10_000,
             peso_ultimas_duas_temporadas_bp: 15_000,
             peso_anteriores_bp: 5_000,
+            decaimento_bps: 6_000,
+            peso_divisao_pct: vec![100, 70, 50, 35],
+            peso_estadual_pct: 30,
+            peso_copa_nacional_pct: 90,
+            peso_continental_pct: 150,
             pontos_para_reputacao_maxima: 400_000,
             passo_reputacao_max: 100,
             salario_por_reputacao: 20_000,

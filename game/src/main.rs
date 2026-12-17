@@ -103,6 +103,11 @@ pub enum Action {
     /// FR-3: pede à diretoria o teto que ela costuma ceder (salário +15%,
     /// verba +25%, mesma duração); a resposta chega no próximo dia.
     Negotiate(u32),
+    /// Item 6 de 16/12/2026: o mesmo pedido de [`Action::Negotiate`], sem a
+    /// exclusividade (o salario cai se a diretoria aceitar).
+    NegotiateNoExclusivity(u32),
+    /// Item 6: pede a diretoria a retirada da exclusividade do contrato.
+    AskExclusivityRelease,
     /// FR-3: recusa a proposta.
     Refuse(u32),
     /// Story 8.6: pede renovação ou aumento de `pct`% sobre o salário atual.
@@ -1086,6 +1091,8 @@ impl Game {
             Action::ChooseClub(..)
             | Action::Accept(..)
             | Action::Negotiate(..)
+            | Action::NegotiateNoExclusivity(..)
+            | Action::AskExclusivityRelease
             | Action::AskRaise(..)
             | Action::AskResign(..)
             | Action::Resign
@@ -1525,19 +1532,36 @@ impl Game {
                 self.auto = r.is_ok();
                 self.done(r, tr!("Proposta aceita: a posse sai no próximo dia."));
             }
-            Action::Negotiate(item_id) => {
+            Action::Negotiate(item_id) | Action::NegotiateNoExclusivity(item_id) => {
                 let Some(c) = &mut self.career else { return };
                 let Some(o) = c.offers().offers.into_iter().find(|o| o.item_id == item_id) else {
                     return;
                 };
-                let r = c.command(UserCommandDto::NegociarProposta {
-                    item_id,
-                    salario: MoneyCents(o.salary.0.saturating_add(o.salary.0 * 15 / 100)),
-                    duracao_anos: o.duration_years,
-                    orcamento: MoneyCents(
-                        o.transfer_budget.0.saturating_add(o.transfer_budget.0 / 4),
-                    ),
-                });
+                let salario = o.salary.0.saturating_add(o.salary.0 * 15 / 100);
+                let orcamento = o.transfer_budget.0.saturating_add(o.transfer_budget.0 / 4);
+                let r = if matches!(a, Action::NegotiateNoExclusivity(_)) {
+                    let negociacao = uaifoot_engine::Negociacao {
+                        salario: Money(salario),
+                        duracao_anos: o.duration_years,
+                        orcamento: Money(orcamento),
+                        sem_exclusividade: true,
+                    };
+                    c.session
+                        .send(uaifoot_engine::UserCommand::Responder {
+                            id: uaifoot_engine::InboxItemId(item_id),
+                            opcao: uaifoot_engine::OPCAO_NEGOCIAR,
+                            negociacao: Some(negociacao),
+                        })
+                        .map(drop)
+                        .map_err(|e| e.to_string())
+                } else {
+                    c.command(UserCommandDto::NegociarProposta {
+                        item_id,
+                        salario: MoneyCents(salario),
+                        duracao_anos: o.duration_years,
+                        orcamento: MoneyCents(orcamento),
+                    })
+                };
                 // desempregado, a resposta da diretoria sai quando o dia
                 // rodar; com clube, o jogador fica onde estava e avanca quando
                 // quiser (o automatico na tela de propostas o levaria ao Início)
@@ -1545,6 +1569,18 @@ impl Game {
                 self.done(
                     r,
                     tr!("Pedido de salário +15% e verba +25% enviado: a diretoria responde no próximo dia."),
+                );
+            }
+            Action::AskExclusivityRelease => {
+                let Some(c) = &mut self.career else { return };
+                let r = c
+                    .session
+                    .send(uaifoot_engine::UserCommand::PedirFimExclusividade)
+                    .map(drop)
+                    .map_err(|e| e.to_string());
+                self.done(
+                    r,
+                    tr!("Pedido enviado: a diretoria responde amanhã na Caixa de entrada."),
                 );
             }
             Action::AskRaise(pct) => {

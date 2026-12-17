@@ -13,6 +13,11 @@ use uaifoot_core::{
     resignation,
 };
 
+use uaifoot_core::career::offers::{
+    MotivoExclusividade, RespostaExclusividade, checar_pedido_exclusividade,
+    proximo_pedido_exclusividade, sem_exclusividade_na_proposta,
+};
+
 use crate::EngineError;
 use crate::dto::{ModoJogoDto, MoneyCents, format_date};
 use crate::views::competitions::{chave_premio, nome_premiado};
@@ -30,6 +35,9 @@ pub struct PropostaView {
     pub prazo: Date,
     /// A diretoria ainda aceita um pedido de ajuste.
     pub negociavel: bool,
+    /// Item 6 de 16/12/2026: com exclusividade, se a diretoria a tiraria na
+    /// contraproposta (`Ok`) ou o motivo da recusa; `None` sem a clausula.
+    pub sem_exclusividade: Option<Result<(), MotivoExclusividade>>,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -43,6 +51,13 @@ pub struct CarreiraView {
     pub multa_saida: Option<Money>,
     /// O contrato de clube vigente veda acumular selecao.
     pub exclusividade_ativa: bool,
+    /// Item 6: o pedido de liberacao da exclusividade pode entrar na fila.
+    pub exclusividade_pode_pedir: bool,
+    /// Item 6: a ultima resposta da diretoria a um pedido de liberacao do
+    /// contrato vigente (com o motivo da recusa).
+    pub exclusividade_resposta: Option<RespostaExclusividade>,
+    /// Item 6: depois de uma recusa, o primeiro dia de um novo pedido.
+    pub exclusividade_proximo_pedido: Option<Date>,
     pub pode_pedir_demissao: bool,
     pub pode_pedir_renovacao: bool,
     /// K3/V9: pontos de atributo livres.
@@ -85,6 +100,14 @@ pub fn carreira_view(world: &World) -> CarreiraView {
                     .opcoes
                     .iter()
                     .any(|o| o.id == uaifoot_core::OPCAO_NEGOCIAR),
+                sem_exclusividade: p.termos.exclusividade.then(|| {
+                    let rep = coach
+                        .and_then(|c| world.tecnicos.get(c).ok())
+                        .map_or(0, |t| t.reputacao);
+                    world.regras_carreira().map_or(Ok(()), |r| {
+                        sem_exclusividade_na_proposta(&r.ofertas, p.divisao, rep)
+                    })
+                }),
             })
         })
         .collect();
@@ -102,11 +125,22 @@ pub fn carreira_view(world: &World) -> CarreiraView {
     let vigente = contrato.filter(|c| {
         c.ativo(world.data) && matches!(c.employer, uaifoot_core::EmployerKind::Clube(_))
     });
+    let vigente_id = vigente.map(|c| c.id);
     CarreiraView {
         propostas,
         contrato,
         multa_saida,
         exclusividade_ativa: vigente.is_some_and(|c| c.exclusive_to_club),
+        exclusividade_pode_pedir: coach
+            .is_some_and(|c| checar_pedido_exclusividade(world, c).is_ok()),
+        exclusividade_resposta: world
+            .patrimonio
+            .carreira
+            .exclusividade
+            .filter(|r| Some(r.contrato) == vigente_id),
+        exclusividade_proximo_pedido: vigente_id
+            .and_then(|id| proximo_pedido_exclusividade(world, id).ok().flatten())
+            .filter(|d| *d > world.data),
         pode_pedir_demissao: multa_saida.is_some(),
         pode_pedir_renovacao: multa_saida.is_some()
             && coach.is_some_and(|c| !renovacao_aberta(world, c)),

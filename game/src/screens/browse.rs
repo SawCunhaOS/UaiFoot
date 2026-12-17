@@ -709,30 +709,47 @@ pub fn coach_sheet(p: P, g: &Game, f: &Fonts) {
                 ui::money(v.salario_mercado.0),
             );
         });
+        // item 27: de onde vem a pontuacao do ranking, temporada a temporada
         sized_card(p, super::grow()).with_children(|p| {
-            overline(p, f, tr!("Temporadas"));
-            if v.historico.is_empty() {
+            p.spawn(spaced(8)).with_children(|p| {
+                overline(p, f, tr!("Pontuação no ranking"));
+                ui::txt(p, &f.mono, 15.0, ui::ACCENT(), ui::decimal(v.pontos, 3, 1));
+            });
+            label(
+                p,
+                f,
+                tr!("Resultados (vitória 3, empate 1) e títulos valem conforme o nível da competição; cada temporada vale 60% da seguinte."),
+            );
+            if v.pontuacao.is_empty() {
                 label(p, f, tr!("Nenhuma temporada registrada ainda."));
                 return;
             }
             let head = [
                 (tr!("Temporada"), 0.0),
-                (tr!("Vitórias ponderadas"), 170.0),
+                (tr!("Resultados"), 100.0),
                 (tr!("Títulos"), 80.0),
                 (tr!("Acessos"), 80.0),
                 (tr!("Superações"), 100.0),
+                (tr!("Peso"), 70.0),
+                (tr!("Total"), 80.0),
             ];
             super::table_head(p, f, &head);
-            for d in v.historico.iter().rev() {
-                let vp = d.vitorias_ponderadas;
+            let pts = |x: i64| ui::decimal(x, 3, 1);
+            for l in &v.pontuacao {
+                let titulos: i64 = l.titulos.iter().map(|(_, x)| x).sum();
                 let cols = [
-                    (d.temporada.to_string(), 0.0),
-                    (ui::decimal(vp, 3, 3), 170.0),
-                    (d.titulos.to_string(), 80.0),
-                    (d.acessos.to_string(), 80.0),
-                    (d.superacoes.to_string(), 100.0),
+                    (l.temporada.to_string(), 0.0),
+                    (pts(l.resultados), 100.0),
+                    (pts(titulos), 80.0),
+                    (pts(l.acessos), 80.0),
+                    (pts(l.superacoes), 100.0),
+                    (format!("{}%", l.peso_bps / 100), 70.0),
+                    (pts(l.total), 80.0),
                 ];
                 super::standing_row(p, f, false, &cols, None);
+                for (nome, x) in &l.titulos {
+                    label(p, f, trf!("{}: {} pts", nome, pts(*x)));
+                }
             }
         });
     });

@@ -1446,12 +1446,14 @@ fn check_resposta(world: &World, id: InboxItemId, opcao: InboxOptionId) -> Resul
         && opcao == OPCAO_ACEITAR
         && let (Some(coach), Some(p)) = (world.tecnico_do_usuario(), item.proposta)
     {
-        let nacao = world
-            .clubes
-            .get(p.clube)?
-            .selecao
-            .ok_or(invalida.clone())?;
-        validar_vinculo(world, coach, crate::EmployerKind::Selecao(nacao), false, None)?;
+        let nacao = world.clubes.get(p.clube)?.selecao.ok_or(invalida.clone())?;
+        validar_vinculo(
+            world,
+            coach,
+            crate::EmployerKind::Selecao(nacao),
+            false,
+            None,
+        )?;
     }
     Ok(())
 }

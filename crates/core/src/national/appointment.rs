@@ -160,8 +160,7 @@ fn resolver_vaga(
             InboxStatus::Respondido(opcao)
                 if opcao == OPCAO_ACEITAR
                     && world.tecnico_do_usuario().is_some_and(|u| {
-                        validar_vinculo(world, u, EmployerKind::Selecao(nacao), false, None)
-                            .is_ok()
+                        validar_vinculo(world, u, EmployerKind::Selecao(nacao), false, None).is_ok()
                     }) =>
             {
                 return Ok(vec![Command::AceitarProposta { item }]);

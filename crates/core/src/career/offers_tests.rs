@@ -1659,7 +1659,10 @@ fn liberacao_recusada_derruba_a_confianca_e_impoe_intervalo() -> TestResult {
     w.contratos.get_mut(meu)?.exclusive_to_club = true;
     w.contratos.get_mut(meu)?.board_confidence = 50;
     pedir_liberacao(&mut w)?;
-    assert!(pedir_liberacao(&mut w).is_err(), "um pedido por vez na fila");
+    assert!(
+        pedir_liberacao(&mut w).is_err(),
+        "um pedido por vez na fila"
+    );
     run_day(&mut w, &[&UserCommands, &Career { seed: 7 }])?;
     let c = *w.contratos.get(meu)?;
     assert!(c.exclusive_to_club);
