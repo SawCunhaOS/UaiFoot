@@ -2368,10 +2368,11 @@ mod side_tests {
         w.name = "importacao_real_vira_jogo".into();
         w.attrs = [5; 6];
         assert!(w.reputation().is_some(), "reputacao sem previa");
-        let (nome_do_pack, _) = w.pack.take().ok_or("sem pack")?;
+        // o pack validado no load_pack, sem ler o `.uaipack` de novo
+        let pack = w.tomar_pack().ok_or("sem pack")?;
         let mut c = etapa("novo jogo (new_with)", || {
             Career::new_with(
-                open_pack(&nome_do_pack)?,
+                pack()?,
                 5,
                 w.ficha(),
                 uaifoot_engine::DifficultyPreset::Classico,
@@ -2954,9 +2955,9 @@ mod side_tests {
             .ok_or("uma selecao")?
             .0;
         w.alvo = Some(alvo);
-        let (pack, _) = w.pack.clone().ok_or("sem pack")?;
+        let pack = w.tomar_pack().ok_or("sem pack")?;
         let c = Career::new_with(
-            open_pack(&pack)?,
+            pack()?,
             5,
             w.ficha(),
             uaifoot_engine::DifficultyPreset::Classico,
