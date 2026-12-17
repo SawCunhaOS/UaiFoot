@@ -612,3 +612,144 @@ fn troca_na_posicao_pela_fila_e_entre_titulares() -> TestResult {
     assert_eq!((vaga(&s, a)?, vaga(&s, b)?), (pb, pa), "a troca dura");
     Ok(())
 }
+
+/// 4.3, item 4: a partida do usuario posta numa chave, como ida, volta ou
+/// jogo unico.
+fn na_chave(
+    s: &mut GameSession,
+    ida: MatchId,
+    volta: Option<MatchId>,
+) -> Result<uaifoot_core::FaseId, Box<dyn Error>> {
+    let partida = s.dia_aberto().ok_or("sem dia")?.partida;
+    let world = &mut s.state.world;
+    let fase = uaifoot_core::FaseId {
+        competicao: uaifoot_core::CompetitionId(0),
+        fase: 0,
+    };
+    world.partidas.get_mut(partida)?.fase = Some(fase);
+    let clubes = [ClubId(0), ClubId(1)];
+    let confronto = uaifoot_core::competitions::Confronto {
+        clubes,
+        ida,
+        volta,
+        vencedor: None,
+    };
+    let outro = uaifoot_core::competitions::Confronto {
+        ida: MatchId(u32::MAX - 1),
+        volta: None,
+        ..confronto
+    };
+    world.chaves.insert(
+        fase,
+        uaifoot_core::competitions::Chave {
+            temporada: 2026,
+            // 8 clubes: quartas (1), semi (2) e final (3)
+            clubes: (0..8).map(ClubId).collect(),
+            // a partida esta nas semis; as quartas sao de outros jogos
+            rodadas: vec![vec![outro; 4], vec![confronto, outro]],
+        },
+    );
+    Ok(fase)
+}
+
+#[test]
+fn ao_vivo_mostra_a_volta_com_a_ida_e_o_agregado() -> TestResult {
+    let (mut s, _) = em_pre_jogo(42)?;
+    s.match_step(MatchStepUntil::Minutes(3))?;
+    let partida = s.dia_aberto().ok_or("sem dia")?.partida;
+    // a ida: uma partida qualquer de outra data, com o placar posto a mao
+    let r = uaifoot_core::MatchResult {
+        gols_mandante: 3,
+        gols_visitante: 1,
+        acrescimos: [0; 2],
+        penaltis: None,
+        vencedor_desempate: None,
+    };
+    let ida = s
+        .sim_state()
+        .world
+        .partidas
+        .iter()
+        .find_map(|(id, _)| (id != partida).then_some(id))
+        .ok_or("sem outra partida")?;
+    s.state.world.partidas.get_mut(ida)?.resultado = Some(r);
+    na_chave(&mut s, ida, Some(partida))?;
+    forcar(&mut s, |e| {
+        e.times[0].gols = 1;
+        e.times[1].gols = 2;
+    })?;
+    let dia = s.dia_aberto().ok_or("sem dia")?;
+    let k = crate::views::match_live::mata_mata(&s.sim_state().world, dia).ok_or("sem chave")?;
+    assert_eq!((k.round, k.rounds_total), (2, 3));
+    assert_eq!(k.leg, crate::dto::KnockoutLegDto::Second);
+    assert!(k.decisive);
+    // na volta o mandante e o visitante da ida
+    let primeira = (r.gols_visitante, r.gols_mandante);
+    assert_eq!(k.first_leg, Some(primeira));
+    assert_eq!(k.aggregate, Some((primeira.0 + 1, primeira.1 + 2)));
+    assert_eq!(ao_vivo_view(&s)?.knockout, Some(k));
+    Ok(())
+}
+
+#[test]
+fn ao_vivo_mostra_a_ida_e_o_jogo_unico() -> TestResult {
+    let (mut s, _) = em_pre_jogo(42)?;
+    let partida = s.dia_aberto().ok_or("sem dia")?.partida;
+    na_chave(&mut s, partida, Some(MatchId(u32::MAX)))?;
+    let k = ao_vivo_view(&s)?.knockout.ok_or("sem chave")?;
+    assert_eq!(k.leg, crate::dto::KnockoutLegDto::First);
+    assert!(!k.decisive && k.first_leg.is_none() && k.aggregate.is_none());
+    na_chave(&mut s, partida, None)?;
+    let k = ao_vivo_view(&s)?.knockout.ok_or("sem chave")?;
+    assert_eq!(k.leg, crate::dto::KnockoutLegDto::Single);
+    assert!(k.decisive);
+    Ok(())
+}
+
+#[test]
+fn liga_nao_tem_mata_mata_no_ao_vivo() -> TestResult {
+    let (s, _) = em_pre_jogo(42)?;
+    assert_eq!(ao_vivo_view(&s)?.knockout, None);
+    assert_eq!(ao_vivo_view(&s)?.shootout, None);
+    Ok(())
+}
+
+/// 4.3, itens 5 e 6: na disputa, a ordem pelo comando do host; cada passo e
+/// uma cobranca, com batedor, goleiro e o desfecho no lance.
+#[test]
+fn disputa_ao_vivo_com_ordem_do_usuario_e_cobranca_a_cobranca() -> TestResult {
+    let (mut s, _) = em_pre_jogo(42)?;
+    s.match_step(MatchStepUntil::Minutes(3))?;
+    forcar(&mut s, |e| {
+        e.fase = uaifoot_core::MatchPhase::PenaltyShootout
+    })?;
+    let disputa = ao_vivo_view(&s)?.shootout.ok_or("sem disputa")?;
+    assert!(disputa.can_reorder && disputa.kicks.is_empty());
+    assert_eq!(disputa.score, (0, 0));
+    let ultimo = disputa.user_order.last().ok_or("sem fila")?.player_id;
+    comando(
+        &mut s,
+        dto::LiveCommandDto::OrdemDosBatedores {
+            player_ids: vec![ultimo],
+        },
+    )?;
+    let disputa = ao_vivo_view(&s)?.shootout.ok_or("sem disputa")?;
+    assert_eq!(
+        disputa.user_order.first().map(|t| t.player_id),
+        Some(ultimo)
+    );
+    s.match_step(MatchStepUntil::Minutes(1))?;
+    let live = ao_vivo_view(&s)?;
+    let disputa = live.shootout.ok_or("sem disputa")?;
+    assert_eq!(disputa.kicks.len(), 1, "um passo, uma cobranca");
+    let chute = &disputa.kicks[0];
+    let lance = live
+        .events
+        .iter()
+        .rfind(|e| e.kind == "penaltyShootoutKick")
+        .ok_or("sem lance")?;
+    assert_eq!(lance.player_id, Some(chute.taker_id));
+    assert_eq!(lance.other_id, Some(chute.keeper_id));
+    assert_eq!(lance.shootout_outcome, Some(chute.outcome));
+    Ok(())
+}

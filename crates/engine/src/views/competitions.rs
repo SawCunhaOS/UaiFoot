@@ -245,7 +245,7 @@ fn confronto(world: &World, c: &Confronto) -> Result<TieView, EngineError> {
 }
 
 /// Rodadas de uma chave com `clubes` (com folgas, a potencia de 2 acima).
-fn rodadas_da_chave(clubes: usize) -> u16 {
+pub(crate) fn rodadas_da_chave(clubes: usize) -> u16 {
     // ate 2^16 clubes: trailing_zeros cabe em u16
     clubes.max(1).next_power_of_two().trailing_zeros() as u16
 }

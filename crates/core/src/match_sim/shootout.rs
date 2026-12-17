@@ -173,6 +173,46 @@ impl MatchState {
         r
     }
 
+    /// 4.3, item 5: a ordem inteira dos cobradores de `lado`, escolhida antes
+    /// da 1a cobranca dele. `ordem` traz quem bate primeiro, sem repetir e so
+    /// com gente da fila de agora; quem ficou de fora segue depois, na ordem
+    /// de antes (a fila mantem o tamanho e o corte do time com mais gente).
+    pub(super) fn ordenar_batedores(
+        &mut self,
+        world: &World,
+        seed: u64,
+        lado: usize,
+        ordem: &[PlayerId],
+    ) -> Result<(), CoreError> {
+        let recusa = |motivo| CoreError::AcaoInvalida { motivo };
+        if self.fase != MatchPhase::PenaltyShootout || lado > 1 {
+            return Err(recusa("fora da disputa de penaltis"));
+        }
+        let mut disputa = match self.penaltis.take() {
+            Some(d) => d,
+            None => self.abrir_disputa(world, seed)?,
+        };
+        let fila = &disputa.filas[lado];
+        let repetido = ordem
+            .iter()
+            .enumerate()
+            .any(|(i, id)| ordem[..i].contains(id));
+        let r = if self.batidas(&disputa, lado) > 0 {
+            Err(recusa("a ordem se escolhe antes da primeira cobranca"))
+        } else if ordem.is_empty() || repetido {
+            Err(recusa("ordem vazia ou com cobrador repetido"))
+        } else if ordem.iter().any(|id| !fila.contains(id)) {
+            Err(recusa("o cobrador nao esta na fila da disputa"))
+        } else {
+            let resto = fila.iter().filter(|id| !ordem.contains(id));
+            let nova = ordem.iter().chain(resto).copied().collect();
+            disputa.filas[lado] = nova;
+            Ok(())
+        };
+        self.penaltis = Some(disputa);
+        r
+    }
+
     /// A proxima cobranca da disputa; a que decide encerra a partida.
     pub(super) fn cobrar_penalti_da_disputa(
         &mut self,
