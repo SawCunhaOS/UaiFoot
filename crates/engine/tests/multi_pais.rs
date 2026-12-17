@@ -533,9 +533,9 @@ fn continentais_europeias_recebem_a_liga_iberica() -> TestResult {
     assert_eq!(w.calendario.tabelas_continentais.len(), 1);
     ate(&mut s, 2027, 5, 30)?;
     let ldc = nos_grupos(&s, "liga-dos-campeoes", 2027)?;
-    assert_eq!(ldc.len(), 16);
+    assert_eq!(ldc.len(), 32);
     assert!(participantes[..4].iter().all(|c| ldc.contains(c)));
-    assert_eq!(ldc.iter().filter(|c| c.starts_with("ext-")).count(), 12);
+    assert_eq!(ldc.iter().filter(|c| c.starts_with("ext-")).count(), 28);
     let europa = na_chave(&s, "liga-europa", 0, 2027)?;
     assert!(europa.contains(&participantes[4]));
     // a temporada 2027/28 da liga vira em 30/06/2028 e passa a dar as vagas

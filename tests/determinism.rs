@@ -2413,7 +2413,8 @@ fn foreign_clubs_have_squads_and_a_reproducible_yearly_ranking() -> TestResult {
     let conmebol = uaifoot_core::rules::Confederation::Conmebol;
     let seed = a.sim_state().opcoes_fixas.seed;
     let ordem = uaifoot_core::classificacao_estrangeira(world, seed, conmebol, 2027)?;
-    assert_eq!(ordem.len(), 21);
+    // a Sul-Americana pede as vagas 28 a 51 (frente CT: 32 nos grupos)
+    assert_eq!(ordem.len(), 51);
     assert!(ordem.iter().all(|c| world.clubes_estrangeiros.contains(c)));
     let b = game()?;
     let de_novo =
@@ -2425,10 +2426,10 @@ fn foreign_clubs_have_squads_and_a_reproducible_yearly_ranking() -> TestResult {
     assert!(anos.len() > 1, "a sorte muda a ordem de um ano para outro");
     let uefa = uaifoot_core::rules::Confederation::Uefa;
     assert_eq!(
-        // a Liga dos Campeões (16) e a Liga Europa (vagas 17 e 18) pedem 18:
-        // o mundo gera os que faltam
+        // a Liga dos Campeões (32, frente CT) e a Liga Europa (vagas 33 e 34)
+        // pedem 34: o mundo gera os que faltam
         uaifoot_core::classificacao_estrangeira(world, seed, uefa, 2027)?.len(),
-        18
+        34
     );
     Ok(())
 }

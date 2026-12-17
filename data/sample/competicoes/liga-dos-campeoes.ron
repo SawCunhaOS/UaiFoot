@@ -25,7 +25,7 @@
                     from_pos: 1,
                     to_pos: 4,
                     from_rank: 1,
-                    count: 16,
+                    count: 32,
                 ),
                 turnos: TurnoEReturno,
                 datas: [
@@ -73,7 +73,7 @@
                     (
                         from_pos: 1,
                         to_pos: 2,
-                        label: "Quartas de final",
+                        label: "Oitavas de final",
                         kind: Qualification,
                     ),
                 ],
@@ -81,7 +81,7 @@
                 folga_prevista: false,
                 zera_pontos: true,
             ),
-            grupos: 4,
+            grupos: 8,
             restricao: (
                 max_per_state: None,
                 regional: false,
@@ -93,7 +93,7 @@
                 comp_id: "liga-dos-campeoes",
                 stage_idx: 0,
                 from_rank: 1,
-                to_rank: 8,
+                to_rank: 16,
             ),
             jogos: TwoLegs,
             mando: BetterSeed,
@@ -114,7 +114,7 @@
                 comp_id: "liga-dos-campeoes",
                 stage_idx: 1,
                 from_rank: 1,
-                to_rank: 4,
+                to_rank: 8,
             ),
             jogos: TwoLegs,
             mando: BetterSeed,
@@ -130,10 +130,31 @@
                 ),
             ],
         )),
-        Final((
+        Playoff((
             entrada: FromOutcome(
                 comp_id: "liga-dos-campeoes",
                 stage_idx: 2,
+                from_rank: 1,
+                to_rank: 4,
+            ),
+            jogos: TwoLegs,
+            mando: BetterSeed,
+            sorteio: Seeded,
+            datas: [
+                (
+                    mes: 4,
+                    dia: 27,
+                ),
+                (
+                    mes: 5,
+                    dia: 4,
+                ),
+            ],
+        )),
+        Final((
+            entrada: FromOutcome(
+                comp_id: "liga-dos-campeoes",
+                stage_idx: 3,
                 from_rank: 1,
                 to_rank: 2,
             ),

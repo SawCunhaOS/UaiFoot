@@ -29,8 +29,8 @@
                         confederacao: Conmebol,
                         from_pos: 5,
                         to_pos: 8,
-                        from_rank: 12,
-                        count: 8,
+                        from_rank: 28,
+                        count: 24,
                     ),
                 ]),
                 turnos: TurnoEReturno,
@@ -79,7 +79,7 @@
                     (
                         from_pos: 1,
                         to_pos: 2,
-                        label: "Quartas de final",
+                        label: "Oitavas de final",
                         kind: Qualification,
                     ),
                 ],
@@ -87,7 +87,7 @@
                 folga_prevista: false,
                 zera_pontos: true,
             ),
-            grupos: 4,
+            grupos: 8,
             restricao: (
                 max_per_state: None,
                 regional: false,
@@ -99,12 +99,20 @@
                 comp_id: "sul-americana",
                 stage_idx: 0,
                 from_rank: 1,
-                to_rank: 8,
+                to_rank: 16,
             ),
             jogos: TwoLegs,
             mando: BetterSeed,
             sorteio: Seeded,
             datas: [
+                (
+                    mes: 7,
+                    dia: 22,
+                ),
+                (
+                    mes: 7,
+                    dia: 29,
+                ),
                 (
                     mes: 8,
                     dia: 12,

@@ -28,7 +28,7 @@
                     confederacao: Conmebol,
                     from_pos: 4,
                     to_pos: 4,
-                    from_rank: 10,
+                    from_rank: 26,
                     count: 2,
                 ),
             ]),
@@ -58,7 +58,7 @@
                         from_pos: 1,
                         to_pos: 3,
                         from_rank: 1,
-                        count: 9,
+                        count: 25,
                     ),
                     FromOutcome(
                         comp_id: "libertadores",
@@ -113,7 +113,7 @@
                     (
                         from_pos: 1,
                         to_pos: 2,
-                        label: "Quartas de final",
+                        label: "Oitavas de final",
                         kind: Qualification,
                     ),
                 ],
@@ -121,7 +121,7 @@
                 folga_prevista: false,
                 zera_pontos: true,
             ),
-            grupos: 4,
+            grupos: 8,
             restricao: (
                 max_per_state: None,
                 regional: false,
@@ -133,12 +133,20 @@
                 comp_id: "libertadores",
                 stage_idx: 1,
                 from_rank: 1,
-                to_rank: 8,
+                to_rank: 16,
             ),
             jogos: TwoLegs,
             mando: BetterSeed,
             sorteio: Seeded,
             datas: [
+                (
+                    mes: 7,
+                    dia: 22,
+                ),
+                (
+                    mes: 7,
+                    dia: 29,
+                ),
                 (
                     mes: 8,
                     dia: 12,
