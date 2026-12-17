@@ -21,6 +21,30 @@ fn side_of(m: &MatchLiveDto, e: &MatchEventDto) -> Option<usize> {
     }
 }
 
+/// O lado (0 casa, 1 fora) a favor de quem o gol conta. O motor manda no
+/// gol contra o clube de quem fez contra (achado 1 de 17/12/2026: a
+/// narracao e a festa iam para o lado errado), entao o lado vira.
+pub fn lado_do_gol(m: &MatchLiveDto, e: &MatchEventDto) -> Option<usize> {
+    let lado = side_of(m, e)?;
+    Some(if e.kind == "golContraMarcado" {
+        1 - lado
+    } else {
+        lado
+    })
+}
+
+/// O texto do gol contra: quem fez, de que clube, e para quem o gol conta.
+pub fn texto_gol_contra(m: &MatchLiveDto, e: &MatchEventDto) -> String {
+    let who = e.player_name.clone().unwrap_or_default();
+    let club = e.club_name.clone().unwrap_or_default();
+    let favor = match lado_do_gol(m, e) {
+        Some(0) => m.user_match.home.club.name.clone(),
+        Some(_) => m.user_match.away.club.name.clone(),
+        None => String::new(),
+    };
+    trf!("Gol contra de {} ({}): gol do {}", who, club, favor)
+}
+
 /// Segundos que o gol segura o jogo (pulavel em "Pular").
 pub const GOAL_PAUSE: f32 = 3.0;
 
@@ -78,7 +102,7 @@ pub fn follow_ball(g: &mut Game) {
             "golMarcado" | "golContraMarcado" => {
                 // item 6: o gol a favor festeja; o do adversario tem som proprio,
                 // mais contido (o mesmo lado que o modal do gol usa)
-                let side = side_of(&m, e).unwrap_or(0);
+                let side = lado_do_gol(&m, e).unwrap_or(0);
                 let teams = [&m.user_match.home, &m.user_match.away];
                 let som = if teams[side].is_user {
                     crate::audio::Sfx::Gol
@@ -93,7 +117,7 @@ pub fn follow_ball(g: &mut Game) {
             _ => {}
         }
         if e.kind == "golMarcado" || e.kind == "golContraMarcado" {
-            let side = side_of(&m, e).unwrap_or(0);
+            let side = lado_do_gol(&m, e).unwrap_or(0);
             // G9 "Pausar a partida em": sem a pausa do gol, so a faixa (`ingest`)
             if g.prefs.pause_goal {
                 g.live.goal_flash = GOAL_PAUSE;
@@ -106,7 +130,7 @@ pub fn follow_ball(g: &mut Game) {
     }
 }
 
-pub(super) fn event_text(e: &MatchEventDto) -> Option<(String, Color)> {
+pub(super) fn event_text(m: &MatchLiveDto, e: &MatchEventDto) -> Option<(String, Color)> {
     let who = e.player_name.clone().unwrap_or_default();
     let club = e.club_name.clone().unwrap_or_default();
     Some(match e.kind.as_str() {
@@ -117,7 +141,7 @@ pub(super) fn event_text(e: &MatchEventDto) -> Option<(String, Color)> {
             },
             ui::ACCENT(),
         ),
-        "golContraMarcado" => (trf!("Gol contra de {} ({})", who, club), ui::ACCENT()),
+        "golContraMarcado" => (texto_gol_contra(m, e), ui::ACCENT()),
         "chuteDado" => (trf!("{} finaliza ({})", who, club), ui::TEXT()),
         "defesaDificilFeita" => (trf!("Defesaça de {}!", who), ui::INFO()),
         "cartaoAmarelo" => (trf!("Amarelo para {} ({})", who, club), ui::WARN()),
@@ -517,7 +541,7 @@ fn ticker_live(p: P, f: &Fonts, m: &MatchLiveDto, n: usize) {
             .rev()
             .filter_map(|e| {
                 let min = e.minute.map(|x| format!("{x}'")).unwrap_or_default();
-                event_text(e).map(|(t, c)| (t, c, min))
+                event_text(m, e).map(|(t, c)| (t, c, min))
             })
             .take(n)
             .collect();

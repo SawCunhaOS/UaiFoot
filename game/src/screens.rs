@@ -63,7 +63,7 @@ pub(crate) use lineup::reason;
 use novo_jogo::{input_box, input_box_act, new_game};
 use ofertas::*;
 use partida::*;
-pub use partida::{GOAL_PAUSE, follow_ball};
+pub use partida::{GOAL_PAUSE, follow_ball, texto_gol_contra};
 use partidas::*;
 pub use proposta::{passo as passo_da_proposta, pedido as pedido_da_proposta};
 use selecao::*;

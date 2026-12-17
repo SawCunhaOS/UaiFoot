@@ -417,7 +417,7 @@ Primeiro encontro entre os dois nas temporadas guardadas.	First meeting between 
 {} jogos · {} {} vitórias · {} empates · {} derrotas	{} matches · {} {} wins · {} draws · {} losses	{} partidos · {} {} victorias · {} empates · {} derrotas
 GOL! {} ({}), assistência de {}	GOAL! {} ({}), assisted by {}	¡GOL! {} ({}), asistencia de {}
 GOL! {} ({})	GOAL! {} ({})	¡GOL! {} ({})
-Gol contra de {} ({})	Own goal by {} ({})	Gol en propia puerta de {} ({})
+Gol contra de {} ({}): gol do {}	Own goal by {} ({}): goal to {}	Gol en propia puerta de {} ({}): gol de {}
 {} finaliza ({})	{} shoots ({})	{} remata ({})
 Defesaça de {}!	Great save by {}!	¡Paradón de {}!
 Amarelo para {} ({})	Yellow for {} ({})	Amarilla para {} ({})

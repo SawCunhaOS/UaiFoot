@@ -296,14 +296,19 @@ pub fn ingest(g: &mut Game, m: &MatchLiveDto, new: &[uaifoot_engine::dto::MatchE
                 g.live.ext.push(format!("var:{}", e.seq), a);
             }
             "golMarcado" | "golContraMarcado" if !g.prefs.pause_goal => {
-                let a = Alert {
-                    tag: tr!("GOL"),
-                    color: ui::ACCENT(),
-                    title: trf!(
+                let title = if e.kind == "golContraMarcado" {
+                    crate::screens::texto_gol_contra(m, e)
+                } else {
+                    trf!(
                         "Gol de {} ({})",
                         who,
                         e.club_name.clone().unwrap_or_default()
-                    ),
+                    )
+                };
+                let a = Alert {
+                    tag: tr!("GOL"),
+                    color: ui::ACCENT(),
+                    title,
                     detail: e.minute.map(|x| format!("{x}'")).unwrap_or_default(),
                     swap: None,
                 };

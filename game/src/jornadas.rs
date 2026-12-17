@@ -2407,3 +2407,55 @@ mod fu3;
 
 #[path = "jornadas_fu2.rs"]
 mod fu2;
+
+// ---------------------------------------------------------------- 14A
+
+/// Frente 14A, achado 1 de 17/12/2026: no gol contra (semente 12, aos 2'),
+/// a narracao diz quem fez contra e para quem o gol conta, e a festa, o
+/// placar e a sumula ficam do mesmo lado (o do adversario de quem errou).
+#[test]
+fn gol_contra_conta_para_o_adversario_na_narracao_e_no_placar() {
+    let mut ui = ate_o_ao_vivo(12, "GC");
+    ui.until(200, "gol contra", |g| {
+        g.career
+            .as_ref()
+            .and_then(|c| c.live().shown().flatten())
+            .is_some_and(|m| m.events.iter().any(|e| e.kind == "golContraMarcado"))
+    });
+    let m = live_now(&ui);
+    let e = m
+        .events
+        .iter()
+        .find(|e| e.kind == "golContraMarcado")
+        .expect("sem gol contra");
+    let (casa, fora) = (&m.user_match.home, &m.user_match.away);
+    let errou = e.club_name.clone().expect("gol contra sem clube");
+    let (favor, contra) = if errou == casa.club.name {
+        (fora, casa)
+    } else {
+        (casa, fora)
+    };
+    assert_eq!(
+        favor.goals, 1,
+        "o gol contra não foi para o adversário de {errou}"
+    );
+    assert_eq!(contra.goals, 0);
+    assert!(
+        favor.scorers.iter().any(|s| s.own_goal),
+        "a súmula não lista o gol contra"
+    );
+    // a festa e o reinicio: o lado de quem ganhou o gol
+    let lado = usize::from(favor.club.name == fora.club.name);
+    assert_eq!(ui.g.live.goal_side, lado);
+    assert_eq!(ui.g.live.kickoff.map(|k| k.0), Some(1 - lado));
+    let narrado = format!(
+        "Gol contra de {} ({}): gol do {}",
+        e.player_name.clone().unwrap_or_default(),
+        errou,
+        favor.club.name
+    );
+    assert!(
+        texts(&ui.g).iter().any(|t| *t == narrado),
+        "a narração não diz para quem o gol conta: {narrado}"
+    );
+}

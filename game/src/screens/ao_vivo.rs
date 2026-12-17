@@ -1939,7 +1939,7 @@ fn narrow_controls(p: P, g: &Game, f: &Fonts, t: &LiveTeamDto) {
 fn lances(p: P, f: &Fonts, m: &MatchLiveDto) {
     let mut any = false;
     for e in m.events.iter().rev().take(30) {
-        let Some((t, color)) = super::event_text(e) else {
+        let Some((t, color)) = super::event_text(m, e) else {
             continue;
         };
         any = true;
