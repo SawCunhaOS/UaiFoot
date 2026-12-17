@@ -142,13 +142,13 @@ fn comparar_tres_jogadores() {
     click!(ui, Action::Compare(x) if *x == b);
     assert!(ui.g.compare_open);
     assert!(mostra(&ui, "2 de 3"));
-    assert!(mostra(&ui, "+ Escolha mais um no Elenco e aperte C"));
+    assert!(mostra(&ui, "+ Marque mais um em Comparar, no Elenco ou na ficha (C)"));
     click!(ui, Action::Dismiss);
     assert!(!ui.g.compare_open);
     assert_eq!(ui.g.compare, [a, b], "Esc desmarcou");
     click!(ui, Action::Compare(x) if *x == c);
     assert!(mostra(&ui, "3 de 3"));
-    assert!(!mostra(&ui, "+ Escolha mais um no Elenco e aperte C"));
+    assert!(!mostra(&ui, "+ Marque mais um em Comparar, no Elenco ou na ficha (C)"));
     click!(ui, Action::Um(Acao::CompararLimpar));
     assert!(ui.g.compare.is_empty() && !ui.g.compare_open);
 }

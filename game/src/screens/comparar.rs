@@ -295,7 +295,7 @@ fn linha(
                         &f.regular,
                         12.0,
                         ui::MUTED(),
-                        tr!("+ Escolha mais um no Elenco e aperte C"),
+                        tr!("+ Marque mais um em Comparar, no Elenco ou na ficha (C)"),
                     );
                 }
             });
