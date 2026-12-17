@@ -78,6 +78,10 @@ jobs:
       TAG: ${{ needs.release-please.outputs.tag }}
       VERSION: ${{ needs.release-please.outputs.version }}
       GH_TOKEN: ${{ github.token }}
+      # pack de dados reais da release (AD-12): URL e SHA-256 numa variável ou
+      # segredo do repositório; sem eles, o build embute o pack de data/sample
+      UAIFOOT_PACK_URL: ${{ secrets.UAIFOOT_PACK_URL || vars.UAIFOOT_PACK_URL }}
+      UAIFOOT_PACK_SHA256: ${{ secrets.UAIFOOT_PACK_SHA256 || vars.UAIFOOT_PACK_SHA256 }}
       # sem simbolos no desktop: o binario do jogo cai de 91 para 65 MB. O
       # `strip = false` do Cargo.toml e so pelo wasm-bindgen do build web.
       CARGO_PROFILE_RELEASE_STRIP: symbols
@@ -91,6 +95,12 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y pkg-config libwayland-dev libxkbcommon-dev
+      - name: Pack de dados reais (se UAIFOOT_PACK_URL existir)
+        if: env.UAIFOOT_PACK_URL != ''
+        shell: bash
+        run: |
+          ./scripts/pack-release.sh "$UAIFOOT_PACK_URL" "$UAIFOOT_PACK_SHA256" pack-real.uaipack
+          echo "UAIFOOT_PACK=${{ github.workspace }}/pack-real.uaipack" >> "$GITHUB_ENV"
       # o pack padrão vai embutido no binário (game/build.rs; UAIFOOT_PACK troca
       # pelo pack da release, AD-12); assets/ e o data-builder ficam ao lado
       - run: cargo build --locked --release --manifest-path game/Cargo.toml
@@ -159,6 +169,8 @@ jobs:
       TAG: ${{ needs.release-please.outputs.tag }}
       VERSION: ${{ needs.release-please.outputs.version }}
       GH_TOKEN: ${{ github.token }}
+      UAIFOOT_PACK_URL: ${{ secrets.UAIFOOT_PACK_URL || vars.UAIFOOT_PACK_URL }}
+      UAIFOOT_PACK_SHA256: ${{ secrets.UAIFOOT_PACK_SHA256 || vars.UAIFOOT_PACK_SHA256 }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -166,6 +178,11 @@ jobs:
       - run: rustup toolchain install
       - run: cargo install wasm-bindgen-cli --version =0.2.130 --locked
       - run: sudo apt-get update && sudo apt-get install -y binaryen
+      - name: Pack de dados reais (se UAIFOOT_PACK_URL existir)
+        if: env.UAIFOOT_PACK_URL != ''
+        run: |
+          ./scripts/pack-release.sh "$UAIFOOT_PACK_URL" "$UAIFOOT_PACK_SHA256" pack-real.uaipack
+          echo "UAIFOOT_PACK=${{ github.workspace }}/pack-real.uaipack" >> "$GITHUB_ENV"
       - name: Versões anteriores do site
         run: |
           mkdir -p site

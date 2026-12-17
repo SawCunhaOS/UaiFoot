@@ -1,6 +1,7 @@
-# Build web do jogo Bevy (AD-29): aqui só compila. A publicação no GitHub
-# Pages acontece na release (release.yml). Embute apenas o pack ficticio de data/sample (scripts/build-web.sh):
-# nunca um pack gerado de dados de terceiros.
+# Build web do jogo Bevy (AD-29): aqui só compila, com o pack ficticio de
+# data/sample. A publicação no GitHub Pages, em /vX.Y.Z/ e com o pack de dados
+# reais quando configurado, acontece na release (release.yml). Nunca um pack
+# gerado de dados de terceiros (Brasfoot).
 name: web
 
 on:
