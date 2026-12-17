@@ -39,12 +39,23 @@ A montagem segue `best.w`. Os clubes do estado, do mais forte ao mais fraco, enc
 | 4 | 12 clubes, turno único, semifinal e final, 2 caem | `L12u K4` | GO1 MG1 PA1 PR1 RJ1 RS1 SC1… |
 | 5 | 12 clubes, turno único, quartas, semi e final | `L12u K8` | MG4 PE4 |
 | 6 | 14 clubes, turno único, quartas, semi e final | `L14u K8` | (não usada) |
-| 7 | 16 clubes em 4 grupos de 4; cada um enfrenta os 12 dos outros grupos; 2 por grupo às quartas | `G4x4` cruzado, ida e volta, `K8` | (SP1 pelo formato real) |
+| 7 | 16 clubes em 4 grupos de 4; cada um enfrenta os 12 dos outros grupos; 2 por grupo às quartas | `G4x4o` (contra os outros grupos, 12 rodadas), `K8` | (SP1 pelo formato real) |
 | 8 | 16 clubes, turno único, semifinal e final | `L16u K4` | (não usada) |
 | 9 | 16 clubes, turno único, quartas, semi e final | `L16u K8` | RJ3 RS2 SP1–4 |
-| 10 | 20 clubes em 4 grupos de 5, contra os outros grupos, 2 por grupo às quartas, **4 caem** | `G4x5` cruzado, ida e volta, `K8` | RJ4 |
+| 10 | 20 clubes em 4 grupos de 5, contra os outros grupos, 2 por grupo às quartas, **4 caem** | `G4x5o` (15 rodadas), `K8` | RJ4 |
+| 100 (do UaiFoot) | 12 clubes em 3 grupos de 4, contra os outros grupos (8 jogos); os 3 líderes e o melhor 2º à semifinal, 2 caem | `G3x4o`, `K4` | (MG1 pelo formato real) |
 
-`L12u` é uma liga de 12 em turno único, `L8r` uma liga com returno, `G4x4` 4 grupos de 4, `K8` um mata-mata de 8 e `F2` uma final.
+`L12u` é uma liga de 12 em turno único, `L8r` uma liga com returno, `G4x4` 4 grupos de 4 (`o`: contra os outros grupos), `K8` um mata-mata de 8 e `F2` uma final.
+
+### Contra os outros grupos (`Pairing::OtherGroups`, frente FC)
+
+O clube enfrenta uma vez (ou duas, com returno) cada clube dos **outros** grupos e nenhum do próprio. A classificação continua por grupo. O pareamento, em `crates/core/src/competitions/groups.rs`, é um rodízio pelo método do círculo:
+
+- com número par de grupos, os grupos são as unidades do círculo: `g - 1` blocos de `n` rodadas, e ninguém folga (Paulista: 3 × 4 = 12 rodadas);
+- com número ímpar de grupos e tamanho par, as unidades são as metades dos grupos, e sai a rodada do círculo que junta as metades do mesmo grupo: `(g - 1) × n` rodadas, sem folga (Mineiro: 8 rodadas);
+- com grupos e tamanho ímpares, os grupos e uma unidade fantasma: `g × n` rodadas, e quem cai com a fantasma folga (pede `folga_prevista`).
+
+Cada encontro de duas unidades de `m` clubes vira `m` rodadas em que o `i`-ésimo de uma enfrenta o `(i + s)`-ésimo da outra. O mando alterna a cada rodada dentro do encontro, o lado troca a cada bloco e um sorteio da fase inverte tudo. Com tamanho par, cada clube tem tantos jogos em casa quanto fora, com diferença de no máximo 1. O número de rodadas sai de `GroupsDef::rodadas`, e o alocador do calendário o usa como as outras fases.
 
 As regras abaixo valem para todos os estaduais:
 
@@ -57,20 +68,21 @@ As regras abaixo valem para todos os estaduais:
 
 | Estado | Arquivo | Real (aplicado) | Por quê |
 |---|---|---|---|
-| SP, 1ª divisão | fórmula 9: 16 clubes em tabela única, quartas, semi e final em ida e volta | fórmula 7: 4 grupos de 4 contra os outros grupos, 2 por grupo; quartas e semifinal em jogo único, final em ida e volta | É o Paulistão. O próprio Brasfoot tem a fórmula 7 com os grupos padrão do Paulista (`isUsaGrupoPadraoEstadual`) |
+| SP, 1ª divisão | fórmula 9: 16 clubes em tabela única, quartas, semi e final em ida e volta | fórmula 7: 4 grupos de 4 contra os outros grupos (12 jogos), 2 por grupo; quartas e semifinal em jogo único, final em ida e volta | É o Paulistão. O próprio Brasfoot tem a fórmula 7 com os grupos padrão do Paulista (`isUsaGrupoPadraoEstadual`) |
+| MG, 1ª divisão | fórmula 4: 12 clubes em tabela única, semi e final | fórmula 100: 3 grupos de 4 contra os outros grupos (8 jogos), os líderes e o melhor 2º à semifinal; semi e final em ida e volta | É o Mineiro real. O Brasfoot não tem a fórmula; o UaiFoot a define (`FORMULA_MINEIRO`) |
 
 ### Comparação com o real (2025/2026)
 
 | Campeonato | Brasfoot | UaiFoot agora | Real | Diferença que fica |
 |---|---|---|---|---|
-| Paulista | 9 (16, tabela única) | 4 grupos de 4, quartas, semi e final | 16 clubes em 4 grupos, 12 jogos contra os outros grupos, quartas e semi em jogo único, final em ida e volta | O motor só cruza grupos aos pares: são 8 rodadas contra o grupo vizinho em ida e volta, e não 12 jogos contra os 3 outros grupos |
-| Mineiro | 4 (12, tabela única, top 4) | `L12u K4` | 12 clubes em 3 grupos de 4, 8 jogos contra os outros grupos; os líderes e o melhor 2º vão à semifinal; semi e final em ida e volta | Sem grupos: o motor não cruza 3 grupos. A semifinal e a final batem |
+| Paulista | 9 (16, tabela única) | 4 grupos de 4 contra os outros grupos (12 jogos), quartas, semi e final | 16 clubes em 4 grupos, 12 jogos contra os outros grupos, quartas e semi em jogo único, final em ida e volta | Bate. Os grupos são sorteados, e não os grupos padrão do Paulista |
+| Mineiro | 4 (12, tabela única, top 4) | `G3x4o K4` | 12 clubes em 3 grupos de 4, 8 jogos contra os outros grupos; os líderes e o melhor 2º vão à semifinal; semi e final em ida e volta | Bate. Os grupos são sorteados |
 | Carioca | 4 | `L12u K4` | 12 clubes; Taça Guanabara em turno único; os 4 primeiros à semifinal, depois a final | Bate na estrutura |
 | Gaúcho | 4 | `L12u K4` | 12 clubes, turno único e mata-mata | Bate na estrutura. **Ambíguo:** o número de classificados mudou entre os anos (4 ou 8) |
 | Paranaense, Catarinense, Goiano | 4 | `L12u K4` | 12 clubes, turno único e mata-mata (em alguns anos, com quartas) | **Ambíguo** pela mesma razão. Fica o do Brasfoot |
 | Baiano, Cearense e outros de 10 | 2 | `L10u K4` | 10 clubes, turno único, semi e final | Bate |
 
-Para corrigir o Paulista e o Mineiro de vez, o motor precisaria de um pareamento "contra todos os outros grupos" (`Pairing`). Isso é uma mudança no core e no formato do save, e fica proposta.
+O Paulista e o Mineiro usam o pareamento contra os outros grupos (frente FC, 17/12/2026), que muda o formato do save (variante nova de `Pairing`).
 
 ## Ligas nacionais (`conf_ligas_nacionais/<PAIS>.cfg`)
 
@@ -82,7 +94,7 @@ Campos e o que fazem no Brasfoot (`best.Z`, `f.s`):
 | `formula` | É o `numeroTurnos`. Só vale nas ligas sem grupos de 10, 12 e 14 clubes | Veja os turnos abaixo |
 | `doisTurnos` | **Ignorado nas ligas nacionais**: o `f.s` recalcula os turnos pelo tamanho | Ignorado. Antes virava uma nota errada de "campeão por turno" |
 | Turnos pelo tamanho | 26, 28, 30 e 36 clubes: turno único. 8 clubes: 4 turnos. 10 clubes: 4 turnos (`formula` 2 dá 2 e 3 dá 3). 12 e 14 clubes: 3 turnos (`formula` 2 dá 2). O resto: 2 turnos | 1 ou 2 turnos jogam numa fase. 3 e 4 turnos viram uma 2ª fase que soma os pontos (`zera_pontos = false`) |
-| `nGrupos`, `jogosDentroGrupo` | Grupos sempre em turno e returno; `false` joga contra os outros grupos | `Groups` dentro do grupo, ou cruzado aos pares |
+| `nGrupos`, `jogosDentroGrupo` | Grupos sempre em turno e returno; `false` joga contra os outros grupos | `Groups` dentro do grupo, ou contra os outros grupos (`OtherGroups`), com qualquer número de grupos |
 | `numeroTimesMataMata` | **Por grupo** quando há grupos (e não `classificaPeloGeral`). Os melhores terceiros somam +2 com 3 grupos, +4 com 6, +8 com 12 e +15 com 17 | Igual. Antes era tratado como total |
 | `duasVoltasMataMata` | Ida e volta por rodada, da 1ª à final | `Playoff`/`Knockout`/`Final` por trecho de mesmo modo |
 | `rebaixadosDireto`, `nRebaixados` | Quantos caem; até 10 clubes, no máximo 2 | Zonas e `renovacao` |

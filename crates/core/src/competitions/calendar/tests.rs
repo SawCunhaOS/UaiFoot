@@ -608,3 +608,57 @@ fn estadual_termina_antes_da_primeira_rodada_do_brasileiro() -> TestResult {
     assert!(datas(&agenda, "mineiro")?.last() < datas(&agenda, "serie-a")?.first());
     Ok(())
 }
+
+/// Frente FC: o Paulista real (4 grupos de 4, cada um contra os 12 dos outros
+/// grupos) e o mata-mata depois entram no alocador sem buraco.
+#[test]
+fn paulista_contra_os_outros_grupos_cabe_sem_buraco() -> TestResult {
+    use uaifoot_rules::{GroupConstraint, GroupsDef, Pairing};
+    let mut paulista = competicao(
+        "paulista",
+        clubes(0, 16),
+        Turnos::Unico,
+        janela(dia(1, 15), dia(3, 29), PreferredWeekday::Any),
+    );
+    paulista.estado = Some("SP".to_owned());
+    let StageDef::League(liga) = paulista.fases.remove(0) else {
+        return Err("a fase base e uma liga".into());
+    };
+    paulista.fases = vec![
+        StageDef::Groups(GroupsDef {
+            liga,
+            grupos: 4,
+            restricao: GroupConstraint::default(),
+            pareamento: Pairing::OtherGroups,
+        }),
+        StageDef::Knockout(EliminationDef {
+            entrada: EntrySource::FromOutcome {
+                comp_id: "paulista".to_owned(),
+                stage_idx: 0,
+                from_rank: 1,
+                to_rank: 8,
+            },
+            jogos: LegMode::Single,
+            mando: HomeRule::BetterSeed,
+            sorteio: DrawConstraint::Seeded,
+            datas: Vec::new(),
+        }),
+    ];
+    let calendario = Calendario {
+        competicoes: vec![paulista.id.clone()],
+        ..Calendario::default()
+    };
+    let defs = [paulista];
+    let agenda = montar(&calendario, &defs, 2027)?;
+    conferir(&defs, &agenda)?;
+    let grupos = datas(&agenda, "paulista")?;
+    assert_eq!(grupos.len(), 12);
+    let mata = &agenda
+        .get(&("paulista".to_owned(), 1))
+        .ok_or("sem mata-mata")?
+        .datas;
+    let todas: Vec<Date> = grupos.iter().chain(mata).copied().collect();
+    assert!(todas.is_sorted_by(|a, b| a < b));
+    assert!(maior_intervalo(&todas) <= 7, "{}", maior_intervalo(&todas));
+    Ok(())
+}

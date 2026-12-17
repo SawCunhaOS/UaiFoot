@@ -536,6 +536,11 @@ pub enum Pairing {
     /// Cada clube enfrenta todos os do grupo (ou conferencia) vizinho: 1o x 2o,
     /// 3o x 4o... A classificacao segue por grupo.
     CrossGroup,
+    /// Cada clube enfrenta todos os clubes de **todos os outros** grupos, e
+    /// nenhum do proprio (Paulista: 4 grupos de 4, 12 jogos; Mineiro: 3 grupos
+    /// de 4, 8 jogos; `jogosDentroGrupo = false` do Brasfoot, `best.t`). A
+    /// classificacao segue por grupo.
+    OtherGroups,
 }
 
 /// Fase de grupos de mesmo tamanho. `liga.entrada` traz os clubes da fase
@@ -557,13 +562,26 @@ impl GroupsDef {
         self.liga.clubes().checked_div(self.grupos).unwrap_or(0)
     }
 
-    /// Numero de rodadas: as de uma liga do tamanho do grupo ou, no cruzamento,
-    /// uma por adversario (em dobro com returno).
+    /// Numero de rodadas: as de uma liga do tamanho do grupo ou, nos
+    /// cruzamentos, uma por adversario (em dobro com returno). Contra os
+    /// outros grupos, so com grupos e tamanho impares ha folga: `g` blocos de
+    /// `n` rodadas no lugar de `g - 1`.
     pub fn rodadas(&self) -> usize {
         let n = usize::from(self.tamanho());
+        let g = usize::from(self.grupos);
         match self.pareamento {
             Pairing::IntraGroup => rodadas_de(n, self.liga.turnos),
             Pairing::CrossGroup => n.saturating_mul(self.liga.turnos.vezes()),
+            Pairing::OtherGroups => {
+                let blocos = if g % 2 == 1 && n % 2 == 1 {
+                    g
+                } else {
+                    g.saturating_sub(1)
+                };
+                blocos
+                    .saturating_mul(n)
+                    .saturating_mul(self.liga.turnos.vezes())
+            }
         }
     }
 
@@ -573,6 +591,7 @@ impl GroupsDef {
         let turno = match self.pareamento {
             Pairing::IntraGroup => g * (n * n.saturating_sub(1) / 2),
             Pairing::CrossGroup => g / 2 * n * n,
+            Pairing::OtherGroups => g * g.saturating_sub(1) / 2 * n * n,
         };
         turno.saturating_mul(self.liga.turnos.vezes())
     }
@@ -589,6 +608,16 @@ impl GroupsDef {
             Pairing::CrossGroup if !self.grupos.is_multiple_of(2) => {
                 return Err("o cruzamento precisa de um numero par de grupos");
             }
+            Pairing::OtherGroups if self.grupos < 2 => {
+                return Err("o jogo contra os outros grupos precisa de 2 grupos ou mais");
+            }
+            Pairing::OtherGroups
+                if !self.grupos.is_multiple_of(2)
+                    && !self.tamanho().is_multiple_of(2)
+                    && !self.liga.folga_prevista =>
+            {
+                return Err("numero impar de clubes sem folga prevista");
+            }
             Pairing::IntraGroup
                 if !self.tamanho().is_multiple_of(2) && !self.liga.folga_prevista =>
             {
@@ -604,7 +633,8 @@ impl GroupsDef {
 }
 
 impl Turnos {
-    fn vezes(self) -> usize {
+    /// Quantas vezes cada confronto se repete: 1 no turno unico, 2 com returno.
+    pub fn vezes(self) -> usize {
         match self {
             Self::Unico => 1,
             Self::TurnoEReturno => 2,

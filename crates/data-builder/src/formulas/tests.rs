@@ -37,10 +37,10 @@ fn forma(fases: &[StageDef]) -> String {
                 "G{}x{}{}{}",
                 g.grupos,
                 g.tamanho(),
-                if g.pareamento == Pairing::CrossGroup {
-                    "c"
-                } else {
-                    "i"
+                match g.pareamento {
+                    Pairing::CrossGroup => "c",
+                    Pairing::OtherGroups => "o",
+                    Pairing::IntraGroup => "i",
                 },
                 t(g.liga.turnos)
             ),
@@ -74,10 +74,10 @@ fn cada_formula_do_estadual_gera_o_formato_do_brasfoot() {
         (4, "L12u K4v"),
         (5, "L12u K8v"),
         (6, "L14u K8v"),
-        (7, "G4x4cr K8v"),
+        (7, "G4x4ou K8v"),
         (8, "L16u K4v"),
         (9, "L16u K8v"),
-        (10, "G4x5cr K8v"),
+        (10, "G4x5ou K8v"),
     ];
     for (formula, forma_) in esperado {
         assert_eq!(estadual_de(formula).0, forma_, "formula {formula}");
@@ -143,14 +143,49 @@ fn paulista_segue_o_formato_real() {
     let mut out = Simplified::new();
     let d = estadual("sp", 16, sp.formula, &sp, &mut out);
     // quartas e semi em jogo unico, final em ida e volta
-    assert_eq!(forma(&d.fases), "G4x4cr P8u P4u F2v");
+    assert_eq!(forma(&d.fases), "G4x4ou P8u P4u F2v");
+    assert!(out.is_empty(), "{out:?}");
     assert!(d.fases.iter().all(|f| f.validate().is_ok()));
     let sp2 = BfStateDivision {
         divisao: 2,
         ..div(9)
     };
     assert_eq!(formula_real("SP", &sp2).formula, 9);
-    assert_eq!(formula_real("MG", &div(4)).formula, 4);
+    assert_eq!(formula_real("MG", &div(4)).formula, FORMULA_MINEIRO);
+    assert_eq!(formula_real("RJ", &div(4)).formula, 4);
+}
+
+#[test]
+fn mineiro_segue_o_formato_real() {
+    let mg = formula_real("mg", &div(4));
+    let mut out = Simplified::new();
+    let d = estadual("mg", 12, mg.formula, &mg, &mut out);
+    // 3 grupos de 4 contra os outros grupos (8 jogos); os 3 lideres e o
+    // melhor 2o na semifinal; semi e final em ida e volta
+    assert_eq!(forma(&d.fases), "G3x4ou K4v");
+    assert!(d.fases.iter().all(|f| f.validate().is_ok()));
+    assert!(out.is_empty(), "{out:?}");
+    assert!(matches!(&d.fases[0], StageDef::Groups(g) if g.rodadas() == 8));
+    assert_eq!(
+        d.fases[1].entrada(),
+        &de("mg", 0, 1, 4),
+        "lideres e o melhor 2o"
+    );
+}
+
+#[test]
+fn liga_nacional_sem_jogos_no_grupo_enfrenta_os_outros_grupos() {
+    let mut out = Simplified::new();
+    let c = BfLeagueConfig {
+        n_grupos: 3,
+        jogos_dentro_grupo: false,
+        rebaixado_pelo_grupo: true,
+        ..cfg(18)
+    };
+    let d = national("x-2", 18, &c, 0, 3, &mut out);
+    assert_eq!(forma(&d.fases), "G3x6or");
+    assert!(d.fases.iter().all(|f| f.validate().is_ok()));
+    assert!(out.is_empty(), "{out:?}");
 }
 
 #[test]

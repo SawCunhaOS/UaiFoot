@@ -51,13 +51,23 @@ const SL: [[u16; 5]; 11] = [
     [20, 4, 2, 0, 4],
 ];
 
+/// Formula do UaiFoot, fora da tabela do Brasfoot, para o Mineiro real: 12
+/// clubes em 3 grupos de 4, cada um contra os 8 dos outros grupos em turno
+/// unico; os lideres e o melhor 2o vao a semifinal; 2 caem.
+pub const FORMULA_MINEIRO: i32 = 100;
+const MINEIRO: [u16; 5] = [12, 3, 1, 0, 2];
+
 /// O Brasfoot so monta uma divisao de estadual com ao menos 6 clubes
 /// sobrando no estado (`best.w.dY`).
 pub const MIN_ESTADUAL: usize = 6;
 
 /// A formula `f` do `.ces`; `None` se o Brasfoot nao a conhece.
 pub fn formula_estadual(f: i32) -> Option<FormulaEstadual> {
-    let [clubes, grupos, classificados, returno, rebaixados] = *SL.get(usize::try_from(f).ok()?)?;
+    let [clubes, grupos, classificados, returno, rebaixados] = if f == FORMULA_MINEIRO {
+        MINEIRO
+    } else {
+        *SL.get(usize::try_from(f).ok()?)?
+    };
     Some(FormulaEstadual {
         clubes,
         grupos,
@@ -72,16 +82,21 @@ pub fn formula_estadual(f: i32) -> Option<FormulaEstadual> {
 /// em que o arquivo diverge do regulamento e o motor o representa: o
 /// Paulista (16 clubes em 4 grupos contra os dos outros grupos, 2 por grupo
 /// as quartas; quartas e semi em jogo unico, final em ida e volta), que e a
-/// formula 7 do proprio Brasfoot e que o arquivo do Mega-Patch troca pela 9.
+/// formula 7 do proprio Brasfoot e que o arquivo do Mega-Patch troca pela 9;
+/// e o Mineiro (12 clubes em 3 grupos contra os dos outros grupos, os lideres
+/// e o melhor 2o a semifinal; semi e final em ida e volta), a
+/// [`FORMULA_MINEIRO`], que o arquivo traz como a 4 (tabela unica).
 pub fn formula_real(uf: &str, div: &BfStateDivision) -> BfStateDivision {
-    if uf.eq_ignore_ascii_case("SP") && div.divisao == 1 {
-        return BfStateDivision {
-            formula: 7,
-            finais_ida_volta: vec![1, 1, 2],
-            ..div.clone()
-        };
+    let real = |formula, finais: &[i32]| BfStateDivision {
+        formula,
+        finais_ida_volta: finais.to_vec(),
+        ..div.clone()
+    };
+    match uf.to_ascii_uppercase().as_str() {
+        "SP" if div.divisao == 1 => real(7, &[1, 1, 2]),
+        "MG" if div.divisao == 1 => real(FORMULA_MINEIRO, &[2, 2]),
+        _ => div.clone(),
     }
-    div.clone()
 }
 
 /// Clubes que a divisao do estadual pede: os da formula, ou 12 na formula
@@ -233,24 +248,21 @@ pub fn estadual(
     };
     let mut primeira = liga(n, turnos, desempates);
     let (linhas, total, fase0) = if f.grupos >= 2 {
-        // cada clube contra os dos outros grupos, em turno unico: o motor so
-        // cruza grupos aos pares, entao o returno dobra os jogos do par
-        // (8 rodadas no lugar de 12 no Paulista)
-        note(
-            out,
-            comp,
-            "contra todos os outros grupos: cruzamento com o grupo vizinho, ida e volta".to_owned(),
-        );
-        primeira.turnos = Turnos::TurnoEReturno;
+        // cada clube contra os dos outros grupos (`jogosDentroGrupo = false`):
+        // 12 jogos no Paulista, 8 no Mineiro. Com classificados que nao
+        // fecham uma chave (3 lideres no Mineiro), os melhores da posicao
+        // seguinte completam (o melhor 2o): a ordem da fase de grupos poe os
+        // lideres primeiro e depois os segundos pela campanha
         let por_grupo = n / f.grupos;
-        primeira.folga_prevista = false;
+        primeira.folga_prevista = f.grupos % 2 == 1 && por_grupo % 2 == 1;
         let por = f.classificados.min(por_grupo);
         push_zona(
             &mut primeira.zonas,
             zona(1, por, "Finais", ZoneKind::Qualification),
             por_grupo,
         );
-        (por_grupo, por * f.grupos, Some(f.grupos))
+        let total = (por * f.grupos).next_power_of_two().min(n);
+        (por_grupo, total, Some(f.grupos))
     } else {
         let k = f.classificados.min(n);
         push_zona(
@@ -273,7 +285,7 @@ pub fn estadual(
             liga: primeira,
             grupos,
             restricao: GroupConstraint::default(),
-            pareamento: Pairing::CrossGroup,
+            pareamento: Pairing::OtherGroups,
         }),
         None => StageDef::League(primeira),
     };
@@ -391,18 +403,10 @@ pub fn national(
         ok
     });
     let linhas = grupos.map_or(n, |g| n / g);
-    // `jogosDentroGrupo = false`: contra o grupo vizinho (o motor cruza aos
-    // pares); com numero impar de grupos, dentro do grupo
+    // `jogosDentroGrupo = false`: contra todos os clubes dos outros grupos
+    // (`best.t`)
     let pareamento = match grupos {
-        Some(g) if !cfg.jogos_dentro_grupo && g.is_multiple_of(2) => Pairing::CrossGroup,
-        Some(_) if !cfg.jogos_dentro_grupo => {
-            note(
-                out,
-                comp,
-                "jogos entre grupos com numero impar de grupos: dentro do grupo".to_owned(),
-            );
-            Pairing::IntraGroup
-        }
+        Some(_) if !cfg.jogos_dentro_grupo => Pairing::OtherGroups,
         _ => Pairing::IntraGroup,
     };
     if grupos.is_some() && descem > 0 && !cfg.rebaixado_pelo_grupo {
@@ -533,7 +537,12 @@ pub fn national(
                 } else {
                     Turnos::TurnoEReturno
                 };
-                liga.folga_prevista = !(n / g).is_multiple_of(2);
+                // contra os outros grupos, so folga com grupos e tamanho impares
+                let impar = !(n / g).is_multiple_of(2);
+                liga.folga_prevista = match pareamento {
+                    Pairing::OtherGroups => impar && !g.is_multiple_of(2),
+                    _ => impar,
+                };
                 (
                     vec![StageDef::Groups(GroupsDef {
                         liga,
