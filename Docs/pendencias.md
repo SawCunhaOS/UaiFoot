@@ -596,7 +596,7 @@ Feita em 16/12/2026. Relatórios: `Docs/revisao-ui-ux-2026-12-16.md`, `Docs/revi
 **Decisões:**
 
 1. **Sons de interface no desktop:** usar `bevy_audio`, aceitando a dependência ALSA; o tocador externo deixa de ser o caminho dos sons de interface.
-2. **Teto da escala:** testar 1,10 e 1,15 com screenshots em 1900×1000, 2560×1080 e 1000×620, e definir pelo que mostrar mais conteúdo sem perder a leitura. Registrar o valor escolhido aqui.
+2. **Teto da escala:** testar 1,10 e 1,15 com screenshots em 1900×1000, 2560×1080 e 1000×620, e definir pelo que mostrar mais conteúdo sem perder a leitura. **Escolhido: 1,10** (frente T, 16/12/2026; `MAX_SCALE` em `game/src/main.rs`). Em 1900×1000 o Elenco mostra 15 linhas com 1,10 contra 14 com 1,15, e o corpo de 14 px fica com ~15 px, ainda confortável; em 2560×1080 a diferença é a mesma (a altura limita); em 1000×620 os dois dão 0,917 (o piso). Capturas `teto110-*` e `teto115-*` em `Docs/capturas-t-2026-12-16/`.
 3. **Avanço de dias:** o modal de avanço **só fecha quando o usuário confirma** e mostra o resumo de tudo o que aconteceu nos dias pulados (resultados, eventos do clube, mercado, lesões). O resumo do "+1 dia" fica num **cartão fixo no Início**, sem toast.
 
 **Princípio de memória (16/12/2026):** o jogo precisa economizar RAM. Carregar só o que vai ser usado, na hora em que vai ser usado, e soltar o que saiu de uso. Vale para o pack, para as imagens, para as views e para os saves, no desktop e principalmente na web. Tetos (16/12/2026): **web, 512 MB; PC, mínimo de 2 GB e máximo de 8 GB**.
@@ -619,6 +619,16 @@ Feita em 16/12/2026. Relatórios: `Docs/revisao-ui-ux-2026-12-16.md`, `Docs/revi
 | **6. Ícones e sons (MCP)** | ícone do jogo (janela, favicon wasm, PWA) e ícones de interface em `game/assets/icons` com `vectorcraft`/`figcraft`; 17 sons em `game/assets/sfx/` com `soundcraft`, tocados pelo `bevy_audio` (decisão 1) |
 | **Referência de todas as fases** | o protótipo corrigido da seção 5.0 (`Docs/prototipo-telas/`): cada fase compara a tela do `game/` com o PNG correspondente nos três tamanhos |
 | **7. Revalidação** | **rodar de novo** os quatro agentes de revisão (`game-ui-ux`, `rust-testing`, `rust-best-practices`, `rust-async-patterns`) e comparar com os relatórios de 16/12/2026; refazer a contagem de cliques e a varredura `r:LxA` nos três tamanhos e em 2560×1080 |
+
+**Frente T (tema e base visual, 16/12/2026), o que entrou das fases 1, 3, 4 e 5:**
+
+- **Fase 1:** "⋯" vazio já estava resolvido (`···`); narração do ao vivo não vaza mais em 1000×620 (E5: o cartão não encolhe e corta o excesso); toast com ação própria (`Action::CloseToast`, não fecha diálogo nem para o avanço; z acima de todo modal, F6); a roda do mouse rola só a área sob o ponteiro (`HoverMap`, S2), e só a área da tela guarda `game.scroll`.
+- **Fase 3:** teto de escala 1,10 (decisão 2); arranjo por largura lógica em `main::arranjo` (celular < 720, compacto < 1240, normal, largo ≥ 1600, `screens::WIDE`/`wide()`); conteúdo com largura máxima de 1440 centrada à direita da barra lateral; tokens de densidade do E2 (corpo e forte 14, rótulo 13, título 22, sobrelinha 11, cartão 14 de padding e raio 10, botão 14×8 com texto 13/14, chip 8×5). **Ainda não:** Início em 3 colunas e Elenco com a ficha ao lado no arranjo largo, que são conteúdo das telas (frente M): o sinal `screens::wide()` já está pronto.
+- **Item 22 (tela cortada):** barra lateral com a lista rolável e "Salvar"/"Sair ao título" fixos no pé (E4), coluna da direita com `min_width: 0` (uma tabela larga empurrava o topo para fora), `pack_id` do Sobre quebrando em qualquer letra. Teste `jornadas::telas_cabem_nos_tamanhos_padrao`: 16 telas com o layout real do Bevy, sem GPU, em 1440×900, 1366×768, 1000×620 e 360×640. **Linhas sem quebra no celular (E7):** `ui::line()` nunca quebra; `ui::row()` continua quebrando no celular, porque sem isso 7 telas vazavam a 360 px. As linhas de tabela e de jogador passam para `line()` junto com o redesenho delas (frente M).
+- **Fase 4:** barra de rolagem e degradê já existiam (G1); três níveis de elevação (`ui::elevation(1..=3)`, sombra a 35% no escuro e 10% no claro); linhas alternadas e hover em toda tabela de `standing_row_l` (`ui::zebra`, `ui::RowHover`); item ativo do menu com a barra `ACCENT` já existia. **Ainda não:** cabeçalho de tabela fixo (o Bevy não tem `sticky`; precisa do título fora da área que rola, em cada tela).
+- **Fase 5:** cursor de mão e pressionado já existiam (G1); links com sublinhado (`ui::link_label`, nos links de clube, técnico e jogador); foco preso nos modais, agora com teste headless (`casca_testes::foco_fica_preso_no_modal`).
+- **Tema (decisão 5):** paleta clara do protótipo (`LIGHT` de `gerador/comps.py`, telas 86 a 89e) trocada em tempo de execução; "Sistema" lê o tema da janela ao nascer (`prefers-color-scheme` na web) e o `WindowThemeChanged`; nenhuma cor literal fora de `ui.rs` (teste); contraste WCAG ≥ 4,5:1 dos pares de texto nos dois temas (teste).
+- **Som (item 6 de 16/12/2026):** gol do adversário com som próprio (`Sfx::GolAdversario`: duas notas graves que descem, a 60% do volume), sintetizado como os outros (o jogo não tem arquivos de som), respeitando o volume das Configurações.
 
 Sobras dos relatórios Rust para depois das fases: erros das views que viram tela vazia (`.ok()` em `career.rs`), clone do `SimState` a cada redesenho da tabela ao vivo (`engine/src/views/competitions.rs:599`), funções e arquivos enormes (`act`, `apply`, `screens.rs`), dois formatadores de dinheiro, importação do Brasfoot sem cancelar. Dos testes: 114 `assert!(x.is_err())` que aceitam qualquer erro (trocar por `matches!` com o motivo); proptest para `uaifoot-rules` (sem nenhum teste), livro-caixa (`core/src/gestao/financas.rs:129-197`) e `leilao::proximo_lance` (sem `checked_*`); teclado e foco do `game/` sem teste; `gates.sh` não testa o `core` sem a feature `parallel`. Do desempenho (`Docs/revisao-rust-desempenho-2026-12-16.md`): tamanho do wasm: **não adotar `opt-level = "s"` no build todo** (publicado 40,7 → 29,8 MB, 11,1 → 8,6 MB com gzip, mas o motor fica 13 a 16% mais lento e o service worker já guarda o download); se o download no celular pesar, testar um `[profile.web]` misto (dependências em `"s"`, `uaifoot-*` e o jogo em 3: 9,5 MB com gzip, de 0 a 9% mais lento); `strip = false` já pode entrar (mesmo tamanho publicado e some o aviso do `wasm-bindgen`). No wasm o motor roda na mesma velocidade do nativo com 1 thread; 13 laços que percorrem todos os jogos todo dia para indexar por data (~10% da CPU); agenda recalculada todo dia (~1 ms); no wasm, packs e saves copiados inteiros a cada leitura (o pack bra vai de 40 MiB na tela inicial a 204 MiB depois de importado, com várias cópias; ~380 MiB estimados no fim da 2ª temporada; o pack full chega a 1,2 GiB em 20 dias e não cabe nos 512 MB, e o seletor de arquivo da web já recusa acima de 64 MiB, `game/src/web.rs:29`); nomes guardados duas vezes. Os packs do Brasfoot em `data/generated` estavam no schema 11, que esta versão não lê. Foram regenerados em 16/12/2026 em `~/Downloads/Brasfoot/uaipacks/`, e os dois passam no `pack validate`: `brasfoot-bra.uaipack` com 34 MB, 830 clubes e 27.181 jogadores; `brasfoot-full.uaipack` com 171 MB, 8.396 clubes e 290.123 jogadores, gerado com `--no-assets`. O limite do pack subiu de 256 MB para 1 GB (`MAX_UNPACKED_BYTES`, 16/12/2026), e o `brasfoot-full-assets.uaipack`, com imagens, tem 367 MB e passa no `pack validate` (pico de 1,1 GB de RAM ao validar). No wasm um pack desse tamanho não cabe no teto de 512 MB: na web, usar só o pack sem imagens ou carregar as imagens sob demanda.
 
@@ -753,16 +763,22 @@ Impacto B:
 - **G16, quase todo.**
   - Feitos: `empty_state` (E27), sombra nos modais (D8), `ui::decimal` (D7, ponto em inglês), chip do calendário com C/F e sigla (E21), "··· N técnicos" e o seu entorno (E20), pasta e "Abrir pasta" (E23), "N alterações não salvas" e "‹ Título" (E24), menu "···" da Tática (E26).
   - Fica de fora o E25, que depende de V11.
-  - C10, "Saldo em caixa" → "Saldo": a chave "Saldo" já significa saldo de gols no catálogo e precisa de outra chave.
+  - ~~C10, "Saldo em caixa" → "Saldo"~~: feito na frente T com a chave `Saldo§dinheiro`.
 - **Sobras sem desenho ou sem dado:**
-  - "Mais" aberto (hoje mostra a barra inteira no lugar do conteúdo);
-  - a sub-linha "até o jogo · 11/01" do botão do celular;
+  - ~~"Mais" aberto~~ e ~~a sub-linha "até o jogo · 11/01"~~: feitos na frente T (abaixo);
   - C8 (técnico "sem clube");
   - hora no chip do calendário (o DTO não tem);
   - Pênalti e Lesão em "Pausar a partida em";
   - sons da interface (a preferência já é gravada);
   - caos com 5 níveis (o protótipo tem 3);
   - chip desligado com borda cheia (o Bevy não desenha borda tracejada).
+
+**Feito na frente T (16/12, casca e base visual, só `game/`):**
+
+- **G4, sobras feitas.** "Mais" aberto: no compacto, popover ao lado do trilho com as telas que o trilho não mostra, a tecla de cada uma e Esc (tela 57); no celular, folha que sobe de baixo, acima da barra, com as telas em grade de 3 (tela 67). O conteúdo fica atrás, onde estava. Sub-linha "até o jogo · 11/01" no Avançar do celular (tela 60).
+- **Decisão 7, feita na base.** No celular, todo diálogo centrado (camada `Modal`) vira folha que sobe de baixo, com a alça, cantos de baixo retos e as ações do pé em largura total, a principal em cima (`ui::phone_sheets`); no compacto e no desktop segue modal no centro.
+- **C10, feito.** "Saldo em caixa" → "Saldo", com a chave nova `Saldo§dinheiro` (a chave "Saldo" segue sendo saldo de gols).
+- **Desvios do protótipo (para aprovar):** a folha "Mais" do celular mostra as 14 telas fora da barra (o desenho tem 9 e deixava Calendário, Partidas, Finanças, Contratações e Competições sem caminho); o texto "arraste para baixo fecha" virou "toque fora para fechar" (o arrastar não existe); a fonte segue Noto Sans (decisão em aberto).
 
 **Feito na frente L (16/12, ao vivo: core, engine e tela):**
 
