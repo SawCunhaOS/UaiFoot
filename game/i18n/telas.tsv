@@ -403,7 +403,6 @@ Ninguém	Nobody	Nadie
 Clique em outro jogador para trocar os dois.	Click another player to swap the two.	Haz clic en otro jugador para cambiar a los dos.
 Ordem dos pênaltis	Penalty order	Orden de los penaltis
 Continentais:	Continental:	Continentales:
-Nenhuma tabela em andamento agora.	No table in progress now.	Ninguna tabla en curso ahora.
 Filtrar por clube	Filter by club	Filtrar por club
 Todas as fases e chaves	All stages and brackets	Todas las fases y cuadros
 Ninguém marcou ainda. Jogue a primeira rodada.	Nobody has scored yet. Play the first round.	Nadie ha marcado aún. Juega la primera jornada.
@@ -772,3 +771,46 @@ As {} trocas já foram usadas (contando a fila)	All {} substitutions are used (c
 As {} paradas para trocar já foram usadas; só no intervalo ou na prorrogação	All {} substitution windows are used; only at half-time or in extra time	Las {} ventanas de cambio ya se usaron; solo en el descanso o en la prórroga
 Posições trocadas.	Positions swapped.	Posiciones cambiadas.
 Ou clique em outro titular no campo: os dois trocam de vaga, sem gastar troca.	Or click another starter on the pitch: the two swap places, no substitution used.	O haz clic en otro titular en el campo: los dos cambian de puesto, sin gastar cambio.
+
+# C3 (16/12/2026): carreira internacional, ranking, rivalidades e amistosos
+Rival	Rival	Rival
+Nenhum clássico oficial ainda.	No official derby yet.	Ningún clásico oficial todavía.
+Pontuação no ranking	Ranking points	Puntuación en el ranking
+Resultados (vitória 3, empate 1) e títulos valem conforme o nível da competição; cada temporada vale 60% da seguinte.	Results (win 3, draw 1) and titles count by the level of the competition; each season is worth 60% of the next.	Resultados (victoria 3, empate 1) y títulos valen según el nivel de la competición; cada temporada vale el 60% de la siguiente.
+Resultados	Results	Resultados
+Peso	Weight	Peso
+Total	Total	Total
+{} clássicos: {}V {}E {}D · gols {}–{}	{} derbies: {}W {}D {}L · goals {}–{}	{} clásicos: {}G {}E {}P · goles {}–{}
+{}: {} pts	{}: {} pts	{}: {} pts
+{} · {} vs {} (confirma ao avançar o dia)	{} · {} vs {} (confirmed when the day advances)	{} · {} vs {} (se confirma al avanzar el día)
+Sem exclusividade (−10%)	No exclusivity (−10%)	Sin exclusividad (−10%)
+Amistoso	Friendly	Amistoso
+A federação quer você no comando da seleção, mas o seu contrato é exclusivo: peça a liberação à diretoria antes de aceitar.	The federation wants you in charge of the national team, but your contract is exclusive: ask the board for a release before accepting.	La federación te quiere al mando de la selección, pero tu contrato es exclusivo: pide la liberación a la directiva antes de aceptar.
+Exclusividade retirada	Exclusivity removed	Exclusividad retirada
+A diretoria liberou você: agora pode acumular uma seleção.	The board released you: you can now also coach a national team.	La directiva te liberó: ahora puedes dirigir también una selección.
+Exclusividade mantida	Exclusivity kept	Exclusividad mantenida
+Resposta da diretoria	Board reply	Respuesta de la directiva
+A diretoria não aceitou o pedido de renovação agora.	The board did not accept the renewal request for now.	La directiva no aceptó el pedido de renovación por ahora.
+Pedir liberação à diretoria	Ask the board for a release	Pedir la liberación a la directiva
+Outras competições ▾	Other competitions ▾	Otras competiciones ▾
+América do Sul	South America	América del Sur
+Europa	Europe	Europa
+América do Norte e Central	North and Central America	América del Norte y Central
+África	Africa	África
+Ásia	Asia	Asia
+Oceania	Oceania	Oceanía
+Outras	Others	Otras
+Filtrar por nome, país ou continente	Filter by name, country or continent	Filtrar por nombre, país o continente
+Nenhuma competição com esse filtro.	No competition matches this filter.	Ninguna competición con ese filtro.
+Pedir liberação	Ask for release	Pedir liberación
+A diretoria retirou a exclusividade.	The board removed the exclusivity.	La directiva retiró la exclusividad.
+Exclusividade: o contrato impede assumir uma seleção ao mesmo tempo.	Exclusivity: the contract forbids coaching a national team at the same time.	Exclusividad: el contrato impide dirigir una selección al mismo tiempo.
+A diretoria não abre mão: {}	The board won't give it up: {}	La directiva no cede: {}
+A diretoria recusou: {}	The board refused: {}	La directiva rechazó: {}
+Continentais · {}	Continental · {}	Continentales · {}
+Novo pedido a partir de {}.	New request from {}.	Nuevo pedido a partir del {}.
+Liberação recusada: {}	Release refused: {}	Liberación rechazada: {}
+a confiança dela em você é {}, e ela exige {}.	its confidence in you is {}, and it requires {}.	su confianza en ti es {}, y exige {}.
+sua reputação é {}, e ela exige {}.	your reputation is {}, and it requires {}.	tu reputación es {}, y exige {}.
+Clássico: público {}% maior e o resultado mexe {}% na moral.	Derby: {}% bigger crowd and the result moves morale by {}%.	Clásico: público {}% mayor y el resultado mueve la moral un {}%.
+Pedido enviado: a diretoria responde amanhã na Caixa de entrada.	Request sent: the board replies tomorrow in the Inbox.	Pedido enviado: la directiva responde mañana en la Bandeja de entrada.

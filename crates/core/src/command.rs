@@ -89,6 +89,10 @@ pub enum UserCommand {
     /// K3: distribui os pontos livres do tecnico do usuario (o Aplicar da tela
     /// de Carreira).
     Carreira(crate::career::painel::PedidoCarreira),
+    /// Item 6 de 16/12/2026: pede a diretoria que tire a exclusividade do
+    /// contrato de clube; a resposta chega no dia seguinte, na caixa de
+    /// entrada. Variante nova vai no fim.
+    PedirFimExclusividade,
 }
 
 /// Entidade existente ou criada antes no mesmo lote pelo mesmo [`SystemTag`].

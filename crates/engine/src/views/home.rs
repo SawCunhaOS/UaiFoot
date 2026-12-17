@@ -44,6 +44,9 @@ pub struct NextMatchSummary {
     pub competition: Option<String>,
     /// Ordem do jogo do clube na fase (rodada nas ligas).
     pub round: Option<u16>,
+    /// Item 19 de 16/12/2026: o jogo e classico (rivais ou tipo `Classico`).
+    #[serde(default)]
+    pub derby: bool,
 }
 
 /// A meta curta da diretoria, quando ha alerta ou ultimato.
@@ -369,6 +372,7 @@ fn match_summary(state: &SimState, club: ClubId, id: MatchId) -> Option<NextMatc
             .and_then(|fase| world.competicoes.get(fase.competicao).ok())
             .map(|c| c.def.nome.clone()),
         round,
+        derby: world.classico(f),
     })
 }
 

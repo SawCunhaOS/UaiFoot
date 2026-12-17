@@ -1413,6 +1413,11 @@ impl Career {
             .collect()
     }
 
+    /// Item 23 de 16/12/2026: todas as competicoes do mundo na temporada.
+    pub fn world_competitions(&self) -> Vec<uaifoot_engine::views::WorldCompetitionView> {
+        uaifoot_engine::views::world_competitions_view(self.session.sim_state())
+    }
+
     pub fn competition_id(&self, name: &str) -> Option<u32> {
         let w = &self.session.sim_state().world;
         let open = |id| {
@@ -1726,6 +1731,15 @@ impl Career {
     /// Saldo e extrato por temporada do patrimonio do tecnico (FR-57).
     pub fn wealth(&self) -> uaifoot_engine::views::career::CoachWealthDto {
         uaifoot_engine::views::career::wealth_view(&self.session.sim_state().world)
+    }
+
+    /// Item 19 de 16/12/2026: o efeito do classico na partida `id`:
+    /// `(publico a mais em %, variacao de moral em % do normal)`.
+    pub fn derby_effect(&self, id: u32) -> Option<(u16, u16)> {
+        let w = &self.session.sim_state().world;
+        let f = w.partidas.get(uaifoot_engine::MatchId(id)).ok()?;
+        let r = w.regras_classico(f);
+        Some((r.publico_extra_bps / 100, r.moral_pct))
     }
 
     pub fn career_view(&self) -> uaifoot_engine::CarreiraView {

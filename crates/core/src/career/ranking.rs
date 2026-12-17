@@ -1,7 +1,16 @@
 //! Ranking nacional de tecnicos, recalculado todo dia 1o (`MonthStart`):
-//! pontuacao inteira em milesimos (vitorias ponderadas, titulos, acessos e
-//! superacoes; as duas ultimas temporadas pesam mais e desempatam) e deltas de
-//! reputacao e salario de mercado. Puro; so `apply` grava.
+//! pontuacao inteira em milesimos e deltas de reputacao e salario de mercado.
+//! Puro; so `apply` grava.
+//!
+//! A pontuacao (item 27 de 16/12/2026) soma, por temporada:
+//! - resultados: cada jogo vale os pontos ganhos (vitoria 3, empate 1) vezes
+//!   `vitoria_pontos / 3`, vezes a forca do adversario, o tipo do jogo e o
+//!   nivel da competicao ([`peso_competicao`]);
+//! - titulos: `titulo_pontos` vezes o nivel da competicao ganha;
+//! - acessos e superacoes da meta.
+//!
+//! Cada temporada pesa `decaimento_bps` da seguinte. Desempatam os titulos e
+//! os resultados das duas ultimas temporadas. [`detalhar`] mostra a conta.
 
 use std::collections::BTreeMap;
 
@@ -9,8 +18,8 @@ use uaifoot_rules::CoachRankingWeights;
 
 use super::confidence::forca_do_clube;
 use crate::{
-    ClubId, Coach, CoachId, Command, Date, DesempenhoTemporada, EmployerKind, Stage, System,
-    SystemTag, TipoPartida, World,
+    ClubId, Coach, CoachId, Command, CompetitionId, Date, DesempenhoTemporada, EmployerKind, Stage,
+    System, SystemTag, TipoPartida, World,
 };
 
 /// Uma linha do ranking, da melhor para a pior.
@@ -44,31 +53,121 @@ impl System for CoachRanking {
     }
 }
 
-/// Pontuacao de um historico: soma por temporada vezes o peso dela, e os
-/// insumos do desempate (as duas ultimas temporadas).
+/// Item 27 de 16/12/2026: o nivel (%) de uma competicao no ranking, sobre os
+/// jogos e os titulos: continental, liga pela divisao, estadual ou copa
+/// nacional (o que sobra).
+pub fn peso_competicao(world: &World, w: &CoachRankingWeights, comp: CompetitionId) -> i32 {
+    let Ok(c) = world.competicoes.get(comp) else {
+        return 100;
+    };
+    let def = &c.def;
+    if def.continental() {
+        return w.peso_continental_pct;
+    }
+    let divisao = world
+        .regras_carreira()
+        .ok()
+        .and_then(|r| super::offers::divisao_da_competicao(def, &r.ofertas));
+    match (divisao, &def.estado) {
+        (Some(d), _) => peso_divisao(w, d),
+        (None, Some(_)) => w.peso_estadual_pct,
+        (None, None) => w.peso_copa_nacional_pct,
+    }
+}
+
+/// O peso da divisao `d` (`1` = elite); alem da lista, o ultimo.
+fn peso_divisao(w: &CoachRankingWeights, d: u8) -> i32 {
+    let i = usize::from(d.max(1) - 1);
+    w.peso_divisao_pct
+        .get(i)
+        .or(w.peso_divisao_pct.last())
+        .copied()
+        .unwrap_or(100)
+}
+
+/// Item 27: de onde vem a pontuacao de uma temporada do tecnico, ja com o
+/// peso do decaimento. Tudo em milesimos.
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct LinhaPontuacao {
+    pub temporada: u16,
+    /// Resultados ponderados (pontos ganhos, nivel da competicao e forca do
+    /// adversario).
+    pub resultados: i64,
+    /// Cada titulo e o que ele vale (`titulo_pontos` vezes o nivel).
+    pub titulos: Vec<(CompetitionId, i64)>,
+    pub acessos: i64,
+    pub superacoes: i64,
+    /// Peso da temporada, pontos-base (`10_000` = a atual).
+    pub peso_bps: i64,
+    /// `(resultados + titulos + acessos + superacoes) * peso / 10_000`.
+    pub total: i64,
+}
+
+/// Item 27: a pontuacao de cada temporada do `historico`, da mais nova para a
+/// mais velha. Os titulos sem a competicao registrada (saves antigos) valem
+/// `titulo_pontos` cada.
+pub fn detalhar(
+    world: &World,
+    historico: &[DesempenhoTemporada],
+    temporada_atual: u16,
+    w: &CoachRankingWeights,
+) -> Vec<LinhaPontuacao> {
+    let mut linhas: Vec<LinhaPontuacao> = historico
+        .iter()
+        .map(|d| {
+            let idade = temporada_atual.saturating_sub(d.temporada);
+            let mut peso = 10_000i64;
+            for _ in 0..idade.min(20) {
+                peso = peso * i64::from(w.decaimento_bps) / 10_000;
+            }
+            let mut titulos: Vec<(CompetitionId, i64)> = d
+                .conquistas
+                .iter()
+                .map(|t| {
+                    let pct = i64::from(peso_competicao(world, w, t.competicao));
+                    (t.competicao, w.titulo_pontos.saturating_mul(pct) / 100)
+                })
+                .collect();
+            // titulos contados sem a competicao (antes do K6)
+            let soltos = usize::from(d.titulos).saturating_sub(titulos.len());
+            titulos.extend((0..soltos).map(|_| (CompetitionId(u32::MAX), w.titulo_pontos)));
+            let acessos = i64::from(d.acessos).saturating_mul(w.acesso_pontos);
+            let superacoes = i64::from(d.superacoes).saturating_mul(w.superacao_pontos);
+            let bruto = titulos
+                .iter()
+                .fold(d.vitorias_ponderadas, |a, (_, v)| a.saturating_add(*v))
+                .saturating_add(acessos)
+                .saturating_add(superacoes);
+            LinhaPontuacao {
+                temporada: d.temporada,
+                resultados: d.vitorias_ponderadas,
+                titulos,
+                acessos,
+                superacoes,
+                peso_bps: peso,
+                total: bruto.saturating_mul(peso) / 10_000,
+            }
+        })
+        .collect();
+    linhas.sort_by_key(|l| std::cmp::Reverse(l.temporada));
+    linhas
+}
+
+/// Pontuacao de um historico: a soma das temporadas com o decaimento, e os
+/// insumos do desempate (titulos e resultados das duas ultimas temporadas).
 fn pontuar(
+    world: &World,
     historico: &[DesempenhoTemporada],
     temporada_atual: u16,
     w: &CoachRankingWeights,
 ) -> (i64, u16, i64) {
     let (mut score, mut titulos, mut vitorias) = (0i64, 0u16, 0i64);
-    for d in historico {
+    for l in detalhar(world, historico, temporada_atual, w) {
+        score = score.saturating_add(l.total);
         // as duas ultimas temporadas pelo ano, nao pela posicao no historico
-        let recente = u32::from(d.temporada) + 2 > u32::from(temporada_atual);
-        let bp = i64::from(if recente {
-            w.peso_ultimas_duas_temporadas_bp
-        } else {
-            w.peso_anteriores_bp
-        });
-        let bruto = d
-            .vitorias_ponderadas
-            .saturating_add(i64::from(d.titulos).saturating_mul(w.titulo_pontos))
-            .saturating_add(i64::from(d.acessos).saturating_mul(w.acesso_pontos))
-            .saturating_add(i64::from(d.superacoes).saturating_mul(w.superacao_pontos));
-        score = score.saturating_add(bruto.saturating_mul(bp) / 10_000);
-        if recente {
-            titulos = titulos.saturating_add(d.titulos);
-            vitorias = vitorias.saturating_add(d.vitorias_ponderadas);
+        if u32::from(l.temporada) + 2 > u32::from(temporada_atual) {
+            titulos = titulos.saturating_add(u16::try_from(l.titulos.len()).unwrap_or(u16::MAX));
+            vitorias = vitorias.saturating_add(l.resultados);
         }
     }
     (score, titulos, vitorias)
@@ -113,13 +212,20 @@ fn vitorias_ponderadas(
             } else {
                 continue;
             };
-            if pro <= contra || f.data < desde {
+            // item 27: o aproveitamento conta (empate vale um terco da
+            // vitoria), e o nivel da competicao pesa sobre o tipo do jogo
+            let pontos = match pro.cmp(&contra) {
+                std::cmp::Ordering::Greater => 3,
+                std::cmp::Ordering::Equal => 1,
+                std::cmp::Ordering::Less => 0,
+            };
+            if pontos == 0 || f.data < desde {
                 continue;
             }
             let max = i64::from(w.forca_adversario_max_pct).max(0);
             let pct = ((forca(adv) - propria) / i64::from(w.forca_adversario_divisor_bps.max(1)))
                 .clamp(-max, max);
-            let comp = i64::from(match f.tipo {
+            let tipo = i64::from(match f.tipo {
                 TipoPartida::Amistoso
                 | TipoPartida::AmistosoSelecao
                 | TipoPartida::AmistosoSelecaoComAcordo => w.peso_amistoso_pct,
@@ -127,7 +233,14 @@ fn vitorias_ponderadas(
                 TipoPartida::Copa => w.peso_copa_pct,
                 TipoPartida::Classico => w.peso_classico_pct,
             });
-            let valor = w.vitoria_pontos.saturating_mul(100 + pct) / 100 * comp / 100;
+            let nivel = i64::from(
+                f.fase
+                    .map_or(100, |fase| peso_competicao(world, w, fase.competicao)),
+            );
+            let valor = w.vitoria_pontos.saturating_mul(pontos) / 3 * (100 + pct) / 100 * tipo
+                / 100
+                * nivel
+                / 100;
             total = total.saturating_add(valor.max(0));
         }
     }
@@ -193,7 +306,7 @@ pub fn ranking_tecnicos(
                 linha.vitorias_ponderadas = linha.vitorias_ponderadas.max(v);
                 historico = r.historico;
             }
-            let (score, titulos, vitorias) = pontuar(&historico, world.season, w);
+            let (score, titulos, vitorias) = pontuar(world, &historico, world.season, w);
             (id, score, titulos, vitorias)
         })
         .collect();

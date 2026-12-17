@@ -3166,6 +3166,24 @@ fn offers(p: P, g: &Game, f: &Fonts) {
                     trf!("{} ano(s)", offer.duration_years),
                 );
                 kv(p, f, tr!("Verba"), ui::money(offer.transfer_budget.0));
+                // item 6: a exclusividade e negociavel na contraproposta
+                let excl = c
+                    .career_view()
+                    .propostas
+                    .into_iter()
+                    .find(|x| x.item.0 == offer.item_id)
+                    .and_then(|x| x.sem_exclusividade);
+                if let Some(livre) = excl {
+                    pill(p, f, tr!("Exclusividade"), ui::WARN());
+                    label(p, f, exclusivity_hint());
+                    if let Err(m) = livre {
+                        label(
+                            p,
+                            f,
+                            trf!("A diretoria não abre mão: {}", exclusivity_reason(&m)),
+                        );
+                    }
+                }
                 let key = keys.get(i).map(|k| (*k, hints[i]));
                 button(
                     p,
@@ -3186,6 +3204,10 @@ fn offers(p: P, g: &Game, f: &Fonts) {
                             Action::Negotiate(id),
                             None,
                         );
+                    }
+                    if offer.negotiable && matches!(excl, Some(Ok(()))) {
+                        let a = Action::NegotiateNoExclusivity(offer.item_id);
+                        button(p, f, Kind::Chip, tr!("Sem exclusividade (−10%)"), a, None);
                     }
                     button(
                         p,
@@ -3587,7 +3609,12 @@ fn next_match_card(p: P, c: &Career, f: &Fonts) {
         p.spawn(spaced(8)).with_children(|p| {
             overline(p, f, tr!("Próximo compromisso"));
             if let Some(m) = &home.next_match {
-                txt(p, &f.mono, 13.0, ui::MUTED(), fmt_date(&m.date));
+                p.spawn(row(8)).with_children(|p| {
+                    if m.derby {
+                        pill(p, f, tr!("CLÁSSICO"), ui::ACCENT());
+                    }
+                    txt(p, &f.mono, 13.0, ui::MUTED(), fmt_date(&m.date));
+                });
             }
         });
         let Some(m) = &home.next_match else {
@@ -3634,7 +3661,12 @@ fn next_match_card(p: P, c: &Career, f: &Fonts) {
                 body(
                     p,
                     f,
-                    format!("{}{round}", m.competition.clone().unwrap_or_default()),
+                    format!(
+                        "{}{round}",
+                        m.competition
+                            .clone()
+                            .unwrap_or_else(|| tr!("Amistoso").into())
+                    ),
                 );
                 label(p, f, m.stadium.clone().unwrap_or_default());
             });
@@ -3821,8 +3853,37 @@ fn inbox_text(c: &Career, item: &InboxItemDto) -> (&'static str, String) {
         ),
         InboxKindDto::ConviteSelecao => (
             tr!("Convite da seleção"),
-            tr!("A federação quer você no comando da seleção.").into(),
+            if c.career_view().exclusividade_ativa {
+                tr!("A federação quer você no comando da seleção, mas o seu contrato é exclusivo: peça a liberação à diretoria antes de aceitar.").into()
+            } else {
+                tr!("A federação quer você no comando da seleção.").into()
+            },
         ),
+        InboxKindDto::Contrato => match c.career_view().exclusividade_resposta {
+            Some(r)
+                if format!(
+                    "{:04}-{:02}-{:02}",
+                    r.data.year(),
+                    r.data.month(),
+                    r.data.day()
+                ) == item.created_on =>
+            {
+                match r.recusa {
+                    None => (
+                        tr!("Exclusividade retirada"),
+                        tr!("A diretoria liberou você: agora pode acumular uma seleção.").into(),
+                    ),
+                    Some(m) => (
+                        tr!("Exclusividade mantida"),
+                        trf!("A diretoria recusou: {}", exclusivity_reason(&m)),
+                    ),
+                }
+            }
+            _ => (
+                tr!("Resposta da diretoria"),
+                tr!("A diretoria não aceitou o pedido de renovação agora.").into(),
+            ),
+        },
         InboxKindDto::Convocacao => (
             tr!("Data FIFA"),
             tr!("Hora de convocar. O auxiliar sugere a lista padrão.").into(),
@@ -3980,6 +4041,19 @@ fn inbox(p: P, g: &Game, f: &Fonts) {
                     return;
                 }
                 p.spawn(row(10)).with_children(|p| {
+                    // item 6: o convite com contrato exclusivo pede a liberacao
+                    let v = c.career_view();
+                    if item.kind == InboxKindDto::ConviteSelecao && v.exclusividade_pode_pedir {
+                        let a = Action::AskExclusivityRelease;
+                        button(
+                            p,
+                            f,
+                            Kind::Secondary,
+                            tr!("Pedir liberação à diretoria"),
+                            a,
+                            None,
+                        );
+                    }
                     for a in item.actions.iter().filter(|a| a.direct) {
                         let t = action_name(&a.label_key);
                         let kind = if a.is_default {
@@ -4217,8 +4291,11 @@ fn commitment(
             }
             None => txt(p, &f.bold, 14.0, color, t),
         }
-        if let Some(comp) = &e.competition {
-            browse::comp_link(p, c, f, comp);
+        match &e.competition {
+            Some(comp) => browse::comp_link(p, c, f, comp),
+            // item 28: jogo sem competicao e amistoso
+            None if e.matchup.is_some() => label(p, f, tr!("Amistoso")),
+            None => {}
         }
     });
 }
@@ -5421,18 +5498,22 @@ fn table(p: P, g: &Game, f: &Fonts) {
         });
     }
     let tables = c.my_tables();
-    if tables.is_empty() {
-        label(p, f, tr!("Nenhuma tabela em andamento agora."));
-        return;
-    }
-    let tab = g.comp_tab.min(tables.len() - 1);
+    // item 23: "Outras competicoes" e a aba de indice `OUTRAS`, depois das
+    // tabelas do clube (como no prototipo, a direita das abas)
+    let outras = g.comp_tab == OUTRAS || tables.is_empty();
+    let tab = g.comp_tab.min(tables.len().saturating_sub(1));
     // D5: cada competicao e uma vista: abas sublinhadas
-    let items: Vec<_> = tables
+    let mut items: Vec<_> = tables
         .iter()
         .enumerate()
-        .map(|(i, (name, ..))| (name.as_str(), Action::CompTab(i), i == tab))
+        .map(|(i, (name, ..))| (name.as_str(), Action::CompTab(i), !outras && i == tab))
         .collect();
+    items.push((tr!("Outras competições ▾"), Action::CompTab(OUTRAS), outras));
     ui::tabs(p, f, &items);
+    if outras {
+        other_competitions(p, g, c, f);
+        return;
+    }
     let (name, rows, scorers, assists) = &tables[tab];
     p.spawn(row(10)).with_children(|p| {
         filter_box(p, g, f, tr!("Filtrar por clube"));
@@ -5475,6 +5556,71 @@ fn table(p: P, g: &Game, f: &Fonts) {
                 assists,
             );
         });
+    });
+}
+
+/// Item 23: a aba "Outras competições" de [`table`].
+const OUTRAS: usize = usize::MAX;
+
+/// Item 23 de 16/12/2026: todas as competições do mundo na temporada,
+/// agrupadas por continente e país, com filtro por nome, país ou continente.
+fn other_competitions(p: P, g: &Game, c: &Career, f: &Fonts) {
+    use uaifoot_core::rules::Confederation as K;
+    let continente = |k: Option<K>| match k {
+        Some(K::Conmebol) => tr!("América do Sul"),
+        Some(K::Uefa) => tr!("Europa"),
+        Some(K::Concacaf) => tr!("América do Norte e Central"),
+        Some(K::Caf) => tr!("África"),
+        Some(K::Afc) => tr!("Ásia"),
+        Some(K::Ofc) => tr!("Oceania"),
+        None => tr!("Outras"),
+    };
+    p.spawn(row(10)).with_children(|p| {
+        filter_box(p, g, f, tr!("Filtrar por nome, país ou continente"));
+    });
+    // grupos na ordem: continentais, seleções, depois continente e país
+    let mut grupos: std::collections::BTreeMap<(u8, String, String), Vec<(u32, String)>> =
+        Default::default();
+    for x in c.world_competitions() {
+        let cont = continente(x.continente);
+        let (ordem, titulo) = if x.continental {
+            (0, trf!("Continentais · {}", cont))
+        } else if x.selecoes {
+            (1, tr!("Seleções").to_owned())
+        } else {
+            (2, x.pais.clone().unwrap_or_else(|| tr!("Outras").into()))
+        };
+        if !passes(g, &[&x.nome, &titulo, cont]) {
+            continue;
+        }
+        grupos
+            .entry((ordem, cont.to_owned(), titulo))
+            .or_default()
+            .push((x.id.0, x.nome));
+    }
+    if grupos.is_empty() {
+        label(p, f, tr!("Nenhuma competição com esse filtro."));
+        return;
+    }
+    sized_card(p, card_node()).with_children(|p| {
+        for ((ordem, cont, titulo), lista) in grupos {
+            let t = if ordem == 2 {
+                format!("{titulo} · {cont}")
+            } else {
+                titulo
+            };
+            overline(p, f, t);
+            p.spawn(Node {
+                flex_wrap: FlexWrap::Wrap,
+                row_gap: px(8),
+                ..row(8)
+            })
+            .with_children(|p| {
+                for (id, nome) in lista {
+                    button(p, f, Kind::Chip, &nome, Action::OpenCompetition(id), None);
+                }
+            });
+        }
     });
 }
 
@@ -5571,6 +5717,21 @@ fn career(p: P, g: &Game, f: &Fonts) {
             }
             if v.exclusividade_ativa {
                 pill(p, f, tr!("Exclusividade"), ui::WARN());
+                label(p, f, exclusivity_hint());
+                if v.exclusividade_pode_pedir {
+                    let a = Action::AskExclusivityRelease;
+                    button(p, f, Kind::Chip, tr!("Pedir liberação"), a, None);
+                } else if let Some(d) = v.exclusividade_proximo_pedido {
+                    let d = format!("{:02}/{:02}/{}", d.day(), d.month(), d.year());
+                    label(p, f, trf!("Novo pedido a partir de {}.", d));
+                }
+            }
+            if let Some(r) = v.exclusividade_resposta {
+                let t = match r.recusa {
+                    None => tr!("A diretoria retirou a exclusividade.").to_owned(),
+                    Some(m) => trf!("Liberação recusada: {}", exclusivity_reason(&m)),
+                };
+                label(p, f, t);
             }
             // story 8.6: renovar, pedir aumento ou sair
             p.spawn(Node {
@@ -5599,6 +5760,30 @@ fn career(p: P, g: &Game, f: &Fonts) {
     history_card(p, c, f);
     license_card(p, c, f);
     wealth_card(p, c, f);
+}
+
+/// Item 6 de 16/12/2026: o que a exclusividade faz, em uma linha.
+fn exclusivity_hint() -> &'static str {
+    tr!("Exclusividade: o contrato impede assumir uma seleção ao mesmo tempo.")
+}
+
+/// Item 6: o motivo da diretoria para manter a exclusividade.
+fn exclusivity_reason(m: &uaifoot_engine::MotivoExclusividade) -> String {
+    use uaifoot_engine::MotivoExclusividade as M;
+    match *m {
+        M::ConfiancaBaixa { confianca, minima } => {
+            trf!(
+                "a confiança dela em você é {}, e ela exige {}.",
+                confianca,
+                minima
+            )
+        }
+        M::ReputacaoBaixa { reputacao, minima } => trf!(
+            "sua reputação é {}, e ela exige {}.",
+            ui::decimal(u32::from(reputacao), 3, 1),
+            ui::decimal(u32::from(minima), 3, 1)
+        ),
+    }
 }
 
 /// Story 8.6: confirma o pedido de demissão, com a multa que sai do patrimônio.
@@ -6008,6 +6193,18 @@ fn pre_match(p: P, g: &Game, f: &Fonts) {
             );
             if m.derby {
                 pill(p, f, tr!("CLÁSSICO"), ui::ACCENT());
+                // item 19: o que o classico muda, em uma linha
+                if let Some((publico, moral)) = c.derby_effect(m.match_id) {
+                    label(
+                        p,
+                        f,
+                        trf!(
+                            "Clássico: público {}% maior e o resultado mexe {}% na moral.",
+                            publico,
+                            moral
+                        ),
+                    );
+                }
             }
         });
         p.spawn(row(8)).with_children(|p| {

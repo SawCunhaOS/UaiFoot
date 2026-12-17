@@ -1,5 +1,7 @@
 //! Épico 10: Views de treino, base e finanças do clube do usuário.
 
+use std::collections::BTreeSet;
+
 use uaifoot_core::{
     Atividade, ClubId, CompetitionId, Date, PedidoClube, PlanoTreino, Previsao, UserCommand, World,
     clube_do_usuario, plano_do_auxiliar, plano_do_clube, prever,
@@ -102,12 +104,38 @@ pub struct AmistososView {
     pub marcados: Vec<AmistosoView>,
     /// Os próximos 60 dias sem jogo do clube (nem pedido na fila).
     pub datas_livres: Vec<Date>,
-    /// Os clubes do mundo: `(id, nome, divisão 1..=5)`, os da divisão do clube
-    /// primeiro, depois por distância de divisão e nome.
+    /// Os clubes do mundo: `(id, nome, divisão 1..=5)`. Item 28 de
+    /// 16/12/2026: por distância de divisão, depois os da mesma região (estado
+    /// ou país) e, dentro disso, um sorteio pela seed e pela data, para a
+    /// lista mudar de um dia para o outro. Fora os adversários dos amistosos já
+    /// marcados ou na fila e o do último amistoso jogado.
     pub adversarios: Vec<(ClubId, String, u8)>,
+    /// Item 28: os pedidos de amistoso na fila, `(data, em casa, adversário)`;
+    /// viram partida quando o dia avança.
+    pub na_fila: Vec<(Date, bool, String)>,
 }
 
-pub fn amistosos_view(world: &World) -> Option<AmistososView> {
+/// A divisão do `clube` e os clubes que podem enfrentá-lo num amistoso:
+/// `(id, nome, divisão)`, em ordem de ID.
+fn adversarios_possiveis(world: &World, clube: ClubId) -> (u8, Vec<(ClubId, String, u8)>) {
+    let regras = world.regras_carreira().ok();
+    let divisao = |c| regras.map_or(5, |r| uaifoot_core::divisao_do_clube(world, c, &r.ofertas));
+    let minha = world.clubes.get(clube).map_or(5, divisao);
+    let todos = world
+        .clubes
+        .iter()
+        .filter(|(id, c)| *id != clube && c.selecao.is_none())
+        .map(|(id, c)| (id, super::competitions::nome_clube(world, id), divisao(c)))
+        .collect();
+    (minha, todos)
+}
+
+/// Item 28: o sorteio da lista de adversários (só a ordem; nada muda no mundo).
+const PROPOSITO_ADVERSARIO_AMISTOSO: u32 = 900;
+
+pub fn amistosos_view(state: &uaifoot_core::SimState) -> Option<AmistososView> {
+    let world = &state.world;
+    let seed = state.opcoes_fixas.seed;
     let clube = clube_do_usuario(world)?;
     let nome = |c| super::competitions::nome_clube(world, c);
     let marcados = world
@@ -141,26 +169,90 @@ pub fn amistosos_view(world: &World) -> Option<AmistososView> {
             !uaifoot_core::gestao::amistosos::ocupado(world, clube, *d) && !fila.contains(d)
         })
         .collect();
-    let regras = world.regras_carreira().ok();
-    let mut adversarios: Vec<_> = world
-        .clubes
+    // os adversarios a nao repetir: amistosos por jogar, na fila e o ultimo
+    let outro = |f: &uaifoot_core::Fixture| {
+        if f.mandante == clube {
+            f.visitante
+        } else {
+            f.mandante
+        }
+    };
+    let amistosos_do_clube: Vec<_> = world
+        .partidas
         .iter()
-        .filter(|(id, c)| *id != clube && c.selecao.is_none())
-        .map(|(id, c)| {
-            let d = regras.map_or(5, |r| uaifoot_core::divisao_do_clube(world, c, &r.ofertas));
-            (id, nome(id), d)
+        .filter(|(_, f)| {
+            f.tipo == uaifoot_core::TipoPartida::Amistoso
+                && f.fase.is_none()
+                && (f.mandante == clube || f.visitante == clube)
         })
         .collect();
-    let minha = match (world.clubes.get(clube), regras) {
-        (Ok(c), Some(r)) => uaifoot_core::divisao_do_clube(world, c, &r.ofertas),
-        _ => 5,
+    let ultimo = amistosos_do_clube
+        .iter()
+        .filter(|(_, f)| f.resultado.is_some())
+        .max_by_key(|(id, f)| (f.data, id.0))
+        .map(|(_, f)| outro(f));
+    let fila_do_clube: Vec<(ClubId, ClubId, Date)> = uaifoot_core::amistosos_na_fila(world)
+        .filter(|(c, a, _)| *c == clube || *a == clube)
+        .collect();
+    let evitar: BTreeSet<ClubId> = amistosos_do_clube
+        .iter()
+        .filter(|(_, f)| f.resultado.is_none())
+        .map(|(_, f)| outro(f))
+        .chain(
+            fila_do_clube
+                .iter()
+                .map(|&(c, a, _)| if c == clube { a } else { c }),
+        )
+        .chain(ultimo)
+        .collect();
+    let na_fila = world
+        .comandos_do_usuario
+        .iter()
+        .filter_map(|c| match c {
+            UserCommand::Clube(PedidoClube::MarcarAmistoso {
+                clube: c,
+                adversario,
+                data,
+                em_casa,
+            }) if *c == clube => Some((*data, *em_casa, nome(*adversario))),
+            _ => None,
+        })
+        .collect();
+    let meu = world.clubes.get(clube).ok();
+    let mesma_regiao = |c: &uaifoot_core::Club| {
+        meu.is_some_and(|m| match (&m.estado, &c.estado) {
+            (Some(a), Some(b)) => a == b,
+            _ => m.pais == c.pais,
+        })
     };
-    adversarios.sort_by_key(|a| (a.2.abs_diff(minha), a.2, a.1.clone()));
+    let sorteio = |id: ClubId| {
+        use uaifoot_core::rng::Rng;
+        uaifoot_core::SeedTree::stream(
+            seed,
+            uaifoot_core::SystemTag::Clube,
+            PROPOSITO_ADVERSARIO_AMISTOSO,
+            world.data,
+            id.0,
+            None,
+        )
+        .next_u32()
+    };
+    let (minha, todos) = adversarios_possiveis(world, clube);
+    let mut adversarios: Vec<_> = todos
+        .into_iter()
+        .filter(|a| !evitar.contains(&a.0))
+        .map(|a| {
+            let regiao = world.clubes.get(a.0).is_ok_and(mesma_regiao);
+            ((a.2.abs_diff(minha), !regiao, sorteio(a.0)), a)
+        })
+        .collect();
+    adversarios.sort_by_key(|(k, a)| (*k, a.0));
     Some(AmistososView {
         clube,
         marcados,
         datas_livres,
-        adversarios,
+        adversarios: adversarios.into_iter().map(|(_, a)| a).collect(),
+        na_fila,
     })
 }
 
@@ -222,14 +314,18 @@ pub fn torneio_view(world: &World) -> Option<TorneioView> {
 /// próximos da divisão) e a primeira data que serve a todos; `None` se nada
 /// serve. `clubes` é 3 ou 4.
 pub fn proposta_torneio(
-    world: &World,
+    state: &uaifoot_core::SimState,
     clubes: usize,
     mata_mata: bool,
 ) -> Option<uaifoot_core::gestao::PedidoClube> {
     use uaifoot_core::gestao::torneio::aceita;
-    let v = amistosos_view(world)?;
-    let convidados: Vec<ClubId> = v
-        .adversarios
+    let world = &state.world;
+    let v = amistosos_view(state)?;
+    // o torneio pede datas livres para todos: todos os clubes na ordem estavel
+    // (divisao e nome), nao o sorteio dos amistosos avulsos (item 28)
+    let (minha, mut ordem) = adversarios_possiveis(world, v.clube);
+    ordem.sort_by_key(|a| (a.2.abs_diff(minha), a.2, a.1.clone()));
+    let convidados: Vec<ClubId> = ordem
         .iter()
         .map(|a| a.0)
         .filter(|&c| aceita(world, v.clube, c))

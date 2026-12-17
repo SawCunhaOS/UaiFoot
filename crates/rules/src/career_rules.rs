@@ -306,9 +306,26 @@ pub struct CoachRankingWeights {
     pub titulo_pontos: i64,
     pub acesso_pontos: i64,
     pub superacao_pontos: i64,
-    /// Peso das duas ultimas temporadas e das anteriores (pontos-base).
+    /// Obsoletos desde o item 27 de 16/12/2026 (o decaimento por ano,
+    /// `decaimento_bps`, os substitui); ficam para os packs que ainda os
+    /// trazem.
     pub peso_ultimas_duas_temporadas_bp: u32,
     pub peso_anteriores_bp: u32,
+    /// Item 27: peso (pontos-base) de cada temporada em relacao a seguinte; a
+    /// atual vale `10_000`, a anterior `decaimento_bps`, a de antes o
+    /// quadrado, e assim por diante. 6_000: um titulo de tres anos atras vale
+    /// pouco mais de um terco do deste ano.
+    pub decaimento_bps: u32,
+    /// Item 27: nivel da competicao (%) sobre jogos e titulos, por divisao da
+    /// liga (`[0]` = elite). O campeao da Serie A vale quase tres vezes o da
+    /// Serie D, com o mesmo aproveitamento.
+    pub peso_divisao_pct: Vec<i32>,
+    /// Estaduais (competicao com `estado`), em %.
+    pub peso_estadual_pct: i32,
+    /// Copa nacional (nem liga, nem estadual, nem continental), em %.
+    pub peso_copa_nacional_pct: i32,
+    /// Continentais, em %.
+    pub peso_continental_pct: i32,
     /// Pontos que valem `10_000` de reputacao-alvo: a reputacao caminha ate
     /// `pontuacao * 10_000 / pontos_para_reputacao_maxima`.
     pub pontos_para_reputacao_maxima: i64,
@@ -333,6 +350,11 @@ impl Default for CoachRankingWeights {
             superacao_pontos: 10_000,
             peso_ultimas_duas_temporadas_bp: 15_000,
             peso_anteriores_bp: 5_000,
+            decaimento_bps: 6_000,
+            peso_divisao_pct: vec![100, 70, 50, 35],
+            peso_estadual_pct: 30,
+            peso_copa_nacional_pct: 90,
+            peso_continental_pct: 150,
             pontos_para_reputacao_maxima: 400_000,
             passo_reputacao_max: 100,
             salario_por_reputacao: 20_000,
@@ -623,6 +645,35 @@ pub struct OfertasRules {
     /// leva de propostas, por seed e data: sem ele a leva era so a ordem do
     /// escore, e o mesmo punhado de clubes voltava a cada demissao.
     pub ruido_escore: u16,
+    /// Item 5 de 16/12/2026: reputacao minima (pontos-base, `10_000` = 10,0)
+    /// para a leva do desempregado trazer clubes de outros paises do pack. O
+    /// padrao e a reputacao da faixa da divisao 3: quem ja serviria a um clube
+    /// de Serie C em casa interessa a um clube de fora.
+    pub estrangeiro_reputacao_min: u16,
+    /// Fatia maxima da leva (pontos-base) reservada a clubes de fora, na
+    /// reputacao `10_000`; cresce em linha reta a partir de uma vaga no
+    /// `estrangeiro_reputacao_min`. Sem ela, o bonus de pais natal e os
+    /// centenas de clubes da casa tiravam os de fora de toda leva.
+    pub estrangeiro_fracao_max_bps: u16,
+    /// Item 6 de 16/12/2026: desconto no salario (pontos-base) quando a
+    /// diretoria aceita tirar a exclusividade na contraproposta. 10%: o
+    /// tecnico que divide o tempo com uma selecao vale menos ao clube, e o
+    /// desconto fica abaixo da `tolerancia_salario_bps` (15%) para a troca
+    /// nao anular a negociacao.
+    pub sem_exclusividade_desconto_bps: u16,
+    /// Confianca minima da diretoria (0..=100) para liberar o tecnico da
+    /// exclusividade no meio do contrato ou para o convite da selecao. O
+    /// padrao fica acima do `limiar_alerta` (50): a
+    /// diretoria so cede a quem vai bem.
+    pub liberacao_confianca_min: u8,
+    /// Quanto a reputacao do tecnico pode ficar abaixo da faixa da divisao do
+    /// clube e ainda assim a diretoria ceder (pontos-base). Na contraproposta
+    /// a folga e zero: o clube so abre mao de quem ja esta no nivel dele.
+    pub liberacao_folga_reputacao: u16,
+    /// Dias de espera depois de um pedido de liberacao recusado.
+    pub liberacao_intervalo_dias: u16,
+    /// Confianca da diretoria perdida a cada pedido de liberacao recusado.
+    pub liberacao_queda_confianca: u8,
 }
 
 impl Default for OfertasRules {
@@ -691,6 +742,14 @@ impl Default for OfertasRules {
             // da ordem do bonus de estado natal mais o de pais: embaralha os
             // degraus vizinhos do escore sem trazer a divisao errada
             ruido_escore: 2_000,
+            estrangeiro_reputacao_min: 4_000,
+            estrangeiro_fracao_max_bps: 5_000,
+            sem_exclusividade_desconto_bps: 1_000,
+            liberacao_confianca_min: 60,
+            liberacao_folga_reputacao: 1_000,
+            // um mes: a diretoria nao reabre o assunto toda semana
+            liberacao_intervalo_dias: 30,
+            liberacao_queda_confianca: 3,
         }
     }
 }

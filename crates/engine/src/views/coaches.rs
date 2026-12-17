@@ -29,6 +29,25 @@ pub struct CoachSheetView {
     pub selecao: Option<(ClubId, String)>,
     /// Em ordem crescente de temporada.
     pub historico: Vec<DesempenhoTemporada>,
+    /// Item 27 de 16/12/2026: a conta da pontuacao no ranking, da temporada
+    /// mais nova para a mais velha, com o nome de cada titulo.
+    pub pontuacao: Vec<PontuacaoTemporadaView>,
+    /// A soma de `pontuacao` (milesimos), como o ranking a calcularia hoje.
+    pub pontos: i64,
+}
+
+/// Item 27: de onde vem a pontuacao de uma temporada (milesimos).
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct PontuacaoTemporadaView {
+    pub temporada: u16,
+    pub resultados: i64,
+    /// `(competicao, pontos)`.
+    pub titulos: Vec<(String, i64)>,
+    pub acessos: i64,
+    pub superacoes: i64,
+    /// Peso do decaimento, pontos-base (`10_000` = a temporada atual).
+    pub peso_bps: i64,
+    pub total: i64,
 }
 
 /// Projeta a ficha do tecnico `id`.
@@ -42,6 +61,33 @@ pub fn coach_sheet_view(world: &World, id: CoachId) -> Result<CoachSheetView, En
             .find(|(_, k)| k.tecnico == id && k.selecao.is_some() == selecao)
             .map(|(cid, k)| (cid, nome(k.nome)))
     };
+    let pesos = world
+        .regras_carreira()
+        .map(|r| r.ranking_tecnicos.clone())
+        .unwrap_or_default();
+    let pontuacao =
+        uaifoot_core::career::ranking::detalhar(world, &c.ranking.historico, world.season, &pesos)
+            .into_iter()
+            .map(|l| PontuacaoTemporadaView {
+                temporada: l.temporada,
+                resultados: l.resultados,
+                titulos: l
+                    .titulos
+                    .into_iter()
+                    .map(|(comp, v)| {
+                        let n = world
+                            .competicoes
+                            .get(comp)
+                            .map_or_else(|_| "Título".to_owned(), |k| k.def.nome.clone());
+                        (n, v)
+                    })
+                    .collect(),
+                acessos: l.acessos,
+                superacoes: l.superacoes,
+                peso_bps: l.peso_bps,
+                total: l.total,
+            })
+            .collect::<Vec<_>>();
     Ok(CoachSheetView {
         id,
         nome: nome(c.nome),
@@ -58,6 +104,8 @@ pub fn coach_sheet_view(world: &World, id: CoachId) -> Result<CoachSheetView, En
         clube: dirige(false),
         selecao: dirige(true),
         historico: c.ranking.historico.clone(),
+        pontos: pontuacao.iter().map(|l| l.total).sum(),
+        pontuacao,
     })
 }
 

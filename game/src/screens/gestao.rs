@@ -370,7 +370,7 @@ fn torneio(p: P, g: &Game, f: &Fonts) {
                 (4, true, tr!("Quadrangular (mata-mata)")),
                 (3, false, tr!("Triangular")),
             ] {
-                match uaifoot_engine::views::proposta_torneio(w, n, mata_mata) {
+                match uaifoot_engine::views::proposta_torneio(c.session.sim_state(), n, mata_mata) {
                     Some(pedido) => {
                         let inicio = match &pedido {
                             PedidoClube::CriarTorneio { inicio, .. } => dd(*inicio),
@@ -390,7 +390,7 @@ fn torneio(p: P, g: &Game, f: &Fonts) {
 /// contra clubes da mesma divisão.
 fn amistosos(p: P, g: &Game, f: &Fonts) {
     let Some(c) = &g.career else { return };
-    let Some(v) = uaifoot_engine::views::amistosos_view(&c.session.sim_state().world) else {
+    let Some(v) = uaifoot_engine::views::amistosos_view(c.session.sim_state()) else {
         return;
     };
     let dd = |d: uaifoot_core::Date| format!("{:02}/{:02}", d.day(), d.month());
@@ -419,8 +419,23 @@ fn amistosos(p: P, g: &Game, f: &Fonts) {
                 button(p, f, Kind::Ghost, tr!("Cancelar"), act, None);
             });
         }
-        // ponytail: sugestões fixas (datas livres x clubes mais próximos da
-        // divisão); um seletor livre de data e adversário se a tela pedir
+        // item 28: o pedido fica na fila e vira partida ao avançar o dia
+        for (d, em_casa, adversario) in &v.na_fila {
+            let mando = if *em_casa { tr!("Casa") } else { tr!("Fora") };
+            label(
+                p,
+                f,
+                trf!(
+                    "{} · {} vs {} (confirma ao avançar o dia)",
+                    dd(*d),
+                    mando,
+                    adversario
+                ),
+            );
+        }
+        // ponytail: sugestões (datas livres x adversários sorteados por nível e
+        // região, sem repetir); um seletor livre de data e adversário se a
+        // tela pedir
         let datas = v.datas_livres.iter().skip(2).step_by(7).take(3);
         let rivais = v.adversarios.iter().take(3);
         label(p, f, tr!("Marcar: data livre, em casa."));
