@@ -2,7 +2,8 @@
 # release (versão pelos conventional commits: feat -> minor, fix -> patch; antes
 # da 1.0 um breaking sobe o minor). Ao mergear esse PR, o release-please cria a
 # tag vX.Y.Z e o GitHub Release, e os jobs abaixo anexam o instalador Windows, o .deb e
-# os executáveis Linux/Windows e publicam o jogo web no GitHub Pages.
+# os executáveis Linux/Windows e publicam o jogo web no GitHub Pages, em
+# /vX.Y.Z/ com a raiz redirecionando para a última (AD-13).
 #
 # Requer o secret RELEASE_TOKEN (PAT fine-grained do SawCunha: contents e
 # pull-requests de escrita neste repo). Com o GITHUB_TOKEN o PR de release não
@@ -140,11 +141,24 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           gh release upload $env:TAG "$dir.zip" "uaifoot-$env:VERSION-windows-setup.exe" --clobber
 
+  # Cada release vai para /vX.Y.Z/ e a raiz redireciona para a última (AD-13).
+  # O deploy do Pages troca o site inteiro, então as versões anteriores voltam
+  # dos GitHub Releases: cada uma guarda o seu uaifoot-X.Y.Z-web.tar.gz.
+  # ponytail: o site cresce ~15-50 MB por release e o Pages aceita 1 GB; perto
+  # disso, deixar de fora as versões mais velhas (o .tar.gz segue na release).
   web:
     needs: release-please
     if: needs.release-please.outputs.created == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 60
+    # aprovação do SawCunha antes de publicar (o .tar.gz vai para a release)
+    environment: release
+    permissions:
+      contents: write
+    env:
+      TAG: ${{ needs.release-please.outputs.tag }}
+      VERSION: ${{ needs.release-please.outputs.version }}
+      GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -152,7 +166,24 @@ jobs:
       - run: rustup toolchain install
       - run: cargo install wasm-bindgen-cli --version =0.2.130 --locked
       - run: sudo apt-get update && sudo apt-get install -y binaryen
-      - run: ./scripts/build-web.sh --out site
+      - name: Versões anteriores do site
+        run: |
+          mkdir -p site
+          for tag in $(gh release list --exclude-drafts --limit 1000 --json tagName -q '.[].tagName'); do
+            [ "$tag" = "$TAG" ] && continue
+            versao="${tag#v}"
+            asset="uaifoot-$versao-web.tar.gz"
+            # releases de antes desta etapa não têm o site
+            gh release view "$tag" --json assets -q '.assets[].name' | grep -x "$asset" > /dev/null || continue
+            gh release download "$tag" -p "$asset" -D anteriores
+            mkdir -p "site/$tag"
+            tar -xzf "anteriores/$asset" -C "site/$tag"
+          done
+      - run: ./scripts/build-web.sh --out site --release "$VERSION"
+      - name: Site desta versão na release
+        run: |
+          tar -czf "uaifoot-$VERSION-web.tar.gz" -C "site/v$VERSION" .
+          gh release upload "$TAG" "uaifoot-$VERSION-web.tar.gz" --clobber
       - uses: actions/upload-pages-artifact@v3
         with:
           path: site
