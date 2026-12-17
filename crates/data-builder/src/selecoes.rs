@@ -428,13 +428,15 @@ fn eliminatoria(lista: &[&Nacao], vagas: u16) -> (Vec<String>, StageDef) {
     let v = usize::from(vagas);
     let zona = |ate| [(1, ate, "Copa do Mundo", ZoneKind::Qualification)];
     if v == 1 || lista.len() <= MAX_LIGA_ELIMINATORIA {
-        let n = lista.len().min(MAX_LIGA_ELIMINATORIA);
+        // número par: o turno único não prevê folga (a mais fraca fica de fora)
+        let n = lista.len().min(MAX_LIGA_ELIMINATORIA) & !1;
         let participantes = lista[..n].iter().map(|s| s.id.clone()).collect();
         let n = u16::try_from(n).unwrap_or(0);
         let fase = StageDef::League(liga(EntrySource::Fixed(n), Turnos::Unico, &zona(vagas)));
         return (participantes, fase);
     }
-    let por_grupo = (lista.len() / v).min(4);
+    // grupos de 2 ou 4: o grupo ímpar também não prevê folga
+    let por_grupo = (lista.len() / v).min(4) & !1;
     let n = v * por_grupo;
     let participantes = lista[..n].iter().map(|s| s.id.clone()).collect();
     let tabela = liga(
@@ -467,6 +469,15 @@ mod tests {
         todas.extend(nacoes(Confederation::Ofc, "o", 17));
         todas.extend(nacoes(Confederation::Conmebol, "s", 10));
         todas
+    }
+
+    #[test]
+    fn eliminatoria_com_numero_impar_de_selecoes_fica_par() {
+        let n = nacoes(Confederation::Afc, "afc", 15);
+        let lista: Vec<&Nacao> = n.iter().collect();
+        // pontos corridos (5) e grupos (15 / 4 vagas = 3 por grupo)
+        assert_eq!(eliminatoria(&lista[..5], 2).0.len(), 4);
+        assert_eq!(eliminatoria(&lista, 4).0.len(), 8);
     }
 
     #[test]
