@@ -285,6 +285,14 @@ pub enum GameEventKind {
         clube: ClubId,
         titulo: bool,
     },
+    /// Achados de 17/12/2026 (4.3, itens 2 e 3): o clube passou da fase de
+    /// pontos para o mata-mata `fase`; a diretoria agradece e o `premio`
+    /// entrou no caixa. Só o clube do usuário recebe a notificação.
+    ClassificadoMataMata {
+        clube: ClubId,
+        fase: crate::FaseId,
+        premio: Money,
+    },
 }
 
 /// O tipo de um [`GameEventKind`], sem os dados: o que o usuario escolhe nas
@@ -353,6 +361,7 @@ pub enum EventKind {
     ConviteTorneio,
     CompeticaoEncerrada,
     LiderGarantido,
+    ClassificadoMataMata,
 }
 
 impl GameEventKind {
@@ -419,7 +428,8 @@ impl GameEventKind {
             | Self::PatrocinioEncerrado { .. }
             | Self::ConviteTorneio { .. }
             | Self::CompeticaoEncerrada { .. }
-            | Self::LiderGarantido { .. } => None,
+            | Self::LiderGarantido { .. }
+            | Self::ClassificadoMataMata { .. } => None,
         }
     }
 
@@ -517,6 +527,7 @@ impl GameEventKind {
             Self::ConviteTorneio { .. } => EventKind::ConviteTorneio,
             Self::CompeticaoEncerrada { .. } => EventKind::CompeticaoEncerrada,
             Self::LiderGarantido { .. } => EventKind::LiderGarantido,
+            Self::ClassificadoMataMata { .. } => EventKind::ClassificadoMataMata,
         }
     }
 }

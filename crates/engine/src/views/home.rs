@@ -775,6 +775,11 @@ fn feed_item(world: &World, e: &GameEvent) -> FeedItemDto {
                 clube,
                 fase: uaifoot_core::FaseId { competicao, .. },
                 ..
+            }
+            | GameEventKind::ClassificadoMataMata {
+                clube,
+                fase: uaifoot_core::FaseId { competicao, .. },
+                ..
             } => vec![
                 nome_clube(world, clube),
                 world

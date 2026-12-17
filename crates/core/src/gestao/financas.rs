@@ -556,6 +556,42 @@ fn lancar(clube: ClubId, categoria: Categoria, valor: Money) -> Option<Command> 
     }))
 }
 
+/// Achados de 17/12/2026 (4.3, itens 2 e 3): o bônus
+/// `premio_mata_mata` (pela divisão de cada um) aos `clubes` que entram no
+/// mata-mata `fase` vindos da fase de pontos, e a notificação da diretoria
+/// agradecendo ao clube do usuário. Os clubes sem caixa (seleções) ficam de
+/// fora.
+pub(crate) fn premios_mata_mata(
+    world: &World,
+    fase: crate::FaseId,
+    clubes: &[ClubId],
+) -> Vec<Command> {
+    let r = regras(world);
+    let usuario = super::clube_do_usuario(world);
+    let mut out = Vec::new();
+    for &clube in clubes {
+        if !world.gestao.financas.contains_key(&clube) {
+            continue;
+        }
+        let premio = Money(RegrasFinancas::por_divisao(
+            &r.premio_mata_mata,
+            divisao(world, clube),
+        ));
+        out.extend(lancar(clube, Categoria::Premiacao, premio));
+        if usuario == Some(clube) {
+            out.push(Command::Emit {
+                priority: crate::EventPriority::Feed,
+                kind: GameEventKind::ClassificadoMataMata {
+                    clube,
+                    fase,
+                    premio,
+                },
+            });
+        }
+    }
+    out
+}
+
 /// O dinheiro do clube, na etapa Club: no dia 1 fecha o mês anterior e lança
 /// TV, folha, manutenção e juros; todo dia, bilheteria do mandante e, de quem
 /// venceu, premiação (só jogo oficial) e bicho (o do craque do jogo em dobro).
@@ -1102,6 +1138,47 @@ mod tests {
             crate::apply(&mut w, c)?;
         }
         assert_eq!(w.partidas.get(MatchId(0))?.publico, esperado);
+        Ok(())
+    }
+
+    /// 4.3, itens 2 e 3: o bônus vai a todo classificado com caixa, e só o
+    /// clube do usuário recebe a notificação da diretoria.
+    #[test]
+    fn knockout_bonus_thanks_only_the_user_club() -> Result<(), CoreError> {
+        let (mut w, _) = crate::career::confidence::tests::mundo()?;
+        for c in [ClubId(0), ClubId(1)] {
+            w.gestao
+                .financas
+                .insert(c, FinancasClube::novo(Money::ZERO));
+        }
+        let fase = crate::FaseId {
+            competicao: crate::CompetitionId(0),
+            fase: 1,
+        };
+        // o clube 2 não tem caixa: fica de fora
+        let out = premios_mata_mata(&w, fase, &[ClubId(0), ClubId(1), ClubId(2)]);
+        let lancados: Vec<ClubId> = out
+            .iter()
+            .filter_map(|c| match c {
+                Command::Gestao(ComandoGestao::Lancar { clube, .. }) => Some(*clube),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(lancados, [ClubId(0), ClubId(1)]);
+        let avisos: Vec<ClubId> = out
+            .iter()
+            .filter_map(|c| match c {
+                Command::Emit {
+                    kind: GameEventKind::ClassificadoMataMata { clube, premio, .. },
+                    ..
+                } => {
+                    assert!(premio.0 > 0);
+                    Some(*clube)
+                }
+                _ => None,
+            })
+            .collect();
+        assert_eq!(avisos, [ClubId(0)]);
         Ok(())
     }
 
