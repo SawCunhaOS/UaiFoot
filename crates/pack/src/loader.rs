@@ -678,6 +678,8 @@ fn world(pack: Pack, seed: u64, data: Date, modo: ModoJogo) -> Result<World, Pac
     uaifoot_core::register_national_teams(&mut world, &defs, seed)?;
     // depois das selecoes: os IDs anteriores nao mudam
     uaifoot_core::generate_foreign_clubs(&mut world, &defs, seed)?;
+    // frente SB: os clubes estrangeiros sem liga ganham uma propria
+    uaifoot_core::criar_ligas_estrangeiras(&mut world)?;
     world.gestao.financas = uaifoot_core::gestao::financas::caixas_iniciais(&world);
     world.mercado.contratos = uaifoot_core::mercado::contratos_iniciais(&world);
     world.calendario.tabelas_continentais = uaifoot_core::tabelas_iniciais(&world);

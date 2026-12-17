@@ -219,7 +219,7 @@ pub fn generate_foreign_clubs(
             let stadium = Stadium {
                 origem: None,
                 nome: world.nomes.intern(&format!("Estádio {nome}"))?,
-                capacidade: 15_000 + forca.unsigned_abs() * 500,
+                capacidade: capacidade_gerada(forca),
                 altitude_m: 0,
             };
             world.estadios.insert(estadio, stadium)?;
@@ -290,6 +290,21 @@ pub fn generate_foreign_clubs(
     }
     Ok(())
 }
+
+/// Frente SB (17/12/2026): a capacidade do estadio de um clube gerado pela
+/// `forca` dele, `1_000 * (forca - 38)`, ao menos [`CAPACIDADE_MINIMA`]. Era
+/// `15_000 + 500 * forca`: o gerado fraco (forca ~46, divisao 5 pela folha)
+/// tinha 38 mil lugares contra 12 mil do clube de liga da divisao 5, e com a
+/// liga propria a bilheteria passava a faixa da divisao. Assim fica perto da
+/// media do pack de exemplo por divisao (12, 21, 27 e 33 mil da 5 a 2).
+fn capacidade_gerada(forca: i32) -> u32 {
+    u32::try_from((forca - 38).saturating_mul(1_000))
+        .unwrap_or(0)
+        .max(CAPACIDADE_MINIMA)
+}
+
+/// Menor estadio de um clube gerado.
+const CAPACIDADE_MINIMA: u32 = 5_000;
 
 fn proximo(n: u32) -> Result<u32, CoreError> {
     n.checked_add(1).ok_or(CoreError::InvalidRange)
@@ -401,4 +416,18 @@ fn pick<'a>(lista: &'a [String], rng: &mut impl Sampling) -> Result<&'a str, Cor
         .get(i)
         .map(String::as_str)
         .ok_or(CoreError::InvalidRange)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn estadio_gerado_cresce_com_a_forca_e_tem_piso() {
+        assert_eq!(capacidade_gerada(0), CAPACIDADE_MINIMA);
+        assert_eq!(capacidade_gerada(40), CAPACIDADE_MINIMA);
+        // o fraco da divisao 5 fica perto dos 12 mil do clube de liga dela
+        assert_eq!(capacidade_gerada(50), 12_000);
+        assert_eq!(capacidade_gerada(75), 37_000);
+    }
 }

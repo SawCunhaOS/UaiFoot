@@ -117,10 +117,11 @@ pub use match_sim::{
 pub use mercado::{Assunto, ComandoMercado, ContratoJogador, EventoMercado, Mercado, MercadoDia};
 pub use names::{NameId, NameTable};
 pub use national::{
-    CallupAssignment, OPCAO_CONVOCAR, PosicaoRanking, comandos_convocar, comandos_de_convocacao,
-    generate_foreign_based_players, generate_foreign_clubs, limite_de_trocas, melhor_lista,
-    ranking_selecoes, register_national_teams, run_national_appointments,
-    schedule_fifa_window_fixtures, validate_callup_list,
+    CallupAssignment, DIVISAO_LIGA_PROPRIA, OPCAO_CONVOCAR, PosicaoRanking, comandos_convocar,
+    comandos_de_convocacao, criar_ligas_estrangeiras, generate_foreign_based_players,
+    generate_foreign_clubs, limite_de_trocas, melhor_lista, ranking_selecoes,
+    register_national_teams, run_national_appointments, schedule_fifa_window_fixtures,
+    validate_callup_list,
 };
 pub use parallel::par_map_sorted;
 pub use records::{ClubRecords, CompetitionRecords, Placar, RecordsBook, Retrospecto};

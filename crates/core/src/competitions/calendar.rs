@@ -12,6 +12,7 @@ use uaifoot_rules::{
 };
 
 use super::data_na_temporada;
+use crate::national::ligas_estrangeiras::eh_liga_propria;
 use crate::{
     ClubId, CoreError, Date, FaseId, MatchId, MatchResult, PlayerMatchRating, Weekday, World,
 };
@@ -116,7 +117,10 @@ pub fn agendar<'a>(
         }
     }
 
-    let ordem = ordenar(calendario, &vigentes).map_err(|no| falta(no, 1))?;
+    let mut ordem = ordenar(calendario, &vigentes).map_err(|no| falta(no, 1))?;
+    // frente SB: as ligas proprias dos estrangeiros por ultimo (ninguem
+    // depende delas), para saberem todas as datas continentais
+    ordem.sort_by_key(|(_, def, _)| eh_liga_propria(def));
     let estaduais = Estaduais::de(&vigentes);
 
     // os clubes possiveis de cada fase; a ordem garante a origem antes
@@ -166,8 +170,9 @@ pub fn agendar<'a>(
                             .map(String::as_str),
                     );
                 }
-                // ponytail: os estrangeiros so jogam continentais, de faixas
-                // disjuntas; Recopa e Mundial tem datas proprias no pack
+                // ponytail: os estrangeiros sorteados nao entram aqui (o sorteio
+                // e do dia); a liga propria deles evita as datas continentais
+                // (frente SB, abaixo). Recopa e Mundial tem datas proprias
                 EntrySource::ForeignDraw { .. } => {}
                 // Story 20.1: os das ligas, pelas tabelas; o resto e estrangeiro
                 EntrySource::ConfederationQualifiers {
@@ -256,6 +261,17 @@ pub fn agendar<'a>(
                 / i64::try_from(total).ok()?.max(1);
             i.add_days(i32::try_from(dias).ok()?).ok()
         });
+        // frente SB: o estrangeiro pode estar em qualquer continental (o
+        // sorteio e do dia): a liga propria nao usa nenhuma data delas
+        let continentais: BTreeSet<Date> = if eh_liga_propria(def) {
+            datas
+                .iter()
+                .filter(|((id, _), _)| vigentes.get(id).is_some_and(|d| d.continental()))
+                .flat_map(|(_, d)| d.iter().copied())
+                .collect()
+        } else {
+            BTreeSet::new()
+        };
         let tentar = |preferred, espalhar: bool| {
             alocar(
                 ScheduleWindow {
@@ -273,6 +289,7 @@ pub fn agendar<'a>(
                 stage.total_datas(),
                 |data| {
                     !pausada(def, data)
+                        && !continentais.contains(&data)
                         && !reservado(Some(def), data, possiveis)
                         && ocupacao.get(&data).is_none_or(|c| c.is_disjoint(possiveis))
                 },
