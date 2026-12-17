@@ -1526,6 +1526,17 @@ fn aceitar_oferta_de_patrocinio_que_nao_e_a_melhor() {
 fn fora_da_janela(g: &mut Game, w: u32, h: u32) -> Vec<String> {
     use bevy::render::{RenderPlugin, settings::WgpuSettings};
     use bevy::window::{ExitCondition, WindowResolution};
+    // `PHONE` e `WIDE` sao globais: duas varreduras em paralelo (FU3) trocariam
+    // o arranjo uma da outra no meio do layout
+    static VARREDURA: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    let _vez = VARREDURA
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    use std::sync::atomic::Ordering::Relaxed;
+    let antes = (
+        crate::screens::PHONE.load(Relaxed),
+        crate::screens::WIDE.load(Relaxed),
+    );
     let arr = crate::arranjo(w as f32, h as f32);
     g.phone = arr.phone;
     g.compact = arr.compact;
@@ -1632,6 +1643,9 @@ fn fora_da_janela(g: &mut Game, w: u32, h: u32) -> Vec<String> {
             ));
         }
     }
+    // devolve o arranjo global para os outros testes que montam telas
+    crate::screens::PHONE.store(antes.0, Relaxed);
+    crate::screens::WIDE.store(antes.1, Relaxed);
     out
 }
 

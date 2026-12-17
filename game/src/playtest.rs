@@ -24,8 +24,8 @@
 //! `G:<tela>` abre uma tela da UP: `premios`, `rankings`, `salaclube`,
 //! `salatecnico`, `chave` (a 1a competicao com mata-mata aberto) ou `campeonato`.
 //! `D:<semente>` cria a carreira da semente e vai ao pre-jogo do 1o mata-mata
-//! que decide (a 6 vai aos penaltis); `J` joga a partida aberta ate a disputa
-//! (`J:<min>` ate o minuto).
+//! que decide (a 12 vai aos penaltis, `career::semente_da_disputa`); `J`
+//! joga a partida aberta ate a disputa (`J:<min>` ate o minuto).
 //! `X:<passo>` abre um estado da frente FU3: `colunas` (escolha de colunas),
 //! `estaduais` e `outras` (abas de Competições), `pais` (o 1o país das
 //! outras) e `mais` (o "⋯" do placar).
@@ -489,10 +489,10 @@ fn run(
             game.dirty = true;
         }
         // `D:<semente>`: carreira nova pela semente (a 1a proposta) e avanco
-        // ate o pre-jogo de um mata-mata que decide (a semente 6 vai aos
+        // ate o pre-jogo de um mata-mata que decide (a semente 12 vai aos
         // penaltis, `career::sonda_disputa`)
         "D" => {
-            let seed = arg.parse().unwrap_or(6);
+            let seed = arg.parse().unwrap_or(12);
             match crate::career::Career::new(seed, "Roteiro G") {
                 Ok(mut c) => {
                     if !c.ate_o_mata_mata().unwrap_or(false) {

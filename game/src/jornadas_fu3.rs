@@ -202,7 +202,8 @@ fn competicao_sem_participacao_pelo_pais() {
     let mundo = ui.career().world_competitions();
     let (pais, comp) = mundo
         .iter()
-        .find_map(|x| Some((x.pais.clone()?, x.id.0)).filter(|_| !x.continental))
+        .filter(|x| !x.continental)
+        .find_map(|x| Some((x.pais.clone()?, x.id.0)))
         .expect("sem competição de país");
     let abre = |ui: &Ui| ui.has(|a| matches!(a, Action::OpenCompetition(x) if *x == comp));
     assert!(
@@ -357,7 +358,6 @@ fn fr50_propostas_ao_vivo_e_pos_jogo_cabem() {
     click!(ui, Action::SkipMatch);
     ui.until(200, "pós-jogo", |g| g.screen == Screen::PostMatch);
     varre(&mut ui);
-    crate::screens::PHONE.store(false, std::sync::atomic::Ordering::Relaxed);
     assert!(fora.is_empty(), "fora da janela:\n{}", fora.join("\n"));
 }
 
