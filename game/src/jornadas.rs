@@ -122,6 +122,8 @@ impl Ui {
         if let Some(a) = &g.advancing
             && a.stopped
         {
+            // bug 30 de 16/12: parado sem dia nenhum, o modal parecia travado
+            assert!(!a.days.is_empty(), "avanço parado sem nenhum dia no resumo");
             if a.arrived {
                 g.handle(Action::AdvanceGo);
             } else {
@@ -1468,4 +1470,96 @@ fn telas_cabem_nos_tamanhos_padrao() {
         }
     }
     assert!(fora.is_empty(), "fora da janela:\n{}", fora.join("\n"));
+}
+
+/// Bug 30 de 16/12: com jogos em dias seguidos, o "Avançar" depois de um
+/// jogo parava o modal sem dia nenhum ("Simulando o dia…" parado) e so o
+/// "Ir para o jogo" destravava. Agora vai direto ao pre-jogo. No pack de
+/// exemplo (seed 7) o clube joga em dias seguidos duas vezes nos 12
+/// primeiros jogos (rodadas da 6a e 8a semana).
+#[test]
+fn jogos_em_dias_seguidos_nao_travam_o_avanco() {
+    let mut ui = Ui::new();
+    ui.new_career(7, "Seguidos");
+    let ids = ui.wait_offers();
+    ui.sign(ids[0]);
+    let mut seguidos = 0;
+    for _ in 0..12 {
+        if !ui.ate_o_jogo() {
+            break;
+        }
+        let dia = ui.career().today();
+        ui.skip_match();
+        if ui.g.screen != Screen::Hub || !ui.career().blocking().is_empty() {
+            continue;
+        }
+        click!(ui, Action::ToggleAdvance);
+        crate::advance_frame(&mut ui.g, 0.0, Duration::from_secs(5));
+        if ui.g.screen == Screen::PreMatch && ui.career().today().days_since(dia) == 1 {
+            seguidos += 1;
+            assert!(
+                ui.g.advancing.is_none(),
+                "o modal ficou aberto no jogo seguido"
+            );
+            assert!(!ui.g.auto);
+            continue;
+        }
+        ui.until(400, "avanco", |g| !g.auto);
+        ui.frame();
+    }
+    assert!(seguidos >= 2, "so {seguidos} jogo(s) em dias seguidos");
+}
+
+/// Bug 3 de 16/12 ("a tela não atualiza"): todo clique e todo dia
+/// avançado marcam o redesenho, e a tela montada depois mostra a data nova.
+/// (O redesenho em si nunca se perde: o `rebuild` so adia enquanto o botao
+/// esta apertado, ver `cliques` em `main.rs`.)
+#[test]
+fn todo_clique_e_todo_dia_pedem_redesenho_com_dados_novos() {
+    let mut ui = Ui::new();
+    ui.new_career(13, "Redesenho");
+    let ids = ui.wait_offers();
+    ui.sign(ids[0]);
+    for _ in 0..3 {
+        let antes = ui.career().date();
+        assert!(
+            texts(&ui.g).contains(&antes),
+            "a data de hoje nao esta na tela"
+        );
+        ui.g.dirty = false;
+        click!(ui, Action::StepDay);
+        assert!(ui.g.dirty, "o dia virou sem pedir redesenho");
+        let hoje = ui.career().date();
+        if ui.g.screen == Screen::Hub {
+            assert!(
+                texts(&ui.g).contains(&hoje),
+                "a tela ficou com a data velha"
+            );
+        }
+        click!(ui, Action::Go(Screen::Hub));
+    }
+    // um clique em cada botao do Inicio pede o redesenho
+    ui.g.career
+        .as_mut()
+        .expect("carreira")
+        .save()
+        .expect("save");
+    for a in ui.actions() {
+        if matches!(a, Action::Quit | Action::SaveAndExit) {
+            continue;
+        }
+        let mut g = opened_from(&ui);
+        g.dirty = false;
+        g.handle(a.clone());
+        assert!(g.dirty, "{a:?} nao pediu redesenho");
+    }
+}
+
+/// O Inicio da carreira de `ui`, aberto do save dela (para cada clique sair
+/// do mesmo estado).
+fn opened_from(ui: &Ui) -> Game {
+    let mut g = Game::new();
+    g.career = Some(crate::career::Career::load(&ui.career().slot).expect("save"));
+    g.go(Screen::Hub);
+    g
 }

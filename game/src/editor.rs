@@ -137,7 +137,7 @@ impl Game {
             Ok(msg) => {
                 self.editor.packs = career::installed_packs();
                 self.wizard.packs.clone_from(&self.editor.packs);
-                self.toast = Some((trf!("{} Já aparece no Novo jogo.", msg), 8.0));
+                self.toast = Some((trf!("{} Já aparece no Novo jogo.", msg), crate::TOAST_SECS));
                 self.dirty = true;
             }
             Err(e) => self.fail(trf!("Importação recusada: {}", e)),
