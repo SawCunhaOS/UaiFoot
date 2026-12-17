@@ -767,7 +767,8 @@ fn goal_modal(p: P, g: &Game, c: &Career, f: &Fonts, m: &MatchLiveDto) {
     let acc = if ours {
         ui::ACCENT()
     } else {
-        ui::hex(&c.club_colors(scorer.club.id).0)
+        // a cor do adversario, mas legivel no cartao (texto grande, 3:1)
+        ui::club_ink(&c.club_colors(scorer.club.id), ui::SURFACE())
     };
     overlay(p).with_children(|p| {
         sized_card(
