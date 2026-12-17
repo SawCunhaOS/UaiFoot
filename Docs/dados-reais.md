@@ -51,6 +51,7 @@ O `build` aplica o fim da última temporada terminada na data do pack (`--date`)
 - Se a divisão de baixo não tem a tabela dessa temporada, sobem os primeiros pela ordem que houver (a tabela da temporada anterior, ou a capacidade do estádio): o movimento sai como `estimado` no relatório.
 - Se o cache já tiver a temporada seguinte da liga de cima, nada muda: falta só pôr o arquivo novo nas divisões de `fontes.rs`.
 - Cada troca vai para o relatório (`temporada_terminada` e `movimentos`, com clube, de, para e `estimado`) e para o resumo impresso. O mesmo cache e a mesma data dão o mesmo pack, byte a byte.
+- O jogo começa no 1/1 seguinte a `--date` (ou na própria data, se ela for 1/1; `reais::inicio_do_jogo`), que é a data do manifesto. Clubes, divisões e idades seguem os de `--date`. Frente SC (17/12/2026): o pack datado de 17/12 começava o jogo com a Copa do Brasil (março a novembro) no passado e a primeira virada parava em "a origem nao terminou na temporada"; o `pack validate` agora recusa a data do manifesto depois do primeiro dia de uma competição de que a virada depende.
 
 No cache de 16/12/2026 com `--date 2026-12-17`: o Brasileiro de 2026 terminou (último jogo em 2/12), caem os 4 últimos da Série A pela tabela do cache e sobem 4 da Série B pela tabela de 2025 (estimados: o cache não tem a Série B de 2026). As ligas europeias estão em 2026-27, em andamento: nada muda. Atenção: o arquivo de 2026 do football.json tem placar em 277 dos 380 jogos, então quem cai é quem estava no fim com esses jogos.
 
