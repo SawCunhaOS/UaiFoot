@@ -2555,6 +2555,14 @@ fn live_minute(g: &mut Game) {
     }
 }
 
+/// Quanto um botao apertado segura o redesenho: um aperto preso (o soltar
+/// que caiu fora da janela) nao congela a tela.
+const PRESS_HOLD_MAX: f32 = 1.0;
+
+/// Refaz a arvore da UI quando `Game::dirty`; espera enquanto um botao do
+/// mouse ou um dedo esta apertado (ate [`PRESS_HOLD_MAX`]).
+// sistema do Bevy: cada parametro e um acesso declarado
+#[allow(clippy::too_many_arguments)]
 fn rebuild(
     mut commands: Commands,
     mut game: ResMut<Game>,
@@ -2562,8 +2570,24 @@ fn rebuild(
     fonts: Option<ResMut<Fonts>>,
     mut images: ResMut<Assets<Image>>,
     mut clear: ResMut<ClearColor>,
+    pointers: Query<&bevy::picking::pointer::PointerPressState>,
+    time: Res<Time>,
+    mut held: Local<f32>,
 ) {
     if !game.dirty {
+        return;
+    }
+    // bug 2 de 16/12: o `PointerClick` so sai se a entidade apertada ainda
+    // existe ao soltar. Redesenhar entre o apertar e o soltar (um dia do
+    // avanco, um minuto ao vivo, o PNG que chegou) trocava o botao por outro
+    // igual e o clique sumia. O redesenho espera o soltar.
+    let pressed = pointers.iter().any(|p| p.is_any_pressed());
+    *held = if pressed {
+        *held + time.delta_secs()
+    } else {
+        0.0
+    };
+    if pressed && *held < PRESS_HOLD_MAX {
         return;
     }
     let Some(mut fonts) = fonts else { return };
@@ -2857,5 +2881,113 @@ fn host_plugin(_: &mut App) {}
 fn quit(game: Res<Game>, mut exit: MessageWriter<AppExit>) {
     if game.quit {
         exit.write(AppExit::Success);
+    }
+}
+
+/// Bug 2 de 16/12: o clique precisa valer mesmo com a tela redesenhando a
+/// cada quadro (avanco, ao vivo). Sem janela: um backend falso diz que o
+/// ponteiro esta sobre o botao da acao mirada, e o resto e o `bevy_picking`
+/// de verdade com o [`rebuild`] de verdade.
+#[cfg(test)]
+mod cliques {
+    use super::*;
+    use bevy::camera::NormalizedRenderTarget;
+    use bevy::picking::backend::{HitData, PointerHits};
+    use bevy::picking::pointer::{Location, PointerAction, PointerButton, PointerId, PointerInput};
+    use bevy::picking::{InteractionPlugin, PickingPlugin, PickingSystems};
+
+    /// A acao do botao sob o ponteiro (pelo `Debug`: `Action` nao tem `Eq`).
+    #[derive(Resource, Default)]
+    struct Mira(Option<String>);
+
+    /// As acoes que receberam um `PointerClick`, em ordem.
+    #[derive(Resource, Default)]
+    struct Cliques(Vec<String>);
+
+    fn chave(a: &Action) -> String {
+        format!("{a:?}")
+    }
+
+    /// Backend de picking falso: acerta o botao da mira.
+    fn mira(m: Res<Mira>, q: Query<(Entity, &Action)>, mut hits: MessageWriter<PointerHits>) {
+        let Some(alvo) = &m.0 else { return };
+        let picks = q
+            .iter()
+            .find(|(_, a)| chave(a) == *alvo)
+            .map(|(e, _)| (e, HitData::new(Entity::PLACEHOLDER, 0.0, None, None)))
+            .into_iter()
+            .collect();
+        hits.write(PointerHits::new(PointerId::Mouse, picks, 0.0));
+    }
+
+    /// Conta o clique como o [`on_click`]: a primeira `Action` da subida.
+    fn espia(mut click: On<PointerClick>, q: Query<&Action>, mut c: ResMut<Cliques>) {
+        if let Ok(a) = q.get(click.event_target()) {
+            click.propagate(false);
+            c.0.push(chave(a));
+        }
+    }
+
+    fn ponteiro(app: &mut App, action: PointerAction) {
+        let location = Location {
+            target: NormalizedRenderTarget::None {
+                width: 1366,
+                height: 800,
+            },
+            position: Vec2::ZERO,
+        };
+        app.world_mut()
+            .write_message(PointerInput::new(PointerId::Mouse, location, action));
+    }
+
+    /// Titulo redesenhado a cada quadro, como no avanco e no ao vivo.
+    fn app() -> App {
+        let mut app = App::new();
+        app.add_plugins((MinimalPlugins, PickingPlugin, InteractionPlugin))
+            .insert_resource(Game::new())
+            .init_resource::<Fonts>()
+            .init_resource::<Assets<Image>>()
+            .init_resource::<ClearColor>()
+            .init_resource::<Mira>()
+            .init_resource::<Cliques>()
+            .add_systems(PreUpdate, mira.in_set(PickingSystems::Backend))
+            .add_systems(
+                Update,
+                ((|mut g: ResMut<Game>| g.dirty = true), rebuild).chain(),
+            )
+            .add_observer(espia);
+        app.world_mut().spawn(PointerId::Mouse);
+        app.update();
+        app
+    }
+
+    /// Mira, aperta, segura um quadro (o redesenho cai nele) e solta.
+    fn clicar(app: &mut App, alvo: &str) {
+        app.world_mut().resource_mut::<Mira>().0 = Some(alvo.into());
+        app.update();
+        ponteiro(app, PointerAction::Press(PointerButton::Primary));
+        app.update();
+        app.update();
+        ponteiro(app, PointerAction::Release(PointerButton::Primary));
+        app.update();
+        app.update();
+    }
+
+    #[test]
+    fn cada_clique_gera_uma_acao_mesmo_com_a_tela_redesenhando() {
+        let mut app = app();
+        let alvos = [
+            chave(&Action::NewGame),
+            chave(&Action::Go(Screen::Saves)),
+            chave(&Action::Ed(editor::Ed::Start)),
+        ];
+        let mut esperado = Vec::new();
+        for _ in 0..5 {
+            for a in &alvos {
+                clicar(&mut app, a);
+                esperado.push(a.clone());
+            }
+        }
+        assert_eq!(app.world().resource::<Cliques>().0, esperado);
     }
 }
