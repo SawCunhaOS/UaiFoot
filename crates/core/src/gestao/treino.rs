@@ -12,8 +12,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::rng::{Sampling, SeedTree};
 use crate::{
-    ClubId, Command, Date, GameEventKind, Player, PlayerId, Ref, Stage, System, SystemTag, World,
-    apto, par_map_sorted,
+    AjusteJogador, ClubId, Command, Date, GameEventKind, Player, PlayerId, Ref, Stage, System,
+    SystemTag, World, apto, par_map_sorted,
 };
 
 #[derive(Clone, Copy, Debug, Default, Eq, Ord, PartialEq, PartialOrd, Serialize, Deserialize)]
@@ -239,12 +239,14 @@ impl System for Treinos {
             .map(|(id, _)| id)
             .collect();
         // um clube por vez em paralelo (AD-10), em ordem de ID: a saida
-        // concatenada e a mesma da serial
+        // concatenada e a mesma da serial. Perf item M: o elenco sai num
+        // `AjustarJogadores` so; lesoes e eventos seguem avulsos (sao raros)
         par_map_sorted(&clubes, |&clube_id| {
             let mut out = Vec::new();
             let Ok(clube) = world.clubes.get(clube_id) else {
                 return out;
             };
+            let mut lote = Vec::new();
             let plano = plano_do_clube(world, clube_id);
             // story 12.2: o CT soma pontos em cada grupo treinado
             let ct = super::estadio::estadio(world, clube_id).ct;
@@ -294,7 +296,15 @@ impl System for Treinos {
                 if let Some(g) = plano.individuais.get(&id) {
                     e.pontos[g.indice()] = e.pontos[g.indice()].saturating_add(treinados);
                 }
-                treinar(world, self.seed, clube_id, id, p, e, desde, &mut out);
+                let ajuste = treinar(world, self.seed, clube_id, id, p, e, desde, &mut out);
+                if !ajuste.vazio() {
+                    lote.push((id, ajuste));
+                }
+            }
+            // a ordem entre o lote e as lesoes nao importa: a chave de
+            // ordenacao separa os tipos de comando
+            if !lote.is_empty() {
+                out.push(Command::AjustarJogadores(lote));
             }
             out
         })
@@ -304,6 +314,8 @@ impl System for Treinos {
     }
 }
 
+/// O treino de um atleta: o ajuste do dia vai para o lote do clube; a lesao
+/// no treino e o evento dela saem em `out`.
 #[allow(clippy::too_many_arguments)]
 fn treinar(
     world: &World,
@@ -314,28 +326,15 @@ fn treinar(
     e: EfeitoDia,
     desde: Date,
     out: &mut Vec<Command>,
-) {
-    let jogador = Ref::Id(id);
-    if e.condicao != 0 {
-        out.push(Command::DeltaCondicao {
-            jogador,
-            delta: e.condicao,
-        });
-    }
-    if e.moral != 0 {
-        out.push(Command::DeltaMoral {
-            jogador,
-            delta: e.moral,
-        });
-    }
-    if e.pontos != [0; 3] {
-        out.push(Command::Gestao(super::ComandoGestao::Treinar {
-            jogador: id,
-            pontos: e.pontos,
-        }));
-    }
+) -> AjusteJogador {
+    let ajuste = AjusteJogador {
+        moral: e.moral,
+        condicao: e.condicao,
+        pontos: e.pontos,
+        ..AjusteJogador::default()
+    };
     if e.risco_bps == 0 {
-        return;
+        return ajuste;
     }
     // cansado treina pior: o risco dobra com a condição zerada
     let cansaco = u32::from(100u8.saturating_sub(p.estado.condicao));
@@ -356,7 +355,7 @@ fn treinar(
     };
     if dias > 0 {
         out.push(Command::Lesionar {
-            jogador,
+            jogador: Ref::Id(id),
             dias,
             desde,
         });
@@ -369,6 +368,7 @@ fn treinar(
             },
         });
     }
+    ajuste
 }
 
 /// Até esta idade o treino soma ao ano (story 10.10): depois o atleta já
@@ -553,10 +553,15 @@ mod tests {
         assert!(padrao.semana.contains(&Atividade::Tatico));
         assert!(padrao.semana.contains(&Atividade::Folga));
         let cmds = Treinos { seed: 1 }.run(&w);
-        let treinaram = cmds
+        let treinaram: usize = cmds
             .iter()
-            .filter(|c| matches!(c, Command::Gestao(_)))
-            .count();
+            .map(|c| match c {
+                Command::AjustarJogadores(lote) => {
+                    lote.iter().filter(|(_, a)| a.pontos != [0; 3]).count()
+                }
+                _ => 0,
+            })
+            .sum();
         // a quinta-feira (16/01/2027) do plano padrão é técnico: 88 atletas pontuam
         assert_eq!(w.data.weekday(), crate::Weekday::Sabado);
         assert_eq!(treinaram, 88);

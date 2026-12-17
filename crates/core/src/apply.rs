@@ -59,6 +59,7 @@ pub fn apply(world: &mut World, command: Command) -> Result<Applied, CoreError> 
     match command {
         Command::DeltaMoral { .. }
         | Command::DeltaCondicao { .. }
+        | Command::AjustarJogadores(..)
         | Command::DeltaCapacidade { .. }
         | Command::Suspender { .. }
         | Command::DefinirAmarelos { .. }
@@ -183,6 +184,44 @@ fn clubes_do_jogador(world: &World, jogador: PlayerId) -> Vec<ClubId> {
     clubes
 }
 
+/// Um [`AjusteJogador`]: cada campo faz o mesmo que o comando avulso dele.
+fn ajustar_jogador(
+    world: &mut World,
+    id: PlayerId,
+    a: crate::AjusteJogador,
+) -> Result<(), CoreError> {
+    let estado = &mut world.jogadores.get_mut(id)?.estado;
+    if a.moral != 0 {
+        let moral = i64::from(estado.moral).saturating_add(a.moral);
+        // o clamp garante que cabe em u8
+        estado.moral = moral.clamp(MORAL_MIN, MORAL_MAX) as u8;
+    }
+    if a.condicao != 0 {
+        let condicao = i64::from(estado.condicao).saturating_add(a.condicao);
+        estado.condicao = condicao.clamp(CONDICAO_MIN, CONDICAO_MAX) as u8;
+    }
+    if a.lesao > 0 {
+        estado.lesao = estado.lesao.saturating_sub(a.lesao);
+        if estado.lesao == 0 {
+            estado.lesao_desde = None;
+        }
+    }
+    if a.suspensao > 0 {
+        estado.suspensao = estado.suspensao.saturating_sub(a.suspensao);
+        if estado.suspensao == 0 {
+            estado.suspensao_desde = None;
+        }
+    }
+    if let Some(forma) = a.forma {
+        estado.forma = forma.min(100);
+    }
+    // sem pontos nao cria a entrada (o `Treinar` avulso nem era emitido)
+    if a.pontos != [0; 3] {
+        crate::gestao::somar_pontos_treino(world, id, a.pontos);
+    }
+    Ok(())
+}
+
 fn aplicar_elenco(world: &mut World, command: Command) -> Result<Applied, CoreError> {
     match command {
         Command::DeltaMoral { jogador, delta } => {
@@ -196,6 +235,15 @@ fn aplicar_elenco(world: &mut World, command: Command) -> Result<Applied, CoreEr
             let condicao = i64::from(player.estado.condicao).saturating_add(delta);
             // o clamp garante que cabe em u8
             player.estado.condicao = condicao.clamp(CONDICAO_MIN, CONDICAO_MAX) as u8;
+        }
+        Command::AjustarJogadores(lote) => {
+            // confere todos antes de mexer: um erro deixa o mundo como estava
+            for &(id, _) in &lote {
+                world.jogadores.get(id)?;
+            }
+            for (id, a) in lote {
+                ajustar_jogador(world, id, a)?;
+            }
         }
         Command::DeltaCapacidade { estadio, delta } => {
             let stadium = world.estadios.get_mut(existing(estadio)?)?;

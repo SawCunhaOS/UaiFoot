@@ -131,6 +131,11 @@ pub enum Command {
     DeltaMoral { jogador: Ref<PlayerId>, delta: i64 },
     /// Soma a condicao fisica, saturada em `0..=100`.
     DeltaCondicao { jogador: Ref<PlayerId>, delta: i64 },
+    /// Perf item M: os ajustes do dia de um lote de atletas (o elenco de um
+    /// clube no treino, os da partida na recuperacao pos-jogo, uma faixa de
+    /// IDs na recuperacao diaria) num comando so, em vez de um por atleta e
+    /// por campo. As entradas valem na ordem; um atleta pode repetir.
+    AjustarJogadores(Vec<(PlayerId, AjusteJogador)>),
     /// Soma a capacidade, presa em `0..=u32::MAX`.
     DeltaCapacidade { estadio: Ref<StadiumId>, delta: i64 },
     /// Grava uma opcao ajustavel; opcao fixa ou valor invalido e erro.
@@ -426,6 +431,33 @@ pub enum Command {
     Carreira(crate::ComandoCarreira),
 }
 
+/// Os ajustes de um atleta num [`Command::AjustarJogadores`]; zero (ou
+/// `None`) e sem efeito. Cada campo e independente dos outros, entao a ordem
+/// entre eles nao importa.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct AjusteJogador {
+    /// Soma a moral, saturada em `0..=100` (como [`Command::DeltaMoral`]).
+    pub moral: i64,
+    /// Soma a condicao, saturada em `0..=100` (como [`Command::DeltaCondicao`]).
+    pub condicao: i64,
+    /// Pontos de treino da temporada, por grupo (como o `Treinar` da gestao).
+    pub pontos: [u16; 3],
+    /// Dias descontados da lesao ativa (como [`Command::DecrementarLesao`]).
+    pub lesao: u16,
+    /// Jogos descontados da suspensao ativa (como
+    /// [`Command::DecrementarSuspensao`]).
+    pub suspensao: u8,
+    /// A nova forma recente (como [`Command::AtualizarForma`]).
+    pub forma: Option<u8>,
+}
+
+impl AjusteJogador {
+    /// Sem nenhum efeito: nao precisa entrar no lote.
+    pub fn vazio(&self) -> bool {
+        *self == Self::default()
+    }
+}
+
 /// Tipo do comando na ordenacao. `Create` vem primeiro para que as
 /// referencias do mesmo lote ja encontrem a entidade.
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
@@ -434,6 +466,9 @@ pub enum CommandKindTag {
     CriarTecnico,
     DeltaMoral,
     DeltaCondicao,
+    // logo depois dos deltas avulsos: o lote vem do ultimo emissor que mexe
+    // nesses campos em cada etapa, entao o resultado e o do caminho avulso
+    AjustarJogadores,
     DeltaCapacidade,
     DefinirOpcao,
     Enqueue,
@@ -521,6 +556,7 @@ impl Command {
             Self::CriarTecnico { .. } => CommandKindTag::CriarTecnico,
             Self::DeltaMoral { .. } => CommandKindTag::DeltaMoral,
             Self::DeltaCondicao { .. } => CommandKindTag::DeltaCondicao,
+            Self::AjustarJogadores(_) => CommandKindTag::AjustarJogadores,
             Self::DeltaCapacidade { .. } => CommandKindTag::DeltaCapacidade,
             Self::DefinirOpcao(_) => CommandKindTag::DefinirOpcao,
             Self::Enqueue(_) => CommandKindTag::Enqueue,
@@ -657,7 +693,10 @@ impl Command {
             Self::Gestao(g) => g.entidade(),
             Self::Mercado(m) => m.entidade(),
             Self::Carreira(c) => c.entidade(),
+            // sem entidade na chave: os lotes valem na ordem em que o sistema
+            // os emitiu
             Self::DefinirOpcao(_)
+            | Self::AjustarJogadores(_)
             | Self::DefinirDelegacoes(_)
             | Self::Enqueue(_)
             | Self::Dequeue { .. }

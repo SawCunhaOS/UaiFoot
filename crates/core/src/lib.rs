@@ -53,7 +53,9 @@ pub use career::{
     curso_disponivel, despesas_na_fila, exigir_saldo, licenca_basta, licenca_efetiva,
     parcela_mensal,
 };
-pub use command::{Command, CommandKindTag, NewEntity, OrderKey, Ref, Stage, System, UserCommand};
+pub use command::{
+    AjusteJogador, Command, CommandKindTag, NewEntity, OrderKey, Ref, Stage, System, UserCommand,
+};
 pub use competitions::{
     AberturaDeLigas, Agenda, AgendasEmCache, Artilheiro, CalendarError, Candidato, Chave,
     ClubStats, CompetitionSummary, Confronto, DecididoNaTemporada, Desempate,
