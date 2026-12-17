@@ -26,6 +26,9 @@
 //! `D:<semente>` cria a carreira da semente e vai ao pre-jogo do 1o mata-mata
 //! que decide (a 6 vai aos penaltis); `J` joga a partida aberta ate a disputa
 //! (`J:<min>` ate o minuto).
+//! `X:<passo>` abre um estado da frente FU3: `colunas` (escolha de colunas),
+//! `estaduais` e `outras` (abas de Competições), `pais` (o 1o país das
+//! outras) e `mais` (o "⋯" do placar).
 
 use crate::career::Shown;
 use bevy::prelude::*;
@@ -537,6 +540,31 @@ fn run(
                 }
             }
             g.dirty = true;
+        }
+        "X" => {
+            use crate::fu3::Acao;
+            match arg {
+                "colunas" => game.handle(Action::Fu3(Acao::Colunas)),
+                "estaduais" => game.handle(Action::CompTab(usize::MAX - 1)),
+                "outras" => game.handle(Action::CompTab(usize::MAX)),
+                "pais" => {
+                    let pais = game.career.as_ref().and_then(|c| {
+                        let mut v: Vec<_> = c
+                            .world_competitions()
+                            .into_iter()
+                            .filter(|x| !x.continental)
+                            .filter_map(|x| x.pais)
+                            .collect();
+                        v.sort();
+                        v.into_iter().next()
+                    });
+                    if let Some(p) = pais {
+                        game.handle(Action::Fu3(Acao::Pais(p)));
+                    }
+                }
+                "mais" => game.handle(Action::Ao(crate::ao_vivo::Edit::Mais)),
+                _ => warn!("playtest: X:{arg} desconhecido"),
+            }
         }
         "q" => game.quit = true,
         _ => warn!("playtest: passo desconhecido {step}"),

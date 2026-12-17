@@ -597,6 +597,9 @@ fn ordenar_celular(p: P, g: &Game, f: &Fonts, cols: &[(u8, &str, f32, bool)]) {
             flex_shrink: 0.0,
             align_items: AlignItems::Center,
             overflow: Overflow::scroll_x(),
+            // a faixa rola de lado; quebrar a linha seria o que o celular faz
+            // com o `row`
+            flex_wrap: FlexWrap::NoWrap,
             ..row(6)
         },
         ScrollPosition::default(),

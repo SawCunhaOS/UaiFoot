@@ -220,7 +220,7 @@ pub(super) fn table(p: P, g: &Game, f: &Fonts) {
         let a = Action::CompTab(ESTADUAIS);
         items.push((tr!("Estaduais"), a, na_aba_estaduais));
     }
-    items.push((tr!("Outras competições ▾"), Action::CompTab(OUTRAS), outras));
+    items.push((tr!("Outras competições ▼"), Action::CompTab(OUTRAS), outras));
     ui::tabs(p, f, &items);
     if na_aba_estaduais {
         aba_estaduais(p, g, c, f, &estaduais);

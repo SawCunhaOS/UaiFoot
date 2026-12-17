@@ -369,7 +369,7 @@ fn filters(p: P, g: &Game, f: &Fonts, v: &uaifoot_engine::SquadView) {
             Kind::Secondary
         };
         let a = Action::Fu3(crate::fu3::Acao::Colunas);
-        button(p, f, k, tr!("Colunas ▾"), a, None);
+        button(p, f, k, tr!("Colunas ▼"), a, None);
         let t = trf!("Comparar ({})", g.compare.len());
         if g.compare.len() >= 2 {
             button(
