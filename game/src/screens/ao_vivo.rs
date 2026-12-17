@@ -2001,7 +2001,7 @@ fn narrow_panel(p: P, g: &Game, c: &Career, f: &Fonts, m: &MatchLiveDto) {
     };
     panel.with_children(|p| {
         ui::tabs(p, f, &items);
-        p.spawn((
+        let mut lista = p.spawn((
             super::Scrollable,
             Node {
                 flex_grow: 1.0,
@@ -2012,17 +2012,112 @@ fn narrow_panel(p: P, g: &Game, c: &Career, f: &Fonts, m: &MatchLiveDto) {
             },
             // o redesenho de cada minuto nao volta a lista ao topo
             ScrollPosition(Vec2::new(0.0, g.scroll)),
-        ))
-        .with_children(|p| match on {
+        ));
+        // 14B (P2 do FR-50): a narracao mostra so lances inteiros, sem a
+        // ultima linha cortada pela borda do cartao
+        if on == 0 {
+            lista.insert(super::LinhasInteiras);
+        }
+        lista.with_children(|p| match on {
             1 => super::round_scores(p, c, f, m, 12),
             2 => {
-                super::live_table(p, c, f);
+                tabela_resumo(p, c, f, g.phone);
                 if g.phone {
                     super::round_scores(p, c, f, m, 12);
                 }
             }
             3 => super::stats(p, f, m),
             _ => lances(p, f, m),
+        });
+    });
+}
+
+/// 14B: a aba Classificacao do compacto e do celular. O cartao baixo nao
+/// cabe a tabela inteira: mostra o clube do usuario entre o de cima e o de
+/// baixo, e "Tabela completa" abre a classificacao ao vivo num modal.
+fn tabela_resumo(p: P, c: &Career, f: &Fonts, phone: bool) {
+    if c.live_table().shown().flatten().is_none() {
+        txt(
+            p,
+            &f.regular,
+            13.0,
+            ui::MUTED(),
+            tr!("Jogo de mata-mata: sem classificação."),
+        );
+        return;
+    }
+    // no celular as linhas viram cartoes: o botao vem antes, a vista
+    let tabela_completa = |p: P| {
+        let a = ao(Edit::Tabela);
+        button(p, f, Kind::Secondary, tr!("Tabela completa"), a, None);
+    };
+    p.spawn(Node {
+        align_items: AlignItems::Start,
+        ..if phone { col(8) } else { row(12) }
+    })
+    .with_children(|p| {
+        if phone {
+            tabela_completa(p);
+        }
+        p.spawn(Node {
+            flex_grow: 1.0,
+            min_width: px(0),
+            width: if phone {
+                Val::Percent(100.0)
+            } else {
+                Val::Auto
+            },
+            ..col(0)
+        })
+        .with_children(|p| super::live_table_rows(p, c, f, Some(3)));
+        if !phone {
+            tabela_completa(p);
+        }
+    });
+}
+
+/// 14B: a classificacao ao vivo inteira sobre o ao vivo compacto, aberta
+/// pela aba Classificacao. Esc ou "Fechar" voltam ao jogo.
+pub fn tabela_modal(p: P, g: &Game, c: &Career, f: &Fonts) {
+    if !g.live.ext.tabela {
+        return;
+    }
+    overlay(p).with_children(|p| {
+        sized_card(
+            p,
+            Node {
+                width: px(560),
+                max_width: Val::Percent(94.0),
+                max_height: Val::Percent(90.0),
+                padding: UiRect::all(px(16)),
+                row_gap: px(10),
+                ..card_node()
+            },
+        )
+        .insert((Action::Noop, modal_shadow()))
+        .with_children(|p| {
+            p.spawn(spaced(12)).with_children(|p| {
+                txt(
+                    p,
+                    &f.display,
+                    20.0,
+                    ui::TEXT(),
+                    tr!("Classificação ao vivo"),
+                );
+                let esc = Some((KeyCode::Escape, tr!("Esc")));
+                button(p, f, Kind::Ghost, tr!("Fechar"), ao(Edit::Tabela), esc);
+            });
+            p.spawn((
+                super::Scrollable,
+                Node {
+                    flex_shrink: 1.0,
+                    min_height: px(0),
+                    overflow: Overflow::scroll_y(),
+                    ..col(0)
+                },
+                ScrollPosition::default(),
+            ))
+            .with_children(|p| super::live_table_rows(p, c, f, None));
         });
     });
 }

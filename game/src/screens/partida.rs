@@ -701,6 +701,9 @@ pub(super) fn live(p: P, g: &Game, f: &Fonts) {
         });
     });
     ao_vivo::alert_list(p, g, f);
+    if g.compact || g.phone {
+        ao_vivo::tabela_modal(p, g, c, f);
+    }
     if g.live.halftime {
         halftime(p, g, f, &m);
     }
@@ -1339,44 +1342,63 @@ fn all_games(p: P, c: &Career, f: &Fonts, m: &MatchLiveDto) {
 }
 
 pub(super) fn live_table(p: P, c: &Career, f: &Fonts) {
-    let Some(t) = c.live_table().shown().flatten() else {
+    if c.live_table().shown().flatten().is_none() {
         return;
-    };
-    let me = c.my_club();
+    }
     sized_card(p, card_node()).with_children(|p| {
         p.spawn(spaced(8)).with_children(|p| {
             overline(p, f, tr!("Classificação ao vivo"));
             txt(p, &f.bold, 11.0, ui::ACCENT(), tr!("EM TEMPO REAL"));
         });
-        let head = [
-            ("#", 26.0),
-            ("Δ", 26.0),
-            (tr!("Clube"), 0.0),
-            ("P", 30.0),
-            (tr!("SG"), 36.0),
-        ];
-        table_head(p, f, &head);
-        for r in &t.agora {
-            let antes = t
-                .antes
-                .iter()
-                .find(|x| x.clube == r.clube)
-                .map_or(r.posicao, |x| x.posicao);
-            let delta = match antes.cmp(&r.posicao) {
-                std::cmp::Ordering::Greater => format!("+{}", antes - r.posicao),
-                std::cmp::Ordering::Less => format!("-{}", r.posicao - antes),
-                std::cmp::Ordering::Equal => "-".into(),
-            };
-            let cols = [
-                (r.posicao.to_string(), 26.0),
-                (delta, 26.0),
-                (r.nome.clone(), 0.0),
-                (r.pontos.to_string(), 30.0),
-                (format!("{:+}", r.saldo), 36.0),
-            ];
-            standing_row(p, f, Some(r.clube) == me, &cols, None);
-        }
+        live_table_rows(p, c, f, None);
     });
+}
+
+/// As linhas da classificacao ao vivo, com o titulo das colunas. `janela`:
+/// so essa quantidade de linhas em volta do clube do usuario (14B: a aba
+/// Classificacao do ao vivo compacto, que nao cabe a tabela inteira).
+pub(super) fn live_table_rows(p: P, c: &Career, f: &Fonts, janela: Option<usize>) {
+    let Some(t) = c.live_table().shown().flatten() else {
+        return;
+    };
+    let me = c.my_club();
+    let head = [
+        ("#", 26.0),
+        ("Δ", 26.0),
+        (tr!("Clube"), 0.0),
+        ("P", 30.0),
+        (tr!("SG"), 36.0),
+    ];
+    table_head(p, f, &head);
+    let n = janela.unwrap_or(t.agora.len());
+    // o usuario com um clube acima (o que ele persegue); no fim da tabela,
+    // as ultimas `n`
+    let meu = t
+        .agora
+        .iter()
+        .position(|r| Some(r.clube) == me)
+        .unwrap_or(0);
+    let inicio = meu.saturating_sub(1).min(t.agora.len().saturating_sub(n));
+    for r in t.agora.iter().skip(inicio).take(n) {
+        let antes = t
+            .antes
+            .iter()
+            .find(|x| x.clube == r.clube)
+            .map_or(r.posicao, |x| x.posicao);
+        let delta = match antes.cmp(&r.posicao) {
+            std::cmp::Ordering::Greater => format!("+{}", antes - r.posicao),
+            std::cmp::Ordering::Less => format!("-{}", r.posicao - antes),
+            std::cmp::Ordering::Equal => "-".into(),
+        };
+        let cols = [
+            (r.posicao.to_string(), 26.0),
+            (delta, 26.0),
+            (r.nome.clone(), 0.0),
+            (r.pontos.to_string(), 30.0),
+            (format!("{:+}", r.saldo), 36.0),
+        ];
+        standing_row(p, f, Some(r.clube) == me, &cols, None);
+    }
 }
 
 pub(super) fn overlay<'a>(p: &'a mut ChildSpawnerCommands<'_>) -> EntityCommands<'a> {

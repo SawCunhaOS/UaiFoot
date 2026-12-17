@@ -250,6 +250,42 @@ pub(super) fn fixed_heads(
     }
 }
 
+/// 14B: nas areas [`screens::LinhasInteiras`], a linha que sai (mesmo em
+/// parte) da area visivel fica escondida, em vez de cortada pela borda. So
+/// escreve quando muda; a linha escondida segue ocupando o lugar, entao a
+/// rolagem nao pula.
+pub fn linhas_inteiras(
+    areas: Query<
+        (&ComputedNode, &bevy::ui::UiGlobalTransform, &Children),
+        With<screens::LinhasInteiras>,
+    >,
+    mut linhas: Query<
+        (&ComputedNode, &bevy::ui::UiGlobalTransform, &mut Visibility),
+        (Without<ui::ScrollBar>, Without<ui::ScrollFade>),
+    >,
+) {
+    for (an, at, kids) in &areas {
+        let topo = at.translation.y - an.size().y / 2.0;
+        let fim = at.translation.y + an.size().y / 2.0;
+        for &k in kids {
+            let Ok((n, t, mut vis)) = linhas.get_mut(k) else {
+                continue;
+            };
+            // meio px de folga: o arredondamento do layout nao esconde a linha
+            let dentro = t.translation.y - n.size().y / 2.0 >= topo - 0.5
+                && t.translation.y + n.size().y / 2.0 <= fim + 0.5;
+            let quer = if dentro {
+                Visibility::Inherited
+            } else {
+                Visibility::Hidden
+            };
+            if *vis != quer {
+                *vis = quer;
+            }
+        }
+    }
+}
+
 /// A faixa [`screens::ScrollX`] que contem `e` (ele mesmo ou um pai).
 fn faixa_de(
     e: Entity,

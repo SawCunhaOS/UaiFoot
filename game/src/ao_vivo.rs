@@ -72,6 +72,8 @@ pub enum Edit {
     /// FU3: abre ou fecha o menu "⋯" do placar (velocidades e "Pular") no
     /// compacto e no celular.
     Mais,
+    /// 14B: abre ou fecha a classificacao ao vivo inteira (compacto e celular).
+    Tabela,
 }
 
 /// Um aviso na faixa: a etiqueta da classe, a cor, o texto e, se houver, o
@@ -168,6 +170,8 @@ pub struct Estado {
     pub postura_x: f32,
     /// FU3 (tela 74b): o ultimo batedor movido com ▲▼, que fica em destaque.
     pub movido: Option<u32>,
+    /// 14B: a classificacao ao vivo inteira aberta num modal.
+    pub tabela: bool,
 }
 
 impl Estado {
@@ -587,6 +591,7 @@ pub fn act(g: &mut Game, e: Edit) {
             g.scroll = 0.0;
         }
         Edit::Mais => g.live.ext.mais = !g.live.ext.mais,
+        Edit::Tabela => g.live.ext.tabela = !g.live.ext.tabela,
         Edit::InjuryLater(player_id) => {
             let command = LiveCommandDto::SairSemReposicao { player_id };
             if live_cmd(g, command, tr!("Ele sai e o time fica com um a menos.")) {

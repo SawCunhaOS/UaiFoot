@@ -146,6 +146,12 @@ pub struct Modal;
 #[derive(Component)]
 pub struct Scrollable;
 
+/// Uma area [`Scrollable`] cujas linhas (os filhos diretos) so aparecem
+/// inteiras: a que a borda corta fica escondida (14B, a narracao do ao vivo
+/// compacto). Ver [`crate::sistemas::linhas_inteiras`].
+#[derive(Component)]
+pub struct LinhasInteiras;
+
 /// Uma faixa que rola para o lado (FU3: a postura do ao vivo no celular):
 /// dedo arrastado na horizontal, roda horizontal ou Shift+roda. A posicao vai
 /// para `Game::live.ext.postura_x` (a unica faixa assim por enquanto).
