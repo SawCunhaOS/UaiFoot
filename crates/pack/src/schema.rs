@@ -114,6 +114,13 @@ pub struct Clube<N = String, T = Pessoa, J = Jogador> {
     /// K7: titulos anteriores ao inicio do save; opcional.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub titulos: Vec<TitulosAnteriores>,
+    /// Frente SD: clube real que so disputa as continentais, como os gerados
+    /// pela `geracao` da selecao (entra em `World::clubes_estrangeiros`, fora
+    /// das ligas e do mercado). O pack com recorte de paises (`brasfoot-bra`)
+    /// traz os clubes da base nessas vagas. Opcional: o pack antigo segue
+    /// valido.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub so_continental: bool,
 }
 
 /// K7: os anos em que o clube ganhou uma competicao antes do save.

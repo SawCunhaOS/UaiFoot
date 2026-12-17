@@ -13,8 +13,8 @@ use super::knockout::embaralhar;
 use super::league::{PROP_MANDOS, campanha, invalida, rodadas_com};
 use crate::competitions::{barrados, classificacao_estrangeira, fatia};
 use crate::{
-    ClubId, CompetitionId, CoreError, Date, FaseId, Linha, Rodada, Sampling, SeedTree, SystemTag,
-    World, classificar_fase,
+    ClubId, CompetitionId, CoreError, Date, FaseId, Linha, NationId, Rodada, Sampling, SeedTree,
+    SystemTag, World, classificar_fase,
 };
 
 /// `proposito` do sorteio dos grupos (1 a 4 sao da liga e do mata-mata).
@@ -28,6 +28,9 @@ pub struct Candidato<'a> {
     pub clube: ClubId,
     pub regiao: Option<&'a str>,
     pub estado: Option<&'a str>,
+    /// Pais do clube: no sorteio sem teto por UF, clubes do mesmo pais caem
+    /// em grupos diferentes quando ha como (Uefa e Conmebol).
+    pub pais: Option<NationId>,
     /// Posicao no ranking, menor e melhor; `u32::MAX` fora dele.
     pub rank: u32,
 }
@@ -36,7 +39,9 @@ pub struct Candidato<'a> {
 /// rank, ClubId)`; sem, por sorteio. Cada grupo recebe primeiro os clubes que
 /// os grupos seguintes nao comportariam sob o teto da UF e completa na ordem:
 /// havendo solucao (nenhuma UF com mais de `grupos * max_per_state` clubes),
-/// ela e encontrada sem retrocesso.
+/// ela e encontrada sem retrocesso. Sem teto por UF e sem `regional`, cada
+/// pais tem o teto de `ceil(clubes do pais / grupos)` por grupo: dois clubes
+/// do mesmo pais so dividem um grupo quando ha mais clubes dele que grupos.
 pub fn formar_grupos(
     def: &GroupsDef,
     candidatos: &[Candidato],
@@ -106,11 +111,11 @@ pub fn grupos_por_potes(
         .collect())
 }
 
-/// Enche os grupos na ordem de `livres`, respeitando o teto por UF.
-fn distribuir(def: &GroupsDef, mut livres: Vec<Candidato>) -> Result<Vec<Vec<ClubId>>, CoreError> {
-    let teto = def.restricao.max_per_state.map(usize::from);
+/// Enche os grupos na ordem de `livres`, respeitando o teto por UF ou, sem
+/// ele (e fora do `regional`), o teto por pais.
+fn distribuir(def: &GroupsDef, livres: Vec<Candidato>) -> Result<Vec<Vec<ClubId>>, CoreError> {
     let (grupos, tamanho) = (usize::from(def.grupos), usize::from(def.tamanho()));
-    if let Some(teto) = teto {
+    if let Some(teto) = def.restricao.max_per_state.map(usize::from) {
         let mut por_uf: BTreeMap<&str, usize> = BTreeMap::new();
         for c in &livres {
             let Some(uf) = c.estado else {
@@ -121,32 +126,62 @@ fn distribuir(def: &GroupsDef, mut livres: Vec<Candidato>) -> Result<Vec<Vec<Clu
         if por_uf.values().any(|&n| n > grupos * teto) {
             return invalida("clubes demais de uma UF para o teto por grupo");
         }
+        let livres = livres.into_iter().map(|c| (c.clube, c.estado)).collect();
+        return encher(grupos, tamanho, livres, |_| Some(teto));
     }
+    if def.restricao.regional {
+        let livres = livres.into_iter().map(|c| (c.clube, None)).collect();
+        return encher(grupos, tamanho, livres, |_: Option<NationId>| None);
+    }
+    // o menor teto viavel de cada pais; com um pais so, o teto e o tamanho
+    // do grupo e a distribuicao e a mesma de sem teto
+    let mut por_pais: BTreeMap<Option<NationId>, usize> = BTreeMap::new();
+    for c in &livres {
+        *por_pais.entry(c.pais).or_default() += 1;
+    }
+    let livres = livres.into_iter().map(|c| (c.clube, c.pais)).collect();
+    encher(grupos, tamanho, livres, |pais| {
+        // clube sem pais conhecido nao tem teto
+        pais?;
+        Some(por_pais.get(&pais).map_or(1, |n| n.div_ceil(grupos.max(1))))
+    })
+}
+
+/// Enche `grupos` grupos de `tamanho` na ordem de `livres`, com no maximo
+/// `teto(chave)` clubes de cada chave por grupo (`None` = sem teto). Cada
+/// grupo recebe primeiro o excedente que os grupos seguintes nao comportam;
+/// havendo solucao (nenhuma chave com mais de `grupos * teto`), ela e
+/// encontrada sem retrocesso.
+fn encher<K: Ord + Copy>(
+    grupos: usize,
+    tamanho: usize,
+    mut livres: Vec<(ClubId, K)>,
+    teto: impl Fn(K) -> Option<usize>,
+) -> Result<Vec<Vec<ClubId>>, CoreError> {
     let mut formados = Vec::with_capacity(grupos);
     for depois in (0..grupos).rev() {
         let mut escolhidos = vec![false; livres.len()];
-        let mut no_grupo: BTreeMap<Option<&str>, usize> = BTreeMap::new();
-        if let Some(teto) = teto {
-            // o excedente que os `depois` grupos seguintes nao comportam
-            let mut restantes: BTreeMap<Option<&str>, usize> = BTreeMap::new();
-            for c in &livres {
-                *restantes.entry(c.estado).or_default() += 1;
-            }
-            for (c, escolhido) in livres.iter().zip(&mut escolhidos) {
-                let forcados = restantes
-                    .get(&c.estado)
-                    .map_or(0, |n| n.saturating_sub(depois * teto));
-                let n = no_grupo.entry(c.estado).or_default();
-                if *n < forcados {
-                    *n += 1;
-                    *escolhido = true;
-                }
+        let mut no_grupo: BTreeMap<K, usize> = BTreeMap::new();
+        // o excedente que os `depois` grupos seguintes nao comportam
+        let mut restantes: BTreeMap<K, usize> = BTreeMap::new();
+        for &(_, k) in &livres {
+            *restantes.entry(k).or_default() += 1;
+        }
+        for (&(_, k), escolhido) in livres.iter().zip(&mut escolhidos) {
+            let Some(t) = teto(k) else { continue };
+            let forcados = restantes
+                .get(&k)
+                .map_or(0, |n| n.saturating_sub(depois * t));
+            let n = no_grupo.entry(k).or_default();
+            if *n < forcados {
+                *n += 1;
+                *escolhido = true;
             }
         }
         let mut total = escolhidos.iter().filter(|&&e| e).count();
-        for (c, escolhido) in livres.iter().zip(&mut escolhidos) {
-            let n = no_grupo.entry(c.estado).or_default();
-            if total < tamanho && !*escolhido && teto.is_none_or(|t| *n < t) {
+        for (&(_, k), escolhido) in livres.iter().zip(&mut escolhidos) {
+            let n = no_grupo.entry(k).or_default();
+            if total < tamanho && !*escolhido && teto(k).is_none_or(|t| *n < t) {
                 *n += 1;
                 *escolhido = true;
                 total += 1;
@@ -154,10 +189,10 @@ fn distribuir(def: &GroupsDef, mut livres: Vec<Candidato>) -> Result<Vec<Vec<Clu
         }
         let mut grupo = Vec::with_capacity(tamanho);
         let mut marcas = escolhidos.into_iter();
-        livres.retain(|c| {
+        livres.retain(|&(clube, _)| {
             let escolhido = marcas.next() == Some(true);
             if escolhido {
-                grupo.push(c.clube);
+                grupo.push(clube);
             }
             !escolhido
         });
@@ -217,6 +252,7 @@ pub(super) fn sortear_grupos(
                 clube,
                 regiao: c.regiao.as_deref(),
                 estado: c.estado.as_deref(),
+                pais: Some(c.pais),
                 rank: ranking.get(&clube).copied().unwrap_or(u32::MAX),
             })
         })

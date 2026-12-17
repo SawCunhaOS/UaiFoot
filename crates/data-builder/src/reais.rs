@@ -359,7 +359,8 @@ pub struct AtletaFonte {
     pub nome: String,
     /// `AAAA-MM-DD`.
     pub nascimento: String,
-    /// `AAAA-MM-DD` do inicio do vinculo.
+    /// `AAAA-MM-DD` do inicio do vinculo; vazio quando o Wikidata nao o tem
+    /// (ordena como o mais antigo).
     pub inicio: String,
     pub posicao: Option<String>,
     pub iso: Option<String>,
@@ -374,8 +375,9 @@ pub fn atletas_wikidata(arquivos: &[Vec<u8>]) -> Result<BTreeMap<String, AtletaF
     for bytes in arquivos {
         for l in linhas_sparql(bytes)? {
             let campo = |k: &str| l.get(k).filter(|s| !s.is_empty()).cloned();
-            let (Some(qid), Some(clube), Some(nasc), Some(inicio)) =
-                (campo("p"), campo("c"), campo("nasc"), campo("inicio"))
+            // frente SD: o vinculo sem data de inicio vale, como o mais antigo
+            let inicio = campo("inicio").unwrap_or_default();
+            let (Some(qid), Some(clube), Some(nasc)) = (campo("p"), campo("c"), campo("nasc"))
             else {
                 continue;
             };
@@ -771,6 +773,12 @@ pub fn montar(
             ..CoberturaPais::default()
         };
         let mut clubes = clubes_wikidata(&ler(&format!("wikidata/clubes-{}.json", pais.code))?)?;
+        // frente SD: os achados pela busca por nome dos clubes so do
+        // football.json (o cache antigo nao tem o arquivo)
+        let nomes = format!("wikidata/clubes-{}-nomes.json", pais.code);
+        if manifesto.tem(&nomes) {
+            crate::fontes::juntar_clubes(&mut clubes, clubes_wikidata(&ler(&nomes)?)?);
+        }
         clubes.retain(|c| !exclusao.exclui(c.qid.as_deref(), &c.nome));
         let n_wikidata = clubes.len();
 
@@ -1245,6 +1253,71 @@ mod tests {
         assert_eq!(a["Q9"].posicao.as_deref(), Some("forward"));
     }
 
+    /// Frente SD: o vinculo sem data de inicio entra, e perde para o datado
+    /// quando o atleta aparece em dois clubes.
+    #[test]
+    fn vinculo_sem_inicio_entra_e_perde_para_o_datado() {
+        let linha = |p: &str, c: &str, inicio: Option<&str>| {
+            let inicio = inicio.map_or(String::new(), |i| {
+                format!(r#","inicio":{{"value":"{i}T00:00:00Z"}}"#)
+            });
+            format!(
+                r#"{{"p":{{"value":"{p}"}},"c":{{"value":"{c}"}},"nome":{{"value":"Fulano"}},"nasc":{{"value":"2000-05-01T00:00:00Z"}}{inicio}}}"#
+            )
+        };
+        let json = format!(
+            r#"{{"results":{{"bindings":[{},{},{}]}}}}"#,
+            linha("Q8", "Q1", None),
+            linha("Q9", "Q1", None),
+            linha("Q9", "Q2", Some("2024-01-01")),
+        );
+        let a = atletas_wikidata(&[json.into_bytes()]).unwrap_or_default();
+        assert_eq!(a["Q8"].clube, "Q1");
+        assert_eq!(a["Q8"].inicio, "");
+        assert_eq!(a["Q9"].clube, "Q2");
+    }
+
+    /// Frente SD: o nome do football.json que nao casa vai para a busca, e
+    /// o clube achado por ela entra uma vez so.
+    #[test]
+    fn so_no_football_json_vai_para_a_busca_e_o_achado_entra_uma_vez() {
+        let pais = PaisReal {
+            code: "ARG",
+            nome: "Argentina",
+            forca: 8,
+            todas_as_ligas: None,
+            qids: &["Q414"],
+            lingua: "es",
+            divisoes: &[crate::fontes::Divisao {
+                nome: "Primera",
+                openfootball: &["x"],
+                wikidata: &["QA"],
+                clubes: 2,
+                descem: 0,
+                formula: 0,
+                grupos: 0,
+            }],
+        };
+        let mut clubes = vec![clube("Q1", &["River Plate"], &["QA"])];
+        let tabela = vec![
+            ("River Plate".to_owned(), 3, 1),
+            ("Boca Juniors".to_owned(), 0, 1),
+        ];
+        let faltam = crate::fontes::sem_clube(&pais, &clubes, &[(0, tabela.clone())]);
+        assert_eq!(faltam, vec!["Boca Juniors".to_owned()]);
+        let boca = || clube("Q2", &["Boca Juniors"], &[]);
+        crate::fontes::juntar_clubes(&mut clubes, vec![boca(), boca()]);
+        assert_eq!(clubes.len(), 2);
+        assert!(crate::fontes::sem_clube(&pais, &clubes, &[(0, tabela)]).is_empty());
+        let consulta = crate::fontes::consulta_clubes_por_nome(&pais, &faltam);
+        assert!(
+            consulta.contains(r#"VALUES ?busca { "Boca Juniors" }"#),
+            "{consulta}"
+        );
+        assert!(consulta.contains(r#""en" "es""#));
+        assert!(consulta.contains("wd:Q414"));
+    }
+
     /// Uma resposta SPARQL com as `linhas` (`variavel -> valor`).
     fn sparql(linhas: &[&[(&str, &str)]]) -> Vec<u8> {
         let b: Vec<Value> = linhas
@@ -1307,6 +1380,8 @@ mod tests {
         nome: "Argentina",
         forca: 8,
         todas_as_ligas: None,
+        qids: &[],
+        lingua: "en",
         divisoes: &[
             crate::fontes::Divisao {
                 nome: "Primeira",
@@ -1470,6 +1545,8 @@ mod tests {
         nome: "Brasil",
         forca: 9,
         todas_as_ligas: Some("Q155"),
+        qids: &[],
+        lingua: "en",
         divisoes: &[crate::fontes::Divisao {
             nome: "Série Teste",
             openfootball: &["t/x.1"],

@@ -27,6 +27,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::patch::sha256_hex;
+use crate::reais::{ClubeFonte, clubes_wikidata, reconciliar, tabela_openfootball};
 
 /// User-Agent generico pedido pela politica do Wikidata: so a ferramenta, sem
 /// dado pessoal.
@@ -36,8 +37,11 @@ const OPENFOOTBALL: &str = "https://raw.githubusercontent.com/openfootball/footb
 /// Pausa entre consultas SPARQL: o endpoint limita o tempo de consulta por
 /// minuto por cliente; 3 s deixa folga mesmo com consultas de ~10 s.
 const PAUSA: Duration = Duration::from_secs(3);
-/// Clubes por consulta de elenco: 60 cabe com folga no limite de 60 s.
-const CLUBES_POR_LOTE: usize = 60;
+/// Clubes por consulta de elenco. Eram 60; com o vinculo sem data de inicio
+/// (frente SD), o lote de 60 grandes clubes ingleses passa de 60 s e o
+/// endpoint corta a resposta no meio. 20 fica abaixo de 20 s no cache de
+/// 17/12/2026.
+const CLUBES_POR_LOTE: usize = 20;
 /// So conta o vinculo ao clube iniciado ate tantos anos antes do pack: o
 /// Wikidata deixa muito vinculo antigo sem data de fim.
 pub const ANOS_DE_VINCULO: i32 = 5;
@@ -71,6 +75,11 @@ pub struct PaisReal {
     /// QID do pais: todas as ligas dele no Wikidata entram na busca de clubes
     /// (os estaduais do Brasil); `None` = so as ligas das divisoes.
     pub todas_as_ligas: Option<&'static str>,
+    /// Frente SD: QIDs do pais no P17 dos clubes (a Inglaterra aparece como
+    /// Reino Unido) e a lingua da busca por nome dos clubes que so estao no
+    /// football.json ([`consulta_clubes_por_nome`]).
+    pub qids: &'static [&'static str],
+    pub lingua: &'static str,
     pub divisoes: &'static [Divisao],
 }
 
@@ -101,6 +110,8 @@ pub const PAISES: [PaisReal; 10] = [
         nome: "Brasil",
         forca: 9,
         todas_as_ligas: Some("Q155"),
+        qids: &["Q155"],
+        lingua: "pt",
         divisoes: &[
             div("Série A", &["2026/br.1"], &["Q206813"], 20, 4),
             div("Série B", &["2025/br.2", "2025/br.1"], &["Q610175"], 20, 4),
@@ -125,6 +136,8 @@ pub const PAISES: [PaisReal; 10] = [
         nome: "Argentina",
         forca: 8,
         todas_as_ligas: None,
+        qids: &["Q414"],
+        lingua: "es",
         // a Liga Profesional (Q97832807) e o nome atual da Primera Division
         divisoes: &[div(
             "Primera División",
@@ -139,6 +152,8 @@ pub const PAISES: [PaisReal; 10] = [
         nome: "Colômbia",
         forca: 6,
         todas_as_ligas: None,
+        qids: &["Q739"],
+        lingua: "es",
         divisoes: &[div("Primera A", &["2025/co.1"], &["Q1033349"], 20, 0)],
     },
     PaisReal {
@@ -146,6 +161,8 @@ pub const PAISES: [PaisReal; 10] = [
         nome: "Inglaterra",
         forca: 10,
         todas_as_ligas: None,
+        qids: &["Q145", "Q21"],
+        lingua: "en",
         divisoes: &[
             div("Premier League", &["2026-27/en.1"], &["Q9448"], 20, 3),
             div(
@@ -162,6 +179,8 @@ pub const PAISES: [PaisReal; 10] = [
         nome: "Espanha",
         forca: 10,
         todas_as_ligas: None,
+        qids: &["Q29"],
+        lingua: "es",
         divisoes: &[
             div("LaLiga", &["2026-27/es.1"], &["Q324867"], 20, 3),
             div(
@@ -178,6 +197,8 @@ pub const PAISES: [PaisReal; 10] = [
         nome: "Alemanha",
         forca: 9,
         todas_as_ligas: None,
+        qids: &["Q183"],
+        lingua: "de",
         divisoes: &[
             div("Bundesliga", &["2026-27/de.1"], &["Q82595"], 18, 2),
             div(
@@ -194,6 +215,8 @@ pub const PAISES: [PaisReal; 10] = [
         nome: "Itália",
         forca: 9,
         todas_as_ligas: None,
+        qids: &["Q38"],
+        lingua: "it",
         divisoes: &[
             div("Serie A", &["2026-27/it.1"], &["Q15804"], 20, 3),
             div(
@@ -210,6 +233,8 @@ pub const PAISES: [PaisReal; 10] = [
         nome: "França",
         forca: 8,
         todas_as_ligas: None,
+        qids: &["Q142"],
+        lingua: "fr",
         divisoes: &[
             div("Ligue 1", &["2026-27/fr.1"], &["Q13394"], 18, 2),
             div(
@@ -226,6 +251,8 @@ pub const PAISES: [PaisReal; 10] = [
         nome: "Portugal",
         forca: 7,
         todas_as_ligas: None,
+        qids: &["Q45"],
+        lingua: "pt",
         divisoes: &[div("Primeira Liga", &["2026-27/pt.1"], &["Q182994"], 18, 0)],
     },
     PaisReal {
@@ -233,6 +260,8 @@ pub const PAISES: [PaisReal; 10] = [
         nome: "Holanda",
         forca: 7,
         todas_as_ligas: None,
+        qids: &["Q55"],
+        lingua: "nl",
         divisoes: &[div("Eredivisie", &["2026-27/nl.1"], &["Q167541"], 18, 0)],
     },
 ];
@@ -273,6 +302,70 @@ pub fn consulta_clubes(pais: &PaisReal) -> String {
             format!("VALUES ?liga {{ {} }}", qids.join(" "))
         }
     };
+    colunas_de_clube(&format!(
+        "{ligas}\n ?c wdt:P118 ?liga; wdt:P31/wdt:P279* wd:Q476028."
+    ))
+}
+
+/// Resultados da busca por nome que entram na consulta por nome: o clube
+/// certo pode vir bem abaixo (o Tigre argentino vem em 48o na busca em
+/// ingles por "Tigre").
+const BUSCA_POR_NOME: u32 = 50;
+
+/// Frente SD: os clubes do pais achados pela busca do Wikidata (rotulo e
+/// apelido, em ingles e na lingua do pais) por cada um dos `nomes` do
+/// football.json que a [`consulta_clubes`] nao trouxe, porque o P118 do clube
+/// esta velho (o Fortuna Dusseldorf na 3. Liga, o Bari na Serie C), falta
+/// (Amazonas FC) ou o clube e poliesportivo (Boca Juniors, San Lorenzo). Fica
+/// o clube de futebol ou o poliesportivo do pais (P17), sem o time que e
+/// parte de outro clube (o "time principal" do Fortuna). As mesmas colunas da
+/// [`consulta_clubes`]; quem escolhe entre os achados e o `reconciliar` do
+/// `build`.
+pub fn consulta_clubes_por_nome(pais: &PaisReal, nomes: &[String]) -> String {
+    // aspas e barra invertida escapadas: o nome vira literal SPARQL
+    let literal = |n: &str| format!("\"{}\"", n.replace('\\', "\\\\").replace('"', "\\\""));
+    let busca: Vec<String> = nomes.iter().map(|n| literal(n)).collect();
+    let paises: Vec<String> = pais.qids.iter().map(|q| format!("wd:{q}")).collect();
+    let linguas = if pais.lingua == "en" {
+        "\"en\"".to_owned()
+    } else {
+        format!("\"en\" \"{}\"", pais.lingua)
+    };
+    colunas_de_clube(&format!(
+        r#"VALUES ?busca {{ {} }}
+ VALUES ?lingua {{ {linguas} }}
+ SERVICE wikibase:mwapi {{
+   bd:serviceParam wikibase:endpoint "www.wikidata.org"; wikibase:api "EntitySearch";
+     mwapi:search ?busca; mwapi:language ?lingua; mwapi:limit "{BUSCA_POR_NOME}".
+   ?c wikibase:apiOutputItem mwapi:item.
+ }}
+ VALUES ?pais {{ {} }}
+ ?c wdt:P17 ?pais.
+ {{ ?c wdt:P31/wdt:P279* wd:Q476028 }} UNION {{ ?c wdt:P31 wd:Q847017 }}
+ FILTER NOT EXISTS {{ ?c wdt:P361 ?pai.
+   {{ ?pai wdt:P31/wdt:P279* wd:Q476028 }} UNION {{ ?pai wdt:P31 wd:Q847017 }} }}
+ OPTIONAL {{ ?c wdt:P118 ?liga }}"#,
+        busca.join(" "),
+        paises.join(" ")
+    ))
+}
+
+/// Os nomes que a busca por nome procura para `nome` do football.json: ele e,
+/// se a ultima palavra tiver ate 3 letras (a UF em "Amazonas FC AM", "SdE"
+/// em "Central Cordoba SdE"), ele sem ela.
+pub fn variantes_de_busca(nome: &str) -> Vec<String> {
+    let mut out = vec![nome.to_owned()];
+    if let Some((resto, ultima)) = nome.trim().rsplit_once(' ')
+        && ultima.chars().count() <= 3
+        && !resto.trim().is_empty()
+    {
+        out.push(resto.trim().to_owned());
+    }
+    out
+}
+
+/// A consulta de clubes com o trecho `selecao`, que liga `?c` (e `?liga`).
+fn colunas_de_clube(selecao: &str) -> String {
     format!(
         r#"SELECT ?c (SAMPLE(?pt) AS ?nome) (SAMPLE(?en) AS ?nome_en)
  (GROUP_CONCAT(DISTINCT ?alias; separator="|") AS ?apelidos)
@@ -281,8 +374,7 @@ pub fn consulta_clubes(pais: &PaisReal) -> String {
  (SAMPLE(?estL) AS ?estadio) (MAX(?cap) AS ?capacidade)
  (GROUP_CONCAT(DISTINCT ?hex; separator="|") AS ?cores) (SAMPLE(?tecL) AS ?tecnico)
 WHERE {{
- {ligas}
- ?c wdt:P118 ?liga; wdt:P31/wdt:P279* wd:Q476028.
+ {selecao}
  FILTER NOT EXISTS {{ ?c wdt:P2094 wd:Q606060 }}
  OPTIONAL {{ ?c rdfs:label ?pt FILTER(LANG(?pt) = "pt") }}
  OPTIONAL {{ ?c rdfs:label ?en FILTER(LANG(?en) = "en") }}
@@ -300,20 +392,43 @@ WHERE {{
     )
 }
 
-/// Os jogadores com vinculo aberto (P54 sem P582) a um dos `clubes`, iniciado
-/// a partir de `desde` e sem vinculo a outro clube iniciado depois (selecao
-/// nao conta). Pode vir mais de uma linha por jogador (posicoes, nacionalidades).
-pub fn consulta_elencos(clubes: &[String], desde: i32) -> String {
+/// Idade maxima, no ano do pack, do atleta cujo vinculo nao tem data de
+/// inicio. Sem a data, o vinculo aberto e muitas vezes o da base ou de um
+/// clube que o atleta ja deixou (Christian Cueva no Santos), e quanto mais
+/// velho, mais provavel: calibracao do UaiFoot, conferida no cache de
+/// 17/12/2026, que corta o grosso dos vinculos velhos e deixa os jovens
+/// promovidos.
+pub const IDADE_MAXIMA_SEM_INICIO: i32 = 32;
+
+/// Os jogadores com vinculo aberto (P54 sem P582) a um dos `clubes`. Com data
+/// de inicio (P580), ela e a partir de `desde` e nao ha vinculo a outro clube
+/// iniciado depois (selecao nao conta). Frente SD: sem a data, que falta em
+/// boa parte dos elencos brasileiros, o atleta nasceu ate
+/// [`IDADE_MAXIMA_SEM_INICIO`] anos antes de `ano`, e nao tem vinculo a
+/// outro clube aberto, encerrado a partir de `desde` ou iniciado a partir
+/// de `desde`. Atletas mulheres (P21) ficam fora: o Wikidata liga as do time
+/// feminino ao item do clube. Pode vir mais de uma linha por jogador
+/// (posicoes, nacionalidades).
+pub fn consulta_elencos(clubes: &[String], desde: i32, ano: i32) -> String {
     let valores: Vec<String> = clubes.iter().map(|q| format!("wd:{q}")).collect();
+    let nasc_min = ano - IDADE_MAXIMA_SEM_INICIO;
     format!(
         r#"SELECT ?p ?c ?nome ?nome_en ?nasc ?inicio ?posicao ?iso ?nac WHERE {{
  VALUES ?c {{ {} }}
- ?p p:P54 ?st. ?st ps:P54 ?c; pq:P580 ?inicio.
+ ?p p:P54 ?st. ?st ps:P54 ?c.
  FILTER NOT EXISTS {{ ?st pq:P582 [] }}
- FILTER(?inicio >= "{desde}-01-01T00:00:00Z"^^xsd:dateTime)
+ OPTIONAL {{ ?st pq:P580 ?inicio }}
  ?p wdt:P569 ?nasc.
- FILTER NOT EXISTS {{ ?p p:P54 ?st2. ?st2 ps:P54 ?c2; pq:P580 ?i2. FILTER(?i2 > ?inicio)
+ FILTER NOT EXISTS {{ ?p wdt:P21 wd:Q6581072 }}
+ FILTER(IF(BOUND(?inicio), ?inicio >= "{desde}-01-01T00:00:00Z"^^xsd:dateTime,
+   ?nasc >= "{nasc_min}-01-01T00:00:00Z"^^xsd:dateTime))
+ FILTER NOT EXISTS {{ ?p p:P54 ?st2. ?st2 ps:P54 ?c2; pq:P580 ?i2.
+   FILTER(IF(BOUND(?inicio), ?i2 > ?inicio, ?c2 != ?c && ?i2 >= "{desde}-01-01T00:00:00Z"^^xsd:dateTime))
    FILTER NOT EXISTS {{ ?c2 wdt:P31 wd:Q6979593 }} }}
+ FILTER(BOUND(?inicio) || NOT EXISTS {{ ?p p:P54 ?st3. ?st3 ps:P54 ?c3.
+   FILTER(?c3 != ?c) OPTIONAL {{ ?st3 pq:P582 ?f3 }}
+   FILTER(!BOUND(?f3) || ?f3 >= "{desde}-01-01T00:00:00Z"^^xsd:dateTime)
+   FILTER NOT EXISTS {{ ?c3 wdt:P31 wd:Q6979593 }} }})
  OPTIONAL {{ ?p rdfs:label ?nome FILTER(LANG(?nome) = "pt") }}
  OPTIONAL {{ ?p rdfs:label ?nome_en FILTER(LANG(?nome_en) = "en") }}
  OPTIONAL {{ ?p wdt:P413 ?pos. ?pos rdfs:label ?posicao FILTER(LANG(?posicao) = "en") }}
@@ -509,12 +624,20 @@ pub fn fetch(o: &OpcoesFetch, log: &mut dyn FnMut(&str)) -> Result<PathBuf> {
         primeira_consulta = false;
         fs::write(&rq, consulta)?;
         log(&format!("  SPARQL: {nome}"));
-        baixar(SPARQL, Some(&rq), &json)
+        baixar(SPARQL, Some(&rq), &json)?;
+        // o endpoint estourado no meio da resposta devolve 200 com o JSON
+        // cortado e o rastro do Java no fim: o cache nao guarda isso
+        if let Err(e) = linhas_sparql(&fs::read(&json)?) {
+            let _ = fs::remove_file(&json);
+            bail!("wikidata/{nome}.json veio cortada ({e}): rode o fetch de novo");
+        }
+        Ok(())
     };
     for pais in &o.paises {
         log(&format!("{} ({})", pais.nome, pais.code));
         let deste = |c: &str| {
             c == format!("wikidata/clubes-{}.json", pais.code)
+                || c == format!("wikidata/clubes-{}-nomes.json", pais.code)
                 || c.starts_with(&format!("wikidata/elencos-{}-", pais.code))
                 || pais
                     .divisoes
@@ -531,14 +654,48 @@ pub fn fetch(o: &OpcoesFetch, log: &mut dyn FnMut(&str)) -> Result<PathBuf> {
             "wikidata",
             format!("wikidata/{nome}.rq"),
         )?;
-        let clubes: Vec<String> =
-            linhas_sparql(&fs::read(dir.join(format!("wikidata/{nome}.json")))?)?
-                .into_iter()
-                .filter_map(|l| l.get("c").cloned())
-                .collect();
+        let mut fontes = clubes_wikidata(&fs::read(dir.join(format!("wikidata/{nome}.json")))?)?;
+        // o football.json antes dos elencos: os nomes que nao casam com a
+        // consulta de clubes vao para a busca por nome (frente SD)
+        let mut tabelas = Vec::new();
+        for (d, div) in pais.divisoes.iter().enumerate() {
+            for liga in div.openfootball {
+                let caminho = arquivo_openfootball(liga);
+                let url = format!("{OPENFOOTBALL}/{liga}.json");
+                if o.forcar || !dir.join(&caminho).exists() {
+                    log(&format!("  football.json: {liga}"));
+                    baixar(&url, None, &dir.join(&caminho))?;
+                }
+                tabelas.push((d, tabela_openfootball(&fs::read(dir.join(&caminho))?)?));
+                registrar(&mut m, caminho, "openfootball", url)?;
+            }
+        }
+        let faltam = sem_clube(pais, &fontes, &tabelas);
+        if !faltam.is_empty() {
+            log(&format!(
+                "  {} so no football.json: busca por nome",
+                faltam.len()
+            ));
+            let busca: Vec<String> = faltam.iter().flat_map(|n| variantes_de_busca(n)).collect();
+            let nome = format!("clubes-{}-nomes", pais.code);
+            sparql(&nome, &consulta_clubes_por_nome(pais, &busca), log)?;
+            registrar(
+                &mut m,
+                format!("wikidata/{nome}.json"),
+                "wikidata",
+                format!("wikidata/{nome}.rq"),
+            )?;
+            let achados = clubes_wikidata(&fs::read(dir.join(format!("wikidata/{nome}.json")))?)?;
+            juntar_clubes(&mut fontes, achados);
+        }
+        let clubes: Vec<String> = fontes.into_iter().filter_map(|c| c.qid).collect();
         for (k, lote) in clubes.chunks(CLUBES_POR_LOTE).enumerate() {
             let nome = format!("elencos-{}-{k}", pais.code);
-            sparql(&nome, &consulta_elencos(lote, o.ano - ANOS_DE_VINCULO), log)?;
+            sparql(
+                &nome,
+                &consulta_elencos(lote, o.ano - ANOS_DE_VINCULO, o.ano),
+                log,
+            )?;
             registrar(
                 &mut m,
                 format!("wikidata/{nome}.json"),
@@ -546,18 +703,42 @@ pub fn fetch(o: &OpcoesFetch, log: &mut dyn FnMut(&str)) -> Result<PathBuf> {
                 format!("wikidata/{nome}.rq"),
             )?;
         }
-        for liga in pais.divisoes.iter().flat_map(|d| d.openfootball) {
-            let caminho = arquivo_openfootball(liga);
-            let url = format!("{OPENFOOTBALL}/{liga}.json");
-            if o.forcar || !dir.join(&caminho).exists() {
-                log(&format!("  football.json: {liga}"));
-                baixar(&url, None, &dir.join(&caminho))?;
-            }
-            registrar(&mut m, caminho, "openfootball", url)?;
-        }
     }
     fs::write(dir.join("fetch.json"), serde_json::to_vec_pretty(&m)?)?;
     Ok(dir)
+}
+
+/// Uma tabela do football.json: `(clube, pontos, jogos)`.
+pub type Tabela = Vec<(String, i32, i32)>;
+
+/// Frente SD: os nomes de `tabelas` (`(divisao, tabela do football.json)`)
+/// que o `reconciliar` do `build` nao casa com nenhum clube de `clubes`, sem
+/// repeticao, na ordem em que aparecem.
+pub fn sem_clube(
+    pais: &PaisReal,
+    clubes: &[ClubeFonte],
+    tabelas: &[(usize, Tabela)],
+) -> Vec<String> {
+    let ligas: Vec<&[&str]> = pais.divisoes.iter().map(|d| d.wikidata).collect();
+    let mut out: Vec<String> = Vec::new();
+    for (d, tabela) in tabelas {
+        for (nome, ..) in tabela {
+            if !out.contains(nome) && reconciliar(nome, clubes, *d, &ligas).is_none() {
+                out.push(nome.clone());
+            }
+        }
+    }
+    out
+}
+
+/// Frente SD: acrescenta a `clubes` os `achados` da busca por nome que ainda
+/// nao estao la (pelo QID).
+pub fn juntar_clubes(clubes: &mut Vec<ClubeFonte>, achados: Vec<ClubeFonte>) {
+    for c in achados {
+        if !clubes.iter().any(|k| k.qid == c.qid) {
+            clubes.push(c);
+        }
+    }
 }
 
 #[cfg(test)]
@@ -569,6 +750,30 @@ mod tests {
         assert_eq!(data_civil(0), "1970-01-01");
         assert_eq!(data_civil(19_782), "2024-02-29");
         assert_eq!(data_civil(20_803), "2026-12-16");
+    }
+
+    #[test]
+    fn busca_tira_a_sigla_do_fim_do_nome() {
+        assert_eq!(
+            variantes_de_busca("Amazonas FC AM"),
+            ["Amazonas FC AM", "Amazonas FC"].map(str::to_owned)
+        );
+        assert_eq!(variantes_de_busca("Boca Juniors"), ["Boca Juniors"]);
+        assert_eq!(variantes_de_busca("Bari"), ["Bari"]);
+    }
+
+    #[test]
+    fn nome_com_aspas_vira_literal_escapado() {
+        let pais = &PAISES[1];
+        let c = consulta_clubes_por_nome(pais, &[r#"Club "X" \ Y"#.to_owned()]);
+        assert!(c.contains(r#""Club \"X\" \\ Y""#), "{c}");
+    }
+
+    #[test]
+    fn elencos_sem_exigir_a_data_de_inicio() {
+        let c = consulta_elencos(&["Q1".to_owned()], 2022, 2027);
+        assert!(c.contains("OPTIONAL { ?st pq:P580 ?inicio }"), "{c}");
+        assert!(c.contains("\"1995-01-01T00:00:00Z\""), "{c}");
     }
 
     #[test]

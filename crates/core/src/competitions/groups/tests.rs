@@ -81,6 +81,7 @@ fn candidatos(por_uf: &[usize]) -> Vec<Candidato<'static>> {
             clube: ClubId(id),
             regiao: Some(if uf % 2 == 0 { "norte" } else { "sul" }),
             estado: UFS.get(uf).copied(),
+            pais: None,
             rank: 1_000 - id,
         })
         .collect()
@@ -154,6 +155,69 @@ fn noventa_e_seis_clubes_em_16_grupos_com_teto_de_3_por_uf() -> R {
             motivo: "clube sem UF numa fase com teto por estado"
         })
     ));
+    Ok(())
+}
+
+/// 32 clubes em 8 grupos: o pais `i` tem `por_pais[i]` clubes.
+fn de_paises(por_pais: &[usize]) -> Vec<Candidato<'static>> {
+    let paises = por_pais
+        .iter()
+        .enumerate()
+        .flat_map(|(i, &n)| std::iter::repeat_n(i, n));
+    (0u32..)
+        .zip(paises)
+        .map(|(id, p)| Candidato {
+            clube: ClubId(id),
+            regiao: None,
+            estado: None,
+            pais: Some(NationId(u32::try_from(p).unwrap_or(u32::MAX))),
+            rank: u32::MAX,
+        })
+        .collect()
+}
+
+/// O maior numero de clubes de um mesmo pais num grupo.
+fn maior_do_pais(grupos: &[Vec<ClubId>], c: &[Candidato]) -> usize {
+    grupos
+        .iter()
+        .flat_map(|g| {
+            let mut por_pais = BTreeMap::new();
+            for id in g {
+                let p = c.iter().find(|c| c.clube == *id).and_then(|c| c.pais);
+                *por_pais.entry(p).or_insert(0usize) += 1;
+            }
+            por_pais.into_values()
+        })
+        .max()
+        .unwrap_or(0)
+}
+
+#[test]
+fn continental_nao_poe_dois_do_mesmo_pais_no_grupo() -> R {
+    let mut def = grupos(32, 8, Turnos::Unico, Pairing::IntraGroup, None);
+    def.restricao.regional = false;
+    // Libertadores: 7 brasileiros, 6 argentinos e o resto espalhado
+    let c = de_paises(&[7, 6, 4, 4, 3, 3, 2, 2, 1]);
+    for seed in 0..50 {
+        let g = formar_grupos(&def, &c, seed, FASE, data()?)?;
+        assert_eq!(maior_do_pais(&g, &c), 1, "seed {seed}");
+    }
+    let sorteio = |seed| data().and_then(|d| formar_grupos(&def, &c, seed, FASE, d));
+    assert_eq!(sorteio(3)?, sorteio(3)?);
+    assert_ne!(sorteio(3)?, sorteio(4)?);
+    Ok(())
+}
+
+#[test]
+fn pais_com_mais_clubes_que_grupos_reparte_o_excedente() -> R {
+    let mut def = grupos(32, 8, Turnos::Unico, Pairing::IntraGroup, None);
+    def.restricao.regional = false;
+    // 12 de um pais em 8 grupos: ate 2 por grupo, nunca 3
+    let c = de_paises(&[12, 8, 6, 6]);
+    for seed in 0..50 {
+        let g = formar_grupos(&def, &c, seed, FASE, data()?)?;
+        assert_eq!(maior_do_pais(&g, &c), 2, "seed {seed}");
+    }
     Ok(())
 }
 

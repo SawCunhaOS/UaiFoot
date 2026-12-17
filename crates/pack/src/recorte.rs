@@ -185,13 +185,22 @@ pub(crate) fn recortar(mut pack: Pack, recorte: &Recorte) -> Result<Pack, PackEr
         |n: NationId| recorte.paises_ativos.is_empty() || recorte.paises_ativos.contains(&n);
     let desligado = |g: GrupoCompeticao| recorte.grupos_desligados.contains(&g);
 
+    // frente SD: o clube so das continentais fica com o pais inativo, como
+    // os gerados, e sai com as continentais desligadas
     let fora: BTreeSet<String> = pack
         .clubes
         .iter()
-        .filter(|(_, c)| !ativo(c.pais))
+        .filter(|(_, c)| {
+            if c.so_continental {
+                desligado(GrupoCompeticao::Continentais)
+            } else {
+                !ativo(c.pais)
+            }
+        })
         .map(|(_, c)| c.id.clone())
         .collect();
-    if fora.len() == pack.clubes.len() && !pack.clubes.is_empty() {
+    let de_liga = || pack.clubes.iter().filter(|(_, c)| !c.so_continental);
+    if de_liga().next().is_some() && de_liga().all(|(_, c)| fora.contains(&c.id)) {
         return Err(recusa("nenhum clube nos paises ativos"));
     }
     let selecoes: BTreeSet<&str> = pack.selecoes.iter().map(|(_, s)| s.id.as_str()).collect();
@@ -252,12 +261,17 @@ pub(crate) fn recortar(mut pack: Pack, recorte: &Recorte) -> Result<Pack, PackEr
         })
         .collect();
     // gera clubes a confederacao com uma selecao de `clubes` > 0 (a geracao
-    // so de atletas, do pack importado, nao conta)
+    // so de atletas, do pack importado, nao conta) ou com clube real so das
+    // continentais (frente SD)
     let gera = |conf: Confederation| {
         pack.selecoes.iter().any(|(_, s)| {
             s.geracao
                 .as_ref()
                 .is_some_and(|g| g.confederacao == conf && g.clubes > 0)
+        }) || pack.clubes.iter().any(|(_, c)| {
+            c.so_continental
+                && !fora.contains(&c.id)
+                && conf_do_clube.get(c.id.as_str()) == Some(&conf)
         })
     };
     // (id, vagas que as ligas ativas enchem) de cada continental sem as
