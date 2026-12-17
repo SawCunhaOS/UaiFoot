@@ -513,9 +513,9 @@ Medição final:
 | Web: pico de memória do wasm (Chrome) | sem teto | 976 MB, com teto de 2 GB |
 
 Sobras:
-- **Primeiro dia do mês:** passa de 0,1 s no mundo inteiro (1,2 s) e nos 8 países (250 ms).
-- **`instantiate_pack`:** a varredura O(n²) em `generate_foreign_clubs` e `caixas_iniciais`/`contratos_iniciais` ainda em série, uns 300 ms com o mundo inteiro.
-- **`Box` no `Command`:** ainda com 240 B. Com o lote, o PostMatch caiu de ~110 mil para alguns milhares de comandos por dia.
+- ~~**Primeiro dia do mês:** passa de 0,1 s no mundo inteiro (1,2 s) e nos 8 países (250 ms).~~ Feito na frente PF: não era o dia 1 (ver abaixo).
+- ~~**`instantiate_pack`:** a varredura O(n²) em `generate_foreign_clubs` e `caixas_iniciais`/`contratos_iniciais` ainda em série, uns 300 ms com o mundo inteiro.~~ Feito na frente PF.
+- ~~**`Box` no `Command`:** ainda com 240 B.~~ Dispensado na frente PF: `memmove` em 1,0%.
 - **Web:** falta validar no Firefox e no celular, e numa temporada longa no navegador.
 
 ### Plano seguinte: décima segunda rodada (core, em sequência)
@@ -556,10 +556,11 @@ Ainda de core e dados, sem tela, numa ordem que evita conflito. As frentes de da
    - entrosamento do time, com efeito no desempenho e na moral;
    - corrigir o ranking de técnicos (o 1º com reputação 0,3), conferindo que os títulos guardados no save entram na pontuação;
    - títulos do jogador, craque do campeonato e seleção do ano (time ideal), na `Premiacoes` (4.3, itens 15 a 17).
-6. **Frente PF (desempenho, só se a medida pedir):**
-   - `Box` nas variantes grandes do `Command` (era ~7%; depois do lote da frente de desempenho com o pack full, medir de novo antes);
-   - medir o p95 do dia com o pack bra e fazer a T10 só se passar de 33 ms;
-   - o dia 1 do mês acima de 0,1 s com o pack full e a sobra do `instantiate_pack` (ver "Desempenho com o pack full").
+6. **Frente PF (desempenho, só se a medida pedir; feita em 17/12/2026, sem mudar o save nem os dourados):**
+   - ~~`Box` nas variantes grandes do `Command`~~ **dispensado**: `perf` da temporada com o pack bra e 1 thread (frame pointers) dá `memmove` em 1,0% e nenhuma ordenação de comandos acima de 0,5%, abaixo do corte de ~3%;
+   - ~~medir o p95 do dia com o pack bra~~ **feito**: o `uaifoot bench` agora mostra o p95 e o máximo do dia na temporada. Com 18 threads: p95 de 25 a 36 ms (máximo 68 a 138 ms, que sobe com a máquina carregada). A T10 **já estava feita** na fase 2 do pack full (`Game::carreira_start` roda o dia e o save numa thread no desktop, com "Simulando o dia…"); nada a mudar no `game/`;
+   - ~~o dia 1 do mês acima de 0,1 s com o pack full~~ **feito**. A sonda mostrou que o pico de 1,2 s do mundo inteiro era o 25/01, não o dia 1: dezenas de estaduais acabam juntos e o `EncerramentoDeCompeticoes` chamava `encerrar_temporada_de` uma vez por competição, cada uma indexando os elencos do mundo. Agora é uma chamada por temporada: o 25/01 caiu de 1,3–1,7 s para 0,2 s. Nos 8 países todo dia 1 já fica entre 23 e 76 ms; os 250 ms eram a virada (31/12), que segue em ~250–300 ms uma vez por temporada, com o custo espalhado (experiência e prêmios 22%, envelhecimento 19%, internacional 11%) e sem varredura quadrática; **dispensado** por ser um dia por ano e fora da thread da tela. O dia 0 do mundo inteiro (~0,6 s) tem `contratar_ia` quadrático (14% do dia: cada contrato da IA varre os contratos), uma vez por jogo; fica como está;
+   - ~~a sobra do `instantiate_pack`~~ **feito**: `caixas_iniciais` e `contratos_iniciais` por `par_map_sorted` (mundo inteiro: 420 → ~105 ms) e as origens dos clubes estrangeiros num conjunto. De quebra, a agenda monta os estaduais uma vez em vez de a cada `antes_de` (validação do pack full: −15% de instruções).
 7. **Frente RL (release do Épico 9, por último no core):**
    - cada release em `/vX.Y.Z/`, com a raiz redirecionando (AD-13);
    - corrigir o AD-13 sobre o `data-builder` ir na distribuição;
