@@ -321,3 +321,66 @@ fn tarefas_do_dia_a_dia_pelos_botoes() {
         "a tabela sem o jogo do usuário"
     );
 }
+
+/// FR-50 (o que faltava): a aba Propostas, o ao vivo e o pós-jogo cabem em
+/// 1440x900, 1366x768, 1000x620 e 360x640 (nada sai da janela fora de uma
+/// área que rola).
+#[test]
+fn fr50_propostas_ao_vivo_e_pos_jogo_cabem() {
+    let mut ui = Ui::com_mercado(32, "FR50");
+    ui.proposta_recebida();
+    let tamanhos = [(1440, 900), (1366, 768), (1000, 620), (360, 640)];
+    let mut fora = Vec::new();
+    let mut varre = |ui: &mut Ui| {
+        for (w, h) in tamanhos {
+            fora.extend(super::fora_da_janela(&mut ui.g, w, h).into_iter().take(3));
+        }
+    };
+    click!(ui, Action::Go(Screen::Contratacoes));
+    click!(ui, Action::MktTab(2));
+    varre(&mut ui);
+    click!(ui, Action::Go(Screen::Hub));
+    assert!(ui.ate_o_jogo(), "a temporada fechou antes do jogo");
+    click!(ui, Action::StartMatch);
+    ui.until(60, "bola rolando", |g| {
+        g.career
+            .as_ref()
+            .and_then(|c| c.live().shown().flatten())
+            .and_then(|m| m.user_team)
+            .is_some()
+    });
+    click!(ui, Action::TogglePause);
+    // o confete do gol nasce a -10% do campo, que corta (`Overflow::clip`):
+    // fora da janela so para a varredura, que nao olha o corte
+    ui.g.live.goal_flash = 0.0;
+    varre(&mut ui);
+    click!(ui, Action::SkipMatch);
+    ui.until(200, "pós-jogo", |g| g.screen == Screen::PostMatch);
+    varre(&mut ui);
+    crate::screens::PHONE.store(false, std::sync::atomic::Ordering::Relaxed);
+    assert!(fora.is_empty(), "fora da janela:\n{}", fora.join("\n"));
+}
+
+/// FR-50 no celular (tela 216b): a tabela ordena pela faixa "Ordenar", que
+/// rola de lado; tocar de novo inverte o sentido.
+#[test]
+fn celular_ordena_a_tabela_pela_faixa() {
+    let mut ui = Ui::new();
+    ui.new_career(7, "OrdenarCel");
+    let id = ui.wait_offers()[0];
+    ui.sign(id);
+    ui.g.phone = true;
+    click!(ui, Action::Go(Screen::Table));
+    let mut w = render(&ui.g);
+    let faixa = w
+        .query_filtered::<(), With<crate::screens::ScrollX>>()
+        .iter(&w)
+        .count();
+    assert!(faixa >= 1, "sem a faixa Ordenar no celular");
+    assert!(!ui.shows("Clique no título de uma coluna para ordenar."));
+    click!(ui, Action::Sort(3));
+    let antes = ui.g.sort;
+    click!(ui, Action::Sort(3));
+    assert_ne!(ui.g.sort, antes, "tocar de novo não inverteu");
+    assert_eq!(ui.g.sort.map(|s| s.0), Some(3));
+}

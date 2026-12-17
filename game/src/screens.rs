@@ -549,6 +549,7 @@ fn sort_head(p: P, g: &Game, f: &Fonts, node: Node, cols: &[(&str, f32, bool)]) 
 /// colunas escondidas (story 8.1) a posicao na tela nao e mais a chave.
 fn sort_head_k(p: P, g: &Game, f: &Fonts, node: Node, cols: &[(u8, &str, f32, bool)]) {
     if g.phone {
+        ordenar_celular(p, g, f, cols);
         let cols: Vec<_> = cols.iter().map(|c| (c.1, c.2)).collect();
         return table_head(p, f, &cols);
     }
@@ -582,6 +583,40 @@ fn sort_head_k(p: P, g: &Game, f: &Fonts, node: Node, cols: &[(u8, &str, f32, bo
                     txt(p, &f.mono, 12.0, color, if desc { "▼" } else { "▲" });
                 }
             });
+        }
+    });
+}
+
+/// FR-50 no celular (tela 216b): sem os titulos das colunas, a ordem sai
+/// de uma faixa "Ordenar" com um chip por coluna ordenavel, que rola de lado
+/// (`ScrollX`); o chip ativo mostra o sentido e tocar de novo o inverte.
+fn ordenar_celular(p: P, g: &Game, f: &Fonts, cols: &[(u8, &str, f32, bool)]) {
+    p.spawn((
+        Node {
+            width: Val::Percent(100.0),
+            flex_shrink: 0.0,
+            align_items: AlignItems::Center,
+            overflow: Overflow::scroll_x(),
+            ..row(6)
+        },
+        ScrollPosition::default(),
+        ScrollX,
+    ))
+    .with_children(|p| {
+        txt(p, &f.regular, 12.0, ui::MUTED(), tr!("Ordenar"));
+        for &(i, t, _, sortable) in cols {
+            if !sortable || t.is_empty() {
+                continue;
+            }
+            let on = g.sort.filter(|s| s.0 == i);
+            let (kind, t) = match on {
+                Some((_, desc)) => (
+                    ui::Kind::ChipOn,
+                    format!("{t} {}", if desc { "▼" } else { "▲" }),
+                ),
+                None => (ui::Kind::Chip, t.to_owned()),
+            };
+            ui::button(p, f, kind, &t, Action::Sort(i), None);
         }
     });
 }

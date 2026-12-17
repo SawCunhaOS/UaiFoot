@@ -237,7 +237,10 @@ pub(super) fn table(p: P, g: &Game, f: &Fonts) {
     let (name, rows, scorers, assists) = &tables[tab];
     p.spawn(row(10)).with_children(|p| {
         filter_box(p, g, f, tr!("Filtrar por clube"));
-        label(p, f, tr!("Clique no título de uma coluna para ordenar."));
+        // no celular a ordem sai da faixa "Ordenar" (tela 216b)
+        if !g.phone {
+            label(p, f, tr!("Clique no título de uma coluna para ordenar."));
+        }
     });
     let mut rows: Vec<_> = rows.iter().filter(|r| passes(g, &[&r.nome])).collect();
     sort_rows(g, &mut rows, |r, col| match col {

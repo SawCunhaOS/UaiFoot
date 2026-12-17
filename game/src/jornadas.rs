@@ -1591,6 +1591,7 @@ fn fora_da_janela(g: &mut Game, w: u32, h: u32) -> Vec<String> {
     }
     let world = app.world_mut();
     let mut areas = world.query_filtered::<(), With<screens::Scrollable>>();
+    let mut faixas = world.query_filtered::<(), With<screens::ScrollX>>();
     let mut q = world.query::<(
         Entity,
         &ComputedNode,
@@ -1609,17 +1610,19 @@ fn fora_da_janela(g: &mut Game, w: u32, h: u32) -> Vec<String> {
         }
         let min = t.translation - s / 2.0;
         let max = t.translation + s / 2.0;
-        // dentro de uma area rolavel, so o vertical pode passar da janela
+        // dentro de uma area rolavel, so o vertical pode passar da janela;
+        // na faixa que rola de lado (`ScrollX`, FU3), so o horizontal
         let mut cur = Some(e);
-        let mut rola = false;
+        let (mut rola, mut rola_x) = (false, false);
         while let Some(x) = cur {
+            rola_x |= faixas.get(world, x).is_ok();
             if areas.get(world, x).is_ok() {
                 rola = true;
                 break;
             }
             cur = parents.get(world, x).ok().map(ChildOf::parent);
         }
-        let fora_x = min.x < -1.0 || max.x > fw + 1.0;
+        let fora_x = !rola_x && (min.x < -1.0 || max.x > fw + 1.0);
         let fora_y = min.y < -1.0 || max.y > fh + 1.0;
         if fora_x || (fora_y && !rola) {
             let quem = text.map_or(String::from("no"), |t| format!("{:?}", t.0));
