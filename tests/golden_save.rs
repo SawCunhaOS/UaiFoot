@@ -381,6 +381,10 @@ fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
 
+/// Versao 67 (frente FC, formatos do Brasfoot): a variante
+/// `Pairing::OtherGroups` (grupos que jogam contra todos os outros grupos,
+/// Paulista e Mineiro reais). O dourado foi regenerado de proposito.
+///
 /// Versao 66 (frente C2, economia): `Termos::metas` (`Meta`, `TipoMeta`),
 /// `Mercado::insatisfeito_desde` e as regras `RegrasFinancas::{premio_posicao_liga,
 /// cota_jogo_copa, cota_jogo_continental}` e `RegrasMercado::{rescisao_meses_insatisfeito,

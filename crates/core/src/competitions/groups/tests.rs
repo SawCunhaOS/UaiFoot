@@ -47,8 +47,9 @@ fn grupos(
         },
         pareamento,
     };
-    def.liga.datas = (1..=28)
+    def.liga.datas = (1..=30)
         .map(|dia| DiaDoAno { mes: 4, dia })
+        .chain((1..=31).map(|dia| DiaDoAno { mes: 5, dia }))
         .take(def.rodadas())
         .collect();
     def
@@ -216,6 +217,92 @@ fn cruzamento_enfrenta_so_o_grupo_vizinho() -> R {
         Err("o cruzamento precisa de um numero par de grupos")
     ));
     Ok(())
+}
+
+/// Frente FC: contra todos os outros grupos. Paulista (4 grupos de 4: 12
+/// jogos), Mineiro real (3 de 4: 8 jogos), a formula 10 do Brasfoot (4 de 5:
+/// 15 jogos) e 3 grupos de 3 (com folga), em turno unico e com returno.
+#[test]
+fn contra_os_outros_grupos_cada_um_enfrenta_todos_de_fora_uma_vez() -> R {
+    // (grupos, tamanho, jogos por clube no turno, alguem folga)
+    for (g, n, jogos, folga) in [
+        (4u16, 4u16, 12, false),
+        (3, 4, 8, false),
+        (4, 5, 15, false),
+        (3, 3, 6, true),
+    ] {
+        for (turnos, vezes) in [(Turnos::Unico, 1), (Turnos::TurnoEReturno, 2)] {
+            let mut def = grupos(g * n, g, turnos, Pairing::OtherGroups, None);
+            def.liga.folga_prevista = folga;
+            def.validate()?;
+            let clubes: Vec<ClubId> = (0..u32::from(g * n)).map(ClubId).collect();
+            let gr: Vec<Vec<ClubId>> = clubes.chunks(n.into()).map(<[_]>::to_vec).collect();
+            let grupo = |c: ClubId| c.0 / u32::from(n);
+            for seed in 0..4 {
+                let rodadas = gerar_rodadas_de_grupos(&def, &gr, &datas(&def)?, seed, FASE)?;
+                assert_eq!(rodadas.len(), def.rodadas());
+                let mut mandos = BTreeSet::new();
+                for r in &rodadas {
+                    let em_campo: Vec<_> = r.jogos.iter().flat_map(|&(a, b)| [a, b]).collect();
+                    let unicos: BTreeSet<_> = em_campo.iter().collect();
+                    assert_eq!(unicos.len(), em_campo.len(), "clube duas vezes na rodada");
+                    if !folga {
+                        assert_eq!(em_campo.len(), clubes.len(), "{g}x{n}: alguem folgou");
+                    }
+                    for &(m, v) in &r.jogos {
+                        assert_ne!(grupo(m), grupo(v), "jogo dentro do grupo");
+                        assert!(mandos.insert((m, v)), "mando repetido");
+                    }
+                }
+                assert_eq!(mandos.len(), def.jogos());
+                for &c in &clubes {
+                    let casa = mandos.iter().filter(|j| j.0 == c).count();
+                    let fora = mandos.iter().filter(|j| j.1 == c).count();
+                    assert_eq!(casa + fora, jogos * vezes, "{g}x{n} {c:?}");
+                    // cada adversario de fora uma vez por turno
+                    let rivais: BTreeSet<_> = mandos
+                        .iter()
+                        .filter_map(|&(a, b)| (a == c).then_some(b).or((b == c).then_some(a)))
+                        .collect();
+                    assert_eq!(rivais.len(), jogos);
+                    if n % 2 == 0 {
+                        assert!(casa.abs_diff(fora) <= 1, "{g}x{n} {c:?}: {casa} x {fora}");
+                    }
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn contra_os_outros_grupos_e_deterministico_e_o_sorteio_troca_os_mandos() -> R {
+    let def = grupos(16, 4, Turnos::Unico, Pairing::OtherGroups, None);
+    let clubes: Vec<ClubId> = (0..16).map(ClubId).collect();
+    let gr: Vec<Vec<ClubId>> = clubes.chunks(4).map(<[_]>::to_vec).collect();
+    let gerar = |seed| gerar_rodadas_de_grupos(&def, &gr, &datas(&def)?, seed, FASE);
+    let base = gerar(7)?;
+    assert_eq!(base, gerar(7)?);
+    let mut mudou = false;
+    for seed in 0..10 {
+        mudou |= gerar(seed)? != base;
+    }
+    assert!(mudou);
+    Ok(())
+}
+
+#[test]
+fn contra_os_outros_grupos_pede_dois_grupos_e_folga_com_tudo_impar() {
+    let um = grupos(4, 1, Turnos::Unico, Pairing::OtherGroups, None);
+    assert!(matches!(
+        um.validate(),
+        Err("o jogo contra os outros grupos precisa de 2 grupos ou mais")
+    ));
+    let impar = grupos(9, 3, Turnos::Unico, Pairing::OtherGroups, None);
+    assert!(matches!(
+        impar.validate(),
+        Err("numero impar de clubes sem folga prevista")
+    ));
 }
 
 /// Oito clubes `c0..c7` numa competicao de uma liga de 8 (a `base`).

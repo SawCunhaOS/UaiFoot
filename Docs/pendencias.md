@@ -1,6 +1,6 @@
 # UaiFoot — O que falta fazer
 
-Atualizado em 17/12/2026 (décima rodada juntada, save v66; décima primeira rodada em andamento). **Plano atual:** seção 4.2, da décima primeira à décima quarta rodada; as tabelas mais antigas ficam como histórico. Este arquivo compara o estado atual com os PRDs, os SPINEs (AD-1..AD-29) e o protótipo `Docs/prototipo-final-uaifoot.html`.
+Atualizado em 17/12/2026 (décima primeira rodada juntada, save v67). **Plano atual:** seção 4.2, da décima primeira à décima quarta rodada; as tabelas mais antigas ficam como histórico. Este arquivo compara o estado atual com os PRDs, os SPINEs (AD-1..AD-29) e o protótipo `Docs/prototipo-final-uaifoot.html`.
 
 > **Auditoria de 15/12/2026** (`Docs/auditoria-2026-12-15.md`): cada story e cada FR conferidos no código, com `arquivo:linha`. Das 156 stories, 108 estão feitas, 23 parciais, 16 não feitas e 9 em andamento. O `sprint-status.yaml` foi corrigido pela auditoria: parcial e em andamento viram `in-progress`. Os itens novos que ela achou estão marcados com **(auditoria)** abaixo.
 
@@ -466,20 +466,20 @@ Capturas: `Docs/capturas-m-2026-12-16/`. Desvios da M registrados na seção 5.3
 
 - **M2 (telas que faltaram na M; não disparar sem o usuário pedir):** G7 (pré-jogo com camisa), G10 (pós-jogo com Efeitos e fim de temporada), G11 (proposta de contratação), G12 (Carreira com "+"), G15 (salas de troféus 45 e 46); telas 48, 70 a 72b, 77, 79 e 80 a 85; Comparar até 3; selo de E25 e de vaga real nas propostas de emprego; gaveta ao vivo em 270×400 com MEI→MC; troca de atalhos (G8); jornadas das tarefas diárias; capturas do item 17 e do escudo ao vivo; trocar o troféu padrão do cartão da C1 por `ui::trophy`.
 - **Packs (frente de dados):** ~~Copa do Brasil, copa e supercopa de cada país, Sul-Americana e continentais secundárias, decisões entre campeões, copas regionais e seleções no pack do Brasfoot~~ (feito, `0ee94d8`, `dbcbe64`, `5d7bb26`, `116fdba`, `025e402`: o full passou de 1053 para 1383 competições e de 458 para 573 taças do Brasfoot). Em andamento: `rivais` em nenhum pack (frente RV). Sobra: clubes "Sem Contrato N" assumíveis no pack completo (conferir); clubes estrangeiros no `brasfoot-bra` (conferir).
-- **Paulista e Mineiro reais (Core, muda o save):** decidido em 17/12/2026: fazer (frente FC).
+- **Paulista e Mineiro reais (Core, muda o save):** ~~decidido em 17/12/2026: fazer~~ (feito, frente FC, save v67).
 - **Meta de média de público no patrocínio:** o jogo não guarda o público por partida.
 - **Valores calibrados de memória, a conferir:** premiação da CBF, cotas da Copa do Brasil e da Conmebol (C2); listas de nomes por país (N, montadas de rankings públicos, sem baixar as fontes).
 - **Pasta `~/Downloads/Brasfoot/uaipacks/`:** esvaziada às 21:15 de 16/12; packs gerados de novo, cópias `.antes` perdidas.
 - **Desvios da T:** sem cabeçalho fixo de tabela (o Bevy não tem `sticky`); a folha "Mais" mostra 14 telas, não 9; a fonte continua Noto Sans (decisão em aberto).
 
-### Décima primeira rodada (em andamento, 17/12/2026)
+### Décima primeira rodada (feita, 17/12/2026, save v67)
 
 Antes dela, entrou o importador completo do Brasfoot (`a1ba782`). Estas frentes são de core e dados e não mexem em tela. Cada uma roda numa worktree; a junção é uma por vez.
 
 | Frente | Escopo | Muda o save |
 |---|---|---|
 | **RV** (feita, `57883b2`) | 96 clássicos curados em `crates/data-builder/data/classicos.txt` (39 do Brasil, com UF obrigatória; 57 de fora), casados pelo nome no `convert_to_pack` (Brasfoot e reais), nos dois sentidos, com aviso no resumo e no `cobertura.json`. Brasfoot com todos os países: 95 de 96 (fora Dinamo×Hajduk, pois a base tem dois "Hajduk Split"). Reais BRA: 35 de 39 (dois "América" em MG no Wikidata; Sergipe e Gama fora do pack). Fora de propósito: Mixto×Operário, Botafogo-PB×Treze, clássicos do ES | não |
-| **FC** | pareamento "contra os outros grupos" (Paulista com 12 jogos, Mineiro com 3 grupos) e acesso pelo playoff (`vagasSobemPeloMataMata`, `duasVoltasMataMataSobe`, 13 ligas), no core e no importador | sim |
+| **FC** (feita, `af8bf19`, `173ff69`, save v67) | `Pairing::OtherGroups` no core (Paulista pela fórmula 7 com 12 jogos; Mineiro real pela `FORMULA_MINEIRO` = 100, com 3 grupos de 4, os 3 líderes e o melhor 2º na semifinal; ligas com `jogosDentroGrupo = false`) e o acesso pelo playoff (`f.B.BQ` lido no bytecode: os 4 abaixo do acesso direto, com semifinal e final para 1 vaga e só semifinal para 2), reaproveitando as fases `Playoff`/`Knockout`/`Final`. Na base real, em 2 temporadas, os clubes do Paulista fizeram 12 jogos e no Championship de 2027 o Sunderland subiu pelo playoff (`formatos_fc_na_base_real`, 29 min com o pack completo). `financas_vinte_temporadas` passa (154 s) | sim |
 | **E9b** (feita) | acesso e rebaixamento da última temporada terminada no `build` dos reais (com `--date 2026-12-17`: caem Grêmio, Internacional, Remo e Chapecoense; sobem Cuiabá, Avaí, Goiás e Vila Nova, estimados pela Série B de 2025; o arquivo de 2026 só tem 277 de 380 placares); o pack lido entrada por entrada (`archive::read_stream`, validador arquivo por arquivo, instalação copiada para um temporário, validada e renomeada); pico ao importar, escolher o pack ou criar o jogo com o `brasfoot-full-assets` de 1.154 MB para 265 MB, no mesmo tempo; no desktop, escolher o pack e criar o jogo numa thread, com o toast "Carregando o pack…" ou "Criando o jogo…". Sobras: o "Abrir" do Editor (`PackEditor::open`) ainda lê o pack inteiro (pico de 1,07 GB); o pack é relido ao começar a carreira (~2 s); voltar ao título durante a criação ainda abre a carreira quando ela termina; o `pack validate` da CLI lê o arquivo inteiro; a Série B não manda ninguém para a C (a C não tem tabela) | não |
 
 **Ordem da junção:** RV → E9b → FC. A FC sobe o `FORMAT_VERSION` e regenera os dourados.
@@ -991,8 +991,11 @@ Uso pessoal e local: nada daqui entra no repositório nem no GitHub Pages.
    - os nomes reais dos estaduais ("Campeonato Mineiro");
    - as taças de `trofeus/` no pack (`assets/trofeus/<competicao>.png`), e o troféu padrão por tipo quando não há taça.
 
+   - (frente FC, 17/12/2026) o pareamento contra todos os outros grupos (`Pairing::OtherGroups`) no core, com o Paulista (12 jogos) e o Mineiro real (3 grupos); as ligas nacionais com `jogosDentroGrupo = false` também o usam;
+   - (frente FC) o acesso pelo playoff (`vagasSobemPeloMataMata`, 13 ligas), com as fases eliminatórias que já existiam.
+
    Falta:
-   - um pareamento "contra todos os outros grupos" no core, para o Paulista (12 jogos) e o Mineiro real (3 grupos) (em andamento, frente FC);
-   - o acesso pelo playoff (`vagasSobemPeloMataMata`, 13 ligas) (em andamento, frente FC);
    - ~~a Copa do Brasil e as copas nacionais no pack importado~~ (feito: copa e supercopa por país, regionais, continentais e seleções);
+   - os grupos do Paulista e do Mineiro como no Brasfoot (hoje são sorteados);
+   - no playoff de acesso com grupos, a ordem dos clubes (hoje os primeiros de cada grupo, depois os segundos);
    - o desenho no protótipo da taça na ficha da competição e no fim de temporada (hoje é o círculo da tela 45).

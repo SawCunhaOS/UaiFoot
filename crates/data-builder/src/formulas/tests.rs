@@ -37,10 +37,10 @@ fn forma(fases: &[StageDef]) -> String {
                 "G{}x{}{}{}",
                 g.grupos,
                 g.tamanho(),
-                if g.pareamento == Pairing::CrossGroup {
-                    "c"
-                } else {
-                    "i"
+                match g.pareamento {
+                    Pairing::CrossGroup => "c",
+                    Pairing::OtherGroups => "o",
+                    Pairing::IntraGroup => "i",
                 },
                 t(g.liga.turnos)
             ),
@@ -74,10 +74,10 @@ fn cada_formula_do_estadual_gera_o_formato_do_brasfoot() {
         (4, "L12u K4v"),
         (5, "L12u K8v"),
         (6, "L14u K8v"),
-        (7, "G4x4cr K8v"),
+        (7, "G4x4ou K8v"),
         (8, "L16u K4v"),
         (9, "L16u K8v"),
-        (10, "G4x5cr K8v"),
+        (10, "G4x5ou K8v"),
     ];
     for (formula, forma_) in esperado {
         assert_eq!(estadual_de(formula).0, forma_, "formula {formula}");
@@ -143,14 +143,49 @@ fn paulista_segue_o_formato_real() {
     let mut out = Simplified::new();
     let d = estadual("sp", 16, sp.formula, &sp, &mut out);
     // quartas e semi em jogo unico, final em ida e volta
-    assert_eq!(forma(&d.fases), "G4x4cr P8u P4u F2v");
+    assert_eq!(forma(&d.fases), "G4x4ou P8u P4u F2v");
+    assert!(out.is_empty(), "{out:?}");
     assert!(d.fases.iter().all(|f| f.validate().is_ok()));
     let sp2 = BfStateDivision {
         divisao: 2,
         ..div(9)
     };
     assert_eq!(formula_real("SP", &sp2).formula, 9);
-    assert_eq!(formula_real("MG", &div(4)).formula, 4);
+    assert_eq!(formula_real("MG", &div(4)).formula, FORMULA_MINEIRO);
+    assert_eq!(formula_real("RJ", &div(4)).formula, 4);
+}
+
+#[test]
+fn mineiro_segue_o_formato_real() {
+    let mg = formula_real("mg", &div(4));
+    let mut out = Simplified::new();
+    let d = estadual("mg", 12, mg.formula, &mg, &mut out);
+    // 3 grupos de 4 contra os outros grupos (8 jogos); os 3 lideres e o
+    // melhor 2o na semifinal; semi e final em ida e volta
+    assert_eq!(forma(&d.fases), "G3x4ou K4v");
+    assert!(d.fases.iter().all(|f| f.validate().is_ok()));
+    assert!(out.is_empty(), "{out:?}");
+    assert!(matches!(&d.fases[0], StageDef::Groups(g) if g.rodadas() == 8));
+    assert_eq!(
+        d.fases[1].entrada(),
+        &de("mg", 0, 1, 4),
+        "lideres e o melhor 2o"
+    );
+}
+
+#[test]
+fn liga_nacional_sem_jogos_no_grupo_enfrenta_os_outros_grupos() {
+    let mut out = Simplified::new();
+    let c = BfLeagueConfig {
+        n_grupos: 3,
+        jogos_dentro_grupo: false,
+        rebaixado_pelo_grupo: true,
+        ..cfg(18)
+    };
+    let d = national("x-2", 18, &c, 0, 3, &mut out);
+    assert_eq!(forma(&d.fases), "G3x6or");
+    assert!(d.fases.iter().all(|f| f.validate().is_ok()));
+    assert!(out.is_empty(), "{out:?}");
 }
 
 #[test]
@@ -222,6 +257,78 @@ fn mata_mata_com_grupos_conta_os_classificados_por_grupo() {
     let d = national("ing-4", 48, &c, 0, 0, &mut out);
     assert_eq!(forma(&d.fases), "G12x4ir P32v K16u");
     assert!(d.fases.iter().all(|f| f.validate().is_ok()));
+}
+
+/// Frente FC: o playoff de acesso do Championship (`vagasSobemPeloMataMata`
+/// 1): 2 sobem direto, do 3o ao 6o jogam semifinal em ida e volta e final
+/// unica, e o campeao do playoff e o 3o a subir.
+#[test]
+fn playoff_de_acesso_decide_a_ultima_vaga() {
+    let mut out = Simplified::new();
+    let c = BfLeagueConfig {
+        vagas_sobem_mata_mata: 1,
+        ida_volta_mata_mata_sobe: vec![true, false, false],
+        ..cfg(24)
+    };
+    let d = national("ing-2", 24, &c, 3, 3, &mut out);
+    assert_eq!(forma(&d.fases), "L24r P4v F2u");
+    assert!(d.fases.iter().all(|f| f.validate().is_ok()));
+    assert!(out.is_empty(), "{out:?}");
+    assert_eq!(d.fases[1].entrada(), &de("ing-2", 0, 3, 6));
+    // sobem os 2 primeiros e o campeao do playoff; o vice e os semifinalistas
+    // eliminados ficam
+    assert_eq!(
+        fatia("ing-2", &d.ordem, 1, 3),
+        vec![de("ing-2", 0, 1, 2), de("ing-2", 2, 1, 1)]
+    );
+    assert_eq!(
+        fatia("ing-2", &d.ordem, 4, 6),
+        vec![de("ing-2", 2, 2, 2), de("ing-2", 1, 3, 4)]
+    );
+    assert_eq!(fatia("ing-2", &d.ordem, 7, 24), vec![de("ing-2", 0, 7, 24)]);
+    let zonas = d.fases[0]
+        .liga()
+        .map(|l| l.zonas.clone())
+        .unwrap_or_default();
+    assert!(
+        zonas
+            .iter()
+            .any(|z| z.kind == ZoneKind::Promotion && (z.from_pos, z.to_pos) == (1, 2))
+    );
+    assert!(
+        zonas
+            .iter()
+            .any(|z| z.label == "Playoff de acesso" && (z.from_pos, z.to_pos) == (3, 6))
+    );
+}
+
+/// Com 2 vagas (Tweede Divisie), so a semifinal: os 2 vencedores sobem.
+#[test]
+fn playoff_de_acesso_com_duas_vagas_e_so_a_semifinal() {
+    let mut out = Simplified::new();
+    let c = BfLeagueConfig {
+        vagas_sobem_mata_mata: 2,
+        ..cfg(18)
+    };
+    let d = national("hol-3", 18, &c, 3, 1, &mut out);
+    assert_eq!(forma(&d.fases), "L18r P4u");
+    assert_eq!(d.fases[1].entrada(), &de("hol-3", 0, 2, 5));
+    assert_eq!(
+        fatia("hol-3", &d.ordem, 1, 3),
+        vec![de("hol-3", 0, 1, 1), de("hol-3", 1, 1, 2)]
+    );
+    // vagas fora de 0 a 2 o Brasfoot zera; sem acesso (elite), nada muda
+    for (vagas, sobem) in [(3, 3), (1, 0)] {
+        let c = BfLeagueConfig {
+            vagas_sobem_mata_mata: vagas,
+            ..cfg(18)
+        };
+        assert_eq!(
+            forma(&national("x", 18, &c, sobem, 1, &mut out).fases),
+            "L18r"
+        );
+    }
+    assert!(out.is_empty(), "{out:?}");
 }
 
 #[test]

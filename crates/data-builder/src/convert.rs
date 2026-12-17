@@ -485,20 +485,30 @@ pub fn convert_to_pack(
             .get(&pais_id)
             .is_some_and(|c| temporada_cruza_o_ano(&c.code));
         // a ordem final de cada divisao (que decide acesso e rebaixamento)
-        // nao depende das vagas: sai de uma traducao de rascunho
-        let divs: Vec<_> = grupo
+        // sai de uma traducao de rascunho com as vagas da piramide: o
+        // playoff de acesso so existe com vagas para subir
+        let descem: Vec<u16> = grupo
             .iter()
-            .map(|(_, liga, idxs)| {
-                let base_id = format!("{pais_slug}-div-{}", liga.divisao.max(1));
-                let descem = if liga.rebaixados_direto > 0 {
+            .map(|(_, liga, _)| {
+                let d = if liga.rebaixados_direto > 0 {
                     liga.rebaixados_direto
                 } else {
                     liga.n_rebaixados
                 };
+                u16::try_from(d).unwrap_or(0)
+            })
+            .collect();
+        let divs: Vec<_> = grupo
+            .iter()
+            .enumerate()
+            .map(|(k, (_, liga, idxs))| {
+                let base_id = format!("{pais_slug}-div-{}", liga.divisao.max(1));
                 let id = unique_slug(&base_id, &mut used_comp_slugs);
                 let n = u16::try_from(idxs.len()).unwrap_or(0);
-                let ordem = national(&id, n, liga, 0, 0, &mut Simplified::new()).ordem;
-                (id, n, u16::try_from(descem).unwrap_or(0), ordem)
+                let sobem = if k > 0 { descem[k - 1] } else { 0 };
+                let desce = if k + 1 < grupo.len() { descem[k] } else { 0 };
+                let ordem = national(&id, n, liga, sobem, desce, &mut Simplified::new()).ordem;
+                (id, n, descem[k], ordem)
             })
             .collect();
         let renovacao = if divs.len() > 1 {

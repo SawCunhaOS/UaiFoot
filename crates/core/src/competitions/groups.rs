@@ -330,8 +330,97 @@ pub fn gerar_rodadas_de_grupos(
                 }
             }
         }
+        Pairing::OtherGroups => {
+            let inverte = SeedTree::stream(
+                seed,
+                SystemTag::Sorteio,
+                PROP_CRUZAMENTO,
+                primeira,
+                fase.competicao.0,
+                Some(fase.fase),
+            )
+            .below(2)?
+                == 1;
+            let turno = contra_outros_grupos(grupos, inverte);
+            if rodadas.len() != turno.len() * def.liga.turnos.vezes() {
+                return invalida("rodadas do cruzamento fora da conta");
+            }
+            // o returno repete o turno com os mandos invertidos
+            let returno = turno
+                .iter()
+                .map(|jogos| jogos.iter().map(|&(a, b)| (b, a)).collect::<Vec<_>>());
+            for (rodada, jogos) in rodadas.iter_mut().zip(turno.iter().cloned().chain(returno)) {
+                rodada.jogos = jogos;
+            }
+        }
     }
     Ok(rodadas)
+}
+
+/// Um turno de [`Pairing::OtherGroups`]: cada clube contra todos os clubes
+/// dos outros grupos, uma vez, e nenhum do proprio.
+///
+/// Os grupos (ou, com numero impar de grupos e tamanho par, as metades deles)
+/// sao as unidades de um rodizio pelo metodo do circulo; cada encontro de duas
+/// unidades de `m` clubes vira `m` rodadas em que o `i`-esimo de uma enfrenta
+/// o `(i + s)`-esimo da outra. Assim ninguem folga, exceto com grupos e
+/// tamanho impares (a unidade fantasma do circulo). O mando alterna a cada
+/// rodada dentro do encontro e o lado da unidade troca a cada bloco; `inverte`
+/// (do sorteio) troca todos.
+fn contra_outros_grupos(grupos: &[Vec<ClubId>], inverte: bool) -> Vec<Vec<(ClubId, ClubId)>> {
+    let tamanho = grupos.first().map_or(0, Vec::len);
+    // grupos impares de tamanho par: as metades, e a 1a rodada do circulo
+    // (a que junta as metades do mesmo grupo) sai
+    let metades = !grupos.len().is_multiple_of(2) && tamanho.is_multiple_of(2);
+    let unidades: Vec<&[ClubId]> = if metades {
+        grupos.iter().flat_map(|g| g.chunks(tamanho / 2)).collect()
+    } else {
+        grupos.iter().map(Vec::as_slice).collect()
+    };
+    let k = unidades.len() + unidades.len() % 2;
+    // posicao no circulo -> unidade; `None` e a fantasma. Com metades, a
+    // rodada 0 do circulo (`k-1 x 0`, `1 x k-2`, `2 x k-3`...) junta as duas
+    // metades de cada grupo
+    let mut na_posicao: Vec<Option<usize>> = vec![None; k];
+    if metades {
+        for g in 0..k / 2 {
+            let (a, b) = if g == 0 { (k - 1, 0) } else { (g, k - 1 - g) };
+            na_posicao[a] = Some(2 * g);
+            na_posicao[b] = Some(2 * g + 1);
+        }
+    } else {
+        for (u, p) in na_posicao.iter_mut().enumerate().take(unidades.len()) {
+            *p = Some(u);
+        }
+    }
+    let mut turno = Vec::new();
+    for r in usize::from(metades)..k - 1 {
+        // a rodada `r` do circulo: `k-1` fixo contra `r`, e `r+i` contra `r-i`
+        let pares = std::iter::once((k - 1, r))
+            .chain((1..k / 2).map(|i| ((r + i) % (k - 1), (r + k - 1 - i) % (k - 1))));
+        let pares: Vec<(&[ClubId], &[ClubId])> = pares
+            .filter_map(|(a, b)| {
+                let unidade = |p: usize| unidades.get((*na_posicao.get(p)?)?).copied();
+                let (a, b) = (unidade(a)?, unidade(b)?);
+                Some(if r % 2 == 1 { (b, a) } else { (a, b) })
+            })
+            .collect();
+        let m = pares.first().map_or(0, |p| p.0.len());
+        for s in 0..m {
+            let primeiro_manda = s.is_multiple_of(2) != inverte;
+            let jogos = pares
+                .iter()
+                .flat_map(|&(a, b)| {
+                    a.iter().enumerate().filter_map(move |(i, &x)| {
+                        let &y = b.get((i + s) % m)?;
+                        Some(if primeiro_manda { (x, y) } else { (y, x) })
+                    })
+                })
+                .collect();
+            turno.push(jogos);
+        }
+    }
+    turno
 }
 
 /// A primeira competicao do calendario, vigente na `temporada`, que `aceita`.
