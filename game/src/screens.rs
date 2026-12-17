@@ -60,6 +60,7 @@ use competicoes::*;
 pub use confirmar::Confirmar;
 use dia_de_jogo::{block_reason, post_match, pre_match, stars};
 use elenco::{attr_name, player_drawer, player_link};
+use fim_temporada::comment;
 pub(crate) use lineup::reason;
 use novo_jogo::{input_box, input_box_act, new_game};
 use ofertas::*;
@@ -581,28 +582,6 @@ fn kv(p: P, f: &Fonts, k: &str, v: String) {
         label(p, f, k);
         strong(p, f, v);
     });
-}
-
-// ================================================================ fim de temporada
-
-fn comment(k: &str) -> &str {
-    match k {
-        "metaNaoCumprida" => tr!("A meta não foi cumprida."),
-        "metaCumprida" => tr!("A meta foi cumprida."),
-        "metaSuperada" => tr!("A meta foi superada!"),
-        "titulo" | "campeao" => tr!("Teve título na temporada!"),
-        "rebaixamento" | "rebaixado" => tr!("O clube caiu de divisão."),
-        "acesso" | "promovido" => tr!("O clube subiu de divisão!"),
-        "financasSaudaveis" => tr!("As contas fecharam no azul."),
-        "financasEmCrise" => tr!("O clube termina o ano no vermelho."),
-        "baseRevelada" => tr!("A base revelou jogadores para o elenco."),
-        "superouExpectativa" => tr!("O time foi além do esperado."),
-        "dentroDoEsperado" => tr!("O time ficou dentro do esperado."),
-        "abaixoDoEsperado" => tr!("O time ficou abaixo do esperado."),
-        "temporadaExcelente" => tr!("Temporada excelente."),
-        "temporadaInsatisfatoria" => tr!("Temporada insatisfatória."),
-        _ => k,
-    }
 }
 
 // ================================================================ partidas, tecnicos, selecao, configuracoes
