@@ -30,6 +30,9 @@ pub enum Edit {
     /// Dois titulares trocam de vaga (no campo da gaveta, um clique em cada);
     /// nao gasta troca nem janela.
     Swap(u32, u32),
+    /// Achado 6 de 17/12/2026: o titular escolhido vai para a vaga vazia
+    /// (`col`, `row`) que o expulso deixou; a dele fica vazia.
+    OcuparVaga(u32, u8, u8),
     /// Aba da gaveta: 0 Substituicoes, 1 Tatica.
     Tab(u8),
     DraftFormation(String),
@@ -296,14 +299,19 @@ pub fn ingest(g: &mut Game, m: &MatchLiveDto, new: &[uaifoot_engine::dto::MatchE
                 g.live.ext.push(format!("var:{}", e.seq), a);
             }
             "golMarcado" | "golContraMarcado" if !g.prefs.pause_goal => {
-                let a = Alert {
-                    tag: tr!("GOL"),
-                    color: ui::ACCENT(),
-                    title: trf!(
+                let title = if e.kind == "golContraMarcado" {
+                    crate::screens::texto_gol_contra(m, e)
+                } else {
+                    trf!(
                         "Gol de {} ({})",
                         who,
                         e.club_name.clone().unwrap_or_default()
-                    ),
+                    )
+                };
+                let a = Alert {
+                    tag: tr!("GOL"),
+                    color: ui::ACCENT(),
+                    title,
                     detail: e.minute.map(|x| format!("{x}'")).unwrap_or_default(),
                     swap: None,
                 };
@@ -479,6 +487,16 @@ pub fn act(g: &mut Game, e: Edit) {
         Edit::Swap(a_id, b_id) => {
             let command = LiveCommandDto::TrocarPosicoes { a_id, b_id };
             if live_cmd(g, command, tr!("Posições trocadas.")) && g.live.subs.is_some() {
+                g.live.subs = Some(None);
+            }
+        }
+        Edit::OcuparVaga(player_id, col, row) => {
+            let command = LiveCommandDto::OcuparVaga {
+                player_id,
+                cell: uaifoot_engine::dto::GridCellDto { col, row },
+            };
+            let t = tr!("Vaga ocupada: a formação foi remontada.");
+            if live_cmd(g, command, t) && g.live.subs.is_some() {
                 g.live.subs = Some(None);
             }
         }

@@ -63,7 +63,7 @@ pub(crate) use lineup::reason;
 use novo_jogo::{input_box, input_box_act, new_game};
 use ofertas::*;
 use partida::*;
-pub use partida::{GOAL_PAUSE, follow_ball};
+pub use partida::{GOAL_PAUSE, follow_ball, texto_gol_contra};
 use partidas::*;
 pub use proposta::{passo as passo_da_proposta, pedido as pedido_da_proposta};
 use selecao::*;
@@ -250,8 +250,8 @@ pub fn build(p: P, g: &Game, f: &Fonts) {
     {
         trofeu::competition_end_overlay(p, g, f, v);
     }
-    if let Some((msg, left)) = &g.toast {
-        toast(p, g, f, msg, left.is_infinite());
+    if let Some((msg, _)) = &g.toast {
+        toast(p, g, f, msg, g.toast_erro);
     }
 }
 

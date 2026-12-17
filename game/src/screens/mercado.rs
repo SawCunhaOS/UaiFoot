@@ -1087,7 +1087,7 @@ fn leiloes(p: P, g: &Game, c: &Career, f: &Fonts) {
         .my_club()
         .map_or(Money::ZERO, |m| ofertas::orcamento(w, m));
     if !uaifoot_core::mercado::regras(w).leiloes {
-        label(p, f, tr!("Leilões desligados nas regras deste save."));
+        label(p, f, tr!("Leilões desligados nas regras desta carreira."));
         return;
     }
     label(

@@ -400,6 +400,13 @@ pub enum LiveCommandDto {
     OrdemDosBatedores {
         player_ids: Vec<u32>,
     },
+    /// Frente 14A: um titular de linha vai para a celula vazia da formacao
+    /// ([`LiveTeamDto::empty_cells`]); a vaga dele fica vazia. Nao gasta troca.
+    #[serde(rename_all = "camelCase")]
+    OcuparVaga {
+        player_id: u32,
+        cell: GridCellDto,
+    },
 }
 
 macro_rules! espelho {
@@ -1237,6 +1244,10 @@ pub struct LiveTeamDto {
     /// Item 14 da 4.3: o entrosamento do time do usuario, `0..=100` (`50`
     /// neutro); so muda depois do jogo.
     pub entrosamento: u8,
+    /// Frente 14A: as celulas da formacao sem ninguem (a do expulso, ou a que
+    /// sobrou depois de [`LiveCommandDto::OcuparVaga`]); um titular de linha
+    /// pode ir para elas, reserva nao.
+    pub empty_cells: Vec<GridCellDto>,
 }
 
 /// Por que o avanco parou depois de um passo (`None`: o dia fechou normalmente).
@@ -2175,6 +2186,13 @@ pub(crate) fn comando_no_dia(
         LiveCommandDto::TrocarPosicoes { a_id, b_id } => ComandoAoVivo::TrocarPosicoes {
             a: PlayerId(a_id),
             b: PlayerId(b_id),
+        },
+        LiveCommandDto::OcuparVaga { player_id, cell } => ComandoAoVivo::OcuparVaga {
+            jogador: PlayerId(player_id),
+            celula: uaifoot_core::rules::Celula {
+                col: cell.col,
+                row: cell.row,
+            },
         },
         LiveCommandDto::OrdemDosBatedores { player_ids } => {
             ComandoAoVivo::OrdemDosBatedores(player_ids.into_iter().map(PlayerId).collect())

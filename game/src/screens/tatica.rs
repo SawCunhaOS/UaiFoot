@@ -186,6 +186,7 @@ pub(super) fn tactics(p: P, g: &Game, f: &Fonts) {
                         fit: lineup::fit_of(pl, &t.problems),
                         ..default()
                     },
+                    &[],
                 );
                 if let Some(id) = c.my_club() {
                     let nome = c.home().club.map(|k| k.name).unwrap_or_default();

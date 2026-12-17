@@ -6,7 +6,7 @@ use std::cmp::Reverse;
 use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
-use uaifoot_rules::{FormationId, PlayStyle, Position, Posture, RegrasTatica};
+use uaifoot_rules::{Celula, FormationId, PlayStyle, Position, Posture, RegrasTatica};
 
 use super::state::em_campo;
 use super::{Lineup, MatchPhase, MatchState, PRELECAO, step_minute, stream};
@@ -136,6 +136,14 @@ pub enum ComandoAoVivo {
     /// a ordem dos cobradores dele (quem nao veio segue depois, na ordem de
     /// antes).
     OrdemDosBatedores(Vec<PlayerId>),
+    /// Frente 14A (achado 6 de 17/12/2026): um titular de linha vai para a
+    /// `celula` da formacao que ficou sem ninguem (expulsao ou saida sem
+    /// reposicao) e a vaga dele e a que fica vazia. Nao gasta troca nem
+    /// janela; reserva nao entra por aqui (o expulso segue sem reposicao).
+    OcuparVaga {
+        jogador: PlayerId,
+        celula: Celula,
+    },
 }
 
 /// O que o usuario decidiu na sua partida.
@@ -541,6 +549,9 @@ impl DiaAberto {
             }
             ComandoAoVivo::TrocarPosicoes { a, b } => {
                 trocar_posicoes(world, estado, inscritos, lado, *a, *b)?;
+            }
+            ComandoAoVivo::OcuparVaga { jogador, celula } => {
+                ocupar_vaga(world, estado, inscritos, lado, *jogador, *celula)?;
             }
             ComandoAoVivo::DesfazerTroca { sai } => {
                 let usuario = estado.usuario.as_mut().ok_or(recusa("sem usuario"))?;
@@ -1039,6 +1050,96 @@ fn trocar_posicoes(
                 && let Some(c) = ca
             {
                 s.celula = c;
+            }
+        }
+    })
+}
+
+/// [`ComandoAoVivo::OcuparVaga`]: `jogador`, titular de linha em campo, vai
+/// para a `celula` vazia da formacao. Quem ja saiu da partida deixa a
+/// escalacao (como no [`reposicionar`]), para a vaga que sobra ser a dele.
+/// Uma celula conta como ocupada so se a posicao dela e a de quem esta nela
+/// agora: a recomposicao da IA na expulsao muda a posicao sem mexer na
+/// escalacao, e quem ela moveu ganha aqui a celula livre da posicao nova.
+fn ocupar_vaga(
+    world: &World,
+    estado: &mut MatchState,
+    inscritos: &mut [Lineup; 2],
+    lado: usize,
+    jogador: PlayerId,
+    celula: Celula,
+) -> Result<(), CoreError> {
+    let regras = &world.conjunto(regras_da(world, estado.partida)?)?.tatica;
+    let posicao = posicao_na_grade(regras, Some(celula)).ok_or(recusa("vaga fora da grade"))?;
+    let time = &estado.times[lado];
+    let atual = time
+        .jogadores
+        .iter()
+        .find(|j| j.id == jogador)
+        .ok_or(recusa("so quem esta em campo muda de vaga"))?;
+    if atual.posicao == Position::Gol || posicao == Position::Gol {
+        return Err(recusa("o goleiro so sai do gol por uma troca"));
+    }
+    let mut posicoes: BTreeMap<PlayerId, Position> = time
+        .jogadores
+        .iter()
+        .chain(time.fora.iter().map(|f| &f.0))
+        .map(|j| (j.id, j.posicao))
+        .collect();
+    let escalacao = inscritos
+        .get(lado)
+        .and_then(|l| l.tatica.as_ref())
+        .ok_or(recusa("time sem escalacao"))?;
+    let formacao = regras
+        .formacoes
+        .iter()
+        .find(|f| f.id == escalacao.formation)
+        .ok_or(recusa("formacao desconhecida"))?;
+    let ocupa = |s: &GridSlotAssignment, c: Celula| {
+        s.celula == Some(c)
+            && posicoes.get(&s.jogador).copied() == posicao_na_grade(regras, Some(c))
+    };
+    if !formacao.celulas.contains(&celula) {
+        return Err(recusa("a vaga nao e da formacao"));
+    }
+    if escalacao.starters.iter().any(|s| ocupa(s, celula)) {
+        return Err(recusa("a vaga ja tem alguem"));
+    }
+    let celulas = formacao.celulas.clone();
+    let time = &mut estado.times[lado];
+    let dia_do_goleiro = time.dia_do_goleiro;
+    for j in time.jogadores.iter_mut().filter(|j| j.id == jogador) {
+        *j = em_campo(
+            world,
+            j.id,
+            posicao,
+            j.fatores,
+            dia_do_goleiro,
+            j.no_sacrificio,
+        )?;
+    }
+    posicoes.insert(jogador, posicao);
+    mudar_tatica(world, estado, inscritos, lado, |e| {
+        e.starters.retain(|s| posicoes.contains_key(&s.jogador));
+        if let Some(s) = e.starters.iter_mut().find(|s| s.jogador == jogador) {
+            s.celula = Some(celula);
+        }
+        // quem esta numa celula de outra posicao vai para a livre da dele
+        let fora_do_lugar: Vec<usize> = (0..e.starters.len())
+            .filter(|&i| {
+                let s = &e.starters[i];
+                s.celula.is_some()
+                    && posicao_na_grade(regras, s.celula) != posicoes.get(&s.jogador).copied()
+            })
+            .collect();
+        for i in fora_do_lugar {
+            let minha = posicoes.get(&e.starters[i].jogador).copied();
+            let livre = celulas.iter().copied().find(|&c| {
+                posicao_na_grade(regras, Some(c)) == minha
+                    && !e.starters.iter().any(|s| s.celula == Some(c))
+            });
+            if let Some(c) = livre {
+                e.starters[i].celula = Some(c);
             }
         }
     })

@@ -17,6 +17,7 @@ impl Game {
             live: LiveState::new(1),
             toast: None,
             sfx: Vec::new(),
+            toast_erro: false,
             quit: false,
             has_save: career::has_save(),
             wizard: Wizard::new(),
@@ -117,23 +118,34 @@ impl Game {
         self.dirty = true;
     }
 
-    /// Erro nao some sozinho: fica ate a proxima acao do jogador.
+    /// Erro: fica [`TOAST_ERRO_SECS`] na tela, ou ate a proxima acao do
+    /// jogador, o que vier antes.
     pub(crate) fn fail(&mut self, e: String) {
         self.som(audio::Sfx::Erro);
         self.toast_action = None;
         self.auto = false;
         self.advancing = None;
-        self.toast = Some((e, f32::INFINITY));
+        self.toast = Some((e, crate::TOAST_ERRO_SECS));
+        self.toast_erro = true;
         self.dirty = true;
+    }
+
+    /// Ha um erro no canto da tela.
+    pub(crate) fn erro_na_tela(&self) -> bool {
+        self.toast.is_some() && self.toast_erro
+    }
+
+    /// Ha um aviso de sucesso no canto da tela (a acao deu certo).
+    pub(crate) fn sucesso_na_tela(&self) -> bool {
+        self.toast.is_some() && !self.toast_erro
     }
 
     pub(crate) fn imported(&mut self, ok: Vec<String>, bad: Vec<String>) {
         match (ok.is_empty(), bad.is_empty()) {
             (true, true) => {
-                let msg = tr!("Nada para importar.").to_owned();
-                self.toast = Some((msg, TOAST_INFO_SECS));
+                self.ok(tr!("Nada para importar."));
             }
-            (_, true) => self.toast = Some((trf!("Importado(s): {}", ok.join(", ")), TOAST_SECS)),
+            (_, true) => self.ok(trf!("Importado(s): {}", ok.join(", "))),
             _ => self.fail(trf!(
                 "Importado(s): {}. Recusado(s): {}",
                 if ok.is_empty() {
@@ -374,7 +386,7 @@ impl Game {
             Feito::Salvo(r) => {
                 self.done(r, tr!("Carreira salva."));
                 // D4: o erro de disco oferece "Tentar de novo"
-                if self.toast.as_ref().is_some_and(|t| t.1.is_infinite()) {
+                if self.erro_na_tela() {
                     self.toast_action = Some((tr!("Tentar de novo"), Action::Save));
                 }
             }
@@ -425,6 +437,7 @@ impl Game {
         self.som(audio::Sfx::Toast);
         self.toast_action = None;
         self.toast = Some((msg.into(), TOAST_SECS));
+        self.toast_erro = false;
         self.dirty = true;
     }
 
@@ -691,7 +704,7 @@ impl Game {
             self.som(s);
         }
         if let Some(r) = retry
-            && self.toast.as_ref().is_some_and(|t| t.1.is_infinite())
+            && self.erro_na_tela()
         {
             self.toast_action = Some((tr!("Tentar de novo"), r));
         }
@@ -713,7 +726,7 @@ impl Game {
     fn act(&mut self, a: Action) {
         self.dirty = true;
         self.toast_action = None;
-        if self.toast.as_ref().is_some_and(|t| t.1.is_infinite()) {
+        if self.erro_na_tela() {
             self.toast = None;
         }
         // E26: escolher um item (ou Esc) fecha o menu "···" da Tatica
@@ -1219,8 +1232,7 @@ impl Game {
                     self.auto = false;
                     let s = self.rest_screen();
                     self.go(s);
-                    self.toast =
-                        Some((trf!("Aberta a cópia .bak de {}.", quando), TOAST_INFO_SECS));
+                    self.ok(trf!("Aberta a cópia .bak de {}.", quando));
                 }
             }
             Action::AskDelete(slot) => self.confirm_delete = Some(slot),
@@ -1233,7 +1245,7 @@ impl Game {
                 self.has_save = career::has_save();
             }
             Action::ExportSave(slot) => match career::export_save(&slot) {
-                Ok(msg) => self.toast = Some((msg, TOAST_INFO_SECS)),
+                Ok(msg) => self.ok(msg),
                 Err(e) => self.fail(e),
             },
             #[cfg(not(target_arch = "wasm32"))]
@@ -1289,7 +1301,7 @@ impl Game {
                     tr!("Clube escolhido: a posse sai no próximo dia."),
                 );
                 // a posse sai quando o dia virar
-                self.auto = self.toast.as_ref().is_some_and(|t| t.1.is_finite());
+                self.auto = self.sucesso_na_tela();
             }
             Action::ApplyVacancy(clube) => {
                 if let Some(r) = self.career.as_mut().map(|c| c.apply_vacancy(clube)) {
@@ -1758,7 +1770,6 @@ impl Game {
                 }
             }
             Action::AfterMatch => {
-                self.up.banco = None;
                 if let Some(Err(e)) = self.career.as_mut().map(Career::save) {
                     self.autosave_falhou = Some(e);
                 }

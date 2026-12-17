@@ -115,8 +115,8 @@ impl Ui {
         while self.g.abrindo.is_some() {
             self.g.abrir_passo();
         }
-        if let Some((msg, t)) = &self.g.toast {
-            assert!(t.is_finite(), "{what} falhou: {msg}");
+        if let Some((msg, _)) = &self.g.toast {
+            assert!(!self.g.toast_erro, "{what} falhou: {msg}");
         }
     }
 
@@ -222,8 +222,8 @@ impl Ui {
             std::thread::sleep(Duration::from_millis(10));
             self.g.wiz_poll();
         }
-        if let Some((msg, t)) = &self.g.toast {
-            assert!(t.is_finite(), "a tarefa do assistente falhou: {msg}");
+        if let Some((msg, _)) = &self.g.toast {
+            assert!(!self.g.toast_erro, "a tarefa do assistente falhou: {msg}");
         }
     }
 
@@ -1329,10 +1329,10 @@ fn importacao_real_pelos_botoes() {
         ui.g.bf_poll();
     }
     let toast = ui.g.toast.clone().expect("sem aviso");
-    assert!(toast.1.is_finite(), "importação falhou: {}", toast.0);
+    assert!(!ui.g.toast_erro, "importação falhou: {}", toast.0);
     let i = ui.g.editor.packs.len() - 1;
     click!(ui, Action::Ed(Ed::Open(x)) if *x == i);
-    assert!(ui.g.toast.as_ref().is_some_and(|t| t.1.is_finite()));
+    assert!(ui.g.sucesso_na_tela());
     click!(ui, Action::Go(Screen::Title));
     click!(ui, Action::NewGame);
     ui.wait_job();
@@ -2331,7 +2331,7 @@ fn dia_na_thread_da_o_mesmo_estado_e_bloqueia_o_resto() {
     assert!(fio.g.trabalho.is_some());
     fio.wait_carreira();
     let toast = fio.g.toast.clone().expect("sem aviso do save");
-    assert!(toast.1.is_finite(), "o save falhou: {}", toast.0);
+    assert!(!fio.g.toast_erro, "o save falhou: {}", toast.0);
     // o avanco automatico, um dia por tarefa, ate a mesma parada
     let parada = sinc.advance();
     click!(fio, Action::ToggleAdvance);
@@ -2398,3 +2398,175 @@ mod fu3;
 
 #[path = "jornadas_fu2.rs"]
 mod fu2;
+
+// ---------------------------------------------------------------- 14A
+
+/// Frente 14A, achado 1 de 17/12/2026: no gol contra (semente 12, aos 2'),
+/// a narracao diz quem fez contra e para quem o gol conta, e a festa, o
+/// placar e a sumula ficam do mesmo lado (o do adversario de quem errou).
+#[test]
+fn gol_contra_conta_para_o_adversario_na_narracao_e_no_placar() {
+    let mut ui = ate_o_ao_vivo(12, "GC");
+    ui.until(200, "gol contra", |g| {
+        g.career
+            .as_ref()
+            .and_then(|c| c.live().shown().flatten())
+            .is_some_and(|m| m.events.iter().any(|e| e.kind == "golContraMarcado"))
+    });
+    let m = live_now(&ui);
+    let e = m
+        .events
+        .iter()
+        .find(|e| e.kind == "golContraMarcado")
+        .expect("sem gol contra");
+    let (casa, fora) = (&m.user_match.home, &m.user_match.away);
+    let errou = e.club_name.clone().expect("gol contra sem clube");
+    let (favor, contra) = if errou == casa.club.name {
+        (fora, casa)
+    } else {
+        (casa, fora)
+    };
+    assert_eq!(
+        favor.goals, 1,
+        "o gol contra não foi para o adversário de {errou}"
+    );
+    assert_eq!(contra.goals, 0);
+    assert!(
+        favor.scorers.iter().any(|s| s.own_goal),
+        "a súmula não lista o gol contra"
+    );
+    // a festa e o reinicio: o lado de quem ganhou o gol
+    let lado = usize::from(favor.club.name == fora.club.name);
+    assert_eq!(ui.g.live.goal_side, lado);
+    assert_eq!(ui.g.live.kickoff.map(|k| k.0), Some(1 - lado));
+    let narrado = format!(
+        "Gol contra de {} ({}): gol do {}",
+        e.player_name.clone().unwrap_or_default(),
+        errou,
+        favor.club.name
+    );
+    assert!(
+        texts(&ui.g).contains(&narrado),
+        "a narração não diz para quem o gol conta: {narrado}"
+    );
+}
+
+/// Frente 14A, achados 2 e 3 de 17/12/2026: no Dia de Jogo a chance diz de
+/// quem é ("A pesquisa mostra as seguintes chances do <clube>:") e nenhum
+/// texto da tela fala do motor ou do save.
+#[test]
+fn dia_de_jogo_nomeia_o_clube_da_chance_sem_falar_do_motor() {
+    let mut ui = Ui::new();
+    ui.new_career(7, "CH");
+    let id = ui.wait_offers()[0];
+    ui.sign(id);
+    assert!(ui.ate_o_jogo());
+    let m = ui
+        .career()
+        .pre_match()
+        .ok()
+        .flatten()
+        .expect("sem pré-jogo");
+    let meu = if m.home.is_user { &m.home } else { &m.away };
+    let titulo = format!(
+        "A pesquisa mostra as seguintes chances do {}:",
+        meu.club.name
+    );
+    let t = texts(&ui.g);
+    assert!(t.contains(&titulo), "a chance não nomeia o clube: {titulo}");
+    // o menu "Saves" da casca é o nome da tela dos arquivos e fica
+    let tecnico = t.iter().filter(|s| *s != "Saves").find(|s| {
+        let s = s.to_lowercase();
+        s.contains("motor") || s.contains("save") || s.contains("salvo")
+    });
+    assert_eq!(tecnico, None, "texto técnico no Dia de Jogo");
+}
+
+/// Frente 14A, achado 5 de 17/12/2026: o Dia de Jogo mostra titulares e
+/// reservas dos dois times sem clique nenhum.
+#[test]
+fn dia_de_jogo_mostra_os_reservas_dos_dois_times() {
+    let mut ui = Ui::new();
+    ui.new_career(7, "RS");
+    let id = ui.wait_offers()[0];
+    ui.sign(id);
+    assert!(ui.ate_o_jogo());
+    let m = ui
+        .career()
+        .pre_match()
+        .ok()
+        .flatten()
+        .expect("sem pré-jogo");
+    let x = ui.career().pre_match_extras().expect("sem extras");
+    let t = texts(&ui.g);
+    for (lado, l) in [&m.home, &m.away].iter().zip(&x.lados) {
+        assert!(!l.banco.is_empty(), "{} sem banco", lado.club.name);
+        let nomes = lado.lineup.iter().map(|p| &p.player.name);
+        for n in nomes.chain(l.banco.iter().map(|r| &r.nome)) {
+            assert!(t.contains(n), "{n} ({}) não aparece", lado.club.name);
+        }
+    }
+}
+
+/// Frente 14A, achado 6 de 17/12/2026: com um expulso (semente 53, aos
+/// 5'), a gaveta do ao vivo mostra a vaga vazia; um titular escolhido vai
+/// para ela, a vaga dele passa a ser a vazia, o time segue com 10 e a
+/// formacao nova vale nos minutos seguintes.
+#[test]
+fn expulso_titular_vai_para_a_vaga_vazia_e_a_partida_segue_assim() {
+    use crate::ao_vivo::Edit;
+    let mut ui = ate_o_ao_vivo(53, "EX");
+    ui.until(30, "expulsão do usuário", |g| g.live.ext.red.is_some());
+    click!(ui, Action::Ao(Edit::OpenTactic));
+    click!(ui, Action::Ao(Edit::Tab(0)));
+    let time = |ui: &Ui| live_now(ui).user_team.expect("sem time");
+    let antes = time(&ui);
+    let [vaga] = antes.empty_cells[..] else {
+        panic!("esperava uma vaga vazia: {:?}", antes.empty_cells)
+    };
+    let em_campo = |t: &uaifoot_engine::dto::LiveTeamDto| {
+        t.players
+            .iter()
+            .filter(|x| x.player.slot.is_some())
+            .map(|x| (x.player.id, x.player.slot.as_ref().and_then(|s| s.cell)))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(em_campo(&antes).len(), 10);
+    // um meia de linha (nem o goleiro, nem quem esta no ataque da vaga)
+    let (quem, de) = em_campo(&antes)
+        .into_iter()
+        .find_map(|(id, c)| c.filter(|c| c.row == 3).map(|c| (id, c)))
+        .expect("sem meia em campo");
+    click!(ui, Action::PickOut(id) if *id == quem);
+    click!(ui, Action::Ao(Edit::OcuparVaga(id, ..)) if *id == quem);
+    let depois = time(&ui);
+    assert!(
+        em_campo(&depois).contains(&(quem, Some(vaga))),
+        "não foi para a vaga"
+    );
+    assert_eq!(depois.empty_cells, vec![de], "a vaga que sobra é a dele");
+    assert_eq!(
+        em_campo(&depois).len(),
+        10,
+        "reserva não entra na vaga do expulso"
+    );
+    // a partida segue com a formação remontada
+    click!(ui, Action::OpenSubs);
+    if ui.g.live.paused {
+        click!(ui, Action::TogglePause);
+    }
+    let minuto = live_now(&ui).user_match.minute;
+    ui.until(40, "minutos depois", |g| {
+        g.career
+            .as_ref()
+            .and_then(|c| c.live().shown().flatten())
+            .is_none_or(|m| m.user_match.minute >= minuto + 5)
+    });
+    let m = live_now(&ui);
+    let t = m.user_team.expect("sem time");
+    assert!(m.user_match.minute >= minuto + 5);
+    assert!(
+        em_campo(&t).contains(&(quem, Some(vaga))),
+        "a vaga não valeu na partida"
+    );
+}

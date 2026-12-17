@@ -68,8 +68,8 @@ fn inscrever_num_curso_mostra_inscrito_e_a_recusa_com_o_motivo() {
             .any(|t| t.starts_with("Exige a licença"))
     );
     ui.g.handle(Action::Um(Acao::Curso(CursoTecnico::Selecoes)));
-    let (msg, t) = ui.g.toast.clone().expect("sem aviso da recusa");
-    assert!(t.is_infinite(), "a recusa não virou erro: {msg}");
+    let (msg, _) = ui.g.toast.clone().expect("sem aviso da recusa");
+    assert!(ui.g.toast_erro, "a recusa não virou erro: {msg}");
     assert!(
         msg.starts_with("Inscrição recusada: exige a licença"),
         "{msg}"

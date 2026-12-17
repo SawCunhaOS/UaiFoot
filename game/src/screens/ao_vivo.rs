@@ -772,6 +772,14 @@ fn subs_tab(p: P, g: &Game, f: &Fonts, m: &MatchLiveDto, team: &LiveTeamDto, out
             tr!("Ou clique em outro titular no campo: os dois trocam de vaga, sem gastar troca.");
         txt(p, &f.regular, 12.0, ui::MUTED(), t);
     }
+    if !team.empty_cells.is_empty() {
+        let t = if out_pl.is_some() {
+            tr!("Clique na vaga vazia do campo: ele vai para lá e a vaga dele fica vazia.")
+        } else {
+            tr!("Para cobrir a vaga vazia, clique num titular e depois nela.")
+        };
+        txt(p, &f.regular, 12.0, ui::WARN(), t);
+    }
     if let Some(w) = &motivo {
         txt(p, &f.bold, 13.0, ui::WARN(), w.clone());
     }
@@ -803,6 +811,17 @@ fn subs_tab(p: P, g: &Game, f: &Fonts, m: &MatchLiveDto, team: &LiveTeamDto, out
         .with_children(|p| {
             let starters: Vec<_> = on.iter().map(|x| &x.player).collect();
             let sugs = &team.suggestions;
+            let vagas: Vec<_> = team
+                .empty_cells
+                .iter()
+                .map(|c| {
+                    let a = match out {
+                        Some(o) if team.can_queue => ao(Edit::OcuparVaga(o, c.col, c.row)),
+                        _ => Action::Noop,
+                    };
+                    (*c, a)
+                })
+                .collect();
             // o nome de cada titular sempre a vista (telas 31, 32 e 49; bug 1
             // de 16/12: so o escolhido mostrava o nome)
             let look = if g.phone {
@@ -837,6 +856,9 @@ fn subs_tab(p: P, g: &Game, f: &Fonts, m: &MatchLiveDto, team: &LiveTeamDto, out
                         .then(|| (tr!("trocar?").to_owned(), ui::WARN())),
                     ..default()
                 },
+                // achado 6: a vaga do expulso recebe o titular escolhido;
+                // reserva nao entra nela (a lista ao lado nao a oferece)
+                &vagas,
             );
         });
         p.spawn(Node {
@@ -1939,7 +1961,7 @@ fn narrow_controls(p: P, g: &Game, f: &Fonts, t: &LiveTeamDto) {
 fn lances(p: P, f: &Fonts, m: &MatchLiveDto) {
     let mut any = false;
     for e in m.events.iter().rev().take(30) {
-        let Some((t, color)) = super::event_text(e) else {
+        let Some((t, color)) = super::event_text(m, e) else {
             continue;
         };
         any = true;
