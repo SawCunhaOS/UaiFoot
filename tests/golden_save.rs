@@ -381,6 +381,12 @@ fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
 
+/// Versao 66 (frente C2, economia): `Termos::metas` (`Meta`, `TipoMeta`),
+/// `Mercado::insatisfeito_desde` e as regras `RegrasFinancas::{premio_posicao_liga,
+/// cota_jogo_copa, cota_jogo_continental}` e `RegrasMercado::{rescisao_meses_insatisfeito,
+/// rescisao_carencia_meses}`. O dourado e o hash da sessao com virada foram
+/// regenerados de proposito.
+///
 /// Versao 65 (frente C1, campeao na hora): `SeasonArchive::decidido`
 /// (`DecididoNaTemporada`), as variantes `EncerrarCompeticao` e
 /// `MarcarLiderGarantido` e os eventos `CompeticaoEncerrada` e
