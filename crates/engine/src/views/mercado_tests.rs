@@ -391,8 +391,10 @@ fn an_unhappy_player_asks_and_the_answer_moves_his_satisfaction() -> TestResult 
     let s = mercado_aberto()?;
     let mut st = s.sim_state().clone();
     let elenco = st.world.clubes.get(ClubId(0))?.profissionais.clone();
+    // abaixo da saída (20): no começo do jogo ninguém tem os 10 jogos que o
+    // pedido de aumento exige (item 7 de 17/12/2026)
     for &j in &elenco {
-        st.world.mercado.satisfacao.insert(j, 35);
+        st.world.mercado.satisfacao.insert(j, 15);
     }
     let mut s = GameSession::from_sim_state(st);
     let mut item = None;
