@@ -709,17 +709,7 @@ pub(crate) fn aplicar(world: &mut World, comando: ComandoGestao) -> Result<(), C
             }
         }
         ComandoGestao::Treinar { jogador, pontos } => {
-            let temporada = world.season;
-            let t = world.gestao.treino_pontos.entry(jogador).or_default();
-            if t.temporada != temporada {
-                *t = PontosTreino {
-                    temporada,
-                    pontos: [0; 3],
-                };
-            }
-            for (acc, p) in t.pontos.iter_mut().zip(pontos) {
-                *acc = acc.saturating_add(p);
-            }
+            somar_pontos_treino(world, jogador, pontos);
         }
     }
     Ok(())
@@ -774,6 +764,22 @@ pub fn sequencia_ativa(world: &World, jogador: PlayerId) -> u8 {
             world.gestao.sequencia.get(&jogador).copied().unwrap_or(1)
         }
         _ => 0,
+    }
+}
+
+/// Soma `pontos` aos pontos de treino da temporada do atleta, zerando os de
+/// uma temporada anterior.
+pub(crate) fn somar_pontos_treino(world: &mut World, jogador: PlayerId, pontos: [u16; 3]) {
+    let temporada = world.season;
+    let t = world.gestao.treino_pontos.entry(jogador).or_default();
+    if t.temporada != temporada {
+        *t = PontosTreino {
+            temporada,
+            pontos: [0; 3],
+        };
+    }
+    for (acc, p) in t.pontos.iter_mut().zip(pontos) {
+        *acc = acc.saturating_add(p);
     }
 }
 
