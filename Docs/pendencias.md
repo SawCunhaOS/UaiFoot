@@ -611,6 +611,19 @@ Toda frente desta rodada carrega as skills `bevy-ecs` e `game-ui-ux`, segue o `D
 - o fim de temporada troca as "Metas" da 29 pela avaliação da diretoria, que é o que o motor tem.
 Ficou de fora: o escudo real no cartão do save da tela inicial (os PNGs do pack só existem depois de abrir o save; ler o pack só para o escudo pesa na web).
 
+**Andamento da UM (17/12/2026, worktree `agent-a997bb128c043177b`, capturas em `Docs/capturas-um-2026-12-17/`):**
+- ~~cursos, auxiliar e entrosamento (itens 9, 10, 12 e 14), confirmação 71c do curso de licença~~; desenho novo 21b/221b (Carreira com cursos e auxiliar) feito no figcraft (`Docs/prototipo-telas/um-desenhos.figcraft`);
+- ~~G12~~ (sete atributos, liderança por último, com "+", Desfazer e Aplicar);
+- ~~Comparar até 3~~ (tela 80, sobre a `comparar_view`; Esc fecha e mantém os marcados, Limpar desmarca);
+- ~~G11~~ (tela 41: valor com - e +, parcelas, chance de aceitar, verba e a recusa do motor antes do clique);
+- ~~selo de E25 e de vaga real~~ nas propostas de emprego;
+- ~~erro das views na tela~~ (fichas de clube, técnico, competição e jogador);
+- ~~diálogo nativo (`rfd`)~~ para importar e exportar no desktop (o navegador segue com o seletor da página);
+- ~~Cancelar e progresso no Brasfoot~~ (3 etapas com barra; o `data-builder` avisa quando acaba de ler a base);
+- ~~telas 71 e 72~~ (pedir demissão e empréstimo) no componente das confirmações.
+- Faltam: telas 48, 70, 70b, 70c, 71b, 71d, 72b, 77, 79, 81 a 85 e 85b. As 81 e 82 (fases da competição) cruzam com a "fase de mata-mata" da UP.
+- Desvios para aprovar: (1) G11 sem os blocos de salário e anos ao jogador com - e + (o `PedidoMercado::Propor` não leva termos; o contrato se acerta depois que o clube aceita); a faixa âmbar mostra a recusa do motor (ex.: janela fechada) em vez de "se aceitarem, ele chega em"; (2) a regra dos dois cliques conta "contratar" na abertura do modal da proposta; (3) na 72, o "mês corrente com a parcela" sai como lista, não como tabela de dois lados; (4) setas e "✓/▲" trocados por texto, porque a fonte atual não tem esses glifos (rever com a troca para Inter); (5) o gerador `screens.py` do protótipo não foi atualizado com a 21b/221b.
+
 **Decidido com o usuário (17/12/2026):**
 - ~~fonte: **Inter**, como no protótipo~~ (feito na UA: Inter 4.1 com a licença OFL em `game/assets/fonts/`; a Noto Sans Mono fica nos números; o "⇄" virou "↔", que a Inter tem);
 - ~~cabeçalho de tabela **fixo**~~ (feito na UA: o título fica preso no alto da área que rola enquanto a tabela passa, `FixedHead`; as colunas já eram de largura fixa);
@@ -697,15 +710,15 @@ Regra: o save guarda o campeão de cada campeonato em toda temporada, e esse tí
 
 Regra: tudo desta parte (cursos do técnico, escolha do auxiliar e cursos do auxiliar) é pago com o dinheiro do técnico, nunca com o do clube.
 
-9. Ao clicar em inscrever num curso, a tela não indica o que aconteceu e fica no mesmo estado (falta resposta visual: inscrito, sem dinheiro, já feito etc.). [UM; bug pequeno, pode ir antes como correção]
-10. ~~Novos cursos~~ (core feito na TC, 17/12/2026; falta a tela UM): para poder treinar seleções e clubes no exterior, e cursos que dão pontos de atributos do técnico, com efeito no time. O técnico pode fazer mais de um curso. [TC no core, UM na tela]
+9. ~~Ao clicar em inscrever num curso, a tela não indica o que aconteceu e fica no mesmo estado (falta resposta visual: inscrito, sem dinheiro, já feito etc.).~~ **Feito** na UM (17/12/2026): o estado aparece antes do clique (botão desabilitado com quanto falta, o requisito, já feito ou no teto) e depois ("Inscrito · começa amanhã", "Em andamento até dd/mm"). [UM]
+10. ~~Novos cursos~~ (core feito na TC, 17/12/2026; tela feita na UM, Carreira 21b): para poder treinar seleções e clubes no exterior, e cursos que dão pontos de atributos do técnico, com efeito no time. O técnico pode fazer mais de um curso. [TC no core, UM na tela]
 11. ~~Novo atributo do técnico que ajuda a melhorar a moral dos jogadores.~~ **Feito** na TC: liderança. [TC]
-12. ~~Escolher o auxiliar~~ (core feito na TC; falta a tela UM): na carreira do técnico, poder escolher o auxiliar (com pontos fortes e fracos que ajudam no controle do time) e comprar cursos para ele. [TC no core, UM na tela]
+12. ~~Escolher o auxiliar~~ (core feito na TC; tela feita na UM: 3 perfis com forte e fraco, contratar e trocar; o curso do auxiliar entra na lista de cursos): na carreira do técnico, poder escolher o auxiliar (com pontos fortes e fracos que ajudam no controle do time) e comprar cursos para ele. [TC no core, UM na tela]
 13. ~~O ranking de técnicos não faz sentido: o 1º da lista tem reputação 0,3.~~ **Feito** na TC: com o pack bra, o top 6 fica entre 4,5 e 6,0. [TC; ranking da C3]
 
 ### Time
 
-14. ~~Entrosamento~~ (core feito na TC; falta a tela UM): indicador de entrosamento do time, que afeta o desempenho e melhora a moral. [TC no core, UM na tela]
+14. ~~Entrosamento~~ (core feito na TC; indicador feito na UM, no card do auxiliar na Carreira): indicador de entrosamento do time, que afeta o desempenho e melhora a moral. [TC no core, UM na tela]
 
 ### Prêmios e fim de temporada
 
