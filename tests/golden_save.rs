@@ -381,6 +381,12 @@ fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
 
+/// Versao 65 (frente C1, campeao na hora): `SeasonArchive::decidido`
+/// (`DecididoNaTemporada`), as variantes `EncerrarCompeticao` e
+/// `MarcarLiderGarantido` e os eventos `CompeticaoEncerrada` e
+/// `LiderGarantido`. O dourado e o hash da sessao com virada foram
+/// regenerados de proposito.
+///
 /// Versao 64 (frente C3, carreira e mundo): `Negociacao::sem_exclusividade`,
 /// `CarreiraUsuario::exclusividade`, `ClubRecords::classicos`, regras novas em
 /// `OfertasRules` e `CoachRankingWeights`, e as variantes
