@@ -772,6 +772,101 @@ fn i2_ces_gera_estaduais() -> Result<()> {
     Ok(())
 }
 
+/// Importa `base` para `<dir>/base.uaipack` e devolve o pack lido.
+fn importa(dir: &Path, base: &Path) -> Result<(String, uaifoot_pack::Pack)> {
+    let pack = dir.join("base.uaipack");
+    let out = data_builder(&[
+        "brasfoot",
+        "--input",
+        path_str(base)?,
+        "--output",
+        path_str(&pack)?,
+    ])?;
+    Ok((out, load_bytes(&fs::read(&pack)?)?))
+}
+
+/// Acrescenta `n` clubes do Brasil no `estado` a base, de nivel 10 para baixo.
+fn mais_clubes(base: &Path, prefixo: &str, estado: i32, n: i32) -> Result<()> {
+    for k in 1..=n {
+        let file = format!("{prefixo}{k}");
+        let nome = format!("Clube {prefixo} {k}");
+        let t = T {
+            file: "",
+            nome: "",
+            pais: BRA,
+            estado,
+            nivel: 10 - k,
+            vid: 185,
+            jogadores: squad(BRA, estado * 1000 + k * 20),
+            juniores: juniors(BRA),
+        };
+        let mut obj = team(&t);
+        for (campo, v) in &mut obj.fields {
+            match *campo {
+                "d" => *v = s(&file),
+                "e" => *v = s(&nome),
+                _ => {}
+            }
+        }
+        fs::write(
+            base.join("teams").join(format!("{file}.ban")),
+            serialize(&obj),
+        )?;
+    }
+    Ok(())
+}
+
+/// Parte A: as regionais do Brasil saem dos estaduais do pack. Com SP e RJ
+/// com estadual, o Rio-São Paulo tem 4 de cada (os mais fortes no primeiro
+/// ano, os primeiros do estadual depois) e a taça do Brasfoot; a Copa do
+/// Nordeste e a Copa Verde, sem estadual dos estados delas, ficam de fora.
+#[test]
+fn regionais_saem_dos_estaduais() -> Result<()> {
+    const RJ: i32 = 19;
+    let dir = workdir("regionais")?;
+    let base = write_base(&dir)?;
+    fs::write(base.join("conf_estadual").join("RJ.ces"), ces(RJ))?;
+    fs::write(
+        base.join("trofeus").join("tr_riosaopaulo.png"),
+        b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR",
+    )?;
+    mais_clubes(&base, "rj", RJ, 6)?;
+    mais_clubes(&base, "sp", SP, 2)?;
+    let (_, pack) = importa(&dir, &base)?;
+    let rio_sp = pack
+        .competicoes
+        .get("rio-sao-paulo")
+        .context("rio-sao-paulo")?;
+    ensure!(
+        rio_sp.participantes.len() == 8,
+        "{:?}",
+        rio_sp.participantes
+    );
+    ensure!(rio_sp.exclude_continental && rio_sp.window.is_some());
+    let renova = rio_sp.renovacao.as_ref().context("sem renovacao")?;
+    ensure!(renova.vagas() == 8, "{renova:?}");
+    for uf in ["SP", "RJ"] {
+        let estadual = pack
+            .competicoes
+            .values()
+            .find(|c| c.estado.as_deref() == Some(uf))
+            .with_context(|| format!("estadual de {uf}"))?;
+        let do_estado = rio_sp
+            .participantes
+            .iter()
+            .filter(|p| estadual.participantes.contains(p))
+            .count();
+        ensure!(do_estado == 4, "{uf}: {do_estado}");
+    }
+    ensure!(pack.trofeu("rio-sao-paulo").is_some());
+    ensure!(!pack.competicoes.contains_key("copa-do-nordeste"));
+    ensure!(!pack.competicoes.contains_key("copa-verde"));
+    // depois dos estaduais no calendario
+    let pos = |id: &str| pack.calendario.competicoes.iter().position(|c| c == id);
+    ensure!(pos("estadual-rj") < pos("rio-sao-paulo"));
+    Ok(())
+}
+
 #[test]
 fn i5_forca_do_pais_pesa() -> Result<()> {
     let (_, bytes, _) = import("i5")?;

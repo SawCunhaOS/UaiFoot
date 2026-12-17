@@ -19,8 +19,8 @@ use uaifoot_pack::{Files, Pack, PackManifest, SCHEMA_VERSION, build};
 use crate::brasfoot::{BfAssetIndex, BfLeagueConfig, BfPlayer, BfTeam, BrasfootDataset};
 use crate::build::copa_continental_das_posicoes;
 use crate::competitions::{
-    Simplified, VIRADA_EUROPEIA, copa_nacional, definicao, janela_estadual, janela_europeia,
-    janela_nacional, supercopa,
+    REGIONAIS, Simplified, VIRADA_EUROPEIA, copa_nacional, definicao, janela_estadual,
+    janela_europeia, janela_nacional, regional, supercopa,
 };
 use crate::fallback_png::{generate_jersey_png, generate_shield_png};
 use crate::formulas::{
@@ -658,6 +658,8 @@ pub fn convert_to_pack(
     // estado, do mais forte ao mais fraco, enchem as divisoes na ordem, cada
     // uma com os clubes da sua formula; o Brasfoot so monta a divisao com ao
     // menos 6 clubes sobrando. Acesso e rebaixamento entre as divisoes.
+    // UF -> clubes da primeira divisao do estadual, para as regionais
+    let mut estaduais_d1: BTreeMap<String, Vec<String>> = BTreeMap::new();
     if let Some(bra) = bra_id {
         for (&sid, st) in &dataset.states {
             let idxs: Vec<usize> = (0..selected_teams.len())
@@ -728,6 +730,7 @@ pub fn convert_to_pack(
                 let mut comp = definicao(&comp_id, nome, base_year, participantes, divisao.fases);
                 if d == 1 {
                     comp.estado = Some(st.uf.clone());
+                    estaduais_d1.insert(st.uf.clone(), comp.participantes.clone());
                 }
                 comp.renovacao = renovacao.as_ref().map(|r| r[k].clone());
                 comp.window = Some(janela_estadual(&comp.fases));
@@ -744,6 +747,19 @@ pub fn convert_to_pack(
                 stats.competitions += 1;
             }
         }
+    }
+    // 4c. As regionais do Brasil, com os clubes dos estaduais do pack
+    for r in REGIONAIS {
+        let Some(comp) = regional(r, base_year, &estaduais_d1) else {
+            continue;
+        };
+        insert_competition(&mut files, &comp)?;
+        if options.with_assets {
+            let chaves = [r.3.to_owned()];
+            add_trofeu(&mut files, &mut stats, &dataset.assets, &comp.id, &chaves)?;
+        }
+        comp_ids.push(comp.id);
+        stats.competitions += 1;
     }
     stats.simplified = simplified;
 

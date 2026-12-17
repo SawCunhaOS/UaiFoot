@@ -165,6 +165,177 @@ pub fn supercopa(
     Some(def)
 }
 
+/// Uma copa regional do Brasil no pack importado: `(id, nome, codigo, taca do
+/// Brasfoot, grupos, cruzados, cotas por UF)`. O total das cotas e o numero de
+/// clubes; os 2 primeiros de cada grupo seguem.
+pub type Regional = (
+    &'static str,
+    &'static str,
+    &'static str,
+    &'static str,
+    u16,
+    bool,
+    &'static [(&'static str, u16)],
+);
+
+/// As regionais do Brasil importado. Copa do Nordeste: 20 clubes (cotas da
+/// Copa do Nordeste do sample) em 4 grupos de 5 cruzados; Copa Verde: 16
+/// clubes do Norte e do Centro-Oeste em 4 grupos de 4 (a real e mata-mata de
+/// 24: enxugada para caber entre o estadual e a Serie A); Rio-Sao Paulo: 4 de
+/// cada estado em 2 grupos de 4 cruzados.
+pub const REGIONAIS: [Regional; 3] = [
+    (
+        "copa-do-nordeste",
+        "Copa do Nordeste",
+        "NORDESTE",
+        "tr_copanordeste",
+        4,
+        true,
+        &[
+            ("BA", 3),
+            ("PE", 2),
+            ("CE", 3),
+            ("AL", 2),
+            ("MA", 2),
+            ("RN", 2),
+            ("PB", 2),
+            ("SE", 2),
+            ("PI", 2),
+        ],
+    ),
+    (
+        "copa-verde",
+        "Copa Verde",
+        "VERDE",
+        "tr_copaverde",
+        4,
+        false,
+        &[
+            ("PA", 2),
+            ("AM", 2),
+            ("GO", 2),
+            ("DF", 2),
+            ("MT", 2),
+            ("MS", 2),
+            ("TO", 1),
+            ("AC", 1),
+            ("AP", 1),
+            ("RO", 1),
+        ],
+    ),
+    (
+        "rio-sao-paulo",
+        "Torneio Rio-São Paulo",
+        "RIO-SP",
+        "tr_riosaopaulo",
+        2,
+        true,
+        &[("SP", 4), ("RJ", 4)],
+    ),
+];
+
+/// As cotas de `cotas` so com as UFs de `estaduais` (UF -> clubes da primeira
+/// divisao do estadual, do mais forte ao mais fraco): a vaga da UF sem
+/// estadual passa, uma a uma e na ordem da lista, as UFs que tem clube de
+/// sobra. `None` quando as vagas nao cabem: a regional nao entra no pack.
+fn cotas_com_estadual(
+    cotas: &[(&'static str, u16)],
+    estaduais: &BTreeMap<String, Vec<String>>,
+) -> Option<Vec<(&'static str, u16)>> {
+    let mut ficam: Vec<(&'static str, u16)> = Vec::new();
+    let mut sobra = 0u16;
+    for &(uf, n) in cotas {
+        let clubes = estaduais
+            .get(uf)
+            .map_or(0, |c| u16::try_from(c.len()).unwrap_or(u16::MAX));
+        if clubes == 0 {
+            sobra += n;
+        } else {
+            sobra += n.saturating_sub(clubes);
+            ficam.push((uf, n.min(clubes)));
+        }
+    }
+    while sobra > 0 {
+        let mut andou = false;
+        for (uf, n) in &mut ficam {
+            let clubes = estaduais.get(*uf).map_or(0, Vec::len);
+            if sobra > 0 && usize::from(*n) < clubes {
+                *n += 1;
+                sobra -= 1;
+                andou = true;
+            }
+        }
+        if !andou {
+            return None;
+        }
+    }
+    Some(ficam)
+}
+
+/// A copa `regional` do Brasil importado, com os clubes dos estaduais
+/// (`estaduais`: UF -> clubes da primeira divisao, do mais forte ao mais
+/// fraco). No primeiro ano, os melhores de cada UF; depois, os primeiros do
+/// estadual ([`EntrySource::StateQualifiers`]), como no `regional` do sample.
+/// Grupos de 4 ou 5 em turno unico (os 2 primeiros seguem), um mata-mata em
+/// jogo unico ate sobrarem 4 e semifinal e final em ida e volta, nas quartas
+/// de marco a junho. `None` sem estaduais para as vagas.
+pub fn regional(
+    (id, nome, codigo, _, grupos, cruzados, cotas): Regional,
+    ano: u16,
+    estaduais: &BTreeMap<String, Vec<String>>,
+) -> Option<CompetitionDef> {
+    use crate::build::{chave, de, grupos as em_grupos, liga as fase_de_pontos};
+    use uaifoot_pack::rules::Pairing;
+
+    let cotas = cotas_com_estadual(cotas, estaduais)?;
+    let participantes: Vec<String> = cotas
+        .iter()
+        .flat_map(|&(uf, n)| estaduais[uf].iter().take(usize::from(n)).cloned())
+        .collect();
+    let n = u16::try_from(participantes.len()).ok()?;
+    let tabela = fase_de_pontos(
+        EntrySource::Fixed(n),
+        Turnos::Unico,
+        &[(1, 2, "Classificação", ZoneKind::Qualification)],
+    );
+    let pareamento = if cruzados {
+        Pairing::CrossGroup
+    } else {
+        Pairing::IntraGroup
+    };
+    let mut fases = vec![em_grupos(grupos, tabela, pareamento)];
+    let mut vivos = 2 * grupos;
+    while vivos > 4 {
+        let anterior = u8::try_from(fases.len() - 1).ok()?;
+        fases.push(StageDef::Playoff(chave(
+            de(id, anterior, 1, vivos),
+            LegMode::Single,
+        )));
+        vivos /= 2;
+    }
+    let anterior = u8::try_from(fases.len() - 1).ok()?;
+    fases.push(StageDef::Knockout(chave(
+        de(id, anterior, 1, 4),
+        LegMode::TwoLegs,
+    )));
+    let mut def = definicao(id, nome.to_owned(), ano, participantes, fases);
+    def.estado = Some(codigo.to_owned());
+    def.renovacao = Some(EntrySource::Combined(
+        cotas
+            .iter()
+            .map(|&(uf, slots)| EntrySource::StateQualifiers {
+                state: uf.to_owned(),
+                slots,
+            })
+            .collect(),
+    ));
+    let mut janela = janela((3, 25), (6, 7), false, false);
+    janela.preferred = PreferredWeekday::Midweek;
+    def.window = Some(janela);
+    def.exclude_continental = true;
+    Some(def)
+}
+
 /// `densa`: rodadas a cada 2 dias em vez de 3, antes de cortar fases.
 fn janela(inicio: (u8, u8), fim: (u8, u8), fim_de_semana: bool, densa: bool) -> ScheduleWindow {
     ScheduleWindow {

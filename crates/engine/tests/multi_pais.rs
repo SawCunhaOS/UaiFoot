@@ -839,3 +839,44 @@ fn continentais_do_brasfoot_sao_jogadas() -> TestResult {
     }
     Ok(())
 }
+
+/// Nenhum clube (nem seleção) com dois jogos no mesmo dia.
+fn um_jogo_por_dia(s: &GameSession) -> TestResult {
+    let mut vistos = std::collections::BTreeSet::new();
+    for (_, f) in s.sim_state().world.partidas.iter() {
+        for c in [f.mandante, f.visitante] {
+            if !vistos.insert((f.data, c)) {
+                return Err(format!("{c:?} com dois jogos em {:?}", f.data).into());
+            }
+        }
+    }
+    Ok(())
+}
+
+/// O pack completo do Brasfoot (`UAIFOOT_PACK_REAL`) com só o Brasil ativo: a
+/// Copa do Nordeste, a Copa Verde e o Rio-São Paulo, montados dos estaduais,
+/// são jogados até o fim em 2026, e a virada os renova pelos estaduais.
+#[test]
+#[ignore = "pack real fora do repo"]
+fn regionais_do_brasfoot_sao_jogadas() -> TestResult {
+    let pack =
+        std::fs::read(std::env::var_os("UAIFOOT_PACK_REAL").ok_or("defina UAIFOOT_PACK_REAL")?)?;
+    let recorte = Recorte {
+        paises_ativos: vec![pais(&pack, "Brasil")?],
+        grupos_desligados: Vec::new(),
+    };
+    let mut s = jogo(&pack, &recorte)?;
+    ate(&mut s, 2026, 12, 20)?;
+    for id in ["copa-do-nordeste", "copa-verde", "rio-sao-paulo"] {
+        let (jogos, feitos) = jogados(&s, id)?;
+        assert!(
+            jogos > 0 && jogos == feitos,
+            "{id}: {jogos} jogos, {feitos} feitos"
+        );
+    }
+    um_jogo_por_dia(&s)?;
+    ate(&mut s, 2027, 1, 5)?;
+    let (_, participantes) = competicao(&s, "copa-do-nordeste")?;
+    assert_eq!(participantes.len(), 20);
+    Ok(())
+}
