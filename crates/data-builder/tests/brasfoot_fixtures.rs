@@ -877,9 +877,9 @@ fn sem_contrato_fica_fora_do_pack() -> Result<()> {
     Ok(())
 }
 
-/// Frente DP: com `--countries BRA`, a Libertadores tem o tamanho do pack
-/// com todos os paises (BRA e ARG: 8 vagas) e as vagas que o Brasil nao
-/// enche vao aos clubes reais da Argentina, fora do recorte, e aos gerados.
+/// Frente DP: com `--countries BRA`, as vagas da Libertadores que o Brasil
+/// nao enche vao aos clubes reais da Argentina, fora do recorte, e aos
+/// gerados. Frente LB: a da Conmebol tem sempre 32 clubes nos grupos.
 #[test]
 fn recorte_completa_a_continental_com_reais_e_gerados() -> Result<()> {
     const ARG: i32 = 3;
@@ -921,7 +921,7 @@ fn recorte_completa_a_continental_com_reais_e_gerados() -> Result<()> {
         .get("libertadores")
         .context("libertadores")?;
     ensure!(
-        lib.fases.first().map(|f| f.entrada().vagas()) == Some(8),
+        lib.fases.first().map(|f| f.entrada().vagas()) == Some(32),
         "{:?}",
         lib.fases.first()
     );
@@ -930,10 +930,11 @@ fn recorte_completa_a_continental_com_reais_e_gerados() -> Result<()> {
         .iter()
         .find(|(_, s)| s.id == "arg")
         .context("selecao arg")?;
-    // frente SD: os 4 clubes reais da Argentina na base tomam 4 das 8
-    // vagas, so das continentais; a selecao gera as outras 4
+    // frente SD: os 4 clubes reais da Argentina na base tomam 4 vagas, so
+    // das continentais; a selecao gera as outras do pior caso (as 32, sem
+    // nenhuma liga cedendo vaga)
     let gera = arg.geracao.as_ref().map_or(0, |g| g.clubes);
-    ensure!(gera == 4, "arg gera {gera} clubes");
+    ensure!(gera == 32 - 4, "arg gera {gera} clubes");
     let reais: Vec<_> = pack
         .clubes
         .iter()
@@ -1202,17 +1203,22 @@ fn competicoes_de_selecoes_no_pack() -> Result<()> {
         b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR",
     )?;
     let (_, pack) = importa(&dir, &base)?;
-    // toda selecao de confederacao conhecida gera atletas, nunca clubes
+    // toda selecao de confederacao conhecida gera atletas; so as 9 da
+    // Conmebol fora do Brasil geram clubes, para a Libertadores de 32
+    // (frente LB)
     let geracoes: Vec<_> = pack
         .selecoes
         .iter()
         .filter_map(|(_, s)| s.geracao.as_ref())
         .collect();
     ensure!(geracoes.len() == 26, "{}", geracoes.len());
+    ensure!(geracoes.iter().all(|g| !g.nomes.is_empty()));
+    let geram: Vec<_> = geracoes.iter().filter(|g| g.clubes > 0).collect();
+    ensure!(geram.len() == 9, "{}", geram.len());
     ensure!(
-        geracoes
+        geram
             .iter()
-            .all(|g| g.clubes == 0 && !g.nomes.is_empty())
+            .all(|g| g.confederacao == uaifoot_pack::schema::Confederation::Conmebol)
     );
     let def = |id: &str| pack.competicoes.get(id).with_context(|| id.to_owned());
     ensure!(def("copa-do-mundo-2026")?.fases[0].clubes() == 8);
@@ -1232,8 +1238,10 @@ fn competicoes_de_selecoes_no_pack() -> Result<()> {
             .iter()
             .any(|j| j.year == 2026)
     );
-    // sem clubes gerados, a Libertadores segue com as vagas da liga
-    ensure!(def("libertadores")?.fases.len() == 2);
+    // frente LB: o Brasil so enche 1 vaga, e os outros paises da Conmebol
+    // (sem clubes na base) geram o resto dos 8 grupos de 4
+    let lib = def("libertadores")?;
+    ensure!(lib.fases.first().map(|f| f.clubes()) == Some(32));
     Ok(())
 }
 

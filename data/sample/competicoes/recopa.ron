@@ -11,13 +11,13 @@
     renovacao: Some(Combined([
         FromOutcome(
             comp_id: "libertadores",
-            stage_idx: 2,
+            stage_idx: 7,
             from_rank: 1,
             to_rank: 1,
         ),
         FromOutcome(
             comp_id: "sul-americana",
-            stage_idx: 1,
+            stage_idx: 5,
             from_rank: 1,
             to_rank: 1,
         ),

@@ -22,7 +22,7 @@
             entrada: Combined([
                 FromOutcome(
                     comp_id: "libertadores",
-                    stage_idx: 2,
+                    stage_idx: 7,
                     from_rank: 1,
                     to_rank: 2,
                 ),

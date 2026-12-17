@@ -775,3 +775,44 @@ fn ordenar_topologico_acusa_a_mesma_fase_presa_num_ciclo() {
         Err(("a", 1))
     );
 }
+
+/// Frente LB: duas fases que recebem faixas sem posicao em comum da mesma
+/// classificacao (as oitavas da Libertadores com os 2 primeiros dos grupos e
+/// os playoffs da Sul-Americana com os 3os) dividem a data; com faixas que se
+/// tocam, a segunda fica sem lugar.
+#[test]
+fn faixas_disjuntas_da_mesma_origem_dividem_a_data() -> TestResult {
+    let semana = janela(dia(1, 1), dia(2, 28), PreferredWeekday::Any);
+    let mut grupos = competicao("lib", clubes(0, 4), Turnos::Unico, semana);
+    grupos.fases = vec![liga(EntrySource::Fixed(4), Turnos::Unico, vec![dia(1, 5)])];
+    let da_lib = |id: &str, de: u16, ate: u16| {
+        let mut c = competicao(id, Vec::new(), Turnos::Unico, semana);
+        c.fases = vec![liga(
+            EntrySource::FromOutcome {
+                comp_id: "lib".to_owned(),
+                stage_idx: 0,
+                from_rank: de,
+                to_rank: ate,
+            },
+            Turnos::Unico,
+            vec![dia(1, 10)],
+        )];
+        c
+    };
+    let calendario = Calendario {
+        competicoes: vec!["lib".to_owned(), "oitavas".to_owned(), "sula".to_owned()],
+        ..Calendario::default()
+    };
+    let defs = [
+        grupos.clone(),
+        da_lib("oitavas", 1, 2),
+        da_lib("sula", 3, 4),
+    ];
+    let agenda = montar(&calendario, &defs, 2027)?;
+    assert_eq!(datas(&agenda, "oitavas")?, datas(&agenda, "sula")?);
+    let defs = [grupos, da_lib("oitavas", 1, 2), da_lib("sula", 2, 3)];
+    assert!(
+        matches!(montar(&calendario, &defs, 2027), Err(CalendarError::NoAvailableSlot { competition, .. }) if competition == "sula")
+    );
+    Ok(())
+}

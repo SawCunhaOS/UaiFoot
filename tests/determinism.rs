@@ -2414,8 +2414,9 @@ fn foreign_clubs_have_squads_and_a_reproducible_yearly_ranking() -> TestResult {
     let conmebol = uaifoot_core::rules::Confederation::Conmebol;
     let seed = a.sim_state().opcoes_fixas.seed;
     let ordem = uaifoot_core::classificacao_estrangeira(world, seed, conmebol, 2027)?;
-    // a Sul-Americana pede as vagas 28 a 51 (frente CT: 32 nos grupos)
-    assert_eq!(ordem.len(), 51);
+    // a Sul-Americana pede as vagas 41 a 62 (frente LB: a Libertadores usa
+    // as 40 primeiras nas 3 fases preliminares e nos grupos)
+    assert_eq!(ordem.len(), 62);
     assert!(ordem.iter().all(|c| world.clubes_estrangeiros.contains(c)));
     let b = game()?;
     let de_novo =

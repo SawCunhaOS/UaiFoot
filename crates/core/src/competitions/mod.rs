@@ -284,7 +284,15 @@ fn abrir(
         StageDef::Groups(g) => {
             // `datas` nao e vazia: a primeira foi conferida acima
             let grupos = match datas.first() {
-                Some(&data) => groups::sortear_grupos(world, g, &clubes, data, seed, fase)?,
+                Some(&data) => groups::sortear_grupos(
+                    world,
+                    competicao,
+                    g,
+                    &clubes,
+                    (data, temporada),
+                    seed,
+                    fase,
+                )?,
                 None => return Ok(Vec::new()),
             };
             let rodadas = gerar_rodadas_de_grupos(g, &grupos, &datas, seed, fase)?;

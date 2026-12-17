@@ -688,11 +688,12 @@ fn todas_as_competicoes_do_mundo_aparecem_com_o_pais() -> TestResult {
 }
 
 /// O pack completo importado do Brasfoot (`UAIFOOT_PACK_REAL`) com só o Brasil
-/// ativo: a Libertadores de 32 não some, encolhe para os 4 brasileiros
-/// (semifinal e final) e é jogada até o fim.
+/// ativo. Frente LB: a Libertadores não encolhe mais para os 4 brasileiros;
+/// os outros países da Conmebol geram os clubes que faltam e ela segue com 8
+/// grupos de 4, oitavas, quartas, semifinal e final, jogada até o fim.
 #[test]
 #[ignore = "pack real fora do repo"]
-fn libertadores_encolhe_so_com_o_brasil() -> TestResult {
+fn libertadores_so_com_o_brasil_tem_8_grupos() -> TestResult {
     let pack =
         std::fs::read(std::env::var_os("UAIFOOT_PACK_REAL").ok_or("defina UAIFOOT_PACK_REAL")?)?;
     let recorte = Recorte {
@@ -703,8 +704,9 @@ fn libertadores_encolhe_so_com_o_brasil() -> TestResult {
     let mut s = jogo(&pack, &recorte)?;
     let (lib, _) = competicao(&s, "libertadores")?;
     let fases = s.sim_state().world.competicoes.get(lib)?.def.fases.len();
-    assert_eq!(fases, 2);
+    assert_eq!(fases, 5);
     ate(&mut s, 2026, 6, 15)?;
+    confere_conmebol(&s)?;
     let jogos: Vec<_> = s
         .sim_state()
         .world
@@ -713,8 +715,9 @@ fn libertadores_encolhe_so_com_o_brasil() -> TestResult {
         .filter(|(_, f)| f.fase.is_some_and(|f| f.competicao == lib))
         .map(|(_, f)| f.resultado.is_some())
         .collect();
-    // semifinal em ida e volta e a final
-    assert_eq!(jogos.len(), 5, "{jogos:?}");
+    // 8 grupos de 4 em turno e returno (96), oitavas, quartas e semifinal
+    // em ida e volta (28) e a final
+    assert_eq!(jogos.len(), 96 + 28 + 1, "{jogos:?}");
     assert!(jogos.iter().all(|&jogado| jogado));
     Ok(())
 }
@@ -1022,37 +1025,43 @@ fn agenda_em_cache_e_a_remontada_em_todo_dia() -> TestResult {
     Ok(())
 }
 
-/// Frente SD: o `brasfoot-bra` (`UAIFOOT_PACK_BRA`, `data-builder brasfoot
-/// --countries BRA`) poe clubes reais da base nas vagas estrangeiras da
-/// Libertadores e da Sul-Americana, e o sorteio dos grupos nao junta dois do
-/// mesmo pais quando o pais tem ate um clube por grupo. As duas sao jogadas
-/// ate o fim em 2026.
-#[test]
-#[ignore = "pack real fora do repo"]
-fn continentais_do_brasfoot_bra_tem_clubes_reais() -> TestResult {
-    let pack =
-        std::fs::read(std::env::var_os("UAIFOOT_PACK_BRA").ok_or("defina UAIFOOT_PACK_BRA")?)?;
-    let mut s = jogo(&pack, &Recorte::default())?;
-    ate(&mut s, 2026, 12, 31)?;
+/// Frente LB: a Libertadores e a Sul-Americana jogadas ate o fim seguem o
+/// regulamento: 8 grupos de 4 sem dois do mesmo pais quando o pais tem ate
+/// um clube por grupo, os 3os da Libertadores nos playoffs da Sul-Americana
+/// contra os 2os dela, oitavas, quartas e semifinal em ida e volta e a final
+/// em jogo unico. Com `--nocapture`, imprime os grupos e o mata-mata.
+// o relatorio dos grupos e do mata-mata vai ao stderr, como no teste de
+// desempenho acima
+#[allow(clippy::print_stderr)]
+fn confere_conmebol(s: &GameSession) -> TestResult {
     let w = &s.sim_state().world;
+    let nome = |c: uaifoot_engine::ClubId| -> String {
+        w.clubes
+            .get(c)
+            .ok()
+            .and_then(|k| w.nomes.get(k.nome).ok())
+            .unwrap_or("?")
+            .to_owned()
+    };
+    let mut grupos_da_lib = Vec::new();
     for id in ["libertadores", "sul-americana"] {
-        let (jogos, feitos) = jogados(&s, id)?;
+        let (jogos, feitos) = jogados(s, id)?;
         assert!(
             jogos > 0 && jogos == feitos,
             "{id}: {jogos} jogos, {feitos} feitos"
         );
-        let (competicao, _) = competicao(&s, id)?;
-        let fase = uaifoot_engine::FaseId {
-            competicao,
-            fase: 0,
-        };
-        let liga = w.ligas.get(&fase).ok_or("sem grupos")?;
+        let (competicao, _) = competicao(s, id)?;
+        let def = &w.competicoes.get(competicao)?.def;
+        let fase = |fase| uaifoot_engine::FaseId { competicao, fase };
+        let liga = w.ligas.get(&fase(0)).ok_or("sem grupos")?;
         assert_eq!(liga.grupos.len(), 8, "{id}");
+        assert!(liga.grupos.iter().all(|g| g.len() == 4), "{id}");
         let mut por_pais = std::collections::BTreeMap::new();
         for &c in &liga.clubes {
             *por_pais.entry(w.clubes.get(c)?.pais).or_insert(0usize) += 1;
         }
-        for grupo in &liga.grupos {
+        eprintln!("== {id}");
+        for (k, grupo) in liga.grupos.iter().enumerate() {
             let mut no_grupo = std::collections::BTreeMap::new();
             for &c in grupo {
                 let pais = w.clubes.get(c)?.pais;
@@ -1062,7 +1071,72 @@ fn continentais_do_brasfoot_bra_tem_clubes_reais() -> TestResult {
                 let teto = por_pais.get(&pais).copied().unwrap_or(0).div_ceil(8);
                 assert!(n <= teto, "{id}: {n} do mesmo pais num grupo");
             }
+            let nomes: Vec<String> = grupo.iter().map(|&c| nome(c)).collect();
+            eprintln!("grupo {}: {}", char::from(b'A' + k as u8), nomes.join(", "));
         }
+        // o mata-mata: cada fase depois dos grupos, com os confrontos
+        for k in 1..def.fases.len() {
+            let f = u16::try_from(k)?;
+            let chave = w.chaves.get(&fase(f)).ok_or("sem chave")?;
+            let jogos_por_confronto = def.fases[k]
+                .eliminatoria()
+                .map_or(0, |(e, _)| e.jogos.jogos());
+            let final_ = k == def.fases.len() - 1;
+            assert_eq!(
+                jogos_por_confronto,
+                if final_ { 1 } else { 2 },
+                "{id} fase {k}"
+            );
+            let rodada = chave.rodadas.first().ok_or("sem rodada")?;
+            let confrontos: Vec<String> = rodada
+                .iter()
+                .map(|c| {
+                    let [a, b] = c.clubes;
+                    let v = c.vencedor.map(nome).unwrap_or_default();
+                    format!("{} x {} ({v})", nome(a), nome(b))
+                })
+                .collect();
+            eprintln!(
+                "fase {k} ({} clubes): {}",
+                chave.clubes.len(),
+                confrontos.join("; ")
+            );
+        }
+        if id == "libertadores" {
+            grupos_da_lib = liga.grupos.clone();
+        } else {
+            // os 8 3os dos grupos da Libertadores estao nos playoffs
+            let playoffs = &w.chaves.get(&fase(1)).ok_or("sem playoffs")?.clubes;
+            let terceiros = playoffs
+                .iter()
+                .filter(|c| grupos_da_lib.iter().any(|g| g.contains(c)))
+                .count();
+            assert_eq!((playoffs.len(), terceiros), (16, 8));
+        }
+    }
+    Ok(())
+}
+
+/// Frente SD: o `brasfoot-bra` (`UAIFOOT_PACK_BRA`, `data-builder brasfoot
+/// --countries BRA`) poe clubes reais da base nas vagas estrangeiras da
+/// Libertadores e da Sul-Americana; as duas seguem o regulamento
+/// ([`confere_conmebol`]) e sao jogadas ate o fim em 2026.
+#[test]
+#[ignore = "pack real fora do repo"]
+fn continentais_do_brasfoot_bra_tem_clubes_reais() -> TestResult {
+    let pack =
+        std::fs::read(std::env::var_os("UAIFOOT_PACK_BRA").ok_or("defina UAIFOOT_PACK_BRA")?)?;
+    let mut s = jogo(&pack, &Recorte::default())?;
+    ate(&mut s, 2026, 12, 31)?;
+    confere_conmebol(&s)?;
+    let w = &s.sim_state().world;
+    for id in ["libertadores", "sul-americana"] {
+        let (competicao, _) = competicao(&s, id)?;
+        let fase = uaifoot_engine::FaseId {
+            competicao,
+            fase: 0,
+        };
+        let liga = w.ligas.get(&fase).ok_or("sem grupos")?;
         // os estrangeiros sao os clubes reais da base, nenhum gerado
         let estrangeiros: Vec<&str> = liga
             .clubes
@@ -1076,5 +1150,20 @@ fn continentais_do_brasfoot_bra_tem_clubes_reais() -> TestResult {
             "{id}: {estrangeiros:?}"
         );
     }
+    um_jogo_por_dia(&s)
+}
+
+/// Frente LB: o pack dos dados reais (`UAIFOOT_PACK_REAIS`, `data-builder
+/// build --paises BRA`) so tem o Brasil; a Libertadores era um mata-mata de
+/// 4 e agora tem 8 grupos de 4 com os gerados dos outros paises da Conmebol.
+#[test]
+#[ignore = "pack real fora do repo"]
+fn continentais_dos_dados_reais_tem_8_grupos() -> TestResult {
+    let pack =
+        std::fs::read(std::env::var_os("UAIFOOT_PACK_REAIS").ok_or("defina UAIFOOT_PACK_REAIS")?)?;
+    let mut s = jogo(&pack, &Recorte::default())?;
+    let ano = i32::from(s.sim_state().world.season);
+    ate(&mut s, ano, 12, 20)?;
+    confere_conmebol(&s)?;
     um_jogo_por_dia(&s)
 }

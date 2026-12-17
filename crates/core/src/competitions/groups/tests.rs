@@ -787,3 +787,99 @@ fn fr59_potes_poem_um_de_cada_pote_em_cada_grupo() -> R {
     ));
     Ok(())
 }
+
+/// Frente LB: 32 clubes de uma Libertadores, os 4 ultimos vindos da fase
+/// anterior da propria competicao (`lib`, fase 2).
+fn libertadores_de_32() -> (CompetitionDef, GroupsDef) {
+    let mut def = grupos(32, 8, Turnos::TurnoEReturno, Pairing::IntraGroup, None);
+    def.restricao.regional = false;
+    def.liga.entrada = EntrySource::Combined(vec![
+        EntrySource::ContinentalQualifiers {
+            from_pos: 1,
+            to_pos: 28,
+        },
+        EntrySource::FromOutcome {
+            comp_id: "lib".to_owned(),
+            stage_idx: 2,
+            from_rank: 1,
+            to_rank: 4,
+        },
+    ]);
+    let comp = CompetitionDef {
+        id: "lib".to_owned(),
+        nome: "lib".to_owned(),
+        regras: "padrao".to_owned(),
+        participantes: Vec::new(),
+        estado: None,
+        serie: None,
+        renovacao: None,
+        valid_from: 2027,
+        valid_until: None,
+        var_disponivel: false,
+        var_padrao_ativo: false,
+        impedimento_semiautomatico: false,
+        var_revisa_escanteio: false,
+        window: None,
+        world_cup_pause: false,
+        exclude_continental: false,
+        virada: None,
+        divisao: None,
+        fases: vec![StageDef::Groups(def.clone())],
+    };
+    (comp, def)
+}
+
+/// Frente LB (regulamento da Conmebol): 4 potes de 8, o 1o pelo ranking e os
+/// 4 da fase anterior no ultimo; um clube de cada pote por grupo e nenhum
+/// grupo com dois do mesmo pais, salvo os da fase anterior.
+#[test]
+fn continental_sorteia_por_potes_sem_compatriotas() -> R {
+    let (comp, def) = libertadores_de_32();
+    // 7 brasileiros e 6 argentinos entre os diretos; os 4 da fase anterior
+    // (28 a 31) sao todos brasileiros
+    let c = de_paises(&[7, 6, 4, 4, 3, 2, 1, 1, 4]);
+    let pais: BTreeMap<ClubId, NationId> = c
+        .iter()
+        .filter_map(|c| Some((c.clube, c.pais?)))
+        .map(|(id, p)| {
+            let p = if id.0 >= 28 { NationId(0) } else { p };
+            (id, p)
+        })
+        .collect();
+    let clubes: Vec<ClubId> = c.iter().map(|c| c.clube).collect();
+    // o clube 20 lidera o ranking: pote 1
+    let ranking = [(ClubId(20), 30)];
+    let potes = potes_continentais(&comp, &def, &clubes, &ranking);
+    assert_eq!(potes.len(), 4);
+    assert!(potes.iter().all(|p| p.len() == 8));
+    assert_eq!(potes[0][0], (ClubId(20), false));
+    assert!(potes[3][4..].iter().all(|&(c, livre)| c.0 >= 28 && livre));
+    for seed in 0..50 {
+        let g = grupos_dos_potes(&def, &potes, |c| pais.get(&c).copied(), seed, FASE, data()?);
+        assert_eq!(g.len(), 8);
+        for grupo in &g {
+            assert_eq!(grupo.len(), 4, "seed {seed}");
+            // um de cada pote
+            for (k, pote) in potes.iter().enumerate() {
+                let n = grupo
+                    .iter()
+                    .filter(|c| pote.iter().any(|p| p.0 == **c))
+                    .count();
+                assert_eq!(n, 1, "seed {seed} pote {k}");
+            }
+            let diretos: Vec<NationId> = grupo
+                .iter()
+                .filter(|c| c.0 < 28)
+                .filter_map(|c| pais.get(c).copied())
+                .collect();
+            let unicos: BTreeSet<_> = diretos.iter().collect();
+            assert_eq!(unicos.len(), diretos.len(), "seed {seed}: {grupo:?}");
+        }
+    }
+    let sorteio = |seed| {
+        data().map(|d| grupos_dos_potes(&def, &potes, |c| pais.get(&c).copied(), seed, FASE, d))
+    };
+    assert_eq!(sorteio(3)?, sorteio(3)?);
+    assert_ne!(sorteio(3)?, sorteio(4)?);
+    Ok(())
+}

@@ -28,25 +28,34 @@ const NOME: &str = "sample";
 pub const SEED_PADRAO: u64 = 2027;
 pub const ANO_PADRAO: u16 = 2027;
 /// Classificados continentais do ano-base: os primeiros do ranking, na ordem
-/// Libertadores (5 nos grupos, 2 na previa) e Sul-Americana (8), como a
-/// [`ContinentalSlotRule`] os apura na virada.
-const CONMEBOL: usize = 15;
-/// Datas das continentais: previa (2), grupos (6) e mata-mata (6) da
-/// Libertadores; a Sul-Americana divide as dos grupos e do mata-mata.
-const PREVIA: [(u8, u8); 2] = [(3, 10), (3, 24)];
+/// Libertadores (5 nos grupos, 2 na 2a fase) e Sul-Americana (6), como a
+/// [`ContinentalSlotRule`] os apura na virada (regulamento de 2026,
+/// `Docs/regulamento-libertadores.md`).
+const CONMEBOL: usize = 13;
+/// Frente LB: as 3 fases preliminares da Libertadores, ida e volta cada uma
+/// (1a, 2a e 3a fase), em fevereiro e marco como no calendario da Conmebol,
+/// fora das datas da Recopa (3 e 24/02).
+const PRELIMINARES: [(u8, u8); 6] = [(2, 5), (2, 12), (2, 19), (2, 26), (3, 10), (3, 24)];
 const GRUPOS_CONTINENTAIS: [(u8, u8); 6] = [(4, 7), (4, 28), (5, 6), (5, 20), (5, 27), (6, 3)];
-/// Oitavas, quartas, semifinal e final da Libertadores e da Sul-Americana, em
-/// ida e volta.
-const MATA_MATA_CONTINENTAL: [(u8, u8); 8] = [
-    (7, 22),
-    (7, 29),
-    (8, 12),
-    (8, 19),
-    (9, 16),
-    (9, 23),
-    (10, 21),
-    (10, 28),
-];
+/// Oitavas, quartas e semifinal da Libertadores, em ida e volta. A
+/// Sul-Americana joga os grupos nas mesmas datas, os playoffs nas das oitavas
+/// da Libertadores, as oitavas nas das quartas e as quartas nas da semifinal:
+/// quem esta numa nunca esta na outra (o calendario sabe que os 3os dos
+/// grupos nao sao os 2 primeiros, e os perdedores da 3a fase nao sao os
+/// vencedores).
+const MATA_MATA_CONTINENTAL: [(u8, u8); 6] = [(7, 22), (7, 29), (8, 12), (8, 19), (9, 16), (9, 23)];
+/// A semifinal da Sul-Americana, ida e volta, depois da Data FIFA de outubro.
+const SEMI_SUL_AMERICANA: [(u8, u8); 2] = [(10, 17), (10, 24)];
+/// As finais em jogo unico e sede neutra, a da Sul-Americana antes, como em
+/// 2026 (21 e 28/11), mas antes do Super Mundial de 18/11 e fora da Data FIFA
+/// de novembro.
+const FINAL_SUL_AMERICANA: (u8, u8) = (10, 31);
+const FINAL_LIBERTADORES: (u8, u8) = (11, 14);
+/// O indice da fase da final da Libertadores (3 preliminares, grupos,
+/// oitavas, quartas, semifinal, final) e da Sul-Americana (grupos, playoffs,
+/// oitavas, quartas, semifinal, final).
+const FASE_FINAL_LIBERTADORES: u8 = 7;
+const FASE_FINAL_SUL_AMERICANA: u8 = 5;
 /// As pastas que o gerador possui na saida.
 const PASTAS: [&str; 5] = ["clubes", "competicoes", "estadios", "regras", "selecoes"];
 
@@ -407,10 +416,12 @@ fn calendario(competicoes: &[CompetitionDef], ids: &[String], ano: u16) -> Calen
         virada: Some(dia(12, 31)),
         ranking_cbf: ids.to_vec(),
         conmebol: ids.iter().take(CONMEBOL).cloned().collect(),
-        continental_reserve: PREVIA
+        continental_reserve: PRELIMINARES
             .iter()
             .chain(&GRUPOS_CONTINENTAIS)
             .chain(&MATA_MATA_CONTINENTAL)
+            .chain(&SEMI_SUL_AMERICANA)
+            .chain(&[FINAL_SUL_AMERICANA, FINAL_LIBERTADORES])
             .map(|&(m, d)| dia(m, d))
             .collect(),
         // janelas de amistosos; as datas das eliminatorias ficam fora delas
@@ -435,13 +446,16 @@ fn calendario(competicoes: &[CompetitionDef], ids: &[String], ano: u16) -> Calen
         continental: Some(ContinentalSlotRule {
             liga: "serie-a".to_owned(),
             fase: 0,
+            // regulamento de 2026: o campeao da Copa do Brasil e os 4
+            // primeiros da liga nos grupos, os 2 seguintes na 2a fase e 6 na
+            // Sul-Americana
             libertadores_grupos: 4,
-            libertadores_previa: 1,
-            sul_americana: 8,
+            libertadores_previa: 2,
+            sul_americana: 6,
             copas: vec![ContinentalCup {
                 comp_id: "copa-do-brasil".to_owned(),
                 grupos: 1,
-                previa: 1,
+                previa: 0,
             }],
             reputacao_libertadores: 200,
             reputacao_sul_americana: 100,
@@ -808,6 +822,86 @@ pub(crate) fn copa_continental_das_posicoes(
     definicao(id, nome, ano, &[], fases)
 }
 
+/// Frente LB: a Libertadores (`lib` `None`) ou a Sul-Americana ligada a
+/// Libertadores `lib` do gerador do Brasfoot, pelo regulamento de 2026 sem as
+/// fases preliminares (a base so traz as posicoes de cada liga, nao as vagas
+/// por pais): 32 clubes das posicoes `posicoes` das ligas de elite em 8
+/// grupos de 4, em fevereiro e marco. Na Libertadores os 2 primeiros vao as
+/// oitavas e o 3o aos playoffs da Sul-Americana; na Sul-Americana o 1o vai
+/// as oitavas e o 2o aos playoffs contra os 3os da Libertadores, nas datas
+/// das oitavas dela. Oitavas, quartas e semifinal em ida e volta e final
+/// unica na `sede` neutra (a da Sul-Americana uma semana antes).
+pub(crate) fn copa_conmebol(
+    id: &str,
+    nome: &str,
+    posicoes: (u16, u16),
+    lib: Option<&str>,
+    ano: u16,
+    sede: HomeRule,
+) -> CompetitionDef {
+    let entrada = classificados(Confederation::Conmebol, posicoes, 1, 32);
+    // oitavas, quartas e semifinal da Libertadores (ida e volta)
+    let lib_datas: Vec<(u8, u8)> = MATA_MATA_CAMPEOES[1..]
+        .iter()
+        .rev()
+        .flat_map(|d| d.iter().copied())
+        .collect();
+    let fases = match lib {
+        None => {
+            let mut fases = vec![grupos_conmebol(
+                entrada,
+                &GRUPOS_CAMPEOES,
+                &[
+                    (1, 2, "Oitavas de final", ZoneKind::Qualification),
+                    (3, 3, "Playoffs da Sul-Americana", ZoneKind::Qualification),
+                ],
+            )];
+            fases.extend(mata_mata_conmebol(
+                id,
+                1,
+                de(id, 0, 1, 16),
+                &lib_datas,
+                MATA_MATA_CAMPEOES[0].first().copied(),
+                sede,
+            ));
+            fases
+        }
+        Some(lib) => {
+            let mut fases = vec![
+                // nos dias dos grupos da Libertadores: as entradas das duas
+                // (posicoes diferentes das ligas) nunca se cruzam
+                grupos_conmebol(
+                    entrada,
+                    &GRUPOS_CAMPEOES,
+                    &[
+                        (1, 1, "Oitavas de final", ZoneKind::Qualification),
+                        (2, 2, "Playoffs", ZoneKind::Qualification),
+                    ],
+                ),
+                playoffs_sul_americana(id, lib, 0, &lib_datas[..2]),
+            ];
+            // as oitavas e as quartas nas datas das quartas e da semifinal
+            // da Libertadores, a semifinal em maio
+            let mut datas_ = lib_datas[2..].to_vec();
+            datas_.extend(SEMI_SUL_AMERICANA_CAMPEOES);
+            fases.extend(mata_mata_conmebol(
+                id,
+                2,
+                EntrySource::Combined(vec![de(id, 0, 1, 8), de(id, 1, 1, 8)]),
+                &datas_,
+                Some(FINAL_SUL_AMERICANA_CAMPEOES),
+                sede,
+            ));
+            fases
+        }
+    };
+    definicao(id, nome, ano, &[], fases)
+}
+
+/// A semifinal e a final da Sul-Americana de [`copa_conmebol`].
+const SEMI_SUL_AMERICANA_CAMPEOES: [(u8, u8); 2] = [(5, 11), (5, 18)];
+const FINAL_SUL_AMERICANA_CAMPEOES: (u8, u8) = (5, 22);
+
 /// Story 20.1: as continentais das outras confederacoes, no ano civil e em
 /// datas de meio de semana fora das da Libertadores. A Uefa tem a Liga dos
 /// Campeoes (32 clubes: os 4 primeiros de cada liga ativa, pela ordem do
@@ -858,71 +952,203 @@ fn campeoes_das_finais() -> impl Iterator<Item = EntrySource> {
         .map(|(_, id, ..)| de(id, 0, 1, 1))
 }
 
-/// Previa de 4 (2 brasileiros), 8 grupos de 4 como no formato real (frente
-/// CT: 5 brasileiros, 25 estrangeiros e os 2 da previa; os estrangeiros sao os
-/// 3 primeiros das ligas ativas da Conmebol e, nas vagas que sobram, os
-/// gerados) e mata-mata de 16 em ida e volta ate o campeao.
+/// Frente LB: os desempates da fase de grupos da Conmebol (regulamento de
+/// 2026, art. 2.4.2): pontos; confronto direto (pontos, saldo e gols entre os
+/// empatados); saldo; gols; menos vermelhos; menos amarelos; sorteio. Sem gol
+/// fora de casa e sem ranking da Conmebol.
+pub(crate) fn desempates_conmebol(liga: &mut LeagueDef) {
+    use Tiebreaker::{
+        DrawLot, FewestRedCards, FewestYellowCards, GoalDiff, GoalsFor, HeadToHead, Points,
+    };
+    liga.desempates = vec![
+        Points,
+        HeadToHead,
+        GoalDiff,
+        GoalsFor,
+        FewestRedCards,
+        FewestYellowCards,
+        DrawLot,
+    ];
+}
+
+/// Frente LB: a fase de grupos das continentais da Conmebol: 32 clubes em 8
+/// grupos de 4, turno e returno; os 2 primeiros vao as oitavas (ou aos
+/// playoffs, na Sul-Americana) e, com `terceiro`, o 3o vai a ela.
+pub(crate) fn grupos_conmebol(
+    entrada: EntrySource,
+    datas_: &[(u8, u8)],
+    zonas: &[(u16, u16, &str, ZoneKind)],
+) -> StageDef {
+    let mut tabela = liga(entrada, Turnos::TurnoEReturno, zonas);
+    desempates_conmebol(&mut tabela);
+    tabela.datas = datas(datas_);
+    grupos(8, tabela, Pairing::IntraGroup)
+}
+
+/// Frente LB: o mata-mata das continentais da Conmebol a partir das
+/// `oitavas` (16 clubes, os de melhor campanha primeiro): oitavas com o
+/// melhor de cada confronto vindo da metade de cima (o 1o do grupo pega um
+/// 2o, ou o vencedor do playoff na Sul-Americana) e mandando a volta;
+/// quartas e semifinal em ida e volta pela chave, com a volta na casa da
+/// melhor campanha; final em jogo unico na `sede` neutra. Empate no agregado
+/// vai direto aos penaltis: nao ha gol fora de casa ([`LegMode`]).
+/// `primeira` e o indice da fase das oitavas; `datas_` traz as 6 datas de
+/// ida e volta e `final_` a da final.
+pub(crate) fn mata_mata_conmebol(
+    id: &str,
+    primeira: u8,
+    oitavas: EntrySource,
+    datas_: &[(u8, u8)],
+    final_: Option<(u8, u8)>,
+    sede: HomeRule,
+) -> Vec<StageDef> {
+    let mut fases = Vec::new();
+    let mut entrada = oitavas;
+    for (k, ida_e_volta) in datas_.chunks(2).enumerate() {
+        let mut c = chave(entrada, LegMode::TwoLegs);
+        if k == 0 {
+            c.sorteio = DrawConstraint::TwoPots;
+        }
+        c.datas = datas(ida_e_volta);
+        fases.push(StageDef::Playoff(c));
+        let n = 8 >> k;
+        let fase = primeira + u8::try_from(k).unwrap_or(0);
+        entrada = de(id, fase, 1, n);
+    }
+    fases.push(StageDef::Final(EliminationDef {
+        entrada,
+        jogos: LegMode::Single,
+        mando: sede,
+        sorteio: DrawConstraint::Open,
+        datas: final_.map(|(m, d)| vec![dia(m, d)]).unwrap_or_default(),
+    }));
+    fases
+}
+
+/// A sede neutra das finais do sample.
+fn sede_neutra() -> HomeRule {
+    HomeRule::NeutralVenue {
+        stadium: SEDE_NEUTRA.to_owned(),
+    }
+}
+
+/// Frente LB, regulamento de 2026 (`Docs/regulamento-libertadores.md`) sem
+/// os campeoes da edicao anterior (o motor nao tem vaga por titulo de outra
+/// temporada): 1a fase com 6 estrangeiros (3 confrontos), 2a fase com os 3
+/// vencedores, 2 brasileiros e 11 estrangeiros (8 confrontos), 3a fase com os
+/// 8 vencedores (4 confrontos; os perdedores vao aos grupos da
+/// Sul-Americana), todas em ida e volta; grupos com 5 brasileiros, 23
+/// estrangeiros e os 4 da 3a fase, 8 grupos de 4 (o 3o vai aos playoffs da
+/// Sul-Americana); oitavas, quartas e semifinal em ida e volta e final unica
+/// em sede neutra. Os estrangeiros sao das ligas ativas da Conmebol e, nas
+/// vagas que sobram, os gerados (classificacao sorteada 1 a 40).
 fn libertadores(ano: u16) -> CompetitionDef {
     let id = "libertadores";
     let conmebol = Confederation::Conmebol;
-    let mut previa = chave(
-        EntrySource::Combined(vec![
-            brasileiros(6, 7),
-            classificados(conmebol, (4, 4), 26, 2),
-        ]),
-        LegMode::TwoLegs,
-    );
-    previa.datas = datas(&PREVIA);
-    let mut tabela = liga(
-        EntrySource::Combined(vec![
-            brasileiros(1, 5),
-            classificados(conmebol, (1, 3), 1, 25),
-            de(id, 0, 1, 2),
-        ]),
-        Turnos::TurnoEReturno,
-        &[(1, 2, "Oitavas de final", ZoneKind::Qualification)],
-    );
-    tabela.datas = datas(&GRUPOS_CONTINENTAIS);
-    let mut mata_mata = chave(de(id, 1, 1, 16), LegMode::TwoLegs);
-    mata_mata.datas = datas(&MATA_MATA_CONTINENTAL);
-    definicao(
+    // 1a e 2a fase: sorteio entre o pote de cima (que manda a volta) e o de
+    // baixo; a 3a cruza os vencedores pela chave
+    let fase = |entrada, datas_: &[(u8, u8)], sorteio| {
+        let mut c = chave(entrada, LegMode::TwoLegs);
+        c.sorteio = sorteio;
+        c.datas = datas(datas_);
+        StageDef::Playoff(c)
+    };
+    let potes = DrawConstraint::TwoPots;
+    let mut fases = vec![
+        fase(
+            classificados(conmebol, (4, 4), 35, 6),
+            &PRELIMINARES[..2],
+            potes,
+        ),
+        fase(
+            EntrySource::Combined(vec![
+                brasileiros(6, 7),
+                classificados(conmebol, (3, 3), 24, 11),
+                de(id, 0, 1, 3),
+            ]),
+            &PRELIMINARES[2..4],
+            potes,
+        ),
+        fase(de(id, 1, 1, 8), &PRELIMINARES[4..], DrawConstraint::Seeded),
+        grupos_conmebol(
+            EntrySource::Combined(vec![
+                brasileiros(1, 5),
+                classificados(conmebol, (1, 2), 1, 23),
+                de(id, 2, 1, 4),
+            ]),
+            &GRUPOS_CONTINENTAIS,
+            &[
+                (1, 2, "Oitavas de final", ZoneKind::Qualification),
+                (3, 3, "Playoffs da Sul-Americana", ZoneKind::Qualification),
+            ],
+        ),
+    ];
+    fases.extend(mata_mata_conmebol(
         id,
-        "Copa Libertadores",
-        ano,
-        &[],
-        vec![
-            StageDef::Playoff(previa),
-            grupos(8, tabela, Pairing::IntraGroup),
-            StageDef::Knockout(mata_mata),
-        ],
-    )
+        4,
+        de(id, 3, 1, 16),
+        &MATA_MATA_CONTINENTAL,
+        Some(FINAL_LIBERTADORES),
+        sede_neutra(),
+    ));
+    definicao(id, "Copa Libertadores", ano, &[], fases)
 }
 
-/// 32 clubes (8 brasileiros e 24 estrangeiros) em 8 grupos de 4 e mata-mata de
-/// 16, nas datas da Libertadores: os classificados das duas nunca se cruzam.
+/// Frente LB, regulamento de 2026 sem a 1a fase (os confrontos entre clubes
+/// do mesmo pais fora do Brasil e da Argentina): grupos com 6 brasileiros, 22
+/// estrangeiros e os 4 perdedores da 3a fase da Libertadores, 8 grupos de 4;
+/// o 1o vai as oitavas e o 2o aos playoffs contra os 3os dos grupos da
+/// Libertadores (o 2o manda a volta); oitavas (1o x vencedor do playoff),
+/// quartas e semifinal em ida e volta e final unica em sede neutra.
 fn sul_americana(ano: u16) -> CompetitionDef {
     let id = "sul-americana";
-    let mut tabela = liga(
+    let mut fases = vec![grupos_conmebol(
         EntrySource::Combined(vec![
-            brasileiros(8, 15),
-            classificados(Confederation::Conmebol, (5, 8), 28, 24),
+            brasileiros(8, 13),
+            classificados(Confederation::Conmebol, (5, 8), 41, 22),
+            de("libertadores", 2, 5, 8),
         ]),
-        Turnos::TurnoEReturno,
-        &[(1, 2, "Oitavas de final", ZoneKind::Qualification)],
-    );
-    tabela.datas = datas(&GRUPOS_CONTINENTAIS);
-    let mut mata_mata = chave(de(id, 0, 1, 16), LegMode::TwoLegs);
-    mata_mata.datas = datas(&MATA_MATA_CONTINENTAL);
-    definicao(
-        id,
-        "Copa Sul-Americana",
-        ano,
-        &[],
-        vec![
-            grupos(8, tabela, Pairing::IntraGroup),
-            StageDef::Knockout(mata_mata),
+        &GRUPOS_CONTINENTAIS,
+        &[
+            (1, 1, "Oitavas de final", ZoneKind::Qualification),
+            (2, 2, "Playoffs", ZoneKind::Qualification),
         ],
-    )
+    )];
+    fases.push(playoffs_sul_americana(
+        id,
+        "libertadores",
+        3,
+        &MATA_MATA_CONTINENTAL[..2],
+    ));
+    let mut datas_ = MATA_MATA_CONTINENTAL[2..].to_vec();
+    datas_.extend(SEMI_SUL_AMERICANA);
+    fases.extend(mata_mata_conmebol(
+        id,
+        2,
+        EntrySource::Combined(vec![de(id, 0, 1, 8), de(id, 1, 1, 8)]),
+        &datas_,
+        Some(FINAL_SUL_AMERICANA),
+        sede_neutra(),
+    ));
+    definicao(id, "Copa Sul-Americana", ano, &[], fases)
+}
+
+/// Frente LB: os playoffs da Sul-Americana `id` (fase 1): os 2os dos grupos
+/// dela contra os 3os dos grupos da Libertadores `lib` (fase `grupos_lib`),
+/// em ida e volta; o 2o da Sul-Americana (que vem antes na entrada) manda a
+/// volta, e o cruzamento e fixo pela campanha (1 x ultimo).
+pub(crate) fn playoffs_sul_americana(
+    id: &str,
+    lib: &str,
+    grupos_lib: u8,
+    datas_: &[(u8, u8)],
+) -> StageDef {
+    let mut c = chave(
+        EntrySource::Combined(vec![de(id, 0, 9, 16), de(lib, grupos_lib, 17, 24)]),
+        LegMode::TwoLegs,
+    );
+    c.datas = datas(datas_);
+    StageDef::Playoff(c)
 }
 
 /// Chave em campo neutro, cruzada pela ordem de entrada.
@@ -954,7 +1180,7 @@ fn mundial(ano: u16) -> CompetitionDef {
     );
     let decisao = neutra(
         EntrySource::Combined(vec![
-            de("libertadores", 2, 1, 1),
+            de("libertadores", FASE_FINAL_LIBERTADORES, 1, 1),
             de(LIGA_DOS_CAMPEOES, FINAL_CAMPEOES, 1, 1),
             de(id, 0, 1, 2),
         ]),
@@ -980,7 +1206,7 @@ fn super_mundial(ano: u16) -> Vec<CompetitionDef> {
             let fases = if joga {
                 let entrada = EntrySource::Combined(
                     [
-                        de("libertadores", 2, 1, 2),
+                        de("libertadores", FASE_FINAL_LIBERTADORES, 1, 2),
                         de(LIGA_DOS_CAMPEOES, FINAL_CAMPEOES, 1, 2),
                         de(LIGA_EUROPA, 0, 1, 1),
                     ]
@@ -1020,8 +1246,8 @@ fn recopa(ids: &[String], ano: u16) -> Result<CompetitionDef, BuilderError> {
         vec![StageDef::Final(decisao)],
     );
     def.renovacao = Some(EntrySource::Combined(vec![
-        de("libertadores", 2, 1, 1),
-        de("sul-americana", 1, 1, 1),
+        de("libertadores", FASE_FINAL_LIBERTADORES, 1, 1),
+        de("sul-americana", FASE_FINAL_SUL_AMERICANA, 1, 1),
     ]));
     Ok(def)
 }

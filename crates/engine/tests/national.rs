@@ -176,9 +176,9 @@ fn destino(world: &World, t: u16) -> Result<Destino, Box<dyn Error>> {
     } else {
         lideres
     });
-    // a final e a 4a rodada do mata-mata (oitavas, quartas, semifinal e final)
-    let (_, mut recopa) = rodada(world, ("libertadores", 2), t, 3)?;
-    recopa.extend(rodada(world, ("sul-americana", 1), t, 3)?.1);
+    // frente LB: a final e a ultima fase, em jogo unico
+    let (_, mut recopa) = rodada(world, ("libertadores", 7), t, 0)?;
+    recopa.extend(rodada(world, ("sul-americana", 5), t, 0)?.1);
     Ok(Destino {
         divisoes: [("serie-a", a), ("serie-b", b), ("serie-c", c)],
         na_serie_d,
@@ -225,11 +225,15 @@ fn continentais_nas_datas_reservadas(
         }
     }
     // os brasileiros da Libertadores e da Sul-Americana do ano
-    let classificados: BTreeSet<ClubId> = [("libertadores", 1), ("sul-americana", 0)]
-        .iter()
-        .flat_map(|&(s, i)| clubes[&(s.to_owned(), i)].iter().copied())
-        .filter(|c| !world.clubes_estrangeiros.contains(c))
-        .collect();
+    let classificados: BTreeSet<ClubId> = [
+        ("libertadores", 1),
+        ("libertadores", 3),
+        ("sul-americana", 0),
+    ]
+    .iter()
+    .flat_map(|&(s, i)| clubes[&(s.to_owned(), i)].iter().copied())
+    .filter(|c| !world.clubes_estrangeiros.contains(c))
+    .collect();
     for regional in ["copa-do-nordeste", "copa-verde", "copa-sul-sudeste"] {
         let jogaram = &clubes[&(regional.to_owned(), 0)];
         assert!(
@@ -359,26 +363,40 @@ fn the_national_sample_pack_plays_three_seasons() -> TestResult {
             series.len(),
             36 + nacionais(temporada) + continentais(temporada) + LIGAS_PROPRIAS
         );
-        // Libertadores: 2 brasileiros e 2 estrangeiros na previa; nos 8 grupos
-        // de 4 (frente CT), 5 brasileiros diretos, 25 estrangeiros e os 2 da previa
+        // frente LB (regulamento de 2026): 1a fase com 6 estrangeiros, 2a
+        // com 2 brasileiros, 11 estrangeiros e os 3 vencedores, 3a com 8; nos
+        // 8 grupos de 4, 5 brasileiros diretos, 23 estrangeiros e os 4 da 3a
         let estrangeiros = |clubes: &[ClubId]| {
             clubes
                 .iter()
                 .filter(|c| world.clubes_estrangeiros.contains(c))
                 .count()
         };
-        assert_eq!(estrangeiros(de("libertadores", 0)?), 2);
-        let grupos = de("libertadores", 1)?;
-        assert_eq!(grupos.len(), 32);
-        assert!((25..=27).contains(&estrangeiros(grupos)), "{temporada}");
-        assert_eq!(de("libertadores", 2)?.len(), 16);
-        // Sul-Americana: 8 brasileiros e 24 estrangeiros, sem ninguem da Libertadores
+        let lib = |f| de("libertadores", f).map(|c| c.len());
+        assert_eq!(
+            (lib(0)?, lib(1)?, lib(2)?, lib(3)?, lib(4)?),
+            (6, 16, 8, 32, 16)
+        );
+        assert_eq!(estrangeiros(de("libertadores", 0)?), 6);
+        assert_eq!(estrangeiros(de("libertadores", 1)?), 14);
+        let grupos = de("libertadores", 3)?;
+        assert!((23..=27).contains(&estrangeiros(grupos)), "{temporada}");
+        // Sul-Americana: 6 brasileiros, 22 estrangeiros e os 4 perdedores da
+        // 3a fase da Libertadores, sem ninguem dos grupos dela; os 8 3os
+        // desses grupos vao aos playoffs contra os 2os
         let sula = de("sul-americana", 0)?;
-        assert_eq!((sula.len(), estrangeiros(sula)), (32, 24));
+        assert_eq!(sula.len(), 32);
+        assert!((22..=26).contains(&estrangeiros(sula)), "{temporada}");
         assert!(sula.iter().all(|c| !grupos.contains(c)), "{temporada}");
+        let terceira = de("libertadores", 2)?;
+        assert_eq!(sula.iter().filter(|c| terceira.contains(c)).count(), 4);
+        let playoffs = de("sul-americana", 1)?;
+        assert_eq!(playoffs.len(), 16);
+        assert_eq!(playoffs.iter().filter(|c| grupos.contains(c)).count(), 8);
+        assert_eq!(de("sul-americana", 2)?.len(), 16);
         assert_eq!(de("recopa", 0)?.len(), 2);
         // Mundial: 4 na repescagem e o campeao da Libertadores na chave final
-        let (_, campeao) = rodada(world, ("libertadores", 2), temporada, 3)?;
+        let (_, campeao) = rodada(world, ("libertadores", 7), temporada, 0)?;
         assert_eq!(estrangeiros(de("mundial-de-clubes", 0)?), 4);
         let chave = de("mundial-de-clubes", 1)?;
         assert!(campeao.iter().all(|c| chave.contains(c)), "{temporada}");
