@@ -639,8 +639,8 @@ pub fn convert_to_pack(
     }
 
     // 4a. Story 20.1 (frente M2): uma copa continental por confederacao com
-    // ligas de elite no pack, do tamanho que as vagas delas enchem (16, 8, 4
-    // ou 2). A base nao gera clubes (a `geracao` das selecoes tem `clubes` 0), entao
+    // ligas de elite no pack, do tamanho que as vagas delas enchem (32, 16,
+    // 8, 4 ou 2; frente CT: com 32, 8 grupos de 4 como no formato real). A base nao gera clubes (a `geracao` das selecoes tem `clubes` 0), entao
     // todos vem das ligas. Antes das ligas no calendario, como no pack de
     // exemplo.
     let mut continentais = Vec::new();
@@ -1252,10 +1252,10 @@ fn vagas_da_liga(clubes: usize, (de, ate): (u16, u16)) -> usize {
         .min(usize::from(ate - de + 1))
 }
 
-/// O tamanho de uma copa continental com `vagas` clubes das ligas (16, 8, 4
-/// ou 2); `None` se nem a final enche.
+/// O tamanho de uma copa continental com `vagas` clubes das ligas (32, 16,
+/// 8, 4 ou 2); `None` se nem a final enche.
 fn tamanho_da_copa(vagas: usize) -> Option<u16> {
-    [16u16, 8, 4, 2]
+    [32u16, 16, 8, 4, 2]
         .into_iter()
         .find(|&n| usize::from(n) <= vagas)
 }

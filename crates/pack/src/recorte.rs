@@ -81,7 +81,7 @@ pub(crate) fn vagas_das_ligas<'a>(
 
 /// A continental `def` (primeira fase das [`EntrySource::ConfederationQualifiers`])
 /// so com as `vagas` que as ligas ativas enchem: comeca na primeira fase que
-/// recebe ate `vagas` clubes da anterior (16 -> 8 -> 4 -> 2), com elas vindas
+/// recebe ate `vagas` clubes da anterior (32 -> 16 -> 8 -> 4 -> 2), com elas vindas
 /// das ligas. Devolve quantas fases sairam e a definicao nova; `None` quando
 /// nem a final enche ou o formato nao e o de `copa_continental` do
 /// `data-builder` (cada fase recebe os primeiros da anterior).

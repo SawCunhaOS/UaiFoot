@@ -145,3 +145,62 @@ fn only_an_empty_directory_or_a_previous_sample_is_overwritten() -> TestResult {
     fs::remove_dir_all(&dir)?;
     Ok(())
 }
+
+/// Frente CT: com 32 vagas, a copa continental tem o formato real: 8 grupos de
+/// 4 (os 2 primeiros seguem), oitavas, quartas e semifinal em ida e volta e a
+/// final; com 16, 4 grupos de 4 e quartas, como antes.
+#[test]
+fn copa_continental_de_32_tem_8_grupos_de_4_e_oitavas() {
+    let de_32 = copa_continental(
+        "x",
+        "X",
+        Confederation::Uefa,
+        32,
+        ANO_PADRAO,
+        HomeRule::Draw,
+    );
+    let fases: Vec<(u16, Option<u16>)> = de_32
+        .fases
+        .iter()
+        .map(|f| match f {
+            StageDef::Groups(g) => (f.clubes(), Some(g.grupos)),
+            _ => (f.clubes(), None),
+        })
+        .collect();
+    assert_eq!(
+        fases,
+        [(32, Some(8)), (16, None), (8, None), (4, None), (2, None)]
+    );
+    let de_16 = copa_continental(
+        "x",
+        "X",
+        Confederation::Uefa,
+        16,
+        ANO_PADRAO,
+        HomeRule::Draw,
+    );
+    assert!(matches!(&de_16.fases[0], StageDef::Groups(g) if g.grupos == 4));
+    assert_eq!(de_16.fases[1].clubes(), 8);
+}
+
+/// Frente CT: a Libertadores e a Sul-Americana do sample tem 32 clubes nos
+/// grupos, em 8 grupos de 4, e mata-mata de 16.
+#[test]
+fn libertadores_e_sul_americana_com_32_nos_grupos() -> TestResult {
+    for (def, grupos) in [
+        (libertadores(ANO_PADRAO), 1),
+        (sul_americana(ANO_PADRAO), 0),
+    ] {
+        let StageDef::Groups(g) = &def.fases[grupos] else {
+            return Err(format!("{}: sem grupos", def.id).into());
+        };
+        assert_eq!(
+            (def.fases[grupos].clubes(), g.grupos),
+            (32, 8),
+            "{}",
+            def.id
+        );
+        assert_eq!(def.fases[grupos + 1].clubes(), 16, "{}", def.id);
+    }
+    Ok(())
+}

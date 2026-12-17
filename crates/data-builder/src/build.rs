@@ -35,8 +35,18 @@ const CONMEBOL: usize = 15;
 /// Libertadores; a Sul-Americana divide as dos grupos e do mata-mata.
 const PREVIA: [(u8, u8); 2] = [(3, 10), (3, 24)];
 const GRUPOS_CONTINENTAIS: [(u8, u8); 6] = [(4, 7), (4, 28), (5, 6), (5, 20), (5, 27), (6, 3)];
-const MATA_MATA_CONTINENTAL: [(u8, u8); 6] =
-    [(8, 12), (8, 19), (9, 16), (9, 23), (10, 21), (10, 28)];
+/// Oitavas, quartas, semifinal e final da Libertadores e da Sul-Americana, em
+/// ida e volta.
+const MATA_MATA_CONTINENTAL: [(u8, u8); 8] = [
+    (7, 22),
+    (7, 29),
+    (8, 12),
+    (8, 19),
+    (9, 16),
+    (9, 23),
+    (10, 21),
+    (10, 28),
+];
 /// As pastas que o gerador possui na saida.
 const PASTAS: [&str; 5] = ["clubes", "competicoes", "estadios", "regras", "selecoes"];
 
@@ -689,8 +699,9 @@ fn classificados(
 
 const LIGA_DOS_CAMPEOES: &str = "liga-dos-campeoes";
 const LIGA_EUROPA: &str = "liga-europa";
-/// A fase da final da Liga dos Campeoes (grupos, quartas, semifinal, final).
-const FINAL_CAMPEOES: u8 = 3;
+/// A fase da final da Liga dos Campeoes (grupos, oitavas, quartas, semifinal,
+/// final).
+const FINAL_CAMPEOES: u8 = 4;
 /// As finais dos campeoes das outras confederacoes, com a data.
 const FINAIS_CONTINENTAIS: [(Confederation, &str, &str, (u8, u8)); 3] = [
     (
@@ -717,15 +728,22 @@ const FINAIS_CONTINENTAIS: [(Confederation, &str, &str, (u8, u8)); 3] = [
 /// [`copa_continental`], antes da Data FIFA de março.
 const GRUPOS_CAMPEOES: [(u8, u8); 6] = [(2, 2), (2, 9), (2, 16), (2, 23), (3, 2), (3, 9)];
 /// As datas de cada mata-mata de [`copa_continental`], da final para trás:
-/// final, semifinal e quartas (ida e volta).
-const MATA_MATA_CAMPEOES: [&[(u8, u8)]; 3] = [&[(5, 29)], &[(4, 13), (4, 20)], &[(3, 30), (4, 6)]];
+/// final, semifinal, quartas e oitavas (ida e volta), as oitavas logo depois da
+/// Data FIFA de março.
+const MATA_MATA_CAMPEOES: [&[(u8, u8)]; 4] = [
+    &[(5, 29)],
+    &[(4, 27), (5, 4)],
+    &[(4, 13), (4, 20)],
+    &[(3, 30), (4, 6)],
+];
 
 /// Story 20.1 (frente M2): a copa continental da `confederacao` com `clubes`
-/// vagas (16, 8, 4 ou 2): as 4 primeiras posições de cada liga de elite
+/// vagas (32, 16, 8, 4 ou 2): as 4 primeiras posições de cada liga de elite
 /// ativa dela, pela ordem do coeficiente, e os clubes gerados nas que sobram.
-/// Com 16, 4 grupos em fevereiro e março (os 2 primeiros seguem); depois
-/// quartas e semifinal em ida e volta e a final única em maio, antes do fim
-/// das ligas europeias, com o mando `final_`.
+/// Com 32 ou 16 (frente CT), grupos de 4 como na Libertadores e na Liga dos
+/// Campeões (8 ou 4 grupos) em fevereiro e março, os 2 primeiros seguem;
+/// depois oitavas (com 32), quartas e semifinal em ida e volta e a final
+/// única em maio, antes do fim das ligas europeias, com o mando `final_`.
 pub(crate) fn copa_continental(
     id: &str,
     nome: &str,
@@ -750,15 +768,21 @@ pub(crate) fn copa_continental_das_posicoes(
 ) -> CompetitionDef {
     let mut fases = Vec::new();
     let mut n = clubes;
-    if n == 16 {
+    if n >= 16 {
+        let seguinte = if n == 32 {
+            "Oitavas de final"
+        } else {
+            "Quartas de final"
+        };
         let mut tabela = liga(
-            classificados(confederacao, posicoes, 1, 16),
+            classificados(confederacao, posicoes, 1, n),
             Turnos::TurnoEReturno,
-            &[(1, 2, "Quartas de final", ZoneKind::Qualification)],
+            &[(1, 2, seguinte, ZoneKind::Qualification)],
         );
         tabela.datas = datas(&GRUPOS_CAMPEOES);
-        fases.push(grupos(4, tabela, Pairing::IntraGroup));
-        n = 8;
+        // grupos de 4: os 2 primeiros de cada um seguem
+        fases.push(grupos(n / 4, tabela, Pairing::IntraGroup));
+        n /= 2;
     }
     // da fase anterior, ou das ligas na primeira
     let entrada = |fases: &[StageDef], n: u16| match fases.len() {
@@ -786,9 +810,9 @@ pub(crate) fn copa_continental_das_posicoes(
 
 /// Story 20.1: as continentais das outras confederacoes, no ano civil e em
 /// datas de meio de semana fora das da Libertadores. A Uefa tem a Liga dos
-/// Campeoes (16 clubes: os 4 primeiros de cada liga ativa, pela ordem do
-/// coeficiente; 4 grupos em fevereiro e março, quartas e semifinal em ida e
-/// volta e final em maio, antes do fim das ligas europeias) e a Liga Europa
+/// Campeoes (32 clubes: os 4 primeiros de cada liga ativa, pela ordem do
+/// coeficiente; 8 grupos de 4 em fevereiro e março, oitavas, quartas e
+/// semifinal em ida e volta e final em maio, antes do fim das ligas europeias) e a Liga Europa
 /// (os quintos, final unica); as demais, uma final entre os campeoes. Sem
 /// liga ativa, entram os clubes gerados (o `new_game` gera os que faltam).
 fn continentais_globais(ano: u16) -> Vec<CompetitionDef> {
@@ -798,7 +822,7 @@ fn continentais_globais(ano: u16) -> Vec<CompetitionDef> {
             LIGA_DOS_CAMPEOES,
             "Liga dos Campeões",
             uefa,
-            16,
+            32,
             ano,
             HomeRule::NeutralVenue {
                 stadium: SEDE_NEUTRA.to_owned(),
@@ -809,7 +833,7 @@ fn continentais_globais(ano: u16) -> Vec<CompetitionDef> {
             "Liga Europa",
             ano,
             &[],
-            vec![final_neutra(classificados(uefa, (5, 5), 17, 2), dia(5, 22))],
+            vec![final_neutra(classificados(uefa, (5, 5), 33, 2), dia(5, 22))],
         ),
     ];
     for (confederacao, id, nome, (m, d)) in FINAIS_CONTINENTAIS {
@@ -834,16 +858,17 @@ fn campeoes_das_finais() -> impl Iterator<Item = EntrySource> {
         .map(|(_, id, ..)| de(id, 0, 1, 1))
 }
 
-/// Previa de 4 (2 brasileiros), grupos de 16 (5 brasileiros, 9 estrangeiros e
-/// os 2 da previa; os estrangeiros sao os 3 primeiros das ligas ativas da
-/// Conmebol e, nas vagas que sobram, os gerados) e mata-mata de 8 em ida e volta ate o campeao.
+/// Previa de 4 (2 brasileiros), 8 grupos de 4 como no formato real (frente
+/// CT: 5 brasileiros, 25 estrangeiros e os 2 da previa; os estrangeiros sao os
+/// 3 primeiros das ligas ativas da Conmebol e, nas vagas que sobram, os
+/// gerados) e mata-mata de 16 em ida e volta ate o campeao.
 fn libertadores(ano: u16) -> CompetitionDef {
     let id = "libertadores";
     let conmebol = Confederation::Conmebol;
     let mut previa = chave(
         EntrySource::Combined(vec![
             brasileiros(6, 7),
-            classificados(conmebol, (4, 4), 10, 2),
+            classificados(conmebol, (4, 4), 26, 2),
         ]),
         LegMode::TwoLegs,
     );
@@ -851,14 +876,14 @@ fn libertadores(ano: u16) -> CompetitionDef {
     let mut tabela = liga(
         EntrySource::Combined(vec![
             brasileiros(1, 5),
-            classificados(conmebol, (1, 3), 1, 9),
+            classificados(conmebol, (1, 3), 1, 25),
             de(id, 0, 1, 2),
         ]),
         Turnos::TurnoEReturno,
-        &[(1, 2, "Quartas de final", ZoneKind::Qualification)],
+        &[(1, 2, "Oitavas de final", ZoneKind::Qualification)],
     );
     tabela.datas = datas(&GRUPOS_CONTINENTAIS);
-    let mut mata_mata = chave(de(id, 1, 1, 8), LegMode::TwoLegs);
+    let mut mata_mata = chave(de(id, 1, 1, 16), LegMode::TwoLegs);
     mata_mata.datas = datas(&MATA_MATA_CONTINENTAL);
     definicao(
         id,
@@ -867,26 +892,26 @@ fn libertadores(ano: u16) -> CompetitionDef {
         &[],
         vec![
             StageDef::Playoff(previa),
-            grupos(4, tabela, Pairing::IntraGroup),
+            grupos(8, tabela, Pairing::IntraGroup),
             StageDef::Knockout(mata_mata),
         ],
     )
 }
 
-/// 16 clubes (8 brasileiros e 8 estrangeiros) em 4 grupos e mata-mata de 8, nas
-/// datas da Libertadores: os classificados das duas nunca se cruzam.
+/// 32 clubes (8 brasileiros e 24 estrangeiros) em 8 grupos de 4 e mata-mata de
+/// 16, nas datas da Libertadores: os classificados das duas nunca se cruzam.
 fn sul_americana(ano: u16) -> CompetitionDef {
     let id = "sul-americana";
     let mut tabela = liga(
         EntrySource::Combined(vec![
             brasileiros(8, 15),
-            classificados(Confederation::Conmebol, (5, 8), 12, 8),
+            classificados(Confederation::Conmebol, (5, 8), 28, 24),
         ]),
         Turnos::TurnoEReturno,
-        &[(1, 2, "Quartas de final", ZoneKind::Qualification)],
+        &[(1, 2, "Oitavas de final", ZoneKind::Qualification)],
     );
     tabela.datas = datas(&GRUPOS_CONTINENTAIS);
-    let mut mata_mata = chave(de(id, 0, 1, 8), LegMode::TwoLegs);
+    let mut mata_mata = chave(de(id, 0, 1, 16), LegMode::TwoLegs);
     mata_mata.datas = datas(&MATA_MATA_CONTINENTAL);
     definicao(
         id,
@@ -894,7 +919,7 @@ fn sul_americana(ano: u16) -> CompetitionDef {
         ano,
         &[],
         vec![
-            grupos(4, tabela, Pairing::IntraGroup),
+            grupos(8, tabela, Pairing::IntraGroup),
             StageDef::Knockout(mata_mata),
         ],
     )

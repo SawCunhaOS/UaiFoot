@@ -23,7 +23,7 @@
                 confederacao: Uefa,
                 from_pos: 5,
                 to_pos: 5,
-                from_rank: 17,
+                from_rank: 33,
                 count: 2,
             ),
             jogos: Single,
