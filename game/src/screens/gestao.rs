@@ -505,7 +505,7 @@ pub fn finance(p: P, g: &Game, f: &Fonts) {
     };
     p.spawn(row(12)).with_children(|p| {
         for (t, x, cor) in [
-            (tr!("Saldo em caixa"), v.caixa.0, ui::ACCENT()),
+            (tr!("Saldo§dinheiro"), v.caixa.0, ui::ACCENT()),
             (
                 tr!("Receita (12 meses fechados)"),
                 v.receita_anual.0,
@@ -961,9 +961,7 @@ pub fn sponsor_offers(p: P, g: &Game, f: &Fonts) {
 
 /// O quadrado com as iniciais da marca (prancha 04b), numa cor fixa por marca.
 fn selo_marca(p: P, f: &Fonts, nome: &str, marca: u16) {
-    const CORES: [&str; 6] = [
-        "#7c3aed", "#0891b2", "#ea580c", "#16a34a", "#db2777", "#2563eb",
-    ];
+    const CORES: [&str; 6] = ui::BRAND_COLORS;
     let cor = ui::hex(CORES[usize::from(marca) % CORES.len()]);
     p.spawn((
         Node {

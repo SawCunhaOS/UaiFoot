@@ -1,4 +1,5 @@
-//! FR-55: sons curtos da partida (apito, intervalo, fim, gol e cartão),
+//! FR-55: sons curtos da partida (apito, intervalo, fim, gol a favor, gol do
+//! adversário e cartão),
 //! sintetizados aqui mesmo: nenhum arquivo de áudio no repositório nem no
 //! wasm. No navegador tocam pelo Web Audio; no desktop, por um WAV temporário
 //! entregue ao tocador do sistema (`paplay`/`aplay`, `afplay`, PowerShell),
@@ -10,7 +11,11 @@ pub enum Sfx {
     Apito,
     Intervalo,
     Fim,
+    /// Gol do time do usuário: arpejo que sobe.
     Gol,
+    /// Gol do adversário (item 6 de 16/12/2026): duas notas graves que descem,
+    /// mais curto e mais baixo, para não soar como festa.
+    GolAdversario,
     Cartao,
 }
 
@@ -26,6 +31,7 @@ impl Sfx {
             Self::Intervalo => "intervalo",
             Self::Fim => "fim",
             Self::Gol => "gol",
+            Self::GolAdversario => "gol-adversario",
             Self::Cartao => "cartao",
         }
     }
@@ -43,13 +49,20 @@ impl Sfx {
                 (2_900.0, 0.6),
             ],
             Self::Gol => &[(523.0, 0.12), (659.0, 0.12), (784.0, 0.12), (1_047.0, 0.4)],
+            Self::GolAdversario => &[(392.0, 0.16), (294.0, 0.32)],
             Self::Cartao => &[(440.0, 0.12), (330.0, 0.2)],
         }
     }
 
     /// As amostras em `-1.0..=1.0`, já no `volume` (`0..=100`).
     pub fn amostras(self, volume: u32) -> Vec<f32> {
-        let ganho = volume.min(100) as f32 / 100.0 * 0.5;
+        // o gol do adversario sai a 60% do volume: contido
+        let base = if self == Self::GolAdversario {
+            0.3
+        } else {
+            0.5
+        };
+        let ganho = volume.min(100) as f32 / 100.0 * base;
         let apito = matches!(self, Self::Apito | Self::Intervalo | Self::Fim);
         let mut out = Vec::new();
         for &(hz, dur) in self.notas() {
@@ -204,7 +217,14 @@ mod tests {
 
     #[test]
     fn sons_cabem_no_volume_e_o_wav_tem_cabecalho_certo() {
-        for s in [Sfx::Apito, Sfx::Intervalo, Sfx::Fim, Sfx::Gol, Sfx::Cartao] {
+        for s in [
+            Sfx::Apito,
+            Sfx::Intervalo,
+            Sfx::Fim,
+            Sfx::Gol,
+            Sfx::GolAdversario,
+            Sfx::Cartao,
+        ] {
             let a = s.amostras(100);
             assert!(!a.is_empty() && a.len() < TAXA as usize * 2);
             assert!(a.iter().all(|v| v.abs() <= 0.5));
@@ -213,5 +233,11 @@ mod tests {
             assert_eq!(&w[..4], b"RIFF");
             assert_eq!(w.len(), 44 + a.len() * 2);
         }
+    }
+
+    #[test]
+    fn gol_do_adversario_soa_diferente_do_nosso() {
+        assert_ne!(Sfx::Gol.amostras(100), Sfx::GolAdversario.amostras(100));
+        assert_ne!(Sfx::Gol.nome(), Sfx::GolAdversario.nome());
     }
 }

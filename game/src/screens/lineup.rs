@@ -74,9 +74,8 @@ impl Look {
     }
 }
 
-/// Tinta escura das marcas sobre o gramado (`BG` do prototipo): o campo e
-/// verde nos dois temas.
-const INK: Color = Color::srgb(0.059, 0.082, 0.071);
+/// Tinta escura das marcas sobre o gramado: o campo e verde nos dois temas.
+const INK: Color = ui::INK;
 
 /// A classe de encaixe do titular na vaga: a do aviso do motor, quando ha;
 /// sem aviso, perda ate 10% e `Boa` (o motor so avisa de `Aceitavel` para
@@ -417,7 +416,7 @@ fn token(
     } else {
         (
             kit,
-            if out { ui::DANGER() } else { Color::WHITE },
+            if out { ui::DANGER() } else { ui::ON_PITCH },
             ui::ink_on(kit),
         )
     };
@@ -500,7 +499,7 @@ fn token(
             } else if picked {
                 (ui::ACCENT(), INK)
             } else {
-                (INK.with_alpha(0.85), Color::WHITE)
+                (INK.with_alpha(0.85), ui::ON_PITCH)
             };
             // a etiqueta abraca o nome (ate 80 px, como no prototipo): no
             // campo estreito dois vizinhos nao se cobrem
@@ -567,7 +566,7 @@ fn token(
                     condition_tone(pl.condition)
                 };
                 txt(p, &f.bold, 11.0, cor, cond);
-                txt(p, &f.bold, 11.0, Color::WHITE, strength);
+                txt(p, &f.bold, 11.0, ui::ON_PITCH, strength);
             });
             if let Some((class, loss)) = m.fit {
                 fit_badge(p, f, class, loss);
@@ -727,7 +726,7 @@ mod tests {
                     &Fonts::default(),
                     starters,
                     &grid,
-                    Color::WHITE,
+                    ui::ON_PITCH,
                     look,
                     None,
                     &|_| Action::Noop,

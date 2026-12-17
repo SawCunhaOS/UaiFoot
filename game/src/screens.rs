@@ -38,20 +38,40 @@ fn phone() -> bool {
     PHONE.load(std::sync::atomic::Ordering::Relaxed)
 }
 
+/// Arranjo largo (largura logica >= `WIDE_FROM`): as telas podem abrir uma
+/// coluna a mais (Inicio em 3 colunas, Elenco com a ficha ao lado). Quem
+/// muda e `fit_ui`.
+pub static WIDE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Ver [`WIDE`].
+#[allow(dead_code)]
+pub fn wide() -> bool {
+    WIDE.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+/// Largura maxima do conteudo a direita da barra lateral (fase 3 da secao
+/// 5.2): na janela larga o conteudo para de esticar e fica centrado.
+const CONTENT_MAX_W: f32 = 1440.0;
+
 thread_local! {
     /// Celular: os titulos da ultima tabela, que viram rotulos nos cartoes.
     static HEAD: std::cell::RefCell<Vec<String>> = const { std::cell::RefCell::new(Vec::new()) };
+    /// Linhas desde o ultimo titulo de tabela: as pares ganham a zebra.
+    static ROW_N: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
 }
 
 /// Titulos de uma tabela: uma linha no desktop; no celular nao aparecem e
 /// rotulam cada valor dos cartoes que vem abaixo.
 fn table_head(p: P, f: &Fonts, cols: &[(&str, f32)]) {
+    ROW_N.set(0);
     if phone() {
         HEAD.with(|h| *h.borrow_mut() = cols.iter().map(|c| c.0.to_owned()).collect());
         return;
     }
     let cols: Vec<(String, f32)> = cols.iter().map(|&(a, b)| (a.to_owned(), b)).collect();
     standing_row(p, f, false, &cols, None);
+    // o titulo nao conta: a primeira linha de dados e a 0
+    ROW_N.set(0);
 }
 
 type P<'a, 'b> = &'a mut ChildSpawnerCommands<'b>;
@@ -68,6 +88,11 @@ pub struct Modal;
 /// O conteudo que a roda do mouse rola.
 #[derive(Component)]
 pub struct Scrollable;
+
+/// Uma area [`Scrollable`] que nao guarda a posicao em `Game::scroll` (a
+/// lista da barra lateral): so a area da tela volta onde estava.
+#[derive(Component)]
+pub struct SideScroll;
 
 pub fn build(p: P, g: &Game, f: &Fonts) {
     match g.screen {
@@ -154,10 +179,10 @@ fn toast(p: P, g: &Game, f: &Fonts, msg: &str, error: bool) {
         },
         BackgroundColor(ui::SUBTLE()),
         BorderColor::all(c.with_alpha(0.5)),
-        BoxShadow::new(Color::BLACK.with_alpha(0.35), px(0), px(6), px(0), px(14)),
+        ui::elevation(2),
         GlobalZIndex(40),
         bevy::picking::hover::Hovered::default(),
-        Action::Dismiss,
+        Action::CloseToast,
     ))
     .with_children(|t| {
         t.spawn((
@@ -223,8 +248,9 @@ fn centered<'a>(p: &'a mut ChildSpawnerCommands<'_>) -> EntityCommands<'a> {
     })
 }
 
+/// O titulo da tela (`page_head` do prototipo): o token de titulo, 22 px.
 fn title_mono(p: P, f: &Fonts, s: impl Into<String>) {
-    txt(p, &f.mono, 26.0, ui::TEXT(), s);
+    heading(p, f, s);
 }
 
 fn spaced(gap: u16) -> Node {
@@ -237,10 +263,10 @@ fn spaced(gap: u16) -> Node {
 fn card_node() -> Node {
     Node {
         flex_direction: FlexDirection::Column,
-        padding: UiRect::all(px(18)),
+        padding: UiRect::all(px(14)),
         row_gap: px(10),
         border: UiRect::all(px(1)),
-        border_radius: BorderRadius::all(px(14)),
+        border_radius: BorderRadius::all(px(10)),
         ..default()
     }
 }
@@ -489,6 +515,9 @@ fn shell(p: P, g: &Game, f: &Fonts, body_fn: fn(P, &Game, &Fonts)) {
         sidebar(p, g, f);
         p.spawn(Node {
             flex_grow: 1.0,
+            // sem isto a coluna cresce ate a largura minima do conteudo (uma
+            // tabela larga) e empurra o topo para fora da janela
+            min_width: px(0),
             height: Val::Percent(100.0),
             flex_direction: FlexDirection::Column,
             ..default()
@@ -509,13 +538,23 @@ fn shell(p: P, g: &Game, f: &Fonts, body_fn: fn(P, &Game, &Fonts)) {
                 ScrollPosition(Vec2::new(0.0, g.scroll)),
             ))
             .with_children(|p| {
-                // "Mais" do trilho: o menu inteiro no lugar do conteudo
-                if g.menu {
-                    full_sidebar(p, g, f);
-                } else {
-                    body_fn(p, g, f);
-                }
+                // a coluna do conteudo: ate `CONTENT_MAX_W`, centrada na
+                // janela larga (o resto da largura nao estica as linhas)
+                p.spawn(Node {
+                    width: Val::Percent(100.0),
+                    min_width: px(0),
+                    max_width: px(CONTENT_MAX_W),
+                    align_self: AlignSelf::Center,
+                    flex_grow: 1.0,
+                    flex_shrink: 0.0,
+                    ..col(18)
+                })
+                .with_children(|p| body_fn(p, g, f));
             });
+            // "Mais" do trilho (tela 57): o menu como popover sobre o conteudo
+            if g.menu {
+                more_popover(p, g, f);
+            }
         });
     });
 }
@@ -538,31 +577,24 @@ fn phone_shell(p: P, g: &Game, f: &Fonts, body_fn: fn(P, &Game, &Fonts)) {
                 flex_grow: 1.0,
                 flex_basis: px(0),
                 flex_direction: FlexDirection::Column,
-                padding: UiRect::all(px(if g.menu { 0 } else { 12 })),
+                padding: UiRect::all(px(12)),
                 row_gap: px(14),
                 overflow: Overflow::scroll_y(),
                 ..default()
             },
             ScrollPosition(Vec2::new(0.0, g.scroll)),
         ))
-        .with_children(|p| {
-            if g.menu {
-                sidebar(p, g, f);
-            } else {
-                body_fn(p, g, f);
-            }
-        });
-        if !g.menu {
-            phone_cta(p, g, f);
-        }
+        .with_children(|p| body_fn(p, g, f));
+        phone_cta(p, g, f);
         bottom_bar(p, g, f);
-        if !g.menu {
-            // escondido: so pelos atalhos de teclado
-            p.spawn(Node {
-                display: Display::None,
-                ..default()
-            })
-            .with_children(|p| sidebar(p, g, f));
+        // escondido: so pelos atalhos de teclado
+        p.spawn(Node {
+            display: Display::None,
+            ..default()
+        })
+        .with_children(|p| full_sidebar(p, g, f));
+        if g.menu {
+            more_sheet(p, g, f);
         }
     });
 }
@@ -853,7 +885,8 @@ fn nav(p: P, g: &Game, f: &Fonts, it: &NavItem) {
     };
     p.spawn((
         Node {
-            height: px(30),
+            // prototipo: item de 28 px
+            height: px(28),
             padding: UiRect::axes(px(8), px(0)),
             border: UiRect::left(px(3)),
             border_radius: BorderRadius::all(px(6)),
@@ -950,15 +983,31 @@ fn full_sidebar(p: P, g: &Game, f: &Fonts) {
             let year = c.date().rsplit('/').next().unwrap_or_default().to_owned();
             txt(p, &f.regular, 12.0, ui::MUTED(), trf!("Temporada {}", year));
         });
-        for (name, items) in nav_groups(c) {
-            group(p, f, name);
-            for it in &items {
-                nav(p, g, f, it);
+        // E4/item 22: em janela baixa (1366x768) a lista rola e o
+        // "Salvar"/"Sair ao título" ficam fixos no pe, sempre a vista
+        p.spawn((
+            Scrollable,
+            SideScroll,
+            Node {
+                flex_grow: 1.0,
+                flex_basis: px(0),
+                min_height: px(0),
+                overflow: Overflow::scroll_y(),
+                // a barra de rolagem (6 px) nao cobre as teclas da direita
+                padding: UiRect::right(px(8)),
+                ..col(1)
+            },
+        ))
+        .with_children(|p| {
+            for (name, items) in nav_groups(c) {
+                group(p, f, name);
+                for it in &items {
+                    nav(p, g, f, it);
+                }
             }
-        }
+        });
         p.spawn(Node {
-            flex_grow: 1.0,
-            min_height: px(12),
+            min_height: px(10),
             ..default()
         });
         save_and_quit(p, f, false);
@@ -1042,22 +1091,214 @@ fn save_and_quit(p: P, f: &Fonts, icons_only: bool) {
     });
 }
 
+/// Os itens que o trilho mostra, em grupos (tela 50); o resto fica no "Mais".
+const SHOWN: [&[Screen]; 3] = [
+    &[Screen::Hub, Screen::Offers, Screen::Inbox, Screen::Calendar],
+    &[
+        Screen::Squad,
+        Screen::Tactics,
+        Screen::Matches,
+        Screen::Finance,
+        Screen::Contratacoes,
+    ],
+    &[Screen::Table],
+];
+
+/// O "Mais" aberto no compacto (tela 57): popover ao lado do trilho com as
+/// telas que o trilho nao mostra, cada uma com a tecla; Esc, a propria tecla
+/// ou um clique fora fecham. E uma camada [`Modal`]: o foco e as teclas
+/// ficam nele enquanto aberto.
+fn more_popover(p: P, g: &Game, f: &Fonts) {
+    let Some(c) = &g.career else { return };
+    let rest: Vec<NavItem> = nav_groups(c)
+        .into_iter()
+        .flat_map(|g| g.1)
+        .filter(|it| !SHOWN.iter().any(|grp| grp.contains(&it.screen)))
+        .collect();
+    p.spawn((
+        Node {
+            position_type: PositionType::Absolute,
+            width: Val::Percent(100.0),
+            height: Val::Percent(100.0),
+            ..default()
+        },
+        GlobalZIndex(18),
+        Modal,
+        Action::Menu,
+    ))
+    .with_children(|p| {
+        p.spawn((
+            Node {
+                position_type: PositionType::Absolute,
+                left: px(8),
+                bottom: px(10),
+                width: px(260),
+                padding: UiRect::all(px(8)),
+                border: UiRect::all(px(1)),
+                border_radius: BorderRadius::all(px(10)),
+                ..col(2)
+            },
+            BackgroundColor(ui::ELEVATED()),
+            BorderColor::all(ui::BORDER()),
+            ui::elevation(2),
+            // o clique dentro do popover nao chega ao fundo que fecha
+            Action::Noop,
+        ))
+        .with_children(|p| {
+            p.spawn(Node {
+                padding: UiRect::new(px(4), px(0), px(2), px(6)),
+                ..spaced(8)
+            })
+            .with_children(|p| {
+                txt(p, &f.bold, 11.0, ui::MUTED(), tr!("MAIS TELAS"));
+                p.spawn((
+                    Node::default(),
+                    BackgroundColor(Color::NONE),
+                    ui::BtnStyle {
+                        idle: Color::NONE,
+                        hover: ui::SUBTLE(),
+                    },
+                    bevy::picking::hover::Hovered::default(),
+                    ui::Hotkey(KeyCode::Escape),
+                    Action::Menu,
+                ))
+                .with_children(|p| ui::kbd(p, f, tr!("Esc")));
+            });
+            for it in &rest {
+                nav(p, g, f, it);
+            }
+            p.spawn((
+                Node {
+                    margin: UiRect::top(px(4)),
+                    padding: UiRect::new(px(4), px(0), px(6), px(0)),
+                    border: UiRect::top(px(1)),
+                    ..default()
+                },
+                BorderColor::all(ui::BORDER()),
+            ))
+            .with_children(|p| {
+                p.spawn(row(4)).with_children(|p| {
+                    // as setas so existem na fonte mono
+                    txt(p, &f.mono, 11.0, ui::MUTED(), "↑ ↓");
+                    let t = tr!("escolhe · Enter abre · a letra abre direto");
+                    txt(p, &f.regular, 11.0, ui::MUTED(), t);
+                });
+            });
+        });
+    });
+}
+
+/// O "Mais" aberto no celular (tela 67): folha que sobe de baixo, acima da
+/// barra de navegacao, com as telas que a barra nao mostra em grade de 3.
+fn more_sheet(p: P, g: &Game, f: &Fonts) {
+    let Some(c) = &g.career else { return };
+    const BAR: [Screen; 4] = [Screen::Hub, Screen::Offers, Screen::Inbox, Screen::Squad];
+    let rest: Vec<NavItem> = nav_groups(c)
+        .into_iter()
+        .flat_map(|g| g.1)
+        .filter(|it| !BAR.contains(&it.screen) && it.screen != Screen::Tactics)
+        .collect();
+    p.spawn((
+        Node {
+            position_type: PositionType::Absolute,
+            left: px(0),
+            right: px(0),
+            top: px(0),
+            bottom: px(58),
+            flex_direction: FlexDirection::Column,
+            justify_content: JustifyContent::End,
+            ..default()
+        },
+        BackgroundColor(ui::SCRIM()),
+        GlobalZIndex(18),
+        Modal,
+        Action::Menu,
+    ))
+    .with_children(|p| {
+        p.spawn((
+            Node {
+                width: Val::Percent(100.0),
+                max_height: Val::Percent(85.0),
+                padding: UiRect::new(px(14), px(14), px(8), px(14)),
+                border: UiRect::new(px(1), px(1), px(1), px(0)),
+                border_radius: BorderRadius::top(px(16)),
+                overflow: Overflow::scroll_y(),
+                ..col(10)
+            },
+            BackgroundColor(ui::ELEVATED()),
+            BorderColor::all(ui::BORDER()),
+            ui::elevation(2),
+            Action::Noop,
+        ))
+        .with_children(|p| {
+            p.spawn((
+                Node {
+                    width: px(40),
+                    height: px(4),
+                    align_self: AlignSelf::Center,
+                    border_radius: BorderRadius::all(px(2)),
+                    flex_shrink: 0.0,
+                    ..default()
+                },
+                BackgroundColor(ui::MUTED()),
+            ));
+            p.spawn(spaced(8)).with_children(|p| {
+                txt(p, &f.bold, 15.0, ui::TEXT(), tr!("Mais telas"));
+                txt(
+                    p,
+                    &f.regular,
+                    11.0,
+                    ui::MUTED(),
+                    tr!("toque fora para fechar"),
+                );
+            });
+            p.spawn(Node {
+                flex_wrap: FlexWrap::Wrap,
+                column_gap: px(8),
+                row_gap: px(8),
+                ..default()
+            })
+            .with_children(|p| {
+                for it in &rest {
+                    p.spawn((
+                        Node {
+                            // 3 por linha: (100% - 2 vaos de 8) / 3
+                            width: Val::Percent(31.5),
+                            height: px(74),
+                            flex_direction: FlexDirection::Column,
+                            align_items: AlignItems::Center,
+                            justify_content: JustifyContent::Center,
+                            row_gap: px(8),
+                            border: UiRect::all(px(1)),
+                            border_radius: BorderRadius::all(px(10)),
+                            ..default()
+                        },
+                        BackgroundColor(ui::SURFACE()),
+                        BorderColor::all(ui::BORDER()),
+                        ui::BtnStyle {
+                            idle: ui::SURFACE(),
+                            hover: ui::SUBTLE(),
+                        },
+                        bevy::picking::hover::Hovered::default(),
+                        Action::Go(it.screen),
+                    ))
+                    .with_children(|p| {
+                        ui::icon(p, f, it.icon, ui::TEXT(), 22.0);
+                        // "Treinos & Base" nao cabe no ladrilho: so "Treinos"
+                        let name = it.name.split(" & ").next().unwrap_or(it.name);
+                        txt(p, &f.bold, 12.0, ui::TEXT(), name);
+                    });
+                }
+            });
+        });
+    });
+}
+
 /// O trilho de 60 px da janela estreita (C3, tela 50): os itens mais usados
 /// so com o icone e "Mais" (⋯), que abre o menu inteiro no lugar do
 /// conteudo. O menu completo fica montado e escondido para as teclas.
 fn rail_bar(p: P, g: &Game, f: &Fonts) {
     let Some(c) = &g.career else { return };
-    const SHOWN: [&[Screen]; 3] = [
-        &[Screen::Hub, Screen::Offers, Screen::Inbox, Screen::Calendar],
-        &[
-            Screen::Squad,
-            Screen::Tactics,
-            Screen::Matches,
-            Screen::Finance,
-            Screen::Contratacoes,
-        ],
-        &[Screen::Table],
-    ];
     let all: Vec<NavItem> = nav_groups(c).into_iter().flat_map(|g| g.1).collect();
     p.spawn((
         Node {
@@ -1094,7 +1335,7 @@ fn rail_bar(p: P, g: &Game, f: &Fonts) {
             }
         }
         rail_sep(p);
-        rail_item(p, f, "mais", Action::Menu, false, 0);
+        rail_item(p, f, "mais", Action::Menu, g.menu, 0);
         p.spawn(Node {
             flex_grow: 1.0,
             ..default()
@@ -1318,8 +1559,46 @@ fn primary_actions(p: P, g: &Game, f: &Fonts, c: &Career, with_day: bool) {
             button(p, f, Kind::Secondary, tr!("+1 dia"), Action::StepDay, d);
         }
         let a = Action::ToggleAdvance;
-        button(p, f, Kind::Primary, tr!("Avançar"), a, space);
+        // celular (tela 60): o botao fixo diz ate onde o avanco vai
+        let until = c.home().next_match.as_ref().map(|m| short_date(&m.date));
+        match until.filter(|_| !with_day) {
+            Some(d) => phone_advance(p, f, &trf!("até o jogo · {}", d)),
+            None => button(p, f, Kind::Primary, tr!("Avançar"), a, space),
+        }
     }
+}
+
+/// O Avancar do celular (tela 60): largura cheia, com a sub-linha de ate onde
+/// o avanco vai ("até o jogo · 11/01"). Mesma acao e tecla do botao do topo.
+fn phone_advance(p: P, f: &Fonts, sub: &str) {
+    p.spawn((
+        Node {
+            width: Val::Percent(100.0),
+            padding: UiRect::axes(px(14), px(8)),
+            border_radius: BorderRadius::all(px(10)),
+            ..ui::col(1)
+        },
+        BackgroundColor(ui::ACCENT()),
+        ui::BtnStyle {
+            idle: ui::ACCENT(),
+            hover: ui::ACCENT_HOVER(),
+        },
+        bevy::picking::hover::Hovered::default(),
+        ui::Hotkey(KeyCode::Space),
+        Action::ToggleAdvance,
+    ))
+    .with_children(|p| {
+        p.spawn(Node {
+            align_self: AlignSelf::Center,
+            ..default()
+        })
+        .with_children(|p| txt(p, &f.bold, 16.0, ui::ON_ACCENT(), tr!("Avançar")));
+        p.spawn(Node {
+            align_self: AlignSelf::Center,
+            ..default()
+        })
+        .with_children(|p| txt(p, &f.regular, 12.0, ui::ON_ACCENT(), sub));
+    });
 }
 
 /// Celular (C4): a acao principal num botao fixo de largura cheia, acima da
@@ -1555,7 +1834,7 @@ fn advancing_overlay(p: P, g: &Game, f: &Fonts, a: &crate::Advancing) {
             align_items: AlignItems::Center,
             ..default()
         },
-        BackgroundColor(Color::BLACK.with_alpha(0.65)),
+        BackgroundColor(ui::SCRIM()),
         GlobalZIndex(15),
         Modal,
         Action::Noop,
@@ -1754,7 +2033,7 @@ fn advance_summary(a: &crate::Advancing) -> String {
 
 /// A sombra dos modais (D8: o nivel mais alto de elevacao).
 pub fn modal_shadow() -> BoxShadow {
-    BoxShadow::new(Color::BLACK.with_alpha(0.45), px(0), px(10), px(0), px(30))
+    ui::elevation(3)
 }
 
 /// `(dd/mm, etiqueta, texto)`: seus resultados e os fatos do mundo, do mais novo.
@@ -2029,10 +2308,10 @@ fn continue_card(p: P, f: &Fonts, s: &crate::career::SaveSlot) {
 
 /// Escudo do clube do save; as cores vêm do `.meta`.
 pub fn save_crest(p: P, f: &Fonts, s: &crate::career::SaveSlot, size: f32) {
-    let colors = s
-        .colors
-        .clone()
-        .unwrap_or_else(|| ("#556b5e".into(), "#e8efea".into()));
+    let colors = s.colors.clone().unwrap_or_else(|| {
+        let (a, b) = ui::CLUB_FALLBACK;
+        (a.into(), b.into())
+    });
     // antes de abrir o save nao ha PNGs: o escudo sai pelas cores
     crest(p, f, &s.club, None, &colors, size);
 }
@@ -2932,7 +3211,7 @@ fn help_overlay(p: P, f: &Fonts) {
             align_items: AlignItems::Center,
             ..default()
         },
-        BackgroundColor(Color::BLACK.with_alpha(0.6)),
+        BackgroundColor(ui::SCRIM()),
         GlobalZIndex(20),
         Modal,
         Action::Dismiss,
@@ -3059,7 +3338,7 @@ fn accept_dialog(p: P, g: &Game, f: &Fonts, id: u32) {
             align_items: AlignItems::Center,
             ..default()
         },
-        BackgroundColor(Color::BLACK.with_alpha(0.6)),
+        BackgroundColor(ui::SCRIM()),
         GlobalZIndex(20),
         Modal,
     ))
@@ -3462,16 +3741,24 @@ fn standing_row_l(
     bold: usize,
     link: Option<(usize, Action)>,
 ) {
+    // fase 4: linhas alternadas (zebra) e hover
+    let n = ROW_N.get();
+    ROW_N.set(n + 1);
+    let idle = if me {
+        ui::ACCENT().with_alpha(0.13)
+    } else if phone() {
+        ui::ELEVATED().with_alpha(0.5)
+    } else if n % 2 == 1 {
+        ui::zebra()
+    } else {
+        Color::NONE
+    };
     p.spawn((
         standing_node(),
-        BackgroundColor(if me {
-            ui::ACCENT().with_alpha(0.13)
-        } else if phone() {
-            ui::ELEVATED().with_alpha(0.5)
-        } else {
-            Color::NONE
-        }),
+        BackgroundColor(idle),
         BorderColor::all(zone.unwrap_or(Color::NONE)),
+        ui::RowHover(idle),
+        bevy::picking::hover::Hovered::default(),
     ))
     .with_children(|p| {
         let head = if phone() {
@@ -4069,7 +4356,7 @@ fn player_link(p: P, f: &Fonts, id: u32, name: &str) {
         bevy::picking::hover::Hovered::default(),
         Action::OpenPlayer(id),
     ))
-    .with_children(|p| strong(p, f, name.to_owned()));
+    .with_children(|p| ui::link_label(p, &f.bold, 14.0, name.to_owned()));
 }
 
 fn attr_name(key: &str) -> &str {
@@ -4108,7 +4395,7 @@ fn player_drawer(p: P, g: &Game, f: &Fonts, id: u32) {
             justify_content: JustifyContent::End,
             ..default()
         },
-        BackgroundColor(Color::BLACK.with_alpha(0.5)),
+        BackgroundColor(ui::SCRIM()),
         GlobalZIndex(20),
         Modal,
         Action::Dismiss,
@@ -4281,7 +4568,7 @@ fn compare_overlay(p: P, g: &Game, f: &Fonts, a: u32, b: u32) {
             align_items: AlignItems::Center,
             ..default()
         },
-        BackgroundColor(Color::BLACK.with_alpha(0.6)),
+        BackgroundColor(ui::SCRIM()),
         GlobalZIndex(21),
         Modal,
         Action::Dismiss,
@@ -5939,7 +6226,16 @@ pub fn follow_ball(g: &mut Game) {
         }
         match e.kind.as_str() {
             "golMarcado" | "golContraMarcado" => {
-                crate::audio::tocar(crate::audio::Sfx::Gol, g.prefs.volume);
+                // item 6: o gol a favor festeja; o do adversario tem som proprio,
+                // mais contido (o mesmo lado que o modal do gol usa)
+                let side = side_of(&m, e).unwrap_or(0);
+                let teams = [&m.user_match.home, &m.user_match.away];
+                let som = if teams[side].is_user {
+                    crate::audio::Sfx::Gol
+                } else {
+                    crate::audio::Sfx::GolAdversario
+                };
+                crate::audio::tocar(som, g.prefs.volume);
             }
             "cartaoAmarelo" | "cartaoVermelho" => {
                 crate::audio::tocar(crate::audio::Sfx::Cartao, g.prefs.volume);
@@ -6176,7 +6472,7 @@ fn pitch(p: P, f: &Fonts, g: &Game, m: &MatchLiveDto) {
                     // do time; o amarelo confundia com o cartao
                     let keeper = pt.is_keeper((side, idx));
                     let (bg, ink, ring) = if keeper {
-                        (ui::KEEPER, Color::BLACK, fill)
+                        (ui::KEEPER, ui::INK, fill)
                     } else {
                         (fill, ui::ink_on(fill), edge)
                     };
@@ -6218,8 +6514,8 @@ fn pitch(p: P, f: &Fonts, g: &Game, m: &MatchLiveDto) {
                                     border_radius: BorderRadius::all(px(1)),
                                     ..default()
                                 },
-                                BackgroundColor(Color::srgb(1.0, 0.85, 0.1)),
-                                BorderColor::all(Color::BLACK),
+                                BackgroundColor(ui::CARD_YELLOW),
+                                BorderColor::all(ui::INK),
                             ));
                         }
                     });
@@ -6242,8 +6538,8 @@ fn pitch(p: P, f: &Fonts, g: &Game, m: &MatchLiveDto) {
                 border: UiRect::all(px(2)),
                 ..default()
             },
-            BackgroundColor(Color::WHITE),
-            BorderColor::all(Color::srgb(0.1, 0.1, 0.1)),
+            BackgroundColor(ui::BALL),
+            BorderColor::all(ui::BALL_EDGE),
             GlobalZIndex(2),
         ));
         p.spawn((
@@ -6328,9 +6624,14 @@ fn stats(p: P, f: &Fonts, m: &MatchLiveDto) {
 }
 
 fn ticker_live(p: P, f: &Fonts, m: &MatchLiveDto, n: usize) {
+    // E5: a coluna da direita encolhia o cartao abaixo do texto e a ultima
+    // linha passava por cima da borda e da "Rodada"; agora ele nao encolhe
+    // (a coluna rola) e o que sobrar fica cortado dentro dele
     let node = Node {
         min_height: px(190),
         row_gap: px(6),
+        flex_shrink: 0.0,
+        overflow: Overflow::clip(),
         ..card_node()
     };
     sized_card(p, node).with_children(|p| {
@@ -7113,7 +7414,7 @@ fn overlay<'a>(p: &'a mut ChildSpawnerCommands<'_>) -> EntityCommands<'a> {
             align_items: AlignItems::Center,
             ..default()
         },
-        BackgroundColor(Color::srgba(0.0, 0.0, 0.0, 0.62)),
+        BackgroundColor(ui::SCRIM()),
         GlobalZIndex(5),
         Modal,
     ))
@@ -8108,7 +8409,20 @@ fn about(p: P, g: &Game, f: &Fonts) {
             })
             .with_children(|p| {
                 txt(p, &f.regular, 14.0, ui::MUTED(), k);
-                txt(p, &f.bold, 14.0, ui::TEXT(), v);
+                // E9/item 22: o `pack_id` (hash de 64 letras) quebra em
+                // qualquer letra em vez de vazar pela borda no celular
+                p.spawn((
+                    Node {
+                        min_width: px(0),
+                        flex_shrink: 1.0,
+                        ..default()
+                    },
+                    Text::new(v),
+                    TextFont::from(f.bold.clone())
+                        .with_font_size(FontSize::Px(14.0 * ui::font_pct() as f32 / 100.0)),
+                    TextColor(ui::TEXT()),
+                    TextLayout::linebreak(bevy::text::LineBreak::AnyCharacter),
+                ));
             });
         };
         kv(

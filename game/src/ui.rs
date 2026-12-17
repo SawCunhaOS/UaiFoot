@@ -5,26 +5,37 @@ use bevy::prelude::*;
 
 use crate::Action;
 
-/// Os tokens de cor do tema escuro (o do prototipo) e do claro (NFR-5).
-struct Palette {
-    bg: Color,
-    surface: Color,
-    elevated: Color,
-    subtle: Color,
-    border: Color,
-    text: Color,
-    muted: Color,
-    accent: Color,
-    on_accent: Color,
-    warn: Color,
-    danger: Color,
-    /// Vermelho para texto e chips: o `danger` puro dá 4,3:1 sobre o fundo
-    /// elevado (P7); no claro, o proprio `danger` ja passa.
-    danger_text: Color,
-    info: Color,
+/// Os tokens de cor de um tema. Os nomes seguem os do prototipo
+/// (`gerador/ui.py`): `bg` = BG, `surface` = SURF, `elevated` = SURF2,
+/// `subtle` = SURF3, `border` = BORDER, `accent` = ACC, `warn` = AMBER,
+/// `danger` = RED, `danger_text` = RED_T, `info` = BLUE.
+pub struct Palette {
+    pub bg: Color,
+    pub surface: Color,
+    pub elevated: Color,
+    pub subtle: Color,
+    pub border: Color,
+    pub text: Color,
+    pub muted: Color,
+    pub accent: Color,
+    /// O verde do hover do botao principal (um nivel acima do `accent`).
+    pub accent_hover: Color,
+    pub on_accent: Color,
+    pub warn: Color,
+    pub danger: Color,
+    /// Vermelho para texto e chips: o `danger` puro da 4,3:1 sobre o fundo
+    /// elevado no escuro (P7).
+    pub danger_text: Color,
+    pub info: Color,
+    /// O fundo que escurece a tela atras de um modal.
+    pub scrim: Color,
+    /// A cor das sombras de elevacao (prototipo: preto a 35% no escuro e a
+    /// 10% no claro, "sombras mais leves").
+    pub shadow: Color,
 }
 
-const DARK: Palette = Palette {
+/// Tema escuro, o padrao (decisao 5 da secao 5.0): os tokens de `gerador/ui.py`.
+pub const DARK: Palette = Palette {
     bg: Color::srgb(0.059, 0.082, 0.071),          // #0F1512
     surface: Color::srgb(0.090, 0.125, 0.106),     // #17201B
     elevated: Color::srgb(0.118, 0.165, 0.137),    // #1E2A23
@@ -33,40 +44,64 @@ const DARK: Palette = Palette {
     text: Color::srgb(0.910, 0.937, 0.918),        // #E8EFEA
     muted: Color::srgb(0.624, 0.690, 0.647),       // #9FB0A5
     accent: Color::srgb(0.290, 0.871, 0.502),      // #4ADE80
-    on_accent: Color::srgb(0.024, 0.129, 0.059),   // #06210F
+    accent_hover: Color::srgb(0.45, 0.93, 0.62),   // #73ED9E
+    on_accent: Color::srgb(0.059, 0.082, 0.071),   // BG sobre o verde, como no prototipo
     warn: Color::srgb(0.961, 0.722, 0.255),        // #F5B841
     danger: Color::srgb(0.973, 0.443, 0.443),      // #F87171
     danger_text: Color::srgb(0.988, 0.647, 0.647), // #FCA5A5 (RED_T do prototipo)
     info: Color::srgb(0.576, 0.773, 0.992),        // #93C5FD
+    scrim: Color::srgba(0.0, 0.0, 0.0, 0.6),
+    shadow: Color::srgba(0.0, 0.0, 0.0, 0.35),
 };
 
-/// Tema claro: texto e destaques escurecidos para contraste AA sobre fundo claro.
-const LIGHT: Palette = Palette {
-    bg: Color::srgb(0.949, 0.961, 0.953),       // #F2F5F3
-    surface: Color::srgb(1.0, 1.0, 1.0),        // #FFFFFF
-    elevated: Color::srgb(0.910, 0.933, 0.918), // #E8EEEA
-    subtle: Color::srgb(0.851, 0.886, 0.863),   // #D9E2DC
-    border: Color::srgb(0.792, 0.831, 0.808),   // #CAD4CE
-    text: Color::srgb(0.071, 0.102, 0.082),     // #121A15
-    muted: Color::srgb(0.306, 0.361, 0.329),    // #4E5C54
-    accent: Color::srgb(0.082, 0.502, 0.239),   // #15803D
-    on_accent: Color::srgb(1.0, 1.0, 1.0),
-    warn: Color::srgb(0.706, 0.325, 0.035),   // #B45309
-    danger: Color::srgb(0.725, 0.110, 0.110), // #B91C1C
-    danger_text: Color::srgb(0.725, 0.110, 0.110),
-    info: Color::srgb(0.114, 0.306, 0.847), // #1D4ED8
+/// Tema claro: o `LIGHT` de `gerador/comps.py` (telas 86 a 89e). Verde, ambar
+/// e vermelho escurecem para passar 4,5:1 sobre branco.
+pub const LIGHT: Palette = Palette {
+    bg: Color::srgb(0.953, 0.965, 0.957),           // #F3F6F4
+    surface: Color::srgb(1.0, 1.0, 1.0),            // #FFFFFF
+    elevated: Color::srgb(0.933, 0.953, 0.937),     // #EEF3EF
+    subtle: Color::srgb(0.886, 0.914, 0.894),       // #E2E9E4
+    border: Color::srgb(0.812, 0.851, 0.824),       // #CFD9D2
+    text: Color::srgb(0.078, 0.125, 0.102),         // #14201A
+    muted: Color::srgb(0.337, 0.400, 0.361),        // #56665C
+    accent: Color::srgb(0.082, 0.502, 0.239),       // #15803D
+    accent_hover: Color::srgb(0.086, 0.396, 0.204), // #166534
+    on_accent: Color::srgb(0.953, 0.965, 0.957),    // BG claro sobre o verde
+    warn: Color::srgb(0.706, 0.325, 0.035),         // #B45309
+    danger: Color::srgb(0.863, 0.149, 0.149),       // #DC2626
+    danger_text: Color::srgb(0.725, 0.110, 0.110),  // #B91C1C
+    info: Color::srgb(0.114, 0.306, 0.847),         // #1D4ED8
+    scrim: Color::srgba(0.059, 0.082, 0.071, 0.45),
+    shadow: Color::srgba(0.0, 0.0, 0.0, 0.10),
 };
 
+#[cfg(not(test))]
 static LIGHT_THEME: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+#[cfg(test)]
+thread_local! {
+    /// Nos testes o tema e por thread: cada teste roda na sua, e um teste que
+    /// troca o tema nao muda as cores de outro que roda ao mesmo tempo.
+    static LIGHT_THEME: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
 /// Tamanho da fonte em % (Configuracoes).
 static FONT_PCT: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(100);
 
+/// Troca o tema em tempo de execucao: os tokens passam a devolver as cores do
+/// claro (`true`) ou do escuro. Quem chama marca o `Game` sujo para a tela ser
+/// montada de novo com as cores novas.
 pub fn set_light(on: bool) {
+    #[cfg(not(test))]
     LIGHT_THEME.store(on, std::sync::atomic::Ordering::Relaxed);
+    #[cfg(test)]
+    LIGHT_THEME.set(on);
 }
 
+/// O tema claro esta em uso.
 pub fn is_light() -> bool {
-    LIGHT_THEME.load(std::sync::atomic::Ordering::Relaxed)
+    #[cfg(not(test))]
+    return LIGHT_THEME.load(std::sync::atomic::Ordering::Relaxed);
+    #[cfg(test)]
+    return LIGHT_THEME.get();
 }
 
 pub fn set_font_pct(pct: u32) {
@@ -77,7 +112,8 @@ pub fn font_pct() -> u32 {
     FONT_PCT.load(std::sync::atomic::Ordering::Relaxed)
 }
 
-fn pal() -> &'static Palette {
+/// A paleta do tema em uso.
+pub fn pal() -> &'static Palette {
     if is_light() { &LIGHT } else { &DARK }
 }
 
@@ -101,12 +137,28 @@ token!(
     TEXT => text,
     MUTED => muted,
     ACCENT => accent,
+    ACCENT_HOVER => accent_hover,
     ON_ACCENT => on_accent,
     WARN => warn,
     DANGER => danger,
     DANGER_TEXT => danger_text,
     INFO => info,
+    SCRIM => scrim,
 );
+
+/// Os tres niveis de elevacao (fase 4 da secao 5.2), com a sombra do tema:
+/// 1 = cartao em destaque (proximo jogo, item ativo), 2 = flutuante sobre a
+/// tela (dica, popover, toast, folha), 3 = modal. Nivel 0 nao tem sombra.
+pub fn elevation(level: u8) -> BoxShadow {
+    let (y, blur) = match level {
+        0 => return BoxShadow::default(),
+        1 => (2.0, 6.0),
+        2 => (6.0, 14.0),
+        _ => (10.0, 30.0),
+    };
+    BoxShadow::new(pal().shadow, px(0), px(y), px(0), px(blur))
+}
+
 /// Gramado, faixa clara e linhas do campo (`PITCH`, `STRIPE` e `LINE` de
 /// `gerador/comps.py`): iguais nos dois temas.
 pub const PITCH: Color = Color::srgb(0.165, 0.388, 0.220);
@@ -115,6 +167,27 @@ pub const LINE: Color = Color::srgba(1.0, 1.0, 1.0, 0.35);
 /// Goleiro no campo: cinza-claro (`#d1d5db`, `GK` de `comps.py`) com contorno
 /// duplo na cor do time (P3); o amarelo confundia com o cartao.
 pub const KEEPER: Color = Color::srgb(0.820, 0.835, 0.859);
+/// Tinta escura sobre o gramado, as camisas e o goleiro (`BG` escuro do
+/// prototipo): o campo e verde nos dois temas, entao ela nao muda.
+pub const INK: Color = Color::srgb(0.059, 0.082, 0.071);
+/// Tinta clara sobre o gramado e as camisas escuras.
+pub const ON_PITCH: Color = Color::WHITE;
+/// O cartao amarelo no canto do disco ao vivo.
+pub const CARD_YELLOW: Color = Color::srgb(1.0, 0.85, 0.1);
+/// A bola do campo ao vivo e o contorno dela.
+pub const BALL: Color = Color::WHITE;
+pub const BALL_EDGE: Color = Color::srgb(0.1, 0.1, 0.1);
+/// As cores do escudo de um clube sem cores conhecidas (`#rrggbb`).
+pub const CLUB_FALLBACK: (&str, &str) = ("#556b5e", "#e8efea");
+/// A paleta das cores de clube no editor de packs (dado, nao tema).
+pub const CLUB_PALETTE: [&str; 12] = [
+    "#ffffff", "#111111", "#dc2626", "#ea580c", "#eab308", "#16a34a", "#0d9488", "#2563eb",
+    "#1e3a8a", "#6d28d9", "#db2777", "#78350f",
+];
+/// As cores do selo das marcas de patrocinio (prancha 04b), uma por marca.
+pub const BRAND_COLORS: [&str; 6] = [
+    "#7c3aed", "#0891b2", "#ea580c", "#16a34a", "#db2777", "#2563eb",
+];
 
 #[derive(Resource, Default)]
 pub struct Fonts {
@@ -220,7 +293,7 @@ pub fn edge_on_grass(fill: Color) -> Color {
     if contrast(fill, PITCH) >= MIN_GRAPHIC_CONTRAST {
         ink_on(fill)
     } else {
-        Color::WHITE
+        ON_PITCH
     }
 }
 
@@ -228,9 +301,9 @@ pub fn edge_on_grass(fill: Color) -> Color {
 pub fn ink_on(c: Color) -> Color {
     let s = c.to_srgba();
     if 0.299 * s.red + 0.587 * s.green + 0.114 * s.blue > 0.6 {
-        Color::srgb(0.05, 0.07, 0.06)
+        INK
     } else {
-        Color::WHITE
+        ON_PITCH
     }
 }
 
@@ -257,27 +330,44 @@ pub fn txt(
     ));
 }
 
+/// O texto de um link (fase 5: "links com cara de link"): o [`txt`] com o
+/// sublinhado em `MUTED`, para o nome clicavel nao parecer texto comum.
+pub fn link_label(p: &mut ChildSpawnerCommands, f: &Handle<Font>, size: f32, s: impl Into<String>) {
+    p.spawn((
+        Text::new(s),
+        TextFont::from(f.clone())
+            .with_font_size(FontSize::Px(size.max(MIN_FONT) * font_pct() as f32 / 100.0)),
+        TextColor(TEXT()),
+        bevy::text::Underline,
+        bevy::text::UnderlineColor(MUTED()),
+    ));
+}
+
 /// Menor fonte do layout, em px logicos.
 pub const MIN_FONT: f32 = 12.0;
 
+// Tokens de densidade (E2 de `Docs/revisao-ui-ux-2026-12-16.md`, os tamanhos
+// do prototipo): rotulo 13, corpo 14, titulo 22, sobrelinha 11. O
+// `font_pct` das Configuracoes continua multiplicando todos.
+
 pub fn label(p: &mut ChildSpawnerCommands, fonts: &Fonts, s: impl Into<String>) {
-    txt(p, &fonts.regular, 15.0, MUTED(), s);
+    txt(p, &fonts.regular, 13.0, MUTED(), s);
 }
 
 pub fn body(p: &mut ChildSpawnerCommands, fonts: &Fonts, s: impl Into<String>) {
-    txt(p, &fonts.regular, 17.0, TEXT(), s);
+    txt(p, &fonts.regular, 14.0, TEXT(), s);
 }
 
 pub fn strong(p: &mut ChildSpawnerCommands, fonts: &Fonts, s: impl Into<String>) {
-    txt(p, &fonts.bold, 17.0, TEXT(), s);
+    txt(p, &fonts.bold, 14.0, TEXT(), s);
 }
 
 pub fn heading(p: &mut ChildSpawnerCommands, fonts: &Fonts, s: impl Into<String>) {
-    txt(p, &fonts.display, 26.0, TEXT(), s);
+    txt(p, &fonts.display, 22.0, TEXT(), s);
 }
 
 pub fn overline(p: &mut ChildSpawnerCommands, fonts: &Fonts, s: impl Into<String>) {
-    txt(p, &fonts.bold, 13.0, ACCENT(), s.into().to_uppercase());
+    txt(p, &fonts.bold, 11.0, ACCENT(), s.into().to_uppercase());
 }
 
 /// Botao com acao e, opcional, atalho (mostrado como dica).
@@ -371,7 +461,7 @@ pub fn tip_node(p: &mut ChildSpawnerCommands, fonts: &Fonts, why: &str, detail: 
         },
         BackgroundColor(SUBTLE()),
         BorderColor::all(BORDER()),
-        BoxShadow::new(Color::BLACK.with_alpha(0.35), px(0), px(6), px(0), px(12)),
+        elevation(2),
         GlobalZIndex(30),
         // a dica nao rouba o hover do botao
         Pickable::IGNORE,
@@ -387,7 +477,7 @@ pub fn tip_node(p: &mut ChildSpawnerCommands, fonts: &Fonts, why: &str, detail: 
 /// `(repouso, hover, tinta, borda)` de cada tipo de botao.
 fn kind_colors(kind: Kind) -> (Color, Color, Color, Color) {
     match kind {
-        Kind::Primary | Kind::ChipOn => (ACCENT(), ACCENT_HOVER, ON_ACCENT(), ACCENT()),
+        Kind::Primary | Kind::ChipOn => (ACCENT(), ACCENT_HOVER(), ON_ACCENT(), ACCENT()),
         Kind::Secondary | Kind::Chip => (ELEVATED(), SUBTLE(), TEXT(), BORDER()),
         // prototipo: o fantasma tem a borda `BORDER`
         Kind::Ghost => (Color::NONE, ELEVATED(), MUTED(), BORDER()),
@@ -400,18 +490,16 @@ fn kind_colors(kind: Kind) -> (Color, Color, Color, Color) {
     }
 }
 
-/// O verde do hover do botao principal (um nivel acima do `ACCENT`).
-const ACCENT_HOVER: Color = Color::srgb(0.45, 0.93, 0.62);
-
 fn button_node(kind: Kind) -> Node {
     Node {
+        // prototipo: botao de 34 px de altura e 14 de lado; chip 8x5
         padding: if matches!(kind, Kind::Chip | Kind::ChipOn) {
-            UiRect::axes(px(10), px(7))
+            UiRect::axes(px(8), px(5))
         } else {
-            UiRect::axes(px(18), px(11))
+            UiRect::axes(px(14), px(8))
         },
         border: UiRect::all(px(1)),
-        border_radius: BorderRadius::all(px(10)),
+        border_radius: BorderRadius::all(px(7)),
         justify_content: JustifyContent::Center,
         align_items: AlignItems::Center,
         column_gap: px(10),
@@ -429,9 +517,9 @@ fn button_label(
     hint: Option<&str>,
 ) {
     let size = match kind {
-        Kind::Primary => 18.0,
-        Kind::Chip | Kind::ChipOn => 14.0,
-        _ => 16.0,
+        Kind::Primary => 14.0,
+        Kind::Chip | Kind::ChipOn => 12.0,
+        _ => 13.0,
     };
     // o "⋯" nao existe nas fontes do jogo: tres pontos medios desenham o mesmo
     let text = if text == "⋯" { "···" } else { text };
@@ -562,10 +650,10 @@ pub fn card() -> impl Bundle {
     (
         Node {
             flex_direction: FlexDirection::Column,
-            padding: UiRect::all(px(18)),
+            padding: UiRect::all(px(14)),
             row_gap: px(10),
             border: UiRect::all(px(1)),
-            border_radius: BorderRadius::all(px(14)),
+            border_radius: BorderRadius::all(px(10)),
             ..default()
         },
         BackgroundColor(SURFACE()),
@@ -573,19 +661,29 @@ pub fn card() -> impl Bundle {
     )
 }
 
-/// Linha; no celular quebra em mais linhas em vez de vazar pela direita.
+/// Linha; no celular quebra em mais linhas em vez de vazar pela direita
+/// (item 22: nada cortado). A linha de tabela ou de jogador, que nao pode
+/// partir a etiqueta do nome (E7), usa [`line`].
 pub fn row(gap: u16) -> Node {
     let phone = crate::screens::PHONE.load(std::sync::atomic::Ordering::Relaxed);
     Node {
-        flex_direction: FlexDirection::Row,
-        align_items: AlignItems::Center,
-        column_gap: px(f32::from(gap)),
         flex_wrap: if phone {
             FlexWrap::Wrap
         } else {
             FlexWrap::NoWrap
         },
         row_gap: px(if phone { f32::from(gap) } else { 0.0 }),
+        ..line(gap)
+    }
+}
+
+/// Linha que nunca quebra, em nenhum tamanho (E7): linhas de tabela e de
+/// jogador. O que nao couber precisa encolher (texto) ou rolar.
+pub fn line(gap: u16) -> Node {
+    Node {
+        flex_direction: FlexDirection::Row,
+        align_items: AlignItems::Center,
+        column_gap: px(f32::from(gap)),
         ..default()
     }
 }
@@ -833,6 +931,35 @@ fn pressed_color(idle: Color) -> Color {
     }
 }
 
+/// O fundo das linhas pares de uma tabela (prototipo: `zebra`, branco a 2,5%
+/// sobre o cartao; no claro, o texto escuro na mesma medida). A mistura e
+/// feita aqui, em sRGB, e sai opaca: o Bevy mistura o alfa em espaco linear,
+/// e 3% de branco ali clareava a linha como se fossem ~15%.
+pub fn zebra() -> Color {
+    let (a, b) = (SURFACE().to_srgba(), TEXT().to_srgba());
+    let mix = |x: f32, y: f32| x + (y - x) * 0.035;
+    Color::from(Srgba::rgb(
+        mix(a.red, b.red),
+        mix(a.green, b.green),
+        mix(a.blue, b.blue),
+    ))
+}
+
+/// Linha de tabela com hover (fase 4 da secao 5.2): o fundo sobe para o
+/// `ELEVATED` com o ponteiro em cima e volta ao de repouso, sem cursor de
+/// mao (a linha em si nao e um botao).
+#[derive(Component, Clone, Copy)]
+pub struct RowHover(pub Color);
+
+/// Aplica o hover das [`RowHover`].
+pub fn row_hover(mut q: Query<(Ref<Hovered>, &RowHover, &mut BackgroundColor)>) {
+    for (h, r, mut bg) in &mut q {
+        if h.is_changed() {
+            bg.0 = if h.get() { ELEVATED() } else { r.0 };
+        }
+    }
+}
+
 /// Cursor de mao sobre o que e clicavel (D3); seta no resto e nos desabilitados.
 pub fn hand_cursor(
     mut commands: Commands,
@@ -987,6 +1114,85 @@ pub fn scrollbars(
     }
 }
 
+/// Celular (decisao 7 da secao 5.0, telas 2xx): todo dialogo centrado vira a
+/// folha que sobe de baixo, com a alca no topo, cantos de baixo retos e as
+/// acoes do pe em largura total, a principal em cima. Vale para toda camada
+/// [`crate::screens::Modal`] centrada, sem mexer nas telas; no compacto e no
+/// desktop o dialogo continua modal no centro.
+pub fn phone_sheets(
+    mut commands: Commands,
+    added: Query<(Entity, &Children), Added<crate::screens::Modal>>,
+    mut nodes: Query<&mut Node>,
+    kids: Query<&Children>,
+    buttons: Query<(), With<BtnStyle>>,
+) {
+    if !crate::screens::PHONE.load(std::sync::atomic::Ordering::Relaxed) {
+        return;
+    }
+    for (root, cards) in &added {
+        let Ok(mut n) = nodes.get_mut(root) else {
+            continue;
+        };
+        let centered =
+            n.justify_content == JustifyContent::Center && n.align_items == AlignItems::Center;
+        if !centered {
+            continue;
+        }
+        // o eixo vertical e o cruzado na linha e o principal na coluna
+        if matches!(n.flex_direction, FlexDirection::Column) {
+            n.justify_content = JustifyContent::End;
+        } else {
+            n.align_items = AlignItems::End;
+        }
+        n.padding = UiRect::ZERO;
+        for card in cards.iter() {
+            let Ok(mut c) = nodes.get_mut(card) else {
+                continue;
+            };
+            c.width = Val::Percent(100.0);
+            c.max_width = Val::Percent(100.0);
+            c.margin = UiRect::ZERO;
+            c.border_radius = BorderRadius::top(px(16));
+            let handle = sheet_handle(&mut commands);
+            commands.entity(card).insert_children(0, &[handle]);
+            // o pe com os botoes: em coluna, a acao principal (a ultima) em cima
+            let Some(foot) = kids.get(card).ok().and_then(|k| k.last().copied()) else {
+                continue;
+            };
+            let has_buttons = kids
+                .get(foot)
+                .is_ok_and(|k| k.iter().any(|b| buttons.contains(b)));
+            if let Ok(mut f) = nodes.get_mut(foot)
+                && has_buttons
+                && matches!(f.flex_direction, FlexDirection::Row)
+            {
+                f.flex_direction = FlexDirection::ColumnReverse;
+                f.align_items = AlignItems::Stretch;
+                f.width = Val::Percent(100.0);
+                f.row_gap = px(8);
+            }
+        }
+    }
+}
+
+/// A alca da folha do celular (prototipo: barra de 40x4 no topo).
+fn sheet_handle(commands: &mut Commands) -> Entity {
+    commands
+        .spawn((
+            Node {
+                width: px(40),
+                height: px(4),
+                align_self: AlignSelf::Center,
+                margin: UiRect::bottom(px(4)),
+                border_radius: BorderRadius::all(px(2)),
+                flex_shrink: 0.0,
+                ..default()
+            },
+            BackgroundColor(MUTED()),
+        ))
+        .id()
+}
+
 /// O rodape de uma lista cortada (D2, E16): "mostrando N de M" a esquerda e,
 /// enquanto falta mostrar, "role para ver mais ↓" a direita.
 pub fn showing(p: &mut ChildSpawnerCommands, fonts: &Fonts, shown: usize, total: usize) {
@@ -1078,7 +1284,7 @@ pub fn segmented(p: &mut ChildSpawnerCommands, fonts: &Fonts, items: &[(&str, Ac
     .with_children(|p| {
         for (label, action, on) in items {
             let idle = if *on { ACCENT() } else { Color::NONE };
-            let hover = if *on { ACCENT_HOVER } else { ELEVATED() };
+            let hover = if *on { ACCENT_HOVER() } else { ELEVATED() };
             p.spawn((
                 Node {
                     padding: UiRect::axes(px(12), px(6)),
@@ -1280,6 +1486,95 @@ mod tests {
             let best = contrast(fill, PITCH).max(contrast(edge_on_grass(fill), PITCH));
             assert!(best >= MIN_GRAPHIC_CONTRAST, "{c}: {best}");
         }
+    }
+
+    /// Os pares texto/fundo da prancha 86 (e os que a casca usa) passam
+    /// 4,5:1 (NFR-5, WCAG 1.4.3) nos dois temas.
+    #[test]
+    fn contraste_dos_pares_nos_dois_temas() {
+        for (tema, t) in [("escuro", &DARK), ("claro", &LIGHT)] {
+            let pares = [
+                ("texto no fundo", t.text, t.bg),
+                ("texto no cartao", t.text, t.surface),
+                ("texto no elevado", t.text, t.elevated),
+                ("texto no botao secundario", t.text, t.subtle),
+                ("secundario no fundo", t.muted, t.bg),
+                ("secundario no cartao", t.muted, t.surface),
+                ("secundario no elevado", t.muted, t.elevated),
+                ("secundario no trilho", t.muted, t.subtle),
+                ("verde em texto", t.accent, t.surface),
+                ("texto no botao verde", t.on_accent, t.accent),
+                ("ambar em texto", t.warn, t.surface),
+                ("erro em texto", t.danger_text, t.elevated),
+                ("informacao em texto", t.info, t.surface),
+                ("selo ambar", t.bg, t.warn),
+            ];
+            for (par, a, b) in pares {
+                let r = contrast(a, b);
+                assert!(r >= 4.5, "{tema}, {par}: {r:.2}:1");
+            }
+        }
+    }
+
+    /// Nenhuma cor literal fora deste arquivo: toda cor da tela vem de um
+    /// token (que troca com o tema) ou de uma constante nomeada aqui.
+    #[test]
+    fn nenhuma_cor_literal_fora_do_ui() {
+        const PROIBIDOS: [&str; 10] = [
+            "Color::srgb",
+            "Color::rgb",
+            "Color::linear_rgb",
+            "Color::hsl",
+            "Color::oklch",
+            "Color::WHITE",
+            "Color::BLACK",
+            "Srgba::new",
+            "Srgba::rgb",
+            "LinearRgba::",
+        ];
+        fn arquivos(dir: &std::path::Path, out: &mut Vec<std::path::PathBuf>) {
+            for e in std::fs::read_dir(dir).expect("pasta src").flatten() {
+                let p = e.path();
+                if p.is_dir() {
+                    arquivos(&p, out);
+                } else if p.extension().is_some_and(|x| x == "rs") {
+                    out.push(p);
+                }
+            }
+        }
+        let src = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+        let mut todos = Vec::new();
+        arquivos(&src, &mut todos);
+        let mut achados = Vec::new();
+        for p in todos.iter().filter(|p| !p.ends_with("ui.rs")) {
+            let texto = std::fs::read_to_string(p).expect("arquivo legivel");
+            for (n, linha) in texto.lines().enumerate() {
+                let hex = linha.match_indices("\"#").any(|(i, _)| {
+                    let h = &linha.as_bytes()[i + 2..];
+                    h.len() >= 7 && h[..6].iter().all(u8::is_ascii_hexdigit) && h[6] == b'"'
+                });
+                if hex || PROIBIDOS.iter().any(|c| linha.contains(c)) {
+                    achados.push(format!("{}:{}: {}", p.display(), n + 1, linha.trim()));
+                }
+            }
+        }
+        assert!(
+            achados.is_empty(),
+            "cores literais:\n{}",
+            achados.join("\n")
+        );
+    }
+
+    /// Trocar o tema em tempo de execucao troca o que os tokens devolvem.
+    #[test]
+    fn tokens_seguem_o_tema() {
+        set_light(true);
+        assert_eq!(
+            (BG(), TEXT(), ACCENT()),
+            (LIGHT.bg, LIGHT.text, LIGHT.accent)
+        );
+        set_light(false);
+        assert_eq!((BG(), TEXT(), ACCENT()), (DARK.bg, DARK.text, DARK.accent));
     }
 
     #[test]

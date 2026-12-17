@@ -16,6 +16,7 @@
 //! No navegador o roteiro vem do endereco (`index.html#script=w:1+k:Enter`) e
 //! `s:` baixa o PNG pelo navegador.
 //! `S:<px>` rola a tela ate a altura dada.
+//! `menu` abre ou fecha o "Mais" (trilho do compacto e barra do celular).
 
 use crate::career::Shown;
 use bevy::prelude::*;
@@ -162,6 +163,7 @@ fn run(
             ),
         },
         "w" => script.wait = arg.parse().unwrap_or(1.0),
+        "menu" => game.handle(Action::Menu),
         "s" => {
             let path = format!("{}/target/shots/{arg}.png", env!("CARGO_MANIFEST_DIR"));
             let _ = std::fs::create_dir_all(format!("{}/target/shots", env!("CARGO_MANIFEST_DIR")));

@@ -1318,3 +1318,154 @@ fn aceitar_oferta_de_patrocinio_que_nao_e_a_melhor() {
         "sem o pendente na Caixa"
     );
 }
+
+// ---------------------------------------------------------------- item 22
+
+/// Monta `g` numa janela de `w` x `h` com o layout de verdade do Bevy (sem
+/// placa de video: `backends: None`) e devolve os nos que saem da janela sem
+/// estar numa area que rola, como "Tela: no de L x A em (x, y)".
+fn fora_da_janela(g: &mut Game, w: u32, h: u32) -> Vec<String> {
+    use bevy::render::{RenderPlugin, settings::WgpuSettings};
+    use bevy::window::{ExitCondition, WindowResolution};
+    let arr = crate::arranjo(w as f32, h as f32);
+    g.phone = arr.phone;
+    g.compact = arr.compact;
+    crate::screens::PHONE.store(arr.phone, std::sync::atomic::Ordering::Relaxed);
+    crate::screens::WIDE.store(arr.wide, std::sync::atomic::Ordering::Relaxed);
+    let mut app = App::new();
+    app.add_plugins(
+        DefaultPlugins
+            .build()
+            .disable::<bevy::winit::WinitPlugin>()
+            .disable::<bevy::log::LogPlugin>()
+            .set(WindowPlugin {
+                primary_window: Some(Window {
+                    resolution: WindowResolution::new(w, h).with_scale_factor_override(1.0),
+                    ..default()
+                }),
+                exit_condition: ExitCondition::DontExit,
+                close_when_requested: false,
+                ..default()
+            })
+            .set(RenderPlugin {
+                render_creation: WgpuSettings {
+                    backends: None,
+                    ..default()
+                }
+                .into(),
+                ..default()
+            }),
+    )
+    .insert_resource(UiScale(arr.scale));
+    let mut fonte = |b: &[u8]| {
+        app.world_mut()
+            .resource_mut::<Assets<Font>>()
+            .add(Font::from_bytes(b.to_vec()))
+    };
+    let fonts = Fonts {
+        regular: fonte(include_bytes!("../assets/fonts/NotoSans-Regular.ttf")),
+        bold: fonte(include_bytes!("../assets/fonts/NotoSans-Bold.ttf")),
+        display: fonte(include_bytes!("../assets/fonts/NotoSansDisplay-Bold.ttf")),
+        mono: fonte(include_bytes!("../assets/fonts/NotoSansMono-Bold.ttf")),
+        ..default()
+    };
+    app.world_mut().spawn(Camera2d);
+    {
+        let world = app.world_mut();
+        let mut queue = CommandQueue::default();
+        Commands::new(&mut queue, world)
+            .spawn(Node {
+                width: Val::Vw(100.0),
+                height: Val::Vh(100.0),
+                overflow: Overflow::clip(),
+                flex_direction: FlexDirection::Column,
+                ..default()
+            })
+            .with_children(|p| match &g.career {
+                Some(c) => c.redesenho(|| screens::build(p, g, &fonts)),
+                None => screens::build(p, g, &fonts),
+            });
+        queue.apply(world);
+    }
+    for _ in 0..3 {
+        app.update();
+    }
+    let world = app.world_mut();
+    let mut areas = world.query_filtered::<(), With<screens::Scrollable>>();
+    let mut q = world.query::<(
+        Entity,
+        &ComputedNode,
+        &bevy::ui::UiGlobalTransform,
+        &InheritedVisibility,
+        Option<&ChildOf>,
+        Option<&Text>,
+    )>();
+    let mut parents = world.query::<&ChildOf>();
+    let (fw, fh) = (w as f32, h as f32);
+    let mut out = Vec::new();
+    for (e, n, t, vis, parent, text) in q.iter(world) {
+        let s = n.size();
+        if !vis.get() || s.x < 1.0 || s.y < 1.0 || parent.is_none() {
+            continue;
+        }
+        let min = t.translation - s / 2.0;
+        let max = t.translation + s / 2.0;
+        // dentro de uma area rolavel, so o vertical pode passar da janela
+        let mut cur = Some(e);
+        let mut rola = false;
+        while let Some(x) = cur {
+            if areas.get(world, x).is_ok() {
+                rola = true;
+                break;
+            }
+            cur = parents.get(world, x).ok().map(ChildOf::parent);
+        }
+        let fora_x = min.x < -1.0 || max.x > fw + 1.0;
+        let fora_y = min.y < -1.0 || max.y > fh + 1.0;
+        if fora_x || (fora_y && !rola) {
+            let quem = text.map_or(String::from("no"), |t| format!("{:?}", t.0));
+            out.push(format!(
+                "{:?} {w}x{h}: {quem} de {:.0}x{:.0} em ({:.0}, {:.0})",
+                g.screen, s.x, s.y, min.x, min.y
+            ));
+        }
+    }
+    out
+}
+
+/// Item 22 (16/12/2026): cada tela principal cabe em 1440x900, 1366x768,
+/// 1000x620 e 360x640. Nada sai da janela, a nao ser na vertical dentro de
+/// uma area que rola (com a barra visivel).
+#[test]
+fn telas_cabem_nos_tamanhos_padrao() {
+    let mut ui = Ui::new();
+    ui.new_career(7, "Caber");
+    let id = ui.wait_offers()[0];
+    ui.sign(id);
+    let telas = [
+        Screen::Hub,
+        Screen::Inbox,
+        Screen::Calendar,
+        Screen::Squad,
+        Screen::Tactics,
+        Screen::Matches,
+        Screen::Training,
+        Screen::Finance,
+        Screen::MeuClube,
+        Screen::Contratacoes,
+        Screen::Clubs,
+        Screen::Feed,
+        Screen::Table,
+        Screen::Coaches,
+        Screen::Career,
+        Screen::Settings,
+    ];
+    let mut fora = Vec::new();
+    for s in telas {
+        ui.g.go(s);
+        for (w, h) in [(1440, 900), (1366, 768), (1000, 620), (360, 640)] {
+            fora.extend(fora_da_janela(&mut ui.g, w, h).into_iter().take(3));
+        }
+    }
+    assert!(fora.is_empty(), "fora da janela:\n{}", fora.join("\n"));
+}

@@ -14,6 +14,8 @@ mod i18n;
 mod ao_vivo;
 mod audio;
 mod career;
+#[cfg(test)]
+mod casca_testes;
 mod editor;
 mod imagens;
 #[cfg(test)]
@@ -123,6 +125,8 @@ pub enum Action {
     Feed(FeedFiltro),
     /// Fecha dialogo ou aviso de erro.
     Dismiss,
+    /// Fecha so o toast (F6): sem fechar dialogo nem parar o avanco.
+    CloseToast,
     /// Web (AD-13): ativa a versao nova do site e recarrega a pagina.
     Recarregar,
     /// Aba da Caixa: 0 todas, 1 pendentes, 2 urgentes.
@@ -1270,9 +1274,11 @@ impl Game {
                 }
             }
             Action::Go(s) => self.go(s),
-            Action::Menu => {
-                self.menu = !self.menu;
-                self.scroll = 0.0;
+            // o "Mais" abre por cima do conteudo, que fica onde estava
+            Action::Menu => self.menu = !self.menu,
+            Action::CloseToast => {
+                self.toast = None;
+                self.toast_action = None;
             }
             Action::MktTab(t) => {
                 self.mkt_tab = t;
@@ -2061,7 +2067,9 @@ fn main() {
                 play_live,
                 |mut g: ResMut<Game>| g.bf_poll(),
                 rebuild,
+                ui::phone_sheets,
                 ui::button_states,
+                ui::row_hover,
                 ui::hand_cursor,
                 ui::scrollbars,
                 ui::show_tips,
@@ -2202,11 +2210,24 @@ fn type_text(mut input: MessageReader<KeyboardInput>, mut game: ResMut<Game>) {
 #[derive(Resource, Default)]
 pub struct TouchDrag(f32);
 
-/// Roda do mouse, ou dedo arrastado na tela, rola o conteudo `Scrollable`.
+/// Roda do mouse, ou dedo arrastado na tela, rola so a area `Scrollable` sob
+/// o ponteiro (S2 da revisao de UI): a mais interna que contem o no
+/// apontado. Fora de uma area rolavel (topo, barra lateral, fundo de um
+/// modal) nada rola. So a area da tela (fora de modal) guarda a posicao em
+/// `game.scroll`, que volta depois de remontar a tela; a de um modal fica na
+/// propria `ScrollPosition`.
 fn wheel(
     mut ev: MessageReader<MouseWheel>,
-    touches: Res<Touches>,
-    scale: Res<UiScale>,
+    (touches, scale, hover): (
+        Res<Touches>,
+        Res<UiScale>,
+        Res<bevy::picking::hover::HoverMap>,
+    ),
+    (parents, modals, side): (
+        Query<&ChildOf>,
+        Query<(), With<screens::Modal>>,
+        Query<(), With<screens::SideScroll>>,
+    ),
     mut drag: ResMut<TouchDrag>,
     mut game: ResMut<Game>,
     mut q: Query<(&mut ScrollPosition, &ComputedNode), With<screens::Scrollable>>,
@@ -2227,11 +2248,37 @@ fn wheel(
     if dy == 0.0 {
         return;
     }
-    for (mut pos, node) in &mut q {
-        let max = (node.content_size().y - node.size().y).max(0.0) * node.inverse_scale_factor();
-        game.scroll = (game.scroll - dy).clamp(0.0, max);
-        pos.y = game.scroll;
+    let Some(target) = hover
+        .values()
+        .flat_map(|hits| hits.keys().copied())
+        .find_map(|e| scroll_area_of(e, &parents, &q))
+    else {
+        return;
+    };
+    let Ok((mut pos, node)) = q.get_mut(target) else {
+        return;
+    };
+    let max = (node.content_size().y - node.size().y).max(0.0) * node.inverse_scale_factor();
+    pos.y = (pos.y - dy).clamp(0.0, max);
+    if !in_modal(target, &parents, &modals) && !side.contains(target) {
+        game.scroll = pos.y;
     }
+}
+
+/// A area `Scrollable` mais interna que contem `e` (ele mesmo ou um pai).
+fn scroll_area_of(
+    e: Entity,
+    parents: &Query<&ChildOf>,
+    areas: &Query<(&mut ScrollPosition, &ComputedNode), With<screens::Scrollable>>,
+) -> Option<Entity> {
+    let mut cur = Some(e);
+    while let Some(x) = cur {
+        if areas.contains(x) {
+            return Some(x);
+        }
+        cur = parents.get(x).ok().map(ChildOf::parent);
+    }
+    None
 }
 
 /// `e` esta dentro de uma camada [`screens::Modal`].
@@ -2676,14 +2723,27 @@ fn animate(
     }
 }
 
-/// Tema "Sistema" (G9): o claro ou o escuro que o sistema avisar.
+/// Tema "Sistema" (G9, decisao 5): o claro ou o escuro do sistema. O tema do
+/// sistema chega no `Window::window_theme` quando a janela nasce (no
+/// navegador, o `prefers-color-scheme`) e depois em `WindowThemeChanged`;
+/// `os` guarda o ultimo visto, para valer tambem quando o usuario escolhe
+/// "Sistema" depois. Sem resposta do sistema, fica o escuro (o padrao).
 fn follow_system_theme(
     mut ev: MessageReader<bevy::window::WindowThemeChanged>,
+    windows: Query<&Window, With<bevy::window::PrimaryWindow>>,
+    mut os: Local<Option<bevy::window::WindowTheme>>,
     mut game: ResMut<Game>,
 ) {
-    let Some(t) = ev.read().last() else { return };
-    let light = t.theme == bevy::window::WindowTheme::Light;
-    if game.prefs.system_theme && game.prefs.light != light {
+    if let Some(t) = ev.read().last() {
+        *os = Some(t.theme);
+    } else if os.is_none() {
+        *os = windows.single().ok().and_then(|w| w.window_theme);
+    }
+    if !game.prefs.system_theme {
+        return;
+    }
+    let light = *os == Some(bevy::window::WindowTheme::Light);
+    if game.prefs.light != light {
         game.prefs.light = light;
         ui::set_light(light);
         game.dirty = true;
@@ -2693,34 +2753,67 @@ fn follow_system_theme(
 /// Tamanho de referencia do layout (o do prototipo).
 const DESIGN: Vec2 = Vec2::new(1366.0, 800.0);
 
-/// Escala a UI pelo lado que aperta primeiro: em monitores maiores tudo cresce
-/// junto. A escala nunca cai abaixo de `MIN_FONT` virar 11 px; quando falta
-/// largura, o menu vira trilho (`compact`) e o conteudo ganha o espaco.
+/// Teto da escala da UI (decisao 2 da secao 5.2, medida em 16/12/2026 com
+/// capturas em 1900x1000, 2560x1080 e 1000x620): acima dele a janela maior
+/// vira conteudo, nao letra maior.
+pub const MAX_SCALE: f32 = 1.10;
+
+/// Largura logica a partir da qual entra o arranjo largo (3 colunas no
+/// Inicio, ficha ao lado no Elenco).
+pub const WIDE_FROM: f32 = 1600.0;
+
+/// O arranjo da janela: a escala e as faixas de largura logica
+/// (celular < 720, compacto < 1240, normal, largo >= 1600).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Arranjo {
+    pub scale: f32,
+    pub phone: bool,
+    pub compact: bool,
+    pub wide: bool,
+}
+
+/// O arranjo de uma janela de `w` x `h` px logicos do sistema. A escala segue
+/// o lado que aperta primeiro, nunca abaixo de `MIN_FONT` virar 11 px nem
+/// acima de [`MAX_SCALE`]; o resto da largura decide o arranjo.
+pub fn arranjo(w: f32, h: f32) -> Arranjo {
+    let scale = (w / DESIGN.x)
+        .min(h / DESIGN.y)
+        .clamp(11.0 / ui::MIN_FONT, MAX_SCALE);
+    let logical = w / scale;
+    Arranjo {
+        scale,
+        phone: logical < 720.0,
+        compact: logical < 1240.0,
+        wide: logical >= WIDE_FROM,
+    }
+}
+
+/// Aplica o [`arranjo`] da janela: escala da UI e faixas; uma faixa nova
+/// remonta a tela.
 fn fit_ui(
     windows: Query<&Window, With<bevy::window::PrimaryWindow>>,
     mut scale: ResMut<UiScale>,
     mut game: ResMut<Game>,
 ) {
     let Ok(w) = windows.single() else { return };
-    let s = (w.width() / DESIGN.x)
-        .min(w.height() / DESIGN.y)
-        .clamp(11.0 / ui::MIN_FONT, 4.0);
-    if (scale.0 - s).abs() > 0.01 {
-        scale.0 = s;
+    let a = arranjo(w.width(), w.height());
+    if (scale.0 - a.scale).abs() > 0.01 {
+        scale.0 = a.scale;
         debug!(
-            "janela {}x{} (fator {}), escala da UI {s:.2}",
+            "janela {}x{} (fator {}), escala da UI {:.2}",
             w.width(),
             w.height(),
-            w.scale_factor()
+            w.scale_factor(),
+            a.scale
         );
     }
-    let compact = w.width() / s < 1240.0;
-    let phone = w.width() / s < 720.0;
-    if game.compact != compact || game.phone != phone {
-        game.compact = compact;
-        game.phone = phone;
-        game.menu &= phone || compact;
-        screens::PHONE.store(phone, std::sync::atomic::Ordering::Relaxed);
+    let wide = screens::WIDE.load(std::sync::atomic::Ordering::Relaxed);
+    if game.compact != a.compact || game.phone != a.phone || wide != a.wide {
+        game.compact = a.compact;
+        game.phone = a.phone;
+        game.menu &= a.phone || a.compact;
+        screens::PHONE.store(a.phone, std::sync::atomic::Ordering::Relaxed);
+        screens::WIDE.store(a.wide, std::sync::atomic::Ordering::Relaxed);
         game.dirty = true;
     }
 }

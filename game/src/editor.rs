@@ -323,10 +323,7 @@ pub enum Op {
 }
 
 /// Paleta das cores de clube.
-pub const PALETA: [&str; 12] = [
-    "#ffffff", "#111111", "#dc2626", "#ea580c", "#eab308", "#16a34a", "#0d9488", "#2563eb",
-    "#1e3a8a", "#6d28d9", "#db2777", "#78350f",
-];
+pub const PALETA: [&str; 12] = crate::ui::CLUB_PALETTE;
 
 fn ciclo<T: PartialEq + Clone>(lista: &[T], atual: &T, passo: i8) -> Option<T> {
     let n = lista.len() as isize;
