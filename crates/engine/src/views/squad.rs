@@ -263,6 +263,7 @@ mod tests {
             uaifoot_core::gestao::entrosamento::Entrosamento {
                 valor: 80,
                 onze: Vec::new(),
+                ausencias: Vec::new(),
             },
         );
         assert_eq!(squad_view(&world, clube)?.entrosamento, Some(80));
