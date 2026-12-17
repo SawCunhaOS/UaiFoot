@@ -164,8 +164,12 @@ pub fn convert_to_pack(
         .find(|c| c.code == "BRA")
         .map(|c| c.id);
 
-    // Coleta todos os IDs de paises referenciados (clubes, tecnicos, jogadores).
-    let mut needed_country_ids = BTreeSet::new();
+    let forca_selecao = forca_das_selecoes(dataset);
+    let estrangeiros = estrangeiros_do_recorte(dataset, &selected_country_ids, &forca_selecao);
+
+    // Coleta todos os IDs de paises referenciados (clubes, tecnicos, jogadores
+    // e os paises que geram clubes para as continentais).
+    let mut needed_country_ids: BTreeSet<i32> = estrangeiros.clubes.keys().copied().collect();
     for team in &selected_teams {
         needed_country_ids.insert(team.pais);
         needed_country_ids.insert(team.tec_nac);
@@ -199,7 +203,6 @@ pub fn convert_to_pack(
     // da selecao cujos atletas nao estao no mundo (pais fora do recorte)
     let mut country_slugs: BTreeMap<i32, String> = BTreeMap::new();
     let mut used_country_slugs = BTreeSet::new();
-    let forca_selecao = forca_das_selecoes(dataset);
     let mut nacoes = Vec::new();
     for &pais_id in &needed_country_ids {
         let (code, nome) = match dataset.countries.get(&pais_id) {
@@ -229,9 +232,9 @@ pub fn convert_to_pack(
                 confederacao: c,
                 nomes,
                 sobrenomes,
-                // os clubes das continentais saem das ligas (o recorte as
-                // encolhe), nunca gerados
-                clubes: 0,
+                // os clubes das continentais saem das ligas; so no pack com
+                // recorte de paises os de fora geram as vagas que faltam
+                clubes: estrangeiros.clubes.get(&pais_id).copied().unwrap_or(0),
             }
         });
         let selecao = Selecao {
@@ -646,22 +649,19 @@ pub fn convert_to_pack(
     for (conf, base_id, nome, taca, (de, ate)) in COPAS_CONTINENTAIS {
         // as posicoes `de..=ate` de cada liga de elite da confederacao
         let vagas: usize = ligas_de_elite.get(&conf).map_or(0, |ligas| {
-            ligas
-                .iter()
-                .map(|&n| {
-                    n.saturating_sub(usize::from(de) - 1)
-                        .min(usize::from(ate - de + 1))
-                })
-                .sum()
+            ligas.iter().map(|&n| vagas_da_liga(n, (de, ate))).sum()
         });
-        let Some(n) = [16u16, 8, 4, 2]
-            .into_iter()
-            .find(|&n| usize::from(n) <= vagas)
-        else {
-            continue;
+        // com recorte, o tamanho do pack completo e os gerados a partir de
+        // `from_rank`
+        let (n, from_rank) = match estrangeiros.copas.get(base_id) {
+            Some(&copa) if vagas > 0 => copa,
+            _ => match tamanho_da_copa(vagas) {
+                Some(n) => (n, 1),
+                None => continue,
+            },
         };
         let id = unique_slug(base_id, &mut used_comp_slugs);
-        let comp = copa_continental_das_posicoes(
+        let mut comp = copa_continental_das_posicoes(
             &id,
             nome,
             conf,
@@ -670,6 +670,11 @@ pub fn convert_to_pack(
             base_year,
             HomeRule::BetterSeed,
         );
+        if let Some(EntrySource::ConfederationQualifiers { from_rank: r, .. }) =
+            comp.fases.first_mut().map(StageDef::entrada_mut)
+        {
+            *r = from_rank;
+        }
         let final_ = u8::try_from(comp.fases.len() - 1).unwrap_or(0);
         insert_competition(&mut files, &comp)?;
         if options.with_assets {
@@ -1237,6 +1242,121 @@ fn forca_das_selecoes(dataset: &BrasfootDataset) -> BTreeMap<i32, u8> {
             (pais, u8::try_from(forca).unwrap_or(1))
         })
         .collect()
+}
+
+/// As vagas que uma liga de elite de `clubes` clubes da as posicoes
+/// `de..=ate` de uma copa continental.
+fn vagas_da_liga(clubes: usize, (de, ate): (u16, u16)) -> usize {
+    clubes
+        .saturating_sub(usize::from(de) - 1)
+        .min(usize::from(ate - de + 1))
+}
+
+/// O tamanho de uma copa continental com `vagas` clubes das ligas (16, 8, 4
+/// ou 2); `None` se nem a final enche.
+fn tamanho_da_copa(vagas: usize) -> Option<u16> {
+    [16u16, 8, 4, 2]
+        .into_iter()
+        .find(|&n| usize::from(n) <= vagas)
+}
+
+/// Frente DP: as copas continentais de um pack com recorte de paises
+/// ([`estrangeiros_do_recorte`]).
+#[derive(Debug, Default)]
+struct Estrangeiros {
+    /// `id` base da copa -> `(clubes, from_rank)`: o tamanho que ela teria
+    /// com todos os paises e de onde comecam os gerados que ela pede.
+    copas: BTreeMap<&'static str, (u16, u16)>,
+    /// `pais` do Brasfoot -> clubes que a selecao gera (`geracao.clubes`).
+    clubes: BTreeMap<i32, u16>,
+}
+
+/// Frente DP: no pack com recorte de paises (`--countries BRA`), as copas
+/// continentais tinham so os clubes das ligas escolhidas: a Libertadores do
+/// `brasfoot-bra` era um mata-mata de 4 brasileiros. Cada copa de uma
+/// confederacao com pais escolhido fica do tamanho que teria com todos os
+/// paises da base, e as vagas que as ligas escolhidas nao enchem vao a clubes
+/// gerados pelo `new_game` nos outros paises da confederacao com liga de
+/// elite na base, em rodizio do mais forte para o mais fraco.
+///
+/// Cada copa tira os gerados de uma faixa propria (`from_rank`), depois da
+/// anterior da mesma confederacao. O core gera `from_rank - 1 + clubes` por
+/// confederacao (o pior caso, sem nenhuma liga cedendo vaga), entao e esse o
+/// total distribuido aqui: com menos, o core completaria com clubes do
+/// proprio pais escolhido. Sem recorte, nada e gerado.
+fn estrangeiros_do_recorte(
+    dataset: &BrasfootDataset,
+    escolhidos: &BTreeSet<i32>,
+    forca: &BTreeMap<i32, u8>,
+) -> Estrangeiros {
+    let mut out = Estrangeiros::default();
+    if escolhidos.is_empty() {
+        return out;
+    }
+    // (pais, confederacao, clubes da liga de elite) de cada pais da base
+    let elites: Vec<(i32, Confederation, usize)> = dataset
+        .countries
+        .values()
+        .filter_map(|c| {
+            let conf = confederacao_brasfoot(&c.code)?;
+            let na_base = dataset.teams.iter().filter(|t| t.pais == c.id).count();
+            let elite: usize = c
+                .ligas
+                .iter()
+                .filter(|l| l.divisao.max(1) == 1 && l.n_times >= 2)
+                .map(|l| {
+                    usize::try_from(l.n_times)
+                        .unwrap_or(0)
+                        .min(MAX_CLUBES_DIVISAO)
+                })
+                .sum();
+            let elite = elite.min(na_base);
+            (elite >= 2).then_some((c.id, conf, elite))
+        })
+        .collect();
+    // gerados que cada confederacao pede
+    let mut demanda: BTreeMap<Confederation, u16> = BTreeMap::new();
+    for (conf, base_id, _, _, posicoes) in COPAS_CONTINENTAIS {
+        let vagas = |so_escolhidos: bool| -> usize {
+            elites
+                .iter()
+                .filter(|(p, c, _)| *c == conf && (!so_escolhidos || escolhidos.contains(p)))
+                .map(|&(_, _, n)| vagas_da_liga(n, posicoes))
+                .sum()
+        };
+        let escolhidas = vagas(true);
+        let Some(n) = tamanho_da_copa(vagas(false)) else {
+            continue;
+        };
+        if escolhidas == 0 || escolhidas >= usize::from(n) {
+            continue;
+        }
+        let ja = demanda.entry(conf).or_default();
+        let falta = n - u16::try_from(escolhidas).unwrap_or(n);
+        out.copas.insert(base_id, (n, *ja + 1));
+        *ja += falta;
+    }
+    for (conf, base_id, ..) in COPAS_CONTINENTAIS {
+        if let Some(&(n, from_rank)) = out.copas.get(base_id) {
+            let d = demanda.entry(conf).or_default();
+            *d = (*d).max(from_rank - 1 + n);
+        }
+    }
+    for (conf, total) in demanda {
+        let mut paises: Vec<i32> = elites
+            .iter()
+            .filter(|(p, c, _)| *c == conf && !escolhidos.contains(p))
+            .map(|&(p, ..)| p)
+            .collect();
+        paises.sort_by_key(|p| (std::cmp::Reverse(forca.get(p).copied().unwrap_or(0)), *p));
+        for k in 0..usize::from(total) {
+            let Some(&p) = paises.get(k % paises.len().max(1)) else {
+                break;
+            };
+            *out.clubes.entry(p).or_default() += 1;
+        }
+    }
+    out
 }
 
 /// Forca do pais, `0..=10`, propria do UaiFoot: o tamanho da piramide na base

@@ -1,6 +1,6 @@
 (
     id: "eliminatorias-concacaf",
-    nome: "Eliminatorias Concacaf",
+    nome: "Eliminatórias Concacaf",
     regras: "padrao",
     participantes: [
         "mexara",

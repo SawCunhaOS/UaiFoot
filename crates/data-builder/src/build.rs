@@ -1471,7 +1471,7 @@ fn competicoes_de_selecoes(ano: u16) -> Vec<CompetitionDef> {
         fase.datas = FIFA.iter().map(|&(m, d)| dia(m, d)).collect();
         defs.push(definicao(
             &format!("eliminatorias-{c}"),
-            &format!("Eliminatorias {nome}"),
+            &format!("Eliminatórias {nome}"),
             ano,
             &participantes(lista),
             vec![StageDef::League(fase)],

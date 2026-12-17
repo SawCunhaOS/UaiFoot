@@ -843,6 +843,131 @@ fn sobra_depois_de_grupos_vira_avulsa() -> Result<()> {
     Ok(())
 }
 
+/// Frente DP: os "Sem Contrato N" da base (o banco de livres do Brasfoot)
+/// nao viram clube do pack nem entram em liga; aparecem nos ignorados.
+#[test]
+fn sem_contrato_fica_fora_do_pack() -> Result<()> {
+    let dir = workdir("sem-contrato")?;
+    let base = write_base(&dir)?;
+    let ban = base.join("teams").join("semcontrato1.ban");
+    let obj = team(&T {
+        file: "semcontrato_16",
+        nome: "Sem Contrato 16",
+        pais: BRA,
+        estado: 0,
+        nivel: 30,
+        vid: 185,
+        jogadores: squad(BRA, 9000),
+        juniores: juniors(BRA),
+    });
+    fs::write(&ban, serialize(&obj))?;
+    let (out, pack) = importa(&dir, &base)?;
+    ensure!(
+        out.contains("semcontrato1.ban: clube \"Sem Contrato\""),
+        "{out}"
+    );
+    ensure!(
+        pack.clubes
+            .iter()
+            .all(|(_, c)| !c.nome.contains("Sem Contrato")),
+        "Sem Contrato virou clube"
+    );
+    Ok(())
+}
+
+/// Frente DP: com `--countries BRA`, a Libertadores tem o tamanho do pack
+/// com todos os paises (BRA e ARG: 8 vagas) e a Argentina, fora do recorte,
+/// gera os clubes das vagas que o Brasil nao enche.
+#[test]
+fn recorte_completa_a_continental_com_gerados() -> Result<()> {
+    const ARG: i32 = 3;
+    let dir = workdir("recorte-continental")?;
+    let base = write_base(&dir)?;
+    fs::write(
+        base.join("conf_ligas_nacionais").join("ARG.cfg"),
+        cfg(vec![league(ARG, 1, "Argentina", 4, 0, 0)]),
+    )?;
+    for (k, file) in (1..).zip(["arg1", "arg2", "arg3", "arg4"]) {
+        let t = T {
+            file,
+            nome: file,
+            pais: ARG,
+            estado: 0,
+            nivel: 15,
+            vid: 185,
+            jogadores: squad(ARG, 7000 + k * 100),
+            juniores: juniors(ARG),
+        };
+        fs::write(
+            base.join("teams").join(format!("{file}.ban")),
+            serialize(&team(&t)),
+        )?;
+    }
+    let saida = dir.join("bra.uaipack");
+    data_builder(&[
+        "brasfoot",
+        "--input",
+        path_str(&base)?,
+        "--countries",
+        "BRA",
+        "--output",
+        path_str(&saida)?,
+    ])?;
+    let pack = load_bytes(&fs::read(&saida)?)?;
+    let lib = pack
+        .competicoes
+        .get("libertadores")
+        .context("libertadores")?;
+    ensure!(
+        lib.fases.first().map(|f| f.entrada().vagas()) == Some(8),
+        "{:?}",
+        lib.fases.first()
+    );
+    let (arg_id, arg) = pack
+        .selecoes
+        .iter()
+        .find(|(_, s)| s.id == "arg")
+        .context("selecao arg")?;
+    let gera = arg.geracao.as_ref().map_or(0, |g| g.clubes);
+    ensure!(gera == 8, "arg gera {gera} clubes");
+    ensure!(pack.clubes.iter().all(|(_, c)| c.pais != arg_id));
+    Ok(())
+}
+
+/// Frente DP: dois clubes de mesmo nome (arquivos diferentes) ficam cada um
+/// com o seu escudo, pelo id do clube no pack.
+#[test]
+fn homonimos_tem_cada_um_o_seu_escudo() -> Result<()> {
+    let dir = workdir("homonimos")?;
+    let base = write_base(&dir)?;
+    let escudos = base.join("teams").join("escudos");
+    fs::create_dir_all(&escudos)?;
+    for (k, file) in (1..).zip(["homo_a", "homo_b"]) {
+        let t = T {
+            file,
+            nome: "Homonimo FC",
+            pais: BRA,
+            estado: MG,
+            nivel: 2,
+            vid: 185,
+            jogadores: squad(BRA, 5000 + k * 100),
+            juniores: juniors(BRA),
+        };
+        fs::write(
+            base.join("teams").join(format!("{file}.ban")),
+            serialize(&team(&t)),
+        )?;
+        let mut png = b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR".to_vec();
+        png.push(u8::try_from(k)?);
+        fs::write(escudos.join(format!("{file}.png")), png)?;
+    }
+    let (_, pack) = importa(&dir, &base)?;
+    let (a, b) = (pack.escudo("homo-a"), pack.escudo("homo-b"));
+    ensure!(a.and_then(<[u8]>::last) == Some(&1), "{a:?}");
+    ensure!(b.and_then(<[u8]>::last) == Some(&2), "{b:?}");
+    Ok(())
+}
+
 /// Importa `base` para `<dir>/base.uaipack` e devolve o pack lido.
 fn importa(dir: &Path, base: &Path) -> Result<(String, uaifoot_pack::Pack)> {
     let pack = dir.join("base.uaipack");

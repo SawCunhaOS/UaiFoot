@@ -1,6 +1,6 @@
 (
     id: "eliminatorias-conmebol",
-    nome: "Eliminatorias Conmebol",
+    nome: "Eliminatórias Conmebol",
     regras: "padrao",
     participantes: [
         "brasil",

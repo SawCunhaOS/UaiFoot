@@ -112,10 +112,11 @@ pub fn clubes_wikidata(bytes: &[u8]) -> Result<Vec<ClubeFonte>> {
         // as duas primeiras grafias sao os rotulos: `reconciliar` as prefere
         grafias.push(campo("nome_en").unwrap_or_else(|| nome.clone()));
         grafias.extend(lista("apelidos"));
-        // time feminino, de base ou de praia que escapou do filtro da consulta
+        // time feminino, de base ou de praia que escapou do filtro da consulta;
+        // "de praia", nao "praia": o Estoril Praia e nome de cidade
         let t = nome.to_lowercase();
         if [
-            "femin", "women", "sub-", "u-2", "u-1", "beach", "praia", "futsal",
+            "femin", "women", "sub-", "u-2", "u-1", "beach", "de praia", "futsal",
         ]
         .iter()
         .any(|w| t.contains(w))
@@ -215,7 +216,13 @@ pub fn reconciliar(
         }
     };
     let melhor = empate.iter().map(|&i| posto(i)).min()?;
-    let finalistas: Vec<usize> = empate.into_iter().filter(|&i| posto(i) == melhor).collect();
+    let mut finalistas: Vec<usize> = empate.into_iter().filter(|&i| posto(i) == melhor).collect();
+    // frente DP: o Wikidata tem o clube extinto de mesmo nome e liga (o
+    // Toulouse FC de 1937 ao lado do de 1970); so o que existe tem tecnico
+    // no cargo
+    if finalistas.len() > 1 && finalistas.iter().any(|&i| clubes[i].tecnico.is_some()) {
+        finalistas.retain(|&i| clubes[i].tecnico.is_some());
+    }
     (finalistas.len() == 1).then(|| finalistas[0])
 }
 
@@ -1128,6 +1135,43 @@ mod tests {
         assert_eq!(reconciliar("Atlético", &c, 5, &divs), Some(2));
         assert_eq!(reconciliar("Atlético", &c, 0, &[&["QB"], &["QB"]]), Some(3));
         assert_eq!(reconciliar("Fluminense FC", &c, 0, &divs), None);
+    }
+
+    /// Frente DP: o extinto de mesmo nome e liga perde para o que tem
+    /// tecnico no cargo; sem tecnico nos dois, segue sem reconciliar.
+    #[test]
+    fn empate_entre_homonimos_fica_com_o_de_tecnico() {
+        let mut c = vec![
+            clube(
+                "Q19518",
+                &["Toulouse Football Club", "Toulouse FC"],
+                &["QA"],
+            ),
+            clube(
+                "Q2422417",
+                &["Toulouse Football Club", "Toulouse FC"],
+                &["QA"],
+            ),
+        ];
+        let divs: [&[&str]; 1] = [&["QA"]];
+        assert_eq!(reconciliar("Toulouse FC", &c, 0, &divs), None);
+        c[0].tecnico = Some("Tecnico".to_owned());
+        assert_eq!(reconciliar("Toulouse FC", &c, 0, &divs), Some(0));
+    }
+
+    /// Frente DP: "Praia" no nome nao e time de praia (o Estoril Praia era
+    /// descartado e entrava so pelo football.json).
+    #[test]
+    fn estoril_praia_nao_e_time_de_praia() {
+        let json = sparql(&[
+            &[("c", "Q634829"), ("nome", "Grupo Desportivo Estoril Praia")],
+            &[("c", "Q9"), ("nome", "Seleção de futebol de praia")],
+        ]);
+        let c = clubes_wikidata(&json).unwrap_or_default();
+        assert_eq!(
+            c.iter().map(|c| c.nome.as_str()).collect::<Vec<_>>(),
+            ["Grupo Desportivo Estoril Praia"]
+        );
     }
 
     #[test]

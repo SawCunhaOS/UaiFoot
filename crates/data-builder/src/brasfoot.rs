@@ -373,11 +373,26 @@ fn load_teams(dir: &Path, skipped: &mut Vec<(String, String)>) -> Result<Vec<BfT
             .to_owned();
         let bytes = fs::read(&path).with_context(|| format!("lendo {}", path.display()))?;
         match parse_team(&bytes, &stem) {
+            Ok(team) if e_sem_contrato(&team.nome) => skipped.push((
+                format!("{stem}.ban"),
+                "clube \"Sem Contrato\" do Brasfoot (banco de livres), fora do pack".into(),
+            )),
             Ok(team) => teams.push(team),
             Err(err) => skipped.push((format!("{stem}.ban"), err.to_string())),
         }
     }
     Ok(teams)
+}
+
+/// Os clubes "Sem Contrato N" da base nao sao clubes: o Brasfoot guarda neles
+/// o banco de atletas livres. O pais deles cai no primeiro da lista (AFG), e
+/// eles entravam na 1a divisao do Afeganistao, assumiveis. O UaiFoot gera o
+/// proprio banco de livres, entao o importador os deixa de fora.
+pub(crate) fn e_sem_contrato(nome: &str) -> bool {
+    nome.trim()
+        .to_lowercase()
+        .strip_prefix("sem contrato")
+        .is_some_and(|resto| resto.trim().chars().all(|c| c.is_ascii_digit()))
 }
 
 fn parse_team(bytes: &[u8], fallback_ref: &str) -> Result<BfTeam> {
@@ -515,4 +530,23 @@ fn index_png_dir(dir: &Path) -> Result<BTreeMap<String, PathBuf>> {
         }
     }
     Ok(map)
+}
+
+#[cfg(test)]
+mod testes_sem_contrato {
+    use super::e_sem_contrato;
+
+    #[test]
+    fn sem_contrato_numerado_e_banco_de_livres() {
+        for nome in ["Sem Contrato", " Sem Contrato 16", "SEM CONTRATO 19"] {
+            assert!(e_sem_contrato(nome), "{nome}");
+        }
+    }
+
+    #[test]
+    fn clube_de_verdade_nao_e_sem_contrato() {
+        for nome in ["Sem Contrato FC", "Kirivong Sok Sem Chey", "Santos"] {
+            assert!(!e_sem_contrato(nome), "{nome}");
+        }
+    }
 }
