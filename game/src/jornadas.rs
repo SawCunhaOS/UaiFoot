@@ -1963,7 +1963,7 @@ fn pre_jogo_no_celular_mantem_posicao_e_nome_na_linha() {
 }
 
 /// Item 22 (16/12/2026): cada tela principal cabe em 1440x900, 1366x768,
-/// 1000x620 e 360x640 (e 2560x1080 desde a 14D). Nada sai da janela, a nao
+/// 1000x620 e 360x640 (e 2560x1080 desde a 14D, 1900x1000 desde a AB). Nada sai da janela, a nao
 /// ser na vertical dentro de uma area que rola (com a barra visivel),
 /// nenhum texto fica espremido a uma letra por linha nem colado na borda.
 #[test]
@@ -1995,6 +1995,7 @@ fn telas_cabem_nos_tamanhos_padrao() {
     for s in telas {
         ui.g.go(s);
         for (w, h) in [
+            (1900, 1000),
             (1440, 900),
             (1366, 768),
             (1000, 620),
@@ -2003,6 +2004,35 @@ fn telas_cabem_nos_tamanhos_padrao() {
         ] {
             fora.extend(fora_da_janela(&mut ui.g, w, h).into_iter().take(3));
         }
+    }
+    assert!(fora.is_empty(), "fora da janela:\n{}", fora.join("\n"));
+}
+
+/// N12 da 14D: o "Mais" do celular e do compacto e um modal de confirmação
+/// também cabem (o FR-50 só via as telas).
+#[test]
+fn mais_e_confirmacao_cabem_nos_tamanhos_padrao() {
+    let mut ui = Ui::new();
+    ui.new_career(7, "Caber Modal");
+    let id = ui.wait_offers()[0];
+    ui.sign(id);
+    ui.g.go(Screen::Hub);
+    let mut fora = Vec::new();
+    ui.g.menu = true;
+    for (w, h) in [(1000, 620), (360, 640)] {
+        fora.extend(fora_da_janela(&mut ui.g, w, h).into_iter().take(3));
+    }
+    ui.g.menu = false;
+    ui.g.confirmar = Some(crate::screens::Confirmar::SairSemSalvar);
+    let modais = com_layout(&mut ui.g, 360, 640, |world| {
+        world
+            .query_filtered::<(), With<crate::screens::Modal>>()
+            .iter(world)
+            .count()
+    });
+    assert!(modais >= 1, "a confirmação não abriu");
+    for (w, h) in [(1900, 1000), (1000, 620), (360, 640), (2560, 1080)] {
+        fora.extend(fora_da_janela(&mut ui.g, w, h).into_iter().take(3));
     }
     assert!(fora.is_empty(), "fora da janela:\n{}", fora.join("\n"));
 }
