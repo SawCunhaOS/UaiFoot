@@ -2845,3 +2845,32 @@ fn clube_so_continental_nao_e_participante() -> TestResult {
     assert!(error.to_string().contains("so continental"), "{error}");
     Ok(())
 }
+
+/// Frente SD: sem selecao da Conmebol gerando clubes (o `brasfoot-bra`), o
+/// clube real so das continentais basta para as vagas sorteadas; sem ele, o
+/// pack e recusado. O mundo completa a demanda com gerados.
+#[test]
+fn clube_so_continental_basta_para_a_confederacao() -> TestResult {
+    let sem_geracao = |mut files: Files| -> Result<Files, Box<dyn Error>> {
+        for nacao in ["argental", "brasil", "paraqui", "uruvia"] {
+            let caminho = format!("selecoes/{nacao}.json");
+            let mut json: Value =
+                serde_json::from_slice(files.get(&caminho).ok_or("sem selecao")?)?;
+            json["geracao"]["clubes"] = json!(0);
+            files.insert(caminho, serde_json::to_vec(&json)?);
+        }
+        Ok(files)
+    };
+    let error = rejected(&sem_geracao(pack_dir("sample")?)?)?;
+    assert!(error.to_string().contains("nao gera clubes"), "{error}");
+    let (bytes, _) = build(&sem_geracao(sample_com_clube_continental()?)?)?;
+    let options = FixedSaveOptions {
+        pack_id: String::new(),
+        seed: 0,
+        modo: ModoJogo::Carreira,
+        selecao_alvo: None,
+    };
+    let world = instantiate_sim_state(&bytes, 0, options)?.world;
+    assert!(world.clubes_estrangeiros.len() > 1);
+    Ok(())
+}

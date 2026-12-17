@@ -213,24 +213,30 @@ fn arestas<'a>(
                 count,
                 ..
             } => {
+                let conf_da_selecao = |pais: &str| {
+                    let s = r.selecoes.get(pais)?;
+                    s.geracao
+                        .as_ref()
+                        .map(|g| g.confederacao)
+                        .or(s.confederacao)
+                };
+                // frente SD: o clube real so das continentais conta como os
+                // gerados
                 let gera = r
                     .selecoes
                     .values()
                     .filter_map(|s| s.geracao.as_ref())
-                    .any(|g| g.confederacao == *confederacao && g.clubes > 0);
+                    .any(|g| g.confederacao == *confederacao && g.clubes > 0)
+                    || r.clubes.values().any(|c| {
+                        c.so_continental && conf_da_selecao(&c.pais) == Some(*confederacao)
+                    });
                 // sem gerar clubes (o pack importado), as ligas enchem as vagas
                 let das_ligas = || match fonte {
                     EntrySource::ConfederationQualifiers {
                         from_pos, to_pos, ..
                     } => {
-                        let confederacao_do_clube = |id: &str| {
-                            let pais = &r.clubes.get(id)?.pais;
-                            let s = r.selecoes.get(pais)?;
-                            s.geracao
-                                .as_ref()
-                                .map(|g| g.confederacao)
-                                .or(s.confederacao)
-                        };
+                        let confederacao_do_clube =
+                            |id: &str| conf_da_selecao(&r.clubes.get(id)?.pais);
                         crate::recorte::vagas_das_ligas(
                             r.competicoes.values(),
                             &r.calendario,
