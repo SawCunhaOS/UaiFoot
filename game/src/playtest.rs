@@ -10,7 +10,7 @@
 //! `L` liga o modo livre no assistente; `K` assume o 1o clube do modo livre.
 //! `F:<n>` poe o foco do teclado no n-esimo botao.
 //! `m:<n>` marca o n-esimo do elenco para comparar.
-//! `U:<n>` inscreve no n-esimo curso da Carreira.
+//! `U:<n>` inscreve no n-esimo curso da Carreira; `G` abre a proposta mais barata.
 //! `O:<n>` escolhe o n-esimo titular para sair na troca ao vivo.
 //! `T:<n>` abre a aba `n` de Contratações; `E:<n>` abre o menu de mercado do
 //! n-esimo do elenco.
@@ -269,6 +269,26 @@ fn run(
         }
         // `F:<n>`: poe o foco do teclado no n-esimo botao (o Tab do roteiro)
         "F" => game.focus = arg.parse().ok(),
+        // `G`: abre a proposta (G11) do atleta de outro clube com o menor
+        // pedido acima de zero, para a captura da tela 41
+        "G" => {
+            let id = game.career.as_ref().and_then(|c| {
+                use uaifoot_core::mercado::ofertas::pedido_do_clube;
+                let w = &c.session.sim_state().world;
+                let meu = c.my_club()?;
+                w.mercado
+                    .contratos
+                    .iter()
+                    .filter(|(_, k)| k.clube != meu && k.emprestimo.is_none())
+                    .map(|(&j, _)| (pedido_do_clube(w, j), j))
+                    .filter(|(v, _)| v.0 > 0)
+                    .min()
+                    .map(|(_, j)| j.0)
+            });
+            if let Some(id) = id {
+                game.handle(Action::Um(crate::um::Acao::PropostaAbrir(id)));
+            }
+        }
         // `U:<n>`: inscreve no n-esimo curso da Carreira (frente UM)
         "U" => {
             let curso = game.career.as_ref().and_then(|c| {

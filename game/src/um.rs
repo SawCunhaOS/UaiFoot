@@ -19,6 +19,23 @@ use crate::career::{Career, Res};
 /// Quantos jogadores o Comparar mostra lado a lado (tela 80).
 pub const MAX_COMPARAR: usize = 3;
 
+/// O estado de tela da frente UM (fora do save), no `Game`.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Estado {
+    /// G11: o rascunho da proposta de compra aberta no modal.
+    pub proposta: Option<Proposta>,
+}
+
+/// G11: a proposta em montagem (tela 41).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Proposta {
+    pub jogador: u32,
+    /// O valor ao clube.
+    pub valor: Money,
+    /// `1` = à vista.
+    pub parcelas: u8,
+}
+
 /// O que o técnico faz nas telas da frente UM.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Acao {
@@ -37,6 +54,14 @@ pub enum Acao {
     CompararAbrir,
     /// Tela 80: desmarca todos e fecha.
     CompararLimpar,
+    /// G11: abre a proposta de compra do atleta, no pedido do clube.
+    PropostaAbrir(u32),
+    /// G11: − (`-1`) ou + (`1`) um passo no valor ao clube.
+    PropostaValor(i8),
+    /// G11: as parcelas (`1` = à vista).
+    PropostaParcelas(u8),
+    /// G11: manda a proposta para a fila do mercado.
+    PropostaEnviar,
 }
 
 /// O que um curso tem hoje na tela: o estado que decide o botão.
@@ -272,6 +297,51 @@ pub fn act(g: &mut Game, a: Acao) {
             g.compare.clear();
             g.compare_open = false;
             g.dirty = true;
+        }
+        Acao::PropostaAbrir(jogador) => {
+            let Some(c) = &g.career else { return };
+            let w = &c.session.sim_state().world;
+            let valor =
+                uaifoot_core::mercado::ofertas::pedido_do_clube(w, uaifoot_core::PlayerId(jogador));
+            g.um.proposta = Some(Proposta {
+                jogador,
+                valor,
+                parcelas: 1,
+            });
+            g.drawer = None;
+            g.dirty = true;
+        }
+        Acao::PropostaValor(sinal) => {
+            let Some(c) = &g.career else { return };
+            let Some(r) = g.um.proposta.as_mut() else {
+                return;
+            };
+            let w = &c.session.sim_state().world;
+            let pedido = uaifoot_core::mercado::ofertas::pedido_do_clube(
+                w,
+                uaifoot_core::PlayerId(r.jogador),
+            );
+            let passo = crate::screens::passo_da_proposta(pedido);
+            r.valor = Money((r.valor.0 + i64::from(sinal) * passo).max(0));
+            g.dirty = true;
+        }
+        Acao::PropostaParcelas(n) => {
+            if let Some(r) = g.um.proposta.as_mut() {
+                r.parcelas = n;
+            }
+            g.dirty = true;
+        }
+        Acao::PropostaEnviar => {
+            let Some(r) = g.um.proposta.clone() else {
+                return;
+            };
+            g.handle(crate::Action::Mercado(crate::screens::pedido_da_proposta(
+                &r,
+            )));
+            // a recusa deixa o modal aberto para ajustar
+            if g.toast.as_ref().is_some_and(|t| t.1.is_finite()) {
+                g.um.proposta = None;
+            }
         }
     }
 }

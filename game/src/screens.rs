@@ -38,12 +38,14 @@ mod mercado;
 mod novo_jogo;
 mod premios;
 mod salas;
+mod proposta;
 mod tatica;
 mod trofeu;
 
 pub use caixa::{InboxSel, cota_sel};
 pub use confirmar::Confirmar;
 pub(crate) use lineup::reason;
+pub use proposta::{passo as passo_da_proposta, pedido as pedido_da_proposta};
 
 /// Arranjo de celular, para os blocos sem `&Game` (linhas de tabela). Espelha
 /// `Game::phone`; quem muda e `fit_ui`.
@@ -189,6 +191,7 @@ pub fn build(p: P, g: &Game, f: &Fonts) {
     if g.screen == Screen::Dismissal {
         dia_de_jogo::demissao(p, g, f);
     }
+    proposta::modal(p, g, f);
     if let Some(a) = &g.advancing {
         advancing_overlay(p, g, f, a);
     }

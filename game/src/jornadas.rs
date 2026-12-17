@@ -1081,10 +1081,12 @@ fn regra_dos_dois_cliques() {
             )
         }),
         ("responder a Caixa", &|a| matches!(a, Action::Respond(..))),
+        // G11: o "Propor" abre o modal da proposta (tela 41); conta a abertura
         ("contratar", &|a| {
             matches!(
                 a,
                 Action::Mercado(Pm::Propor { .. } | Pm::OferecerContrato { .. })
+                    | Action::Um(crate::um::Acao::PropostaAbrir(_))
             )
         }),
         ("ver tabela", &|a| matches!(a, Action::Go(Screen::Table))),
@@ -1448,10 +1450,11 @@ fn aceitar_a_venda_mostra_o_pendente_na_contratacoes() {
 /// como pendente, antes de a negociação abrir no dia seguinte.
 #[test]
 fn propor_mostra_o_pendente_na_aba_propostas() {
-    use uaifoot_core::mercado::PedidoMercado as Pm;
     let mut ui = Ui::com_mercado(23, "Compra");
     click!(ui, Action::Go(Screen::Contratacoes));
-    click!(ui, Action::Mercado(Pm::Propor { .. }));
+    // G11: o "Propor" da linha abre o modal da tela 41; o envio sai dele
+    click!(ui, Action::Um(crate::um::Acao::PropostaAbrir(_)));
+    click!(ui, Action::Um(crate::um::Acao::PropostaEnviar));
     assert_eq!(ui.g.screen, Screen::Contratacoes);
     click!(ui, Action::MktTab(2));
     assert!(

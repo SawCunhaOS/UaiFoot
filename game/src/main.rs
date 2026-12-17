@@ -813,6 +813,8 @@ pub struct Game {
     pub compare_open: bool,
     /// G12: o rascunho dos "+" por atributo do técnico, antes do Aplicar.
     pub pontos: [u8; 7],
+    /// Frente UM: o estado dos modais (proposta de compra...).
+    pub um: um::Estado,
     /// Story 19.2: os candidatos da peneira marcados para aprovar.
     pub peneira: Vec<u8>,
     /// Tema, fonte e movimento (FR-36, NFR-5).
@@ -943,6 +945,7 @@ impl Game {
             compare: Vec::new(),
             compare_open: false,
             pontos: [0; 7],
+            um: um::Estado::default(),
             peneira: Vec::new(),
             focus: None,
             key_eaten: false,
@@ -1588,6 +1591,7 @@ impl Game {
                     self.auto = false;
                 }
                 self.compare_open = false;
+                self.um.proposta = None;
                 self.confirm = None;
                 self.confirm_delete = None;
                 self.confirm_resign = false;

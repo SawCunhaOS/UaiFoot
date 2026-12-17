@@ -152,3 +152,60 @@ fn comparar_tres_jogadores() {
     click!(ui, Action::Um(Acao::CompararLimpar));
     assert!(ui.g.compare.is_empty() && !ui.g.compare_open);
 }
+
+/// G11 (tela 41): "Propor" abre o modal no pedido do clube; − e + mudam o
+/// valor, as parcelas trocam, e "Enviar proposta" põe o pedido na fila.
+#[test]
+fn proposta_de_contratacao_no_modal() {
+    use uaifoot_core::PlayerId;
+    use uaifoot_core::mercado::ofertas;
+    use uaifoot_core::mercado::pedidos::PedidoMercado;
+    let mut ui = Ui::new();
+    ui.new_career(26, "Propor");
+    let id = ui.wait_offers()[0];
+    ui.sign(id);
+    click!(ui, Action::Go(Screen::Contratacoes));
+    click!(ui, Action::Um(Acao::PropostaAbrir(_)));
+    let aberta = |ui: &Ui| {
+        let w = &ui.career().session.sim_state().world;
+        uaifoot_core::mercado::ofertas::janela_aberta(w, w.data)
+    };
+    if !aberta(&ui) {
+        // janela fechada: o modal já diz o motivo antes do clique
+        let motivo = texts(&ui.g).iter().any(|t| t.contains("janela fechada"));
+        assert!(motivo, "sem o motivo da recusa no modal");
+        click!(ui, Action::Dismiss);
+        while !aberta(&ui) {
+            click!(ui, Action::StepDay);
+        }
+    }
+    // o filtro de valor mais baixo: a verba do início é curta
+    click!(ui, Action::MktFiltro(f) if f.valor_max.is_some() && f.setor.is_none() && f.valor_max == Some(uaifoot_core::Money(50_000_000)));
+    // um atleta cujo pedido cabe na verba (o primeiro da lista pode não caber)
+    let cabe = {
+        let w = &ui.career().session.sim_state().world;
+        let verba = ofertas::orcamento(w, ui.career().my_club().expect("clube")).0;
+        move |id: u32| ofertas::pedido_do_clube(w, PlayerId(id)).0 * 2 <= verba
+    };
+    let alvo = ui
+        .actions()
+        .into_iter()
+        .find_map(|a| match a {
+            Action::Um(Acao::PropostaAbrir(id)) if cabe(id) => Some(id),
+            _ => None,
+        })
+        .expect("nenhum atleta cabe na verba");
+    click!(ui, Action::Um(Acao::PropostaAbrir(x)) if *x == alvo);
+    let antes = ui.g.um.proposta.clone().expect("modal fechado");
+    assert!(mostra(&ui, "Enviar proposta"));
+    click!(ui, Action::Um(Acao::PropostaValor(1)));
+    let depois = ui.g.um.proposta.clone().expect("modal fechado");
+    assert!(depois.valor.0 > antes.valor.0);
+    click!(ui, Action::Um(Acao::PropostaParcelas(3)));
+    click!(ui, Action::Um(Acao::PropostaEnviar));
+    assert!(ui.g.um.proposta.is_none(), "o modal ficou aberto");
+    let fila = uaifoot_core::mercado::pedidos::na_fila(&ui.career().session.sim_state().world).any(
+        |p| matches!(p, PedidoMercado::Propor { valor, parcelas: 3, .. } if *valor == depois.valor),
+    );
+    assert!(fila, "a proposta não entrou na fila");
+}
