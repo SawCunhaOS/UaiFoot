@@ -512,6 +512,16 @@ fn run_build(args: &[String]) -> Result<()> {
             p.atletas_gerados,
             p.so_no_openfootball.len()
         );
+        if let Some(t) = &p.temporada_terminada {
+            println!(
+                "    temporada {t} terminada: {} trocas de divisão",
+                p.movimentos.len()
+            );
+        }
+        for m in &p.movimentos {
+            let estimado = if m.estimado { " (estimado)" } else { "" };
+            println!("      {}: {} -> {}{estimado}", m.clube, m.de, m.para);
+        }
     }
     println!(
         "  Excluidos pela lista: {}  Menores de idade fora: {}",

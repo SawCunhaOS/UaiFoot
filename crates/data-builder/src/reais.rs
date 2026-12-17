@@ -517,6 +517,126 @@ pub struct CoberturaPais {
     pub sem_uf: usize,
     pub atletas_sem_posicao: usize,
     pub atletas_sem_nacionalidade: usize,
+    /// A última temporada terminada na data do pack, cujo acesso e
+    /// rebaixamento foram aplicados (`None` = nenhuma terminou).
+    pub temporada_terminada: Option<String>,
+    /// Cada clube que trocou de divisão pelo fim dessa temporada.
+    pub movimentos: Vec<Movimento>,
+}
+
+/// Um clube que subiu ou desceu pelo fim da última temporada terminada.
+#[derive(Clone, Debug, Serialize, PartialEq, Eq)]
+pub struct Movimento {
+    pub clube: String,
+    pub de: String,
+    pub para: String,
+    /// `true` quando a divisão de baixo não tem a tabela dessa temporada no
+    /// cache: sobem os primeiros pela tabela que houver (a da temporada
+    /// anterior, ou a capacidade do estádio), não os campeões de fato.
+    pub estimado: bool,
+}
+
+/// A data (`AAAA-MM-DD`) do último jogo de um arquivo do football.json;
+/// vazia quando nenhum jogo tem data.
+pub fn ultima_data(bytes: &[u8]) -> Result<String> {
+    let v: Value = serde_json::from_slice(bytes).context("football.json invalido")?;
+    Ok(v.get("matches")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(|j| j.get("date").and_then(Value::as_str))
+        .max()
+        .unwrap_or_default()
+        .to_owned())
+}
+
+/// A liga da temporada seguinte: `2026/br.1` -> `2027/br.1`,
+/// `2025-26/en.1` -> `2026-27/en.1`. `None` se a temporada não for um ano.
+pub fn temporada_seguinte(liga: &str) -> Option<String> {
+    let (temporada, resto) = liga.split_once('/')?;
+    let ano: i32 = temporada.get(..4)?.parse().ok()?;
+    Some(if temporada.len() > 4 {
+        format!("{}-{:02}/{resto}", ano + 1, (ano + 2) % 100)
+    } else {
+        format!("{}/{resto}", ano + 1)
+    })
+}
+
+/// `(clube, divisão de, divisão para, estimado)` de uma troca de divisão.
+type Troca = (usize, usize, usize, bool);
+
+/// Acesso e rebaixamento do fim da última temporada terminada de um país.
+///
+/// A temporada de uma divisão é a do primeiro arquivo do football.json dela
+/// (`primaria`: liga e data do último jogo); ela terminou quando o último jogo
+/// é de até `data`. Vale a maior temporada terminada do país. Em cada par de
+/// divisões vizinhas cuja de cima jogou essa temporada, os `descem` últimos
+/// da de cima trocam de lugar com os `descem` primeiros da de baixo, pela
+/// `ordem` (a tabela, melhor primeiro). Nada muda se o cache já tiver a
+/// temporada seguinte da liga de cima (`no_cache`): então as divisões do
+/// arquivo já são as novas.
+///
+/// Devolve a temporada e `(clube, divisão de, divisão para, estimado)`, com
+/// os de cada par calculados antes de qualquer troca. Determinístico: só
+/// depende da ordem e da data.
+fn acesso_e_rebaixamento(
+    pais: &PaisReal,
+    primaria: &[Option<(&str, String)>],
+    ordem: &[usize],
+    divisao: &BTreeMap<usize, usize>,
+    data: &str,
+    no_cache: impl Fn(&str) -> bool,
+) -> Option<(String, Vec<Troca>)> {
+    let temporada = |d: usize| {
+        primaria
+            .get(d)?
+            .as_ref()
+            .and_then(|(liga, _)| liga.split_once('/'))
+            .map(|(t, _)| t)
+    };
+    let terminou = |d: usize| {
+        primaria[d]
+            .as_ref()
+            .is_some_and(|(_, fim)| !fim.is_empty() && fim.as_str() <= data)
+    };
+    let ultima = (0..primaria.len())
+        .filter(|&d| terminou(d))
+        .filter_map(temporada)
+        .max()?;
+    let membros = |d: usize| ordem.iter().copied().filter(move |i| divisao[i] == d);
+    let mut movimentos = Vec::new();
+    for (d, div) in pais
+        .divisoes
+        .iter()
+        .enumerate()
+        .take(pais.divisoes.len().saturating_sub(1))
+    {
+        let Some((liga, _)) = &primaria[d] else {
+            continue;
+        };
+        if div.descem <= 0
+            || !terminou(d)
+            || temporada(d) != Some(ultima)
+            || temporada_seguinte(liga).is_some_and(|l| no_cache(&l))
+        {
+            continue;
+        }
+        let de_cima: Vec<usize> = membros(d).collect();
+        let de_baixo: Vec<usize> = membros(d + 1).collect();
+        let n = usize::try_from(div.descem)
+            .unwrap_or(0)
+            .min(de_cima.len())
+            .min(de_baixo.len());
+        // a tabela de baixo é da mesma temporada (e terminada) ou é estimativa
+        let estimado = !(terminou(d + 1) && temporada(d + 1) == Some(ultima));
+        for &i in &de_cima[de_cima.len() - n..] {
+            movimentos.push((i, d, d + 1, false));
+        }
+        for &i in &de_baixo[..n] {
+            movimentos.push((i, d + 1, d, estimado));
+        }
+    }
+    Some((ultima.to_owned(), movimentos))
 }
 
 /// O relatorio de cobertura do `build` (`cobertura.json`).
@@ -650,9 +770,16 @@ pub fn montar(
         let mut ja_visto: BTreeMap<String, usize> = BTreeMap::new();
         let mut divisao: BTreeMap<usize, usize> = BTreeMap::new();
         let mut aproveitamento: BTreeMap<usize, i32> = BTreeMap::new();
+        // `(liga, data do último jogo)` do primeiro arquivo de cada divisão: diz
+        // se a temporada dela já terminou na data do pack
+        let mut primaria: Vec<Option<(&str, String)>> = vec![None; pais.divisoes.len()];
         for (d, div) in pais.divisoes.iter().enumerate() {
             for liga in div.openfootball {
-                let tabela = tabela_openfootball(&ler(&arquivo_openfootball(liga))?)?;
+                let bytes = ler(&arquivo_openfootball(liga))?;
+                if primaria[d].is_none() {
+                    primaria[d] = Some((liga, ultima_data(&bytes)?));
+                }
+                let tabela = tabela_openfootball(&bytes)?;
                 for (nome, pts, jogos) in tabela {
                     let i = if let Some(&i) = ja_visto.get(&nome) {
                         i
@@ -704,21 +831,47 @@ pub fn montar(
             }
         }
 
-        // ordem dentro da divisao: aproveitamento no football.json, depois a
-        // capacidade do estadio, depois o nome
-        let mut ordem: Vec<usize> = divisao.keys().copied().collect();
-        ordem.sort_by(|&a, &b| {
-            let chave = |i: usize| {
-                (
-                    divisao[&i],
-                    std::cmp::Reverse(aproveitamento.get(&i).copied().unwrap_or(-1)),
-                    std::cmp::Reverse(clubes[i].capacidade.unwrap_or(0)),
-                )
-            };
-            chave(a)
-                .cmp(&chave(b))
-                .then_with(|| clubes[a].nome.cmp(&clubes[b].nome))
+        // ordem dentro da divisao: quem caiu na frente e quem subiu no fim (veja
+        // `faixa`), depois o aproveitamento no football.json, a capacidade do
+        // estadio e o nome
+        let mut faixa: BTreeMap<usize, u8> = BTreeMap::new();
+        let ordenar = |divisao: &BTreeMap<usize, usize>, faixa: &BTreeMap<usize, u8>| {
+            let mut ordem: Vec<usize> = divisao.keys().copied().collect();
+            ordem.sort_by(|&a, &b| {
+                let chave = |i: usize| {
+                    (
+                        divisao[&i],
+                        faixa.get(&i).copied().unwrap_or(1),
+                        std::cmp::Reverse(aproveitamento.get(&i).copied().unwrap_or(-1)),
+                        std::cmp::Reverse(clubes[i].capacidade.unwrap_or(0)),
+                    )
+                };
+                chave(a)
+                    .cmp(&chave(b))
+                    .then_with(|| clubes[a].nome.cmp(&clubes[b].nome))
+            });
+            ordem
+        };
+        let mut ordem = ordenar(&divisao, &faixa);
+        let movimentos = acesso_e_rebaixamento(pais, &primaria, &ordem, &divisao, data, |liga| {
+            manifesto.tem(&arquivo_openfootball(liga))
         });
+        if let Some((temporada, movimentos)) = movimentos {
+            cob.temporada_terminada = Some(temporada);
+            for (i, de, para, estimado) in movimentos {
+                divisao.insert(i, para);
+                // 0 = rebaixado (abre a divisão de baixo), 2 = promovido (fecha
+                // a de cima): o nível segue a força que o clube já tinha
+                faixa.insert(i, if para > de { 0 } else { 2 });
+                cob.movimentos.push(Movimento {
+                    clube: clubes[i].nome.clone(),
+                    de: pais.divisoes[de].nome.to_owned(),
+                    para: pais.divisoes[para].nome.to_owned(),
+                    estimado,
+                });
+            }
+            ordem = ordenar(&divisao, &faixa);
+        }
         let mut por_divisao: BTreeMap<usize, usize> = BTreeMap::new();
         for &i in &ordem {
             *por_divisao.entry(divisao[&i]).or_default() += 1;
@@ -1057,6 +1210,211 @@ mod tests {
         serde_json::to_vec(&serde_json::json!({ "results": { "bindings": b } })).unwrap_or_default()
     }
 
+    /// Grava os `arquivos` e o `fetch.json` com o SHA-256 de cada um em `dir`.
+    fn escrever_cache(dir: &Path, arquivos: &[(String, Vec<u8>)]) {
+        let mut m = Manifesto {
+            data: "2026-12-16".to_owned(),
+            ..Manifesto::default()
+        };
+        for (caminho, bytes) in arquivos {
+            let path = dir.join(caminho);
+            if let Some(pai) = path.parent() {
+                assert!(fs::create_dir_all(pai).is_ok());
+            }
+            assert!(fs::write(&path, bytes).is_ok());
+            m.arquivos.push(crate::fontes::Baixado {
+                caminho: caminho.clone(),
+                fonte: "teste".to_owned(),
+                origem: String::new(),
+                sha256: crate::patch::sha256_hex(bytes),
+                bytes: bytes.len(),
+            });
+        }
+        let fetch = serde_json::to_vec(&m).unwrap_or_default();
+        assert!(fs::write(dir.join("fetch.json"), fetch).is_ok());
+    }
+
+    #[test]
+    fn temporada_seguinte_de_ano_e_de_virada() {
+        assert_eq!(
+            temporada_seguinte("2026/br.1").as_deref(),
+            Some("2027/br.1")
+        );
+        assert_eq!(
+            temporada_seguinte("2025-26/en.1").as_deref(),
+            Some("2026-27/en.1")
+        );
+        assert_eq!(
+            temporada_seguinte("2099-00/x.1").as_deref(),
+            Some("2100-01/x.1")
+        );
+        assert_eq!(temporada_seguinte("sem-barra"), None);
+    }
+
+    /// Duas divisões de 4 clubes, 2 trocam de lugar no fim da temporada.
+    const ACESSO: PaisReal = PaisReal {
+        code: "ARG",
+        nome: "Argentina",
+        forca: 8,
+        todas_as_ligas: None,
+        divisoes: &[
+            crate::fontes::Divisao {
+                nome: "Primeira",
+                openfootball: &["2026/t.1"],
+                wikidata: &["QA"],
+                clubes: 4,
+                descem: 2,
+                formula: 0,
+                grupos: 0,
+            },
+            crate::fontes::Divisao {
+                nome: "Segunda",
+                openfootball: &["2026/t.2"],
+                wikidata: &["QB"],
+                clubes: 4,
+                descem: 0,
+                formula: 0,
+                grupos: 0,
+            },
+        ],
+    };
+
+    /// Monta o pack de [`ACESSO`] na data `data`; `segunda_terminou = false`
+    /// deixa a tabela da Segunda sem placar e com jogo em 2027.
+    fn build_acesso(data: &str, segunda_terminou: bool) -> (Vec<u8>, Cobertura) {
+        static SEQ: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+        let dir = std::env::temp_dir().join(format!(
+            "uaifoot-acesso-{}-{}",
+            std::process::id(),
+            // um diretório por chamada: os testes rodam em paralelo
+            SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+        ));
+        let _ = fs::remove_dir_all(&dir);
+        let jogo = |a: &str, b: &str, data: &str| serde_json::json!({"team1": a, "team2": b, "date": data, "score": [1, 0]});
+        // tabela: o primeiro nome de cada lista em primeiro, o último em último
+        let tabela = |c: [&str; 4], data: &str| {
+            serde_json::to_vec(&serde_json::json!({ "matches": [
+                jogo(c[0], c[1], data), jogo(c[0], c[2], data), jogo(c[1], c[2], data),
+                jogo(c[1], c[3], data), jogo(c[2], c[3], data)
+            ]}))
+            .unwrap_or_default()
+        };
+        let segunda = if segunda_terminou {
+            tabela(["Zeta", "Eta", "Teta", "Iota"], "2026-11-20")
+        } else {
+            // sem placar nem fim: a Segunda só tem a ordem pelo nome
+            serde_json::to_vec(&serde_json::json!({ "matches": [
+                {"team1": "Eta", "team2": "Zeta", "date": "2027-03-01"},
+                {"team1": "Iota", "team2": "Teta", "date": "2027-03-01"}
+            ]}))
+            .unwrap_or_default()
+        };
+        let arquivos = vec![
+            ("wikidata/clubes-ARG.json".to_owned(), sparql(&[])),
+            (
+                arquivo_openfootball("2026/t.1"),
+                tabela(["Alfa", "Beta", "Gama", "Delta"], "2026-12-01"),
+            ),
+            (arquivo_openfootball("2026/t.2"), segunda),
+        ];
+        escrever_cache(&dir, &arquivos);
+        let opcoes = OpcoesBuild {
+            paises: vec![&ACESSO],
+            data: data.to_owned(),
+            exclusao: "",
+        };
+        let r = build_pack(&dir, &opcoes);
+        let _ = fs::remove_dir_all(&dir);
+        assert!(r.is_ok(), "build falhou: {r:?}");
+        r.unwrap_or_default()
+    }
+
+    /// Os nomes dos clubes de cada divisão nacional do pack, em ordem de nome.
+    fn divisoes_do_pack(bytes: &[u8]) -> Vec<Vec<String>> {
+        let Ok(pack) = uaifoot_pack::load_bytes(bytes) else {
+            return Vec::new();
+        };
+        let mut divs: Vec<(i32, Vec<String>)> = pack
+            .competicoes
+            .values()
+            .filter_map(|c| {
+                let mut nomes: Vec<String> = c
+                    .participantes
+                    .iter()
+                    .filter_map(|id| pack.clubes.iter().find(|(_, x)| &x.id == id))
+                    .map(|(_, x)| x.nome.clone())
+                    .collect();
+                nomes.sort();
+                Some((i32::from(c.divisao?), nomes))
+            })
+            .collect();
+        divs.sort();
+        divs.into_iter().map(|(_, n)| n).collect()
+    }
+
+    #[test]
+    fn rebaixado_desce_e_promovido_sobe_no_fim_da_temporada() {
+        let (bytes, cob) = build_acesso("2027-01-01", true);
+        let s = |v: &[&str]| v.iter().map(|&n| n.to_owned()).collect::<Vec<_>>();
+        assert_eq!(
+            divisoes_do_pack(&bytes),
+            vec![
+                s(&["Alfa", "Beta", "Eta", "Zeta"]),
+                s(&["Delta", "Gama", "Iota", "Teta"])
+            ]
+        );
+        let p = &cob.paises[0];
+        assert_eq!(p.temporada_terminada.as_deref(), Some("2026"));
+        let m = |clube: &str, de: &str, para: &str| Movimento {
+            clube: clube.to_owned(),
+            de: de.to_owned(),
+            para: para.to_owned(),
+            estimado: false,
+        };
+        assert_eq!(
+            p.movimentos,
+            vec![
+                m("Gama", "Primeira", "Segunda"),
+                m("Delta", "Primeira", "Segunda"),
+                m("Zeta", "Segunda", "Primeira"),
+                m("Eta", "Segunda", "Primeira"),
+            ]
+        );
+    }
+
+    #[test]
+    fn sem_a_tabela_de_baixo_o_acesso_sai_estimado() {
+        let (_, cob) = build_acesso("2027-01-01", false);
+        let p = &cob.paises[0];
+        let subiram: Vec<(&str, bool)> = p
+            .movimentos
+            .iter()
+            .filter(|m| m.para == "Primeira")
+            .map(|m| (m.clube.as_str(), m.estimado))
+            .collect();
+        // sem jogos, a ordem de baixo é a do nome
+        assert_eq!(subiram, [("Eta", true), ("Iota", true)]);
+    }
+
+    #[test]
+    fn temporada_em_andamento_nao_mexe_nas_divisoes() {
+        let (bytes, cob) = build_acesso("2026-11-25", true);
+        assert!(cob.paises[0].movimentos.is_empty());
+        assert_eq!(
+            divisoes_do_pack(&bytes)[0],
+            ["Alfa", "Beta", "Delta", "Gama"]
+        );
+    }
+
+    #[test]
+    fn mesmo_cache_da_o_mesmo_pack_com_o_acesso() {
+        let (a, ca) = build_acesso("2027-01-01", true);
+        let (b, cb) = build_acesso("2027-01-01", true);
+        assert!(!a.is_empty());
+        assert_eq!(a, b);
+        assert_eq!(ca.paises[0].movimentos, cb.paises[0].movimentos);
+    }
+
     const TESTE: PaisReal = PaisReal {
         code: "BRA",
         nome: "Brasil",
@@ -1134,31 +1492,7 @@ mod tests {
             arquivo_openfootball("t/x.1"),
             serde_json::to_vec(&of).unwrap_or_default(),
         ));
-        let mut m = Manifesto {
-            data: "2026-12-16".to_owned(),
-            ..Manifesto::default()
-        };
-        for (caminho, bytes) in &arquivos {
-            let path = dir.join(caminho);
-            if let Some(pai) = path.parent() {
-                assert!(fs::create_dir_all(pai).is_ok());
-            }
-            assert!(fs::write(&path, bytes).is_ok());
-            m.arquivos.push(crate::fontes::Baixado {
-                caminho: caminho.clone(),
-                fonte: "teste".to_owned(),
-                origem: String::new(),
-                sha256: crate::patch::sha256_hex(bytes),
-                bytes: bytes.len(),
-            });
-        }
-        assert!(
-            fs::write(
-                dir.join("fetch.json"),
-                serde_json::to_vec(&m).unwrap_or_default()
-            )
-            .is_ok()
-        );
+        escrever_cache(&dir, &arquivos);
 
         let opcoes = OpcoesBuild {
             paises: vec![&TESTE],

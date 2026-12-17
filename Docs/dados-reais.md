@@ -42,6 +42,18 @@ A lista fica em `crates/data-builder/src/fontes.rs` (`PAISES`). Cada divisão te
 
 O clube entra na primeira divisão, de cima para baixo, cujo arquivo o lista. Divisão com football.json não aceita clube só do Wikidata (o P118 do Wikidata é muitas vezes antigo).
 
+### Acesso e rebaixamento da última temporada
+
+O `build` aplica o fim da última temporada terminada na data do pack (`--date`), só com o que está no cache (`reais::acesso_e_rebaixamento`):
+
+- A temporada de uma divisão é a do primeiro arquivo do football.json dela; ela terminou quando o último jogo do arquivo é de até `--date`. Vale a maior temporada terminada do país.
+- Em cada par de divisões vizinhas cuja de cima jogou essa temporada, os `descem` últimos da tabela de cima (o N de `fontes::PAISES`) trocam de lugar com os N primeiros da de baixo. Quem caiu abre a divisão de baixo e quem subiu fecha a de cima, então o nível segue a força que o clube tinha.
+- Se a divisão de baixo não tem a tabela dessa temporada, sobem os primeiros pela ordem que houver (a tabela da temporada anterior, ou a capacidade do estádio): o movimento sai como `estimado` no relatório.
+- Se o cache já tiver a temporada seguinte da liga de cima, nada muda: falta só pôr o arquivo novo nas divisões de `fontes.rs`.
+- Cada troca vai para o relatório (`temporada_terminada` e `movimentos`, com clube, de, para e `estimado`) e para o resumo impresso. O mesmo cache e a mesma data dão o mesmo pack, byte a byte.
+
+No cache de 16/12/2026 com `--date 2026-12-17`: o Brasileiro de 2026 terminou (último jogo em 2/12), caem os 4 últimos da Série A pela tabela do cache e sobem 4 da Série B pela tabela de 2025 (estimados: o cache não tem a Série B de 2026). As ligas europeias estão em 2026-27, em andamento: nada muda. Atenção: o arquivo de 2026 do football.json tem placar em 277 dos 380 jogos, então quem cai é quem estava no fim com esses jogos.
+
 ### Reconciliação
 
 O nome do football.json ("SC Recife", "CA Mineiro") é casado com o clube do Wikidata por palavras, sem acento e sem as genéricas (FC, EC, Clube, Futebol...): ganha a grafia (rótulo ou apelido) que contém todas as palavras do nome, com mais palavras em comum. O rótulo vale um pouco mais que o apelido, porque o Wikidata tem apelido errado copiado em vários clubes. Empate fica com o clube que joga a liga da divisão, depois com o de divisão mais alta; se continuar empatado, o clube entra só com o nome do football.json (aparece no relatório como "só no football.json").
@@ -96,5 +108,5 @@ O `build` grava `<saida>.cobertura.json` (ou `--relatorio`) e imprime o resumo: 
 ## Limites conhecidos
 
 - O Wikidata tem poucos elencos brasileiros atualizados (com data de início do vínculo): a maior parte do elenco brasileiro é gerada.
-- As divisões são as da temporada mais recente de cada arquivo; o acesso e o rebaixamento do fim dela não são aplicados.
+- Só o acesso e o rebaixamento da última temporada terminada são aplicados, e só entre divisões com football.json na de cima: a Série B de 2025 não manda ninguém para a Série C (a Série C não tem tabela), e o último da segunda divisão europeia não cai para fora do pack.
 - O nome dos gerados segue o da importação do Brasfoot ("Base <clube> <n>").
