@@ -176,3 +176,35 @@ O `jogadores.csv` é a fonte completa dos elencos: uma linha apagada é um atlet
 | 17.2: `data-builder patch`, hash da base, cadeia e `report.json` | Validado | `patch_pelo_data_builder` |
 | 17.2: `export-csv`, `import-csv` e `uaifoot pack unpack` | Validado, com o preenchimento opcional de cotas (`--completar-cotas`) | `csv_ida_e_volta`; `unpack_and_build_round_trip` (`crates/cli/tests/pack_cli.rs`): unpack e `pack build` dão os mesmos bytes |
 | 17.2: aplicar patch pelo editor de packs | **Falta**. Só existe o caminho pelo `data-builder` | — |
+
+## Brasfoot Mega Patch (análise estática, 17/12/2026)
+
+Pacote `~/Downloads/Brasfoot/Brasfoot-Mega-Patch-2026.6.40-linux-x64/`. **Não foi executado.** A análise usou só `file`, `strings`, `readelf` e a leitura dos arquivos de texto. Os dados que ele traz são de terceiros e ficam só no uso local.
+
+**Conteúdo:** `LEIA-ME.txt`, `abrir.sh` (só `cd` na pasta e `exec ./brasfoot-mega-patch "$@"`), `build-info.json` e o binário `brasfoot-mega-patch` (5,9 MB, SHA-256 `5582a841…0f1`).
+
+**O binário:** ELF x86-64 estático e sem símbolos de depuração. É Go 1.23.12, módulo `brassfoot-homologacao` (devel), `CGO_ENABLED=0`, só com a biblioteca padrão do Go. O `build-info.json` diz "atualizador (hub) 1.4.6, patch 2026.6.40, 2.799 arquivos", `compatibility: not-verified` e `tests: not-run-at-owner-request`: o próprio mantenedor declara que não rodou os testes.
+
+**O que faz:** é um atualizador, e não o patch em si. A cada uso:
+1. baixa o `release.json` e o `.zip` do pacote do GitHub, de `https://github.com/yzPeedro/brassfoot-patch/releases/latest/download/` (com `--bundle <zip>`, usa um zip local, sem rede);
+2. confere o zip contra o SHA-256 publicado na mesma release e o manifesto (`bundled_release/manifest.json`), com limite de tamanho e de caminhos (recusa `..` e caminhos fora da lista);
+3. confere se a pasta é um Brasfoot 22-23 original ou já atualizado (pelos SHA-256 dos originais, inclusive o do executável) e se o jogo está fechado;
+4. faz backup dos arquivos que vai trocar e grava por cópia verificada e troca atômica.
+
+Não há referência ao 365Scores no binário. Os dados vêm prontos no zip da release, e a coleta fica do lado do mantenedor.
+
+**O que grava e onde:**
+- na pasta do jogo: `teams/` (os `.ban`, `escudos`, `escudosMini`, `camisas`, `camisas2`, `camisas3`), `options.bcf`, `conf_ligas_nacionais` e componentes `patch`/`live` (`--only patch|live`). Aparecem também `java.jar` e `data-axo` entre os nomes conhecidos, ou seja, ele pode trocar código do jogo, e não só dados;
+- backups e originais ("Backups", `snapshots`), um diagnóstico e o estado em `$XDG_CONFIG_HOME` ou `~/.config` (muda com `--state-dir`), e o cache de download na pasta temporária (`BrasfootMegaPatchHub/`);
+- procura a pasta do jogo no Wine (`WINEPREFIX`, `drive_c/Program Files (x86)/Brasfoot22-23`), no Bottles e no CrossOver, e abre o seletor de pastas por `zenity` ou `kdialog` (os únicos programas externos citados).
+
+**Opções:** `--game <pasta>`, `--restore`, `--remove`, `--inspect`, `--only patch|live`, `--bundle <zip>`, `--state-dir <pasta>` e `--help`.
+
+**É seguro rodar?** O código parece cuidadoso (backup, SHA-256, caminhos limitados, sem shell nem `sudo`). Os riscos:
+- ele roda o que estiver na release mais recente do GitHub, e a única garantia é o SHA-256 publicado na mesma release, sem assinatura. Se a conta do mantenedor for comprometida, o hub instala o que estiver lá, inclusive um `java.jar`, que o Brasfoot executa;
+- os testes não foram rodados (`build-info.json`).
+
+**Recomendação (a decisão é do usuário):**
+1. baixar à mão o zip da release e conferir o conteúdo (só dados em `teams/` e `.bcf`? há `.jar` ou `.exe`?);
+2. aplicar com `--bundle <zip> --game <cópia da instalação> --state-dir <pasta descartável>`, numa cópia e nunca na instalação em uso, de preferência num sandbox sem rede (`bwrap` ou `firejail --net=none`);
+3. importar a `teams/` resultante com `data-builder brasfoot` e gerar packs à parte (por exemplo, `brasfoot-bra-megapatch`). Como os ids dos atletas sem `tid` vêm da sequência da importação (`j<n>`), um patch do UaiFoot feito sobre a base antiga não vale para a nova: o hash da base já recusa.
