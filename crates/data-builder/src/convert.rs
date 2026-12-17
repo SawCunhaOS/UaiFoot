@@ -26,6 +26,7 @@ use crate::competitions::{
     REGIONAIS, Simplified, VIRADA_EUROPEIA, copa_nacional, definicao, janela_estadual,
     janela_europeia, janela_nacional, regional, supercopa,
 };
+use crate::competitions::{push_zona, zona};
 use crate::fallback_png::{generate_jersey_png, generate_shield_png};
 use crate::formulas::{
     MIN_ESTADUAL, Peca, clubes_do_estadual, estadual, formula_estadual, formula_real, national,
@@ -92,6 +93,27 @@ struct ClubStrength {
     /// Forca do pais, `0..=10` ([`country_strength`]).
     pais: i32,
 }
+
+/// Os rebaixados da faixa de rebaixamento da primeira fase de pontos de uma
+/// divisao estadual (o `nRebaixados` do `.ces`, ja ajustado a tabela); 2 sem
+/// faixa.
+fn rebaixados(dv: &crate::formulas::Divisao) -> u16 {
+    dv.fases
+        .first()
+        .and_then(StageDef::liga)
+        .and_then(|l| {
+            l.zonas
+                .iter()
+                .find(|z| z.kind == ZoneKind::Relegation)
+                .map(|z| z.to_pos + 1 - z.from_pos)
+        })
+        .unwrap_or(2)
+}
+
+/// Clubes que sobem e que caem entre duas divisoes vizinhas de um estadual
+/// (decisao do usuario, 17/12/2026): os 4 primeiros da de baixo e os 4
+/// ultimos da de cima, em todo estado. As Series nacionais seguem o `.cfg`.
+pub const TROCA_ESTADUAL: u16 = 4;
 
 pub fn convert_to_pack(
     dataset: &BrasfootDataset,
@@ -275,8 +297,8 @@ pub fn convert_to_pack(
     let mut used_stadium_slugs = BTreeSet::new();
     let mut stadiums_by_key: BTreeMap<(String, String), Estadio> = BTreeMap::new();
     let mut club_ids: Vec<String> = Vec::with_capacity(selected_teams.len());
-    // `(id, nome, pais, UF)` de cada clube, para casar os classicos curados
-    let mut fichas: Vec<(String, String, String, Option<String>)> = Vec::new();
+    // `(id, nome, pais, UF, nivel)` de cada clube, para casar os classicos curados
+    let mut fichas: Vec<(String, String, String, Option<String>, i32)> = Vec::new();
     let mut player_seq: u32 = 0;
     // `tid` da base vira id estavel (`bf<tid>`); repetido ou zero usa a sequencia
     let mut used_tids: BTreeSet<i32> = BTreeSet::new();
@@ -429,6 +451,7 @@ pub fn convert_to_pack(
             clube.nome.clone(),
             clube.pais.clone(),
             clube.estado.clone(),
+            team.nivel,
         ));
         files.insert(
             format!("clubes/{club_id}.json"),
@@ -455,11 +478,12 @@ pub fn convert_to_pack(
     // reais tambem passa por aqui, entao os dois packs saem com a mesma regra.
     let refs: Vec<ClubeRef<'_>> = fichas
         .iter()
-        .map(|(id, nome, pais, uf)| ClubeRef {
+        .map(|(id, nome, pais, uf, nivel)| ClubeRef {
             id,
             nome,
             pais,
             estado: uf.as_deref(),
+            nivel: *nivel,
         })
         .collect();
     let rv = classicos::casar(&classicos::ler(classicos::TABELA)?, &refs);
@@ -830,41 +854,91 @@ pub fn convert_to_pack(
                 let divisao = estadual(&comp_id, n, div.formula, div, &mut simplified);
                 divs.push((comp_id, d, participantes, divisao, avulsa));
             }
-            let pecas: Vec<_> = divs
-                .iter()
-                .filter(|(.., avulsa)| !avulsa)
-                .map(|(id, _, p, dv, _)| {
-                    let n = u16::try_from(p.len()).unwrap_or(0);
-                    let descem = dv
-                        .fases
-                        .first()
-                        .and_then(StageDef::liga)
-                        .and_then(|l| {
-                            l.zonas
-                                .iter()
-                                .find(|z| z.kind == ZoneKind::Relegation)
-                                .map(|z| z.to_pos + 1 - z.from_pos)
-                        })
-                        .unwrap_or(2);
-                    (id.clone(), n, descem, dv.ordem.clone())
-                })
-                .collect();
-            let renovacao = if pecas.len() > 1 {
-                let r = renovacoes(&pecas);
+            // Decisao do usuario (17/12/2026): entre divisoes do estadual
+            // sempre sobem os 4 primeiros da de baixo e caem os 4 ultimos da
+            // de cima, pela ordem final (o mata-mata decide o topo), no lugar
+            // dos rebaixados do `.ces`. Se as contas nao fecham com 4 (a
+            // divisao do meio com 8 clubes trocaria todos), vale a troca do
+            // `.ces`, e o estado vai ao relatorio para o usuario decidir
+            let pecas = |troca: Option<u16>| -> Vec<(String, u16, u16, Vec<Peca>)> {
+                divs.iter()
+                    .filter(|(.., avulsa)| !avulsa)
+                    .map(|(id, _, p, dv, _)| {
+                        let n = u16::try_from(p.len()).unwrap_or(0);
+                        (
+                            id.clone(),
+                            n,
+                            troca.unwrap_or_else(|| rebaixados(dv)),
+                            dv.ordem.clone(),
+                        )
+                    })
+                    .collect()
+            };
+            let mut escolhidas = pecas(Some(TROCA_ESTADUAL));
+            let renovacao = if escolhidas.len() > 1 {
+                let mut r = renovacoes(&escolhidas);
                 if r.is_none() {
-                    for (id, ..) in &pecas {
+                    escolhidas = pecas(None);
+                    r = renovacoes(&escolhidas);
+                    let motivo = if r.is_some() {
+                        format!(
+                            "troca de {TROCA_ESTADUAL} no estadual nao fecha as contas: \
+                             troca do .ces"
+                        )
+                    } else {
+                        "acesso e rebaixamento do estadual nao fecham as contas".to_owned()
+                    };
+                    for (id, n, ..) in &escolhidas {
                         simplified
-                            .entry(
-                                "acesso e rebaixamento do estadual nao fecham as contas".to_owned(),
-                            )
+                            .entry(motivo.clone())
                             .or_default()
-                            .push(id.clone());
+                            .push(format!("{id} ({n} clubes)"));
                     }
                 }
                 r
             } else {
                 None
             };
+            // a faixa de rebaixamento da tabela acompanha a troca, so na
+            // divisao com outra abaixo; a divisao pequena vai ao relatorio
+            let na_cadeia = escolhidas.len();
+            let com_troca = renovacao.is_some();
+            for (k, ((id, _, p, dv, _), (_, n, troca, _))) in divs
+                .iter_mut()
+                .filter(|(.., avulsa)| !avulsa)
+                .zip(&escolhidas)
+                .enumerate()
+            {
+                debug_assert_eq!(usize::from(*n), p.len());
+                let abaixo = com_troca && k + 1 < na_cadeia;
+                if com_troca && *troca == TROCA_ESTADUAL && *n < 2 * TROCA_ESTADUAL {
+                    simplified
+                        .entry(format!(
+                            "estadual com menos de {} clubes: a troca de {TROCA_ESTADUAL} \
+                             muda metade ou mais da divisao",
+                            2 * TROCA_ESTADUAL
+                        ))
+                        .or_default()
+                        .push(format!("{id} ({n} clubes)"));
+                }
+                if let Some(StageDef::League(l)) = dv.fases.first_mut() {
+                    l.zonas.retain(|z| z.kind != ZoneKind::Relegation);
+                    let faixa = zona(
+                        (n + 1).saturating_sub(*troca).max(1),
+                        *n,
+                        "Rebaixamento",
+                        ZoneKind::Relegation,
+                    );
+                    if abaixo && !push_zona(&mut l.zonas, faixa, *n) {
+                        simplified
+                            .entry(
+                                "faixa de rebaixamento do estadual nao cabe na tabela".to_owned(),
+                            )
+                            .or_default()
+                            .push(id.clone());
+                    }
+                }
+            }
             for (k, (comp_id, d, participantes, divisao, _)) in divs.into_iter().enumerate() {
                 let nome = nome_estadual(&st.uf, d);
                 let mut comp = definicao(&comp_id, nome, base_year, participantes, divisao.fases);

@@ -310,8 +310,9 @@ fn clubs_to_pick_carry_the_board_goal_of_each_competition() -> TestResult {
     Ok(())
 }
 
-/// As ligas proprias dos estrangeiros sem liga no pack de amostra.
-const LIGAS_PROPRIAS: usize = 11;
+/// As ligas proprias dos estrangeiros sem liga no pack de amostra (frente SC:
+/// sem a do Brasil, cujos clubes sao de liga).
+const LIGAS_PROPRIAS: usize = 10;
 
 /// Tres temporadas cobrem a transicao da Serie C e da Copa do Brasil (2028) e o
 /// formato definitivo da Serie D (2029).

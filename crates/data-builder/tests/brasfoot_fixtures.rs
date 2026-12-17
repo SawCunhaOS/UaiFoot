@@ -1511,3 +1511,66 @@ fn base_real_do_usuario() -> Result<()> {
     ensure!(fora_do_brasil <= 4, "{}", classicos.join("\n"));
     Ok(())
 }
+
+/// Decisao do usuario (17/12/2026): entre divisoes do estadual sobem os 4
+/// primeiros da de baixo e caem os 4 ultimos da de cima, no lugar dos 2 do
+/// `.ces`. RJ com 17 clubes: 8 na 1a (formula 1) e 9 na 2a.
+#[test]
+fn estadual_troca_quatro_entre_divisoes() -> Result<()> {
+    use uaifoot_pack::rules::{EntrySource, StageDef, ZoneKind};
+    const RJ: i32 = 19;
+    let dir = workdir("estadual-troca-4")?;
+    let base = write_base(&dir)?;
+    fs::write(base.join("conf_estadual").join("RJ.ces"), ces(RJ))?;
+    mais_clubes(&base, "rj", RJ, 17)?;
+    let (_, pack) = importa(&dir, &base)?;
+    // vagas de `renovacao` que vem de `origem`
+    let de = |r: &EntrySource, origem: &str| -> u16 {
+        r.fontes()
+            .iter()
+            .filter(|f| matches!(f, EntrySource::FromOutcome { comp_id, .. } if comp_id == origem))
+            .map(EntrySource::vagas)
+            .sum()
+    };
+    let d1 = &pack.competicoes["estadual-rj"];
+    let d2 = &pack.competicoes["estadual-rj-2"];
+    let r1 = d1.renovacao.as_ref().context("d1 sem renovacao")?;
+    let r2 = d2.renovacao.as_ref().context("d2 sem renovacao")?;
+    // quem fica, quem sobe e quem cai: as contas fecham nas duas divisoes
+    ensure!(
+        (de(r1, "estadual-rj"), de(r1, "estadual-rj-2")) == (4, 4),
+        "{r1:?}"
+    );
+    ensure!(
+        (de(r2, "estadual-rj"), de(r2, "estadual-rj-2")) == (4, 5),
+        "{r2:?}"
+    );
+    ensure!(r1.vagas() == 8 && r2.vagas() == 9);
+    // as finais decidem quem sobe: o campeao (1o da ultima fase) vem primeiro
+    let finais = u8::try_from(d2.fases.len() - 1)?;
+    ensure!(
+        finais > 0,
+        "a 2a divisao deveria ter finais: {:?}",
+        d2.fases
+    );
+    ensure!(
+        r1.fontes().iter().any(|f| matches!(f,
+            EntrySource::FromOutcome { comp_id, stage_idx, from_rank: 1, .. }
+                if comp_id == "estadual-rj-2" && *stage_idx == finais)),
+        "{r1:?}"
+    );
+    // a faixa de rebaixamento da 1a acompanha a troca; a 2a nao tem
+    let faixa = |d: &uaifoot_pack::rules::CompetitionDef| match d.fases.first() {
+        Some(StageDef::League(l)) => l
+            .zonas
+            .iter()
+            .find(|z| z.kind == ZoneKind::Relegation)
+            .map(|z| (z.from_pos, z.to_pos)),
+        _ => None,
+    };
+    ensure!(faixa(d1) == Some((5, 8)), "{:?}", faixa(d1));
+    ensure!(faixa(d2).is_none(), "{:?}", faixa(d2));
+    // a virada que aplica a `renovacao` e conferida em
+    // `crates/engine/tests/acesso_estadual.rs`
+    Ok(())
+}

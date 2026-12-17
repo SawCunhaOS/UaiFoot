@@ -2935,3 +2935,58 @@ fn clubes_estrangeiros_ganham_liga_propria() -> TestResult {
     }
     Ok(())
 }
+
+/// Bug do `reais-bra-rv` (17/12/2026): o pack datado de 17/12 comecava o jogo
+/// com a Copa do Brasil (marco a novembro) no passado; ela nunca terminava e a
+/// primeira virada parava em "a origem nao terminou na temporada".
+#[test]
+fn pack_que_comeca_depois_do_inicio_de_uma_competicao_e_recusado() -> TestResult {
+    let mut files = pack_dir("sample")?;
+    files.insert(
+        "manifest.ron".to_owned(),
+        b"(schema_version: 13, name: \"sample\", date: \"2027-12-17\")".to_vec(),
+    );
+    let err = rejected(&files)?;
+    assert!(
+        matches!(&err, PackError::InvalidRecord { caminho, motivo, .. }
+            if caminho == "manifest.ron" && motivo.contains("nao terminaria na temporada")),
+        "{err}"
+    );
+    Ok(())
+}
+
+/// Frente SC: os clubes gerados para as vagas sorteadas das continentais sao
+/// so de paises sem clube de liga no pack; o `data/sample` ganhava a
+/// `liga-ext-conmebol-brasil`, de clubes "estrangeiros" do Brasil.
+#[test]
+fn clubes_gerados_nao_sao_de_pais_com_clube_de_liga() -> TestResult {
+    let (bytes, _) = build(&pack_dir("sample")?)?;
+    let options = FixedSaveOptions {
+        pack_id: String::new(),
+        seed: 0,
+        modo: ModoJogo::Carreira,
+        selecao_alvo: None,
+    };
+    let world = instantiate_sim_state(&bytes, 0, options)?.world;
+    let de_liga: BTreeSet<_> = world
+        .clubes
+        .iter()
+        .filter(|(id, c)| !world.clubes_estrangeiros.contains(id) && c.selecao.is_none())
+        .map(|(_, c)| c.pais)
+        .collect();
+    let invasores: Vec<String> = world
+        .clubes_estrangeiros
+        .iter()
+        .filter_map(|&c| world.clubes.get(c).ok())
+        .filter(|c| de_liga.contains(&c.pais))
+        .filter_map(|c| Some(c.origem.as_ref()?.as_str().to_owned()))
+        .collect();
+    assert!(invasores.is_empty(), "{invasores:?}");
+    assert!(
+        world
+            .competicoes
+            .iter()
+            .all(|(_, c)| c.def.id != "liga-ext-conmebol-brasil")
+    );
+    Ok(())
+}

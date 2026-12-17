@@ -16,6 +16,7 @@ use crate::schema::{
 use crate::{Files, PackError};
 
 mod calendar;
+pub(crate) use calendar::check_inicio;
 mod entries;
 mod ranking;
 

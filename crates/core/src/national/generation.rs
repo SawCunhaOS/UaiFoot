@@ -137,13 +137,22 @@ fn demanda_estrangeira(world: &World) -> BTreeMap<Confederation, u16> {
 /// sorteadas das continentais (a fase de grupos pede mais do que o pack
 /// traz, entre gerados e reais `so_continental`): um a um, da nacao mais forte para a mais fraca (empate, menor
 /// `NationId`), em rodizio. So nas confederacoes em que alguma nacao ja gera
-/// clubes.
+/// clubes, e nunca para um pais com clube de liga no pack (frente SC: o
+/// Brasil do `data/sample` ganhava 8 "estrangeiros" e uma liga propria).
 fn com_clubes_que_faltam(world: &World, nations: &[NationDef]) -> Vec<NationDef> {
     let mut defs = nations.to_vec();
     let confederacao = |n: NationId| world.selecoes.get(n).ok().and_then(|s| s.confederacao);
+    let de_liga: BTreeSet<NationId> = world
+        .clubes
+        .iter()
+        .filter(|(id, c)| !world.clubes_estrangeiros.contains(id) && c.selecao.is_none())
+        .map(|(_, c)| c.pais)
+        .collect();
     for (conf, demanda) in demanda_estrangeira(world) {
         let mut da: Vec<usize> = (0..defs.len())
-            .filter(|&i| confederacao(defs[i].nacao) == Some(conf))
+            .filter(|&i| {
+                confederacao(defs[i].nacao) == Some(conf) && !de_liga.contains(&defs[i].nacao)
+            })
             .collect();
         da.sort_by_key(|&i| (std::cmp::Reverse(defs[i].forca), defs[i].nacao));
         // frente SD: os clubes reais so das continentais (`so_continental`

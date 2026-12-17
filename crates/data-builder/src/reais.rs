@@ -1045,19 +1045,40 @@ pub struct OpcoesBuild<'a> {
     pub exclusao: &'a str,
 }
 
+/// O dia em que o jogo do pack comeca: a propria `data` (`AAAA-MM-DD`) se ela
+/// e 1/1, senao o 1/1 seguinte, depois da virada do calendario (31/12).
+///
+/// O pack retrata os clubes na `data`, mas o jogo comeca na data do manifesto:
+/// datado no meio da temporada, as competicoes que ja comecaram nunca
+/// terminam e a primeira virada para (bug do `reais-bra-rv` de 17/12/2026,
+/// que o `pack validate` agora recusa).
+pub fn inicio_do_jogo(data: &str) -> Result<String> {
+    if data.ends_with("-01-01") {
+        return Ok(data.to_owned());
+    }
+    let ano: i32 = data
+        .get(..4)
+        .and_then(|a| a.parse().ok())
+        .with_context(|| format!("ano invalido em {data:?}"))?;
+    Ok(format!("{:04}-01-01", ano + 1))
+}
+
 /// `data-builder build`: o pack validado (bytes) e o relatorio de cobertura.
+/// Clubes, divisoes e idades sao os de `o.data`; o jogo comeca em
+/// [`inicio_do_jogo`].
 pub fn build_pack(dir: &Path, o: &OpcoesBuild<'_>) -> Result<(Vec<u8>, Cobertura)> {
     let manifesto = Manifesto::ler_e_conferir(dir)?;
     let exclusao = Exclusao::ler(o.exclusao);
+    let inicio = inicio_do_jogo(&o.data)?;
     let mut cob = Cobertura {
         data_do_cache: manifesto.data.clone(),
-        data_do_pack: o.data.clone(),
+        data_do_pack: inicio.clone(),
         ..Cobertura::default()
     };
     let ds = montar(dir, &manifesto, &o.paises, &o.data, &exclusao, &mut cob)?;
     let opcoes = ConvertOptions {
         pack_name: "dados-reais".to_owned(),
-        pack_date: o.data.clone(),
+        pack_date: inicio,
         countries: BTreeSet::new(),
         with_assets: true,
         with_mini_escudos: false,
@@ -1128,6 +1149,13 @@ mod tests {
             clube("Q4", &["Atlético Clube Goianiense"], &["QB"]),
             clube("Q5", &["São Paulo Futebol Clube"], &["QA"]),
         ]
+    }
+
+    #[test]
+    fn jogo_comeca_no_primeiro_de_janeiro_seguinte() -> Result<()> {
+        assert_eq!(inicio_do_jogo("2026-12-17")?, "2027-01-01");
+        assert_eq!(inicio_do_jogo("2027-01-01")?, "2027-01-01");
+        Ok(())
     }
 
     #[test]
