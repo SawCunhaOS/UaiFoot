@@ -3,6 +3,7 @@
 
 use std::collections::BTreeSet;
 
+use uaifoot_core::parallel::par_map_sorted;
 use uaifoot_core::{CoreError, Date, agendar};
 use uaifoot_rules::DiaDoAno;
 
@@ -110,19 +111,26 @@ fn check_capacity(r: &Records) -> Result<(), PackError> {
         .map(|j| j.year)
         .chain(r.amistosos.keys().copied())
         .flat_map(|ano| [ano, ano.saturating_add(1)]);
-    let temporadas: BTreeSet<u16> = vigencias
+    let temporadas: Vec<u16> = vigencias
         .chain(eventos)
         .flat_map(|ano| ano..ano.saturating_add(CICLO_ANOS))
         .filter(|ano| (1..=9999).contains(ano))
+        .collect::<BTreeSet<u16>>()
+        .into_iter()
         .collect();
-    for temporada in temporadas {
+    // Cada temporada se agenda sozinha (o `agendar` inteiro, ~60 vezes no pack
+    // full): em paralelo pela feature `parallel` do core. O resultado volta na
+    // ordem das temporadas, e o `collect` para no primeiro `Err`: o erro e o da
+    // temporada mais antiga que falha, com 1 ou N threads.
+    par_map_sorted(&temporadas, |&temporada| {
         let amistosos = r.amistosos.get(&temporada).into_iter().flatten();
         let amistosos = amistosos.filter_map(|a| {
             let data = schema::parse_date(&a.data)?;
             Some((data, [a.mandante.as_str(), a.visitante.as_str()]))
         });
-        agendar(&r.calendario, r.competicoes.values(), amistosos, temporada)
-            .map_err(CoreError::from)?;
-    }
-    Ok(())
+        agendar(&r.calendario, r.competicoes.values(), amistosos, temporada).map(drop)
+    })
+    .into_iter()
+    .collect::<Result<(), _>>()
+    .map_err(|e| CoreError::from(e).into())
 }
