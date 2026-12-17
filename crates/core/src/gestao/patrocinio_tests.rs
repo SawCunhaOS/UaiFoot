@@ -175,7 +175,7 @@ fn a_vacant_quota_gets_several_offers_led_by_the_quota_value() -> Result<(), Cor
     w.gestao
         .financas
         .insert(ClubId(0), financas::FinancasClube::novo(Money::ZERO));
-    let r = regras(&w);
+    let r = regras(&w).into_owned();
     let leva = abrir_leva(&mut w, Cota::Master, 15)?;
     assert!((usize::from(r.ofertas.0)..=usize::from(r.ofertas.1)).contains(&leva.len()));
     // a líder tem o valor da cota; as outras ficam até `variacao_bps` abaixo
@@ -212,6 +212,8 @@ fn the_board_signs_the_best_offer_when_the_deadline_passes() -> Result<(), CoreE
         })
     )));
     w.data = w.data.add_days(1)?;
+    // as ofertas são do clube do usuário, que é visto: roda todo dia
+    crate::indices::ver_todos(&mut w);
     let out = dia(&w);
     aplicar_tudo(&mut w, out)?;
     let p = do_clube(&w, ClubId(0));
@@ -285,7 +287,7 @@ fn leva_de_3(w: &mut World) -> Result<Vec<Termos>, CoreError> {
     w.gestao
         .financas
         .insert(ClubId(0), financas::FinancasClube::novo(Money::ZERO));
-    let mut r = regras(w);
+    let mut r = regras(w).into_owned();
     r.ofertas = (3, 3);
     for regras in w.regras.values_mut() {
         regras.clubes.patrocinio = r.clone();
@@ -360,4 +362,130 @@ fn the_bonus_is_split_among_the_competitions_by_weight() {
     // estadual 2 e liga 4: um terço e dois terços
     let bonus: Vec<i64> = t.metas.iter().flatten().map(|m| m.bonus.0).collect();
     assert_eq!(bonus, vec![t.bonus.0 / 3, t.bonus.0 * 2 / 3]);
+}
+
+/// A versão de antes do mapa de origem compartilhado: monta o mapa a cada
+/// chamada. Guardada só para provar que o resultado não mudou.
+fn competicoes_do_clube_antiga(
+    world: &World,
+    clube: ClubId,
+) -> [Option<(crate::CompetitionId, Torneio, Vec<ClubId>)>; 4] {
+    let mut out: [Option<(crate::CompetitionId, Torneio, Vec<ClubId>)>; 4] = Default::default();
+    let Some(origem) = world.clubes.get(clube).ok().and_then(|c| c.origem.clone()) else {
+        return out;
+    };
+    let ids: std::collections::BTreeMap<&str, ClubId> = world
+        .clubes
+        .iter()
+        .filter_map(|(id, c)| Some((c.origem.as_ref()?.as_str(), id)))
+        .collect();
+    for (id, c) in world.competicoes.iter() {
+        let d = &c.def;
+        let vale = d.valid_from <= world.season && d.valid_until.is_none_or(|u| world.season <= u);
+        if !vale || !d.participantes.iter().any(|p| p == origem.as_str()) {
+            continue;
+        }
+        let t = financas::torneio(world, d);
+        let slot = &mut out[t.indice()];
+        let melhor = match (slot.as_ref().map(|x| x.1), t) {
+            (None, _) => true,
+            (Some(Torneio::Liga(a)), Torneio::Liga(b)) => b < a,
+            _ => false,
+        };
+        if melhor {
+            let clubes = d
+                .participantes
+                .iter()
+                .filter_map(|p| ids.get(p.as_str()).copied())
+                .collect();
+            *slot = Some((id, t, clubes));
+        }
+    }
+    out
+}
+
+/// O mapa de origem montado uma vez dá as mesmas competições, na mesma
+/// ordem, que a versão que o montava por clube.
+#[test]
+fn shared_origin_map_matches_the_per_club_lookup() -> Result<(), Box<dyn std::error::Error>> {
+    use crate::{Competition, Slug};
+    let mut w = mundo()?;
+    let modelo = w.clubes.get(ClubId(0))?.clone();
+    for (n, o) in ["a", "b", "c", "d", "e", ""].into_iter().enumerate() {
+        let mut c = modelo.clone();
+        // o último fica sem origem: não disputa nada
+        c.origem = (!o.is_empty())
+            .then(|| Slug::try_from(o.to_owned()))
+            .transpose()?;
+        let id = ClubId(u32::try_from(n)?);
+        match w.clubes.get_mut(id) {
+            Ok(x) => *x = c,
+            Err(_) => w.clubes.insert(id, c)?,
+        }
+    }
+    let def = |id: &str, serie: Option<&str>, estado: Option<&str>, de, ate, clubes: &[&str]| {
+        uaifoot_rules::CompetitionDef {
+            id: id.to_owned(),
+            nome: id.to_owned(),
+            regras: "padrao".to_owned(),
+            participantes: clubes.iter().map(|c| (*c).to_owned()).collect(),
+            estado: estado.map(str::to_owned),
+            serie: serie.map(str::to_owned),
+            renovacao: None,
+            valid_from: de,
+            valid_until: ate,
+            var_disponivel: false,
+            var_padrao_ativo: false,
+            impedimento_semiautomatico: false,
+            var_revisa_escanteio: false,
+            window: None,
+            world_cup_pause: false,
+            exclude_continental: false,
+            virada: None,
+            divisao: None,
+            fases: Vec::new(),
+        }
+    };
+    let defs = [
+        def(
+            "serie-b",
+            Some("serie-b"),
+            None,
+            2027,
+            None,
+            &["a", "c", "x"],
+        ),
+        def(
+            "serie-a",
+            Some("serie-a"),
+            None,
+            2027,
+            None,
+            &["a", "b", "d"],
+        ),
+        def("estadual", None, Some("RS"), 2027, None, &["b", "a", "e"]),
+        def("velha", Some("serie-a"), None, 2020, Some(2026), &["c"]),
+        def("copa", None, None, 2027, None, &["e", "d", "a"]),
+        def("copa-2", None, None, 2027, None, &["a", "c"]),
+    ];
+    for (n, d) in (0..).zip(defs) {
+        w.competicoes.insert(
+            crate::CompetitionId(n),
+            Competition {
+                origem: None,
+                def: d,
+            },
+        )?;
+    }
+    w.season = 2027;
+    let ids = mapa_de_origem(&w);
+    let mut algum = false;
+    for (clube, _) in w.clubes.iter() {
+        let antiga = competicoes_do_clube_antiga(&w, clube);
+        algum |= antiga.iter().any(Option::is_some);
+        assert_eq!(competicoes_do_clube_em(&w, &ids, clube), antiga);
+        assert_eq!(competicoes_do_clube(&w, clube), antiga);
+    }
+    assert!(algum, "o mundo de teste tem que pôr clubes em competições");
+    Ok(())
 }

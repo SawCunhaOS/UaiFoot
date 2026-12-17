@@ -21,6 +21,18 @@ where
     }
 }
 
+/// Roda `f` num pool de `n` threads: os testes de 1 x N threads.
+#[cfg(all(test, feature = "parallel"))]
+pub(crate) fn com_threads<T: Send>(
+    n: usize,
+    f: impl FnOnce() -> T + Send,
+) -> Result<T, rayon::ThreadPoolBuildError> {
+    Ok(rayon::ThreadPoolBuilder::new()
+        .num_threads(n)
+        .build()?
+        .install(f))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

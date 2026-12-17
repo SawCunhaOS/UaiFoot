@@ -51,6 +51,7 @@ struct Intencao {
 }
 
 /// Um atleta no mercado, lido uma vez por dia.
+#[derive(Clone)]
 struct Alvo {
     id: PlayerId,
     /// Os grupos (bit `i` = `GRUPOS[i]`) em que o atleta é natural.
@@ -249,6 +250,9 @@ pub(crate) fn saida_protegida(world: &World, clube: ClubId, jogador: PlayerId) -
     Cobertura::do_clube(world, clube).is_some_and(|c| c.protege(p, &world.regras_jogadores))
 }
 
+/// Os clubes da IA no mercado de hoje. Item L: o não visto só procura
+/// reforço (ver [`chance_ia`]) e dispensa o excesso do elenco no seu dia da
+/// semana.
 fn clubes_da_ia(world: &World) -> Vec<ClubId> {
     let usuario = clube_do_usuario(world);
     world
@@ -257,13 +261,82 @@ fn clubes_da_ia(world: &World) -> Vec<ClubId> {
         .keys()
         .copied()
         .filter(|&c| Some(c) != usuario && !world.clubes_estrangeiros.contains(&c))
+        .filter(|&c| crate::indices::roda_hoje(world, c))
         .collect()
+}
+
+/// A chance de o clube querer reforço hoje. Item L: o não visto, que só
+/// procura uma vez por semana, usa a chance de querer em ao menos um de 7
+/// dias, `1 - (1 - p)^7` (400 bps por dia viram 2.486 por semana). Com um
+/// negócio por comprador no dia, ele fecha no máximo um por semana; o visto
+/// podia fechar mais de um, mas com `p` pequeno a diferença é pequena
+/// (0,249 contra 0,28 negócios por semana com 400 bps).
+fn chance_ia(world: &World, r: &super::RegrasMercado, clube: ClubId) -> u16 {
+    let p = r.chance_ia_bps.min(10_000);
+    if crate::indices::visto(world, clube) {
+        return p;
+    }
+    let q = u128::from(10_000 - p).pow(7);
+    (10_000 - q / 10_000u128.pow(6)) as u16
+}
+
+/// Os alvos do dia, ordenados uma vez para todos os clubes (item H do
+/// `Docs/plano-perf-pack-full.md`): antes cada clube filtrava e ordenava a
+/// lista inteira (291 mil atletas no pack full, 4,3 s num dia).
+struct Alvos {
+    /// Na ordem de preferência da IA: mais forte, depois mais barato, depois
+    /// o menor ID (ordenação estável: a chave repetida fica na ordem de
+    /// entrada).
+    lista: Vec<Alvo>,
+    /// Por grupo e por tipo (`0` = livre, `1` = com clube), os índices em
+    /// `lista` dos naturais do grupo, em ordem crescente: a força desce, e a
+    /// faixa aceitável sai por busca binária.
+    indice: [[Vec<usize>; 2]; GRUPOS.len()],
+}
+
+impl Alvos {
+    fn new(mut lista: Vec<Alvo>) -> Self {
+        lista.sort_by_key(|a| (std::cmp::Reverse(a.forca), a.valor, a.id));
+        let mut indice: [[Vec<usize>; 2]; GRUPOS.len()] = Default::default();
+        for (k, a) in lista.iter().enumerate() {
+            for (i, tipos) in indice.iter_mut().enumerate() {
+                if a.grupos & 1 << i != 0 {
+                    tipos[usize::from(a.clube.is_some())].push(k);
+                }
+            }
+        }
+        Alvos { lista, indice }
+    }
+
+    /// Os índices do grupo `i` e do tipo `t` com força em `piso..=teto`.
+    fn faixa(&self, i: usize, t: usize, piso: u8, teto: u8) -> &[usize] {
+        let ids = &self.indice[i][t];
+        let ini = ids.partition_point(|&k| self.lista[k].forca > teto);
+        let fim = ids.partition_point(|&k| self.lista[k].forca >= piso);
+        ids.get(ini..fim).unwrap_or(&[])
+    }
+}
+
+/// As fatias (cada uma crescente) fundidas em ordem crescente, sem repetir o
+/// índice que está em mais de uma (o atleta natural de dois grupos).
+fn fundir(mut fatias: Vec<&[usize]>) -> impl Iterator<Item = usize> + '_ {
+    std::iter::from_fn(move || {
+        let menor = fatias.iter().filter_map(|f| f.first()).min().copied()?;
+        for f in &mut fatias {
+            if let Some((&k, resto)) = f.split_first()
+                && k == menor
+            {
+                *f = resto;
+            }
+        }
+        Some(menor)
+    })
 }
 
 /// A intenção do clube hoje: o melhor alvo do setor carente na faixa de força
 /// do elenco que cabe no orçamento e na folha (o livre não custa
 /// transferência e tem a faixa logo abaixo da compra).
-fn intencao(world: &World, seed: u64, clube: ClubId, alvos: &[Alvo]) -> Option<Intencao> {
+fn intencao(world: &World, seed: u64, clube: ClubId, alvos: &Alvos) -> Option<Intencao> {
     let r = regras(world);
     let c = world.clubes.get(clube).ok()?;
     let curto = c.profissionais.len() < usize::from(r.elenco_minimo);
@@ -275,7 +348,7 @@ fn intencao(world: &World, seed: u64, clube: ClubId, alvos: &[Alvo]) -> Option<I
         clube.0,
         None,
     );
-    let quer = rng.chance_bps(r.chance_ia_bps).ok()?;
+    let quer = rng.chance_bps(chance_ia(world, &r, clube)).ok()?;
     if !(quer || curto) || c.profissionais.len() >= usize::from(r.elenco_maximo) {
         return None;
     }
@@ -283,11 +356,6 @@ fn intencao(world: &World, seed: u64, clube: ClubId, alvos: &[Alvo]) -> Option<I
     // grupo, desde que mais forte que o pior natural do grupo no elenco
     let cob = Cobertura::do_clube(world, clube)?;
     let carencias = cob.carencias();
-    let serve = |a: &Alvo, grupo: Option<usize>| match grupo {
-        Some(i) => a.grupos & 1 << i != 0,
-        None => (0..GRUPOS.len())
-            .any(|i| a.grupos & 1 << i != 0 && cob.pior[i].is_none_or(|f| a.forca > f)),
-    };
     // os grupos carentes em ordem e, por último (ou sem carência nenhuma), o
     // reforço de qualquer grupo que supere o pior natural dele
     let grupos: Vec<Option<usize>> = carencias.into_iter().map(Some).chain([None]).collect();
@@ -302,50 +370,62 @@ fn intencao(world: &World, seed: u64, clube: ClubId, alvos: &[Alvo]) -> Option<I
     let abaixo = c.profissionais.len() < usize::from(r.elenco_ideal);
     let sonda = usuario.is_some() && rng.chance_bps(r.chance_sondagem_usuario_bps).ok()?;
     let idade_livre = r.idade_veterano.saturating_add(2);
-    let mut candidatos: Vec<&Alvo> = alvos
-        .iter()
-        .filter(|a| grupos.iter().any(|&g| serve(a, g)) && a.clube != Some(clube))
-        // o livre veterano assina por um ano e só pelo salário: vale até
-        // dois anos depois da idade de veterano
-        .filter(|a| a.idade <= if a.clube.is_none() { idade_livre } else { 31 })
-        .filter(|a| (a.clube == usuario && a.clube.is_some()) == sonda)
-        // elenco abaixo do ideal: o jovem que não cabe na verba vem emprestado
-        // (taxa de 10%)
-        .filter(|a| a.valor <= verba || (abaixo && !sonda && a.clube.is_some() && a.idade <= 23))
-        .filter(|a| {
-            // o livre não custa transferência: entra se não pesa no elenco
-            // (até `LIVRE_ABAIXO` sob a média) e fica logo abaixo da faixa da
-            // compra (até 2 sob a média). Antes o livre tinha a faixa da
-            // compra: o banco de livres (quase todo veterano dispensado)
-            // ficava fora dela e a IA quase não o contratava. Sem teto, o
-            // craque livre subia o nível das divisões de baixo
-            // (`financas_vinte_temporadas`).
-            let (piso, teto) = if a.clube.is_none() {
-                (media.saturating_sub(LIVRE_ABAIXO), media.saturating_sub(2))
-            } else {
-                (
-                    media.saturating_sub(2),
-                    media.saturating_add(r.ia_faixa_acima),
-                )
-            };
-            a.forca >= piso && a.forca <= teto
-        })
-        .collect();
+    let aceita = |a: &Alvo| {
+        a.clube != Some(clube)
+            // o livre veterano assina por um ano e só pelo salário: vale até
+            // dois anos depois da idade de veterano
+            && a.idade <= if a.clube.is_none() { idade_livre } else { 31 }
+            && (a.clube == usuario && a.clube.is_some()) == sonda
+            // elenco abaixo do ideal: o jovem que não cabe na verba vem
+            // emprestado (taxa de 10%)
+            && (a.valor <= verba || (abaixo && !sonda && a.clube.is_some() && a.idade <= 23))
+    };
+    // o livre não custa transferência: entra se não pesa no elenco (até
+    // `LIVRE_ABAIXO` sob a média) e fica logo abaixo da faixa da compra (até
+    // 2 sob a média). Antes o livre tinha a faixa da compra: o banco de livres
+    // (quase todo veterano dispensado) ficava fora dela e a IA quase não o
+    // contratava. Sem teto, o craque livre subia o nível das divisões de
+    // baixo (`financas_vinte_temporadas`).
+    let faixas = [
+        (media.saturating_sub(LIVRE_ABAIXO), media.saturating_sub(2)),
+        (
+            media.saturating_sub(2),
+            media.saturating_add(r.ia_faixa_acima),
+        ),
+    ];
+    // as fatias do grupo `i` dentro da faixa, com força mínima `minimo`
+    let do_grupo = |i: usize, minimo: u8| {
+        faixas
+            .iter()
+            .enumerate()
+            .map(move |(t, &(piso, teto))| alvos.faixa(i, t, piso.max(minimo), teto))
+    };
     // a folha com o novo salário cabe na receita mensal (o elenco curto
     // contrata mesmo assim, para ter time)
     let rf = crate::gestao::financas::regras(world);
     let folha = crate::gestao::financas::folha(world, &rf, clube).0;
     let teto = crate::gestao::financas::teto_folha(world, clube).0;
-    // ordenar antes e filtrar so ate o 5o da o mesmo que filtrar todos (o
-    // filtro e por atleta e a chave e unica): a `exigencia` de cada candidato
-    // era ~7% da temporada
-    candidatos.sort_by_key(|a| (std::cmp::Reverse(a.forca), a.valor, a.id));
-    // o grupo mais carente primeiro; sem alvo nele, o seguinte
+    // o grupo mais carente primeiro; sem alvo nele, o seguinte. Os índices
+    // seguem a ordem da lista, então a `exigencia` (cara) só roda até o 5º
+    // candidato que passa
     let candidatos: Vec<&Alvo> = grupos.iter().find_map(|&g| {
-        let v: Vec<&Alvo> = candidatos
-            .iter()
-            .copied()
-            .filter(|a| serve(a, g))
+        let fatias: Vec<&[usize]> = match g {
+            Some(i) => do_grupo(i, 0).collect(),
+            // qualquer grupo, acima do pior natural dele no elenco
+            None => (0..GRUPOS.len())
+                .filter_map(|i| {
+                    match cob.pior[i] {
+                        None => Some(0),
+                        Some(f) => f.checked_add(1),
+                    }
+                    .map(|m| (i, m))
+                })
+                .flat_map(|(i, m)| do_grupo(i, m))
+                .collect(),
+        };
+        let v: Vec<&Alvo> = fundir(fatias)
+            .map(|k| &alvos.lista[k])
+            .filter(|a| aceita(a))
             .filter(|a| curto || folha + exigencia(world, a.id, clube).salario.0 <= teto)
             // 3.4: o vendedor (ou quem empresta) não fica com um grupo abaixo
             // do mínimo
@@ -408,14 +488,14 @@ pub(crate) fn dia(world: &World, seed: u64, out: &mut Vec<Command>) {
             c.0,
             None,
         );
-        rng.chance_bps(r.chance_ia_bps).unwrap_or(false)
+        rng.chance_bps(chance_ia(world, &r, c)).unwrap_or(false)
             || world
                 .clubes
                 .get(c)
                 .is_ok_and(|k| k.profissionais.len() < usize::from(r.elenco_minimo))
     });
     if algum {
-        let alvos = alvos(world, clubes.iter().any(|&c| aberta(c)));
+        let alvos = Alvos::new(alvos(world, clubes.iter().any(|&c| aberta(c))));
         let intencoes = par_map_sorted(&clubes, |&c| intencao(world, seed, c, &alvos));
         for i in intencoes.into_iter().flatten() {
             if compradores.contains(&i.comprador) || (i.vendedor.is_some() && !aberta(i.comprador))
@@ -702,8 +782,9 @@ mod tests {
         let alvos: Vec<Alvo> = (0..GRUPOS.len())
             .map(|i| alvo(9_000 + i as u32, i))
             .collect();
+        let todos = Alvos::new(alvos.clone());
         for seed in 0..20 {
-            let i = intencao(&w, seed, ClubId(0), &alvos).ok_or(CoreError::InvalidRange)?;
+            let i = intencao(&w, seed, ClubId(0), &todos).ok_or(CoreError::InvalidRange)?;
             assert_eq!(i.jogador, PlayerId(9_003), "seed {seed}");
         }
         // sem lateral esquerdo no mercado, vai ao grupo seguinte (o meio,
@@ -712,7 +793,7 @@ mod tests {
             .into_iter()
             .filter(|a| a.id != PlayerId(9_003))
             .collect();
-        let i = intencao(&w, 0, ClubId(0), &sem_le).ok_or(CoreError::InvalidRange)?;
+        let i = intencao(&w, 0, ClubId(0), &Alvos::new(sem_le)).ok_or(CoreError::InvalidRange)?;
         assert_ne!(i.jogador, PlayerId(9_005));
         Ok(())
     }
@@ -729,12 +810,13 @@ mod tests {
         so_goleiro.clube = Some(ClubId(0));
         // a carência do clube 1 (zaga, antes do gol) não importa aqui
         so_goleiro.grupos = u8::MAX;
+        let so_goleiro = Alvos::new(vec![so_goleiro]);
         for seed in 0..20 {
-            assert!(intencao(&w, seed, ClubId(1), std::slice::from_ref(&so_goleiro)).is_none());
+            assert!(intencao(&w, seed, ClubId(1), &so_goleiro).is_none());
         }
         // com um terceiro goleiro o clube 0 já vende
         w.jogadores.get_mut(ids[15])?.posicoes = [(Position::Gol, Familiarity::Natural)].into();
-        assert!(intencao(&w, 0, ClubId(1), std::slice::from_ref(&so_goleiro)).is_some());
+        assert!(intencao(&w, 0, ClubId(1), &so_goleiro).is_some());
         Ok(())
     }
 
@@ -757,6 +839,222 @@ mod tests {
             _ => None,
         });
         assert_eq!(liberado, Some(ids[15]));
+        Ok(())
+    }
+
+    /// A seleção de alvos antes do item H (filtrar e ordenar a lista inteira
+    /// por clube), guardada como referência do teste abaixo.
+    fn intencao_antiga(
+        world: &World,
+        seed: u64,
+        clube: ClubId,
+        alvos: &[Alvo],
+    ) -> Option<Intencao> {
+        let r = regras(world);
+        let c = world.clubes.get(clube).ok()?;
+        let curto = c.profissionais.len() < usize::from(r.elenco_minimo);
+        let mut rng = SeedTree::stream(
+            seed,
+            SystemTag::Mercado,
+            PROPOSITO_IA,
+            world.data,
+            clube.0,
+            None,
+        );
+        let quer = rng.chance_bps(chance_ia(world, &r, clube)).ok()?;
+        if !(quer || curto) || c.profissionais.len() >= usize::from(r.elenco_maximo) {
+            return None;
+        }
+        // 3.4: o alvo é natural do grupo carente; sem carência, de qualquer
+        // grupo, desde que mais forte que o pior natural do grupo no elenco
+        let cob = Cobertura::do_clube(world, clube)?;
+        let carencias = cob.carencias();
+        let serve = |a: &Alvo, grupo: Option<usize>| match grupo {
+            Some(i) => a.grupos & 1 << i != 0,
+            None => (0..GRUPOS.len())
+                .any(|i| a.grupos & 1 << i != 0 && cob.pior[i].is_none_or(|f| a.forca > f)),
+        };
+        // os grupos carentes em ordem e, por último (ou sem carência nenhuma), o
+        // reforço de qualquer grupo que supere o pior natural dele
+        let grupos: Vec<Option<usize>> = carencias.into_iter().map(Some).chain([None]).collect();
+        let media = forca_media(world, clube);
+        let verba = if transfer_ban(world, clube) {
+            Money::ZERO
+        } else {
+            orcamento(world, clube)
+        };
+        // de vez em quando a IA sonda um atleta do usuário no lugar de outro alvo
+        let usuario = clube_do_usuario(world);
+        let abaixo = c.profissionais.len() < usize::from(r.elenco_ideal);
+        let sonda = usuario.is_some() && rng.chance_bps(r.chance_sondagem_usuario_bps).ok()?;
+        let idade_livre = r.idade_veterano.saturating_add(2);
+        let mut candidatos: Vec<&Alvo> = alvos
+            .iter()
+            .filter(|a| grupos.iter().any(|&g| serve(a, g)) && a.clube != Some(clube))
+            // o livre veterano assina por um ano e só pelo salário: vale até
+            // dois anos depois da idade de veterano
+            .filter(|a| a.idade <= if a.clube.is_none() { idade_livre } else { 31 })
+            .filter(|a| (a.clube == usuario && a.clube.is_some()) == sonda)
+            // elenco abaixo do ideal: o jovem que não cabe na verba vem emprestado
+            // (taxa de 10%)
+            .filter(|a| {
+                a.valor <= verba || (abaixo && !sonda && a.clube.is_some() && a.idade <= 23)
+            })
+            .filter(|a| {
+                // o livre não custa transferência: entra se não pesa no elenco
+                // (até `LIVRE_ABAIXO` sob a média) e fica logo abaixo da faixa da
+                // compra (até 2 sob a média). Antes o livre tinha a faixa da
+                // compra: o banco de livres (quase todo veterano dispensado)
+                // ficava fora dela e a IA quase não o contratava. Sem teto, o
+                // craque livre subia o nível das divisões de baixo
+                // (`financas_vinte_temporadas`).
+                let (piso, teto) = if a.clube.is_none() {
+                    (media.saturating_sub(LIVRE_ABAIXO), media.saturating_sub(2))
+                } else {
+                    (
+                        media.saturating_sub(2),
+                        media.saturating_add(r.ia_faixa_acima),
+                    )
+                };
+                a.forca >= piso && a.forca <= teto
+            })
+            .collect();
+        // a folha com o novo salário cabe na receita mensal (o elenco curto
+        // contrata mesmo assim, para ter time)
+        let rf = crate::gestao::financas::regras(world);
+        let folha = crate::gestao::financas::folha(world, &rf, clube).0;
+        let teto = crate::gestao::financas::teto_folha(world, clube).0;
+        // ordenar antes e filtrar so ate o 5o da o mesmo que filtrar todos (o
+        // filtro e por atleta e a chave e unica): a `exigencia` de cada candidato
+        // era ~7% da temporada
+        candidatos.sort_by_key(|a| (std::cmp::Reverse(a.forca), a.valor, a.id));
+        // o grupo mais carente primeiro; sem alvo nele, o seguinte
+        let candidatos: Vec<&Alvo> = grupos.iter().find_map(|&g| {
+            let v: Vec<&Alvo> = candidatos
+                .iter()
+                .copied()
+                .filter(|a| serve(a, g))
+                .filter(|a| curto || folha + exigencia(world, a.id, clube).salario.0 <= teto)
+                // 3.4: o vendedor (ou quem empresta) não fica com um grupo abaixo
+                // do mínimo
+                .filter(|a| a.clube.is_none_or(|v| !saida_protegida(world, v, a.id)))
+                .take(5)
+                .collect();
+            (!v.is_empty()).then_some(v)
+        })?;
+        let n = u32::try_from(candidatos.len()).ok()?;
+        let a = candidatos.get(rng.below(n).ok()? as usize)?;
+        let emprestimo = a.valor > verba;
+        Some(Intencao {
+            comprador: clube,
+            jogador: a.id,
+            vendedor: a.clube,
+            valor: if emprestimo {
+                Money((a.valor.0 / 10).min(verba.0))
+            } else {
+                a.valor
+            },
+            emprestimo,
+        })
+    }
+
+    /// O item H não muda a escolha: a seleção nova (lista ordenada uma vez,
+    /// índice por grupo, busca binária) dá a mesma intenção que a antiga,
+    /// com muitos alvos, forças empatadas, IDs repetidos e os dois caminhos
+    /// da folha (elenco curto e normal).
+    #[test]
+    fn indexed_selection_matches_full_scan() -> Result<(), CoreError> {
+        let mut estado = 0x9E37_79B9_7F4A_7C15u64;
+        let mut sorteio = |n: u64| {
+            estado ^= estado << 13;
+            estado ^= estado >> 7;
+            estado ^= estado << 17;
+            estado % n
+        };
+        let mut comparados = 0;
+        // listas curtas também: com poucos alvos a borda da faixa e o pior
+        // natural do elenco decidem quem entra entre os 5
+        for rodada in 0..60 {
+            let tamanho = [8, 30, 3_000][rodada % 3];
+            let variante = rodada / 3 % 4;
+            let mut w = world()?;
+            if variante % 2 == 1 {
+                elenco(&mut w, &SEM_LE)?;
+            }
+            if variante >= 2 {
+                // sem elenco curto: a folha e a `exigencia` entram no filtro
+                for r in w.regras.values_mut() {
+                    r.mercado.elenco_minimo = 0;
+                    r.mercado.chance_ia_bps = 10_000;
+                }
+            }
+            let media = forca_media(&w, ClubId(0)).max(forca_media(&w, ClubId(1)));
+            let lista: Vec<Alvo> = (0..tamanho)
+                .map(|_| {
+                    // um terço dos IDs é de atleta do mundo (0..22), com
+                    // repetição de propósito
+                    let id = if sorteio(3) == 0 {
+                        sorteio(22)
+                    } else {
+                        9_000 + sorteio(2_500)
+                    };
+                    // o meio (grupo 5) sobra nos dois elencos do fixture: o
+                    // alvo só dele passa pelo filtro do pior natural
+                    let grupos = match sorteio(4) {
+                        0 => sorteio(255) as u8 + 1,
+                        1 => 1 << 5,
+                        _ => 1 << sorteio(8),
+                    };
+                    let id = PlayerId(id as u32);
+                    // o atleta do mundo vem do clube em que está (a
+                    // `saida_protegida` supõe isso); os outros, de qualquer um
+                    let dono = [ClubId(0), ClubId(1)]
+                        .into_iter()
+                        .find(|&c| w.clubes.get(c).is_ok_and(|k| k.profissionais.contains(&id)));
+                    let clube = match sorteio(4) {
+                        0 => None,
+                        _ if w.jogadores.get(id).is_ok() => dono,
+                        1 => Some(ClubId(0)),
+                        2 => Some(ClubId(1)),
+                        _ => Some(ClubId(7)),
+                    };
+                    Alvo {
+                        id,
+                        grupos,
+                        // metade colada na média: empates de força e alvos
+                        // na borda das faixas e do pior natural
+                        forca: if sorteio(2) == 0 {
+                            (u64::from(media) + sorteio(17)).saturating_sub(8) as u8
+                        } else {
+                            (u64::from(media) + sorteio(5)).saturating_sub(2) as u8
+                        },
+                        idade: 18 + sorteio(18) as u8,
+                        clube,
+                        // poucos valores (metade de graça, o fixture não tem
+                        // verba): muitos empates de força e valor
+                        valor: Money(sorteio(4).saturating_sub(2) as i64 * 500_000),
+                    }
+                })
+                .collect();
+            let novos = Alvos::new(lista.clone());
+            for clube in [ClubId(0), ClubId(1)] {
+                for seed in 0..10 {
+                    let antiga = intencao_antiga(&w, seed, clube, &lista);
+                    let nova = intencao(&w, seed, clube, &novos);
+                    let chave = |i: Option<Intencao>| {
+                        i.map(|i| (i.comprador, i.jogador, i.vendedor, i.valor, i.emprestimo))
+                    };
+                    assert_eq!(
+                        chave(nova),
+                        chave(antiga),
+                        "rodada {rodada} {clube:?} seed {seed}"
+                    );
+                    comparados += usize::from(antiga.is_some());
+                }
+            }
+        }
+        // a comparação não passou só com `None` dos dois lados
+        assert!(comparados > 100, "{comparados}");
         Ok(())
     }
 }

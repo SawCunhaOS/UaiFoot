@@ -45,6 +45,11 @@ fn source() -> Option<String> {
     js_sys::decode_uri_component(&s).ok().map(String::from)
 }
 
+/// Ha roteiro de playtest nesta execucao.
+pub fn ativo() -> bool {
+    source().is_some()
+}
+
 pub fn plugin(app: &mut App) {
     if let Some(s) = source() {
         app.insert_resource(Script {

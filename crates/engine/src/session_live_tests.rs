@@ -1632,7 +1632,7 @@ fn presets_de_dificuldade() -> TestResult {
 #[test]
 fn erro_com_log_cheio_devolve_o_estado_de_antes() -> TestResult {
     let (mut s, _) = em_pre_jogo(42)?;
-    assert!(!s.replay_entries().is_empty() && s.log.base.is_some());
+    assert!(!s.replay_entries().is_empty() && s.base.is_some());
     let hash = s.content_hash()?;
 
     // escalacao com um titular do adversario: recusada, nada muda
@@ -1654,7 +1654,7 @@ fn erro_com_log_cheio_devolve_o_estado_de_antes() -> TestResult {
     assert!(!s.replay_entries().is_empty());
     let hash = s.content_hash()?;
     let seed = s.state.opcoes_fixas.seed;
-    let falhou = s.no_lugar(&None, Desfazer::Replay, |world| {
+    let falhou = s.no_lugar(Desfazer::Replay, |world| {
         rodar(seed, world, &Stage::ALL[..2], &mut Vec::new())?;
         Err::<(), _>(EngineError::NoOpenMatch)
     });
@@ -1667,19 +1667,20 @@ fn erro_com_log_cheio_devolve_o_estado_de_antes() -> TestResult {
     assert_eq!(s.content_hash()?, intocada.content_hash()?);
 
     // o replay que nao fecha (entrada fora de ordem) volta ao ultimo save
-    let save = s.log.base.clone().ok_or("sem base")?;
+    let save = s.estado_da_base()?;
     let ultimo_save = GameSession::from_sim_state(save).content_hash()?;
     let mut stamp = s.stamp();
     stamp.minuto = 99;
     let action = ReplayAction::Advance;
     s.log.entries.push(ReplayEntry { stamp, action });
-    let perdido = s.no_lugar(&None, Desfazer::Replay, |world| {
+    let perdido = s.no_lugar(Desfazer::Replay, |world| {
         rodar(seed, world, &Stage::ALL[..1], &mut Vec::new())?;
         Err::<(), _>(EngineError::NoOpenMatch)
     });
     assert!(matches!(perdido, Err(EngineError::DesfazerPeloSave(_))));
     assert_eq!(s.content_hash()?, ultimo_save);
-    assert!(s.replay_entries().is_empty() && s.log.base.is_none());
+    // a base fica: ela e o estado atual
+    assert!(s.replay_entries().is_empty() && s.base.is_some());
     Ok(())
 }
 
@@ -1755,8 +1756,8 @@ fn pre_match_kit_choice_sets_both_kits_and_replays() -> TestResult {
     dto::apply_user_command_dto(&mut s, UserCommandDto::AplicarEscalacaoAutomatica)?;
     assert_eq!(kits(&pre_jogo_view(&s)?), kits(&view));
     // o log reproduz a escolha (com o dia aberto nao ha save)
-    let base = s.replay_log().base.clone().ok_or("log sem base")?;
-    let refeita = reaplicar(base, s.replay_entries().to_vec())?;
+    let base = s.replay_log()?.base.ok_or("log sem base")?;
+    let refeita = reaplicar(base, None, s.replay_entries().to_vec())?;
     assert_eq!(refeita.content_hash()?, s.content_hash()?);
 
     // com a bola rolando, nao se troca mais

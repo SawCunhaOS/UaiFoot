@@ -329,7 +329,13 @@ pub(crate) fn confianca_do_contrato(
     let r = &world.regras_carreira()?.confianca;
     let perfil = BoardProfile::do_clube(clube.0);
     let titulo = campeao_recente(world, clube);
-    let jogos = jogos_do_clube(world, indice, clube, c.start_date);
+    // a lista de jogos so e montada se o clube jogou hoje ou se a protecao das
+    // primeiras rodadas decidir algo: o carrossel avalia todo clube todo dia
+    let joga_hoje = indice.get(&clube).is_some_and(|ids| {
+        ids.iter()
+            .any(|&id| world.partidas.get(id).is_ok_and(|f| f.data == world.data))
+    });
+    let mut jogos = joga_hoje.then(|| jogos_do_clube(world, indice, clube, c.start_date));
     let prioridade = if ia {
         EventPriority::Feed
     } else {
@@ -359,11 +365,15 @@ pub(crate) fn confianca_do_contrato(
     let mut ultimato_falhou = false;
 
     for (i, jogo) in jogos
+        .as_deref()
+        .unwrap_or_default()
         .iter()
         .enumerate()
         .filter(|(_, j)| j.data == world.data)
     {
         let sequencia = jogos
+            .as_deref()
+            .unwrap_or_default()
             .get(..=i)
             .unwrap_or_default()
             .iter()
@@ -460,7 +470,16 @@ pub(crate) fn confianca_do_contrato(
         });
     }
 
-    let protegido = protegido(r, &jogos);
+    // a protecao so muda algo quando demissao, ultimato ou alerta disparariam
+    let limiar = r
+        .limiar_demissao
+        .max(r.limiar_ultimato)
+        .max(r.limiar_alerta);
+    let protegido = (ultimato_falhou || diretoria < i32::from(limiar))
+        && protegido(
+            r,
+            jogos.get_or_insert_with(|| jogos_do_clube(world, indice, clube, c.start_date)),
+        );
     // sem disparo novo no dia em que a meta acabou: evita item repetido
     let mudou = estado != c.pressure;
     if !protegido && (ultimato_falhou || diretoria < i32::from(r.limiar_demissao)) {

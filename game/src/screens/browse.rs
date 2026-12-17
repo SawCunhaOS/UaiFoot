@@ -203,12 +203,16 @@ pub fn delete_dialog(p: P, f: &Fonts, slot: &str) {
     });
 }
 
-/// Clubes por divisao (story 8-4): clique abre a ficha.
+/// Clubes por divisao (story 8-4): clique abre a ficha. Plano perf E: uma
+/// consulta de clubes por redesenho (divisoes, paises e a lista saem dela) e
+/// a tabela mostra uma pagina por vez ([`crate::ESCOLHA_PAGINA`] linhas;
+/// "Mostrar mais" acrescenta a seguinte), como a tela 78.
 pub fn clubs(p: P, g: &Game, f: &Fonts) {
     let Some(c) = &g.career else { return };
-    let mut list = c.clubs(g.club_division);
+    let todos = c.clubs();
     title_mono(p, f, tr!("Clubes"));
-    let mut divs: Vec<u8> = c.clubs(None).iter().map(|r| r.division).collect();
+    // a consulta vem ordenada por (divisao, nome): o `dedup` basta
+    let mut divs: Vec<u8> = todos.iter().map(|r| r.division).collect();
     divs.dedup();
     let mut items: Vec<(Option<u8>, String, bool)> = divs
         .into_iter()
@@ -221,7 +225,7 @@ pub fn clubs(p: P, g: &Game, f: &Fonts) {
         .collect();
     super::chips(p, f, &items, |d, _| Action::ClubDivision(d));
     // Story 18.3: com mais de um país ativo, filtra pelo país
-    let mut paises: Vec<String> = c.clubs(None).into_iter().map(|r| r.country).collect();
+    let mut paises: Vec<String> = todos.iter().map(|r| r.country.clone()).collect();
     paises.sort();
     paises.dedup();
     if paises.len() > 1 {
@@ -237,10 +241,12 @@ pub fn clubs(p: P, g: &Game, f: &Fonts) {
             .collect();
         items.push((None, tr!("Todos os países"), g.club_country.is_none()));
         super::chips(p, f, &items, |n, _| Action::ClubCountry(n));
-        if let Some(n) = &g.club_country {
-            list.retain(|r| &r.country == n);
-        }
     }
+    let mut list = todos;
+    list.retain(|r| {
+        g.club_division.is_none_or(|d| d == r.division)
+            && (paises.len() <= 1 || g.club_country.as_ref().is_none_or(|n| &r.country == n))
+    });
     label(
         p,
         f,
@@ -306,7 +312,7 @@ pub fn clubs(p: P, g: &Game, f: &Fonts) {
                 (tr!("FORÇA"), 58.0, true),
             ],
         );
-        for r in &list {
+        for r in list.iter().take(g.escolha_limite) {
             p.spawn((
                 Node {
                     padding: UiRect::axes(px(10), px(5)),
@@ -342,6 +348,24 @@ pub fn clubs(p: P, g: &Game, f: &Fonts) {
                     .with_children(|p| super::badge(p, f, r.strength));
             });
         }
+        let (total, shown) = (list.len(), list.len().min(g.escolha_limite));
+        p.spawn(Node {
+            width: Val::Percent(100.0),
+            justify_content: JustifyContent::SpaceBetween,
+            align_items: AlignItems::Center,
+            padding: UiRect::axes(px(10), px(6)),
+            ..row(10)
+        })
+        .with_children(|p| {
+            ui::showing(p, f, shown, total);
+            if shown < total {
+                let t = trf!(
+                    "Mostrar mais {}",
+                    (total - shown).min(crate::ESCOLHA_PAGINA)
+                );
+                button(p, f, Kind::Secondary, &t, Action::EscolhaMais, None);
+            }
+        });
     });
 }
 

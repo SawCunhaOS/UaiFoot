@@ -3,17 +3,17 @@
 //! resposta do usuario) e o mercado ganha tecnicos gerados quando escasseia.
 //! Puro e inteiro; so `apply` grava.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use uaifoot_rules::{FaixaDivisao, IaRules, OfertasRules};
 
-use super::confidence::{confianca_do_contrato, jogos_por_clube};
+use super::confidence::{JogosPorClube, confianca_do_contrato, jogos_por_clube};
 use super::offers::{contrato_clube, item_de, proposta_aberta};
 use crate::rng::Sampling;
 use crate::{
-    ClubId, Coach, CoachId, Command, Controle, CoreError, Date, EmployerKind, InboxStatus,
-    ModoJogo, Money, NameId, NewEntity, Proposta, Ref, SeedTree, SystemTag, TmpRef, World,
-    divisao_do_clube, faixa, salario_de, termos_de,
+    Club, ClubId, Coach, CoachId, Command, Contract, ContractId, Controle, CoreError, Date,
+    EmployerKind, InboxStatus, ModoJogo, Money, NameId, NewEntity, Proposta, Ref, SeedTree,
+    SystemTag, TmpRef, World, divisao_do_clube, faixa, par_map_sorted, salario_de, termos_de,
 };
 
 const PROPOSITO_REPUTACAO: u32 = 1;
@@ -39,94 +39,118 @@ pub fn run_ai_coach_carousel(world: &World, seed: u64) -> Result<Vec<Command>, C
         return Ok(Vec::new());
     };
     let (r, ia) = (&carreira.ofertas, &carreira.ia);
-    let hoje = world.data;
+    let indice = jogos_por_clube(world);
+    // os contratos de cada clube numa passada, em ordem de `ContractId`: o
+    // `find`/`max` por clube varria todos os contratos (clubes x contratos)
+    let mut por_clube: ContratosPorClube = BTreeMap::new();
+    for (id, c) in world.contratos.iter() {
+        if let EmployerKind::Clube(k) = c.employer {
+            por_clube.entry(k).or_default().push((id, c));
+        }
+    }
+    // a parte por clube nao sorteia: roda em paralelo e sai em ordem de
+    // `ClubId`, com os mesmos comandos e vagas da versao serial
+    let clubes: Vec<(ClubId, &Club)> = world.clubes.iter().collect();
+    let avaliados = par_map_sorted(&clubes, |&(clube_id, clube)| {
+        avaliar_clube(world, &indice, &por_clube, r, clube_id, clube)
+    });
     let mut comandos = Vec::new();
     let mut vagas = Vec::new();
-    let indice = jogos_por_clube(world);
-
-    for (clube_id, clube) in world.clubes.iter() {
-        // o cargo de selecao e da Story 5.3; os estrangeiros ficam fora do mercado
-        if clube.selecao.is_some() || world.clubes_estrangeiros.contains(&clube_id) {
-            continue;
-        }
-        let Ok(tecnico) = world.tecnicos.get(clube.tecnico) else {
-            continue;
-        };
-        let vigente = world
-            .contratos
-            .iter()
-            .find(|(_, c)| c.end_date > hoje && c.employer == EmployerKind::Clube(clube_id));
-        if let Some((id, c)) = vigente {
-            // contrato de posse futura ou de outro tecnico: nao e deste lote
-            if c.coach_id != clube.tecnico
-                || c.start_date > hoje
-                || tecnico.controle != Controle::Ia
-            {
-                continue;
-            }
-            let regras = confianca_do_contrato(world, &indice, id, c, clube_id, true)?;
-            if regras
-                .iter()
-                .any(|c| matches!(c, Command::SackCoach { .. }))
-            {
-                vagas.push(Vaga {
-                    clube: clube_id,
-                    desde: hoje,
-                });
-            }
-            comandos.extend(regras);
-            continue;
-        }
-        let ultimo_fim = world
-            .contratos
-            .iter()
-            .filter(|(_, c)| c.employer == EmployerKind::Clube(clube_id))
-            .map(|(_, c)| c.end_date)
-            .max();
-        match ultimo_fim {
-            Some(desde) => vagas.push(Vaga {
-                clube: clube_id,
-                desde,
-            }),
-            // tecnico do pack sem contrato: passa a ter o contrato padrao
-            None if tecnico.controle == Controle::Ia => {
-                let divisao = divisao_do_clube(world, clube, r);
-                if let Some(f) = faixa(r, divisao) {
-                    comandos.push(Command::ContratarTecnicoIa {
-                        tecnico: Ref::Id(clube.tecnico),
-                        clube: clube_id,
-                        termos: termos_de(
-                            r,
-                            divisao,
-                            salario_de(r, f, tecnico.reputacao),
-                            r.duracao_padrao,
-                            Money(f.orcamento_transferencias),
-                        ),
-                    });
-                }
-            }
-            None => {}
-        }
+    for avaliado in avaliados {
+        let (c, v) = avaliado?;
+        comandos.extend(c);
+        vagas.extend(v);
     }
 
     comandos.extend(preencher_vagas(world, seed, &vagas, r, ia)?);
     Ok(comandos)
 }
 
+/// Os contratos de clube de cada clube, em ordem de `ContractId`.
+type ContratosPorClube<'a> = BTreeMap<ClubId, Vec<(ContractId, &'a Contract)>>;
+
+/// O carrossel de um clube: as regras de confianca do tecnico da IA com
+/// contrato vigente, a vaga aberta (demissao hoje ou fim do ultimo contrato)
+/// ou o contrato padrao do tecnico do pack sem contrato. Sem RNG.
+fn avaliar_clube(
+    world: &World,
+    indice: &JogosPorClube,
+    por_clube: &ContratosPorClube,
+    r: &OfertasRules,
+    clube_id: ClubId,
+    clube: &Club,
+) -> Result<(Vec<Command>, Option<Vaga>), CoreError> {
+    let hoje = world.data;
+    let nada = Ok((Vec::new(), None));
+    // o cargo de selecao e da Story 5.3; os estrangeiros ficam fora do mercado
+    if clube.selecao.is_some() || world.clubes_estrangeiros.contains(&clube_id) {
+        return nada;
+    }
+    let Ok(tecnico) = world.tecnicos.get(clube.tecnico) else {
+        return nada;
+    };
+    let contratos = por_clube.get(&clube_id).map_or(&[][..], Vec::as_slice);
+    if let Some(&(id, c)) = contratos.iter().find(|(_, c)| c.end_date > hoje) {
+        // contrato de posse futura ou de outro tecnico: nao e deste lote
+        if c.coach_id != clube.tecnico || c.start_date > hoje || tecnico.controle != Controle::Ia {
+            return nada;
+        }
+        let regras = confianca_do_contrato(world, indice, id, c, clube_id, true)?;
+        let vaga = regras
+            .iter()
+            .any(|c| matches!(c, Command::SackCoach { .. }))
+            .then_some(Vaga {
+                clube: clube_id,
+                desde: hoje,
+            });
+        return Ok((regras, vaga));
+    }
+    match contratos.iter().map(|(_, c)| c.end_date).max() {
+        Some(desde) => Ok((
+            Vec::new(),
+            Some(Vaga {
+                clube: clube_id,
+                desde,
+            }),
+        )),
+        // tecnico do pack sem contrato: passa a ter o contrato padrao
+        None if tecnico.controle == Controle::Ia => {
+            let divisao = divisao_do_clube(world, clube, r);
+            let comandos = faixa(r, divisao)
+                .map(|f| Command::ContratarTecnicoIa {
+                    tecnico: Ref::Id(clube.tecnico),
+                    clube: clube_id,
+                    termos: termos_de(
+                        r,
+                        divisao,
+                        salario_de(r, f, tecnico.reputacao),
+                        r.duracao_padrao,
+                        Money(f.orcamento_transferencias),
+                    ),
+                })
+                .into_iter()
+                .collect();
+            Ok((comandos, None))
+        }
+        None => nada,
+    }
+}
+
 /// Tecnicos da IA sem clube e sem contrato vigente, em ordem de `CoachId`.
 fn livres(world: &World) -> Vec<CoachId> {
-    let empregados: BTreeSet<CoachId> = world.clubes.iter().map(|(_, c)| c.tecnico).collect();
+    let mut empregados: BTreeSet<CoachId> = world.clubes.iter().map(|(_, c)| c.tecnico).collect();
+    // com contrato vigente, numa passada (era tecnicos x contratos)
+    empregados.extend(
+        world
+            .contratos
+            .iter()
+            .filter(|(_, c)| c.end_date > world.data)
+            .map(|(_, c)| c.coach_id),
+    );
     world
         .tecnicos
         .iter()
-        .filter(|(id, t)| {
-            t.controle == Controle::Ia
-                && !empregados.contains(id)
-                && !world
-                    .contratos
-                    .iter()
-                    .any(|(_, c)| c.coach_id == *id && c.end_date > world.data)
-        })
+        .filter(|(id, t)| t.controle == Controle::Ia && !empregados.contains(id))
         .map(|(id, _)| id)
         .collect()
 }

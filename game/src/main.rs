@@ -272,7 +272,7 @@ pub enum Action {
     ChooseClub(u32),
     /// Tela 78: o clube escolhido na tabela, com o detalhe ao lado.
     EscolhaPick(u32),
-    /// Tela 78: mostra mais uma página da tabela de clubes.
+    /// Telas 78 e Clubes: mostra mais uma página da tabela de clubes.
     EscolhaMais,
     /// Novo jogo: marca (ou desmarca) todos os países de um continente.
     WizContinente(Option<uaifoot_engine::Confederation>),
@@ -363,6 +363,10 @@ pub struct Wizard {
     /// O que o assistente leu do pack (a previa da reputacao vem dele, sem
     /// ler o pack a cada redesenho).
     pub info: Option<uaifoot_engine::novo_jogo::PackDoAssistente>,
+    /// O pack de `pack`, ja validado e sem os PNGs (perf item I): o "Comecar"
+    /// o repassa ao motor em vez de ler e validar o `.uaipack` de novo (~5 s
+    /// com o pack full). Sai daqui ao criar o jogo; sem ele, le de novo.
+    pub validado: Option<uaifoot_engine::Pack>,
     pub nations: Vec<(NationId, String)>,
     /// Os packs instalados (story 15.4) e o escolhido.
     pub packs: Vec<String>,
@@ -391,21 +395,35 @@ pub struct Wizard {
 
 /// Frente E9b: o que a tarefa do assistente devolve (veja [`Game::wiz_start`]).
 pub enum WizFeito {
-    /// O pack de indice `.0` em `packs`, com o nome e o que o assistente le dele.
-    Pack(usize, String, uaifoot_engine::novo_jogo::PackDoAssistente),
+    /// O pack de indice `.0` em `packs`, com o nome, o que o assistente le
+    /// dele e o pack validado (em caixa: atravessa a thread).
+    Pack(
+        usize,
+        String,
+        uaifoot_engine::novo_jogo::PackDoAssistente,
+        Box<uaifoot_engine::Pack>,
+    ),
     /// A carreira nova (em caixa: o resultado atravessa a thread).
     Carreira(Box<Career>),
 }
 
-/// Le e valida o pack `name` por streaming (uma leitura so: ~2 s com os packs
-/// full) e tira dele o que o assistente mostra. Nao toca o assistente: roda
+/// Le e valida o pack `name` por streaming (uma leitura so: ~5 s com os packs
+/// full) e tira dele o que o assistente mostra; devolve tambem o pack
+/// validado, que o "Comecar" repassa ao motor. Nao toca o assistente: roda
 /// fora da thread da tela.
 fn ler_pack_do_assistente(
     name: &str,
-) -> Result<uaifoot_engine::novo_jogo::PackDoAssistente, String> {
+) -> Result<
+    (
+        uaifoot_engine::novo_jogo::PackDoAssistente,
+        Box<uaifoot_engine::Pack>,
+    ),
+    String,
+> {
     let pack = career::open_pack(name).map_err(|e| trf!("Pack recusado: {}", e))?;
-    uaifoot_engine::novo_jogo::pack_do_assistente_de(&pack)
-        .map_err(|e| trf!("Pack recusado: {}", e))
+    let info = uaifoot_engine::novo_jogo::pack_do_assistente_de(&pack)
+        .map_err(|e| trf!("Pack recusado: {}", e))?;
+    Ok((info, Box::new(pack)))
 }
 
 impl Wizard {
@@ -428,6 +446,7 @@ impl Wizard {
             livre: false,
             pack: None,
             info: None,
+            validado: None,
             nations: Vec::new(),
             packs: career::installed_packs(),
             pack_idx: 0,
@@ -447,25 +466,42 @@ impl Wizard {
         }
     }
 
-    /// Monta o pack e lista as selecoes (a nacionalidade comeca no Brasil), os
-    /// paises (so o maior ativo) e os grupos de competicoes (todos ligados).
-    fn load_pack(&mut self) -> Result<(), String> {
-        if self.pack.is_some() {
-            return Ok(());
-        }
-        let name = self.pack_name();
-        let info = ler_pack_do_assistente(&name)?;
-        self.apply_pack(name, info);
-        Ok(())
-    }
-
     /// O nome do pack escolhido (vazio = o padrao).
     fn pack_name(&self) -> String {
         self.packs.get(self.pack_idx).cloned().unwrap_or_default()
     }
 
+    /// Monta o pack aqui mesmo (o jogo le na thread pelo `wiz_start`; os
+    /// testes de carreira, direto).
+    #[cfg(test)]
+    fn load_pack(&mut self) -> Result<(), String> {
+        if self.pack.is_some() {
+            return Ok(());
+        }
+        let name = self.pack_name();
+        let (info, pack) = ler_pack_do_assistente(&name)?;
+        self.apply_pack(name, info, pack);
+        Ok(())
+    }
+
+    /// O pack escolhido para criar o jogo: o validado ao escolher (sai do
+    /// assistente) ou, se ja foi usado, lido e validado de novo.
+    pub fn tomar_pack(
+        &mut self,
+    ) -> Option<impl FnOnce() -> Result<uaifoot_engine::Pack, String> + Send + 'static> {
+        let (name, _) = self.pack.clone()?;
+        let validado = self.validado.take();
+        Some(move || validado.map_or_else(|| career::open_pack(&name), Ok))
+    }
+
     /// Guarda o que [`ler_pack_do_assistente`] leu do pack `name`.
-    fn apply_pack(&mut self, name: String, info: uaifoot_engine::novo_jogo::PackDoAssistente) {
+    fn apply_pack(
+        &mut self,
+        name: String,
+        info: uaifoot_engine::novo_jogo::PackDoAssistente,
+        validado: Box<uaifoot_engine::Pack>,
+    ) {
+        self.validado = Some(*validado);
         let pack = (name, info.pack_id.clone());
         self.nations.clone_from(&info.nations);
         self.paises.clone_from(&info.countries);
@@ -675,7 +711,7 @@ pub const TOAST_SECS: f32 = 2.0;
 /// exportado, onde por os arquivos para importar): 6 s. O erro nao tem prazo:
 /// fica ate a proxima acao ou o clique nele ([`Game::fail`]).
 const TOAST_INFO_SECS: f32 = 6.0;
-/// Tela 78: linhas por página na tabela de clubes do modo livre.
+/// Linhas por página nas tabelas de clubes (tela 78 do modo livre e Clubes).
 pub const ESCOLHA_PAGINA: usize = 50;
 
 #[derive(Resource)]
@@ -735,8 +771,10 @@ pub struct Game {
     pub club: Option<u32>,
     pub club_division: Option<u8>,
     pub club_country: Option<String>,
-    /// Tela 78: o clube escolhido na tabela do modo livre e quantas linhas
-    /// a tabela mostra (uma página por vez: o pack completo tem milhares).
+    /// Tela 78: o clube escolhido na tabela do modo livre. `escolha_limite`:
+    /// quantas linhas as tabelas de clubes (tela 78 e Clubes) mostram, uma
+    /// página por vez (o pack completo tem milhares); volta à primeira ao
+    /// trocar de tela ou de filtro.
     pub escolha_pick: Option<u32>,
     pub escolha_limite: usize,
     /// Texto da busca global aberta.
@@ -776,6 +814,27 @@ pub struct Game {
     /// Frente C1: as competicoes do clube do usuario que acabaram e ainda
     /// esperam o cartao, da mais antiga.
     pub trophies: Vec<uaifoot_engine::views::CompetitionEndView>,
+    /// Frente J: a carreira numa thread (um dia de avanco, o save); enquanto
+    /// ela roda, `career` fica `None`, a tela nao e redesenhada e as acoes que
+    /// mexem nela sao ignoradas. Volta pelo [`Game::carreira_poll`].
+    pub trabalho: Option<std::thread::JoinHandle<(Box<Career>, Feito)>>,
+    /// Frente J: dia e save na thread (so no desktop; no wasm nao ha
+    /// threads). Os testes de jornada desligam para seguir o caminho
+    /// sincrono, que da o mesmo estado.
+    pub em_thread: bool,
+}
+
+/// Frente J: o que a carreira fez na thread ([`Game::trabalho`]).
+pub enum Feito {
+    /// Um dia de avanco a partir de `antes`; `auto` = do avanco automatico
+    /// (senao, o "+1 dia").
+    Dia {
+        antes: uaifoot_engine::Date,
+        stop: Result<Stop, String>,
+        auto: bool,
+    },
+    /// O "Salvar".
+    Salvo(Result<(), String>),
 }
 
 /// Uma tela e a ficha que ela mostrava.
@@ -826,6 +885,8 @@ impl Game {
             mkt: Default::default(),
             editor: Default::default(),
             trophies: Vec::new(),
+            trabalho: None,
+            em_thread: cfg!(not(target_arch = "wasm32")),
             last_match: None,
             confirm: None,
             compact: false,
@@ -889,6 +950,7 @@ impl Game {
             self.scroll = 0.0;
             self.cal_offset = 0;
             self.cal_day = 0;
+            self.escolha_limite = ESCOLHA_PAGINA;
         }
         self.screen = s;
         self.dirty = true;
@@ -982,12 +1044,16 @@ impl Game {
 
     fn wiz_done(&mut self, r: Result<WizFeito, String>) {
         match r {
-            Ok(WizFeito::Pack(i, name, info)) => {
+            Ok(WizFeito::Pack(i, name, info, pack)) => {
                 self.wizard.pack_idx = i;
-                self.wizard.apply_pack(name, info);
+                self.wizard.apply_pack(name, info, pack);
                 // o "Carregando…" sai assim que o pack chega
                 self.toast = None;
                 self.dirty = true;
+                // o "Novo jogo" do titulo abre o assistente com o pack lido
+                if self.screen == Screen::Title {
+                    self.go(Screen::NewGame);
+                }
             }
             Ok(WizFeito::Carreira(c)) => {
                 let livre = self.wizard.livre;
@@ -995,6 +1061,7 @@ impl Game {
                 self.wizard.focus = None;
                 // o assistente seguinte (NewGame) le o pack de novo
                 self.wizard.pack = None;
+                self.wizard.validado = None;
                 self.toast = None;
                 // as propostas chegam com o primeiro dia; no livre,
                 // a escolha e no dia zero
@@ -1003,6 +1070,131 @@ impl Game {
             }
             Err(e) => self.fail(e),
         }
+    }
+
+    /// Frente J: roda `f` com a carreira numa thread (um dia de avanco com o
+    /// autosave, o save: centenas de ms com o pack full); a janela segue
+    /// viva e o resultado chega pelo [`Self::carreira_poll`]. Uma por vez.
+    /// Sem `em_thread` (wasm, testes) roda aqui mesmo.
+    fn carreira_start(&mut self, f: impl FnOnce(&mut Career) -> Feito + Send + 'static) {
+        if self.trabalho.is_some() {
+            return;
+        }
+        let Some(mut c) = self.career.take() else {
+            return;
+        };
+        #[cfg(not(target_arch = "wasm32"))]
+        if self.em_thread {
+            self.trabalho = Some(std::thread::spawn(move || {
+                let feito = f(&mut c);
+                (Box::new(c), feito)
+            }));
+            return;
+        }
+        let feito = f(&mut c);
+        self.career = Some(c);
+        self.carreira_done(feito);
+    }
+
+    /// Ha tarefa numa thread (carreira ou assistente): o cursor mostra a
+    /// espera e a janela segue pedindo quadros ate ela voltar.
+    pub fn ocupado(&self) -> bool {
+        self.trabalho.is_some() || self.wizard.job.is_some()
+    }
+
+    /// Um dia de avanco pelo [`Self::carreira_start`].
+    fn dia_na_thread(&mut self, auto: bool) {
+        self.carreira_start(move |c| Feito::Dia {
+            antes: c.today(),
+            stop: c.advance_day(),
+            auto,
+        });
+    }
+
+    /// Confere a tarefa da carreira a cada quadro e aplica o resultado.
+    pub fn carreira_poll(&mut self) {
+        if !self.trabalho.as_ref().is_some_and(|j| j.is_finished()) {
+            return;
+        }
+        let Some(job) = self.trabalho.take() else {
+            return;
+        };
+        self.dirty = true;
+        match job.join() {
+            Ok((c, feito)) => {
+                self.career = Some(*c);
+                self.carreira_done(feito);
+            }
+            // a carreira foi junto com a thread (o panico ja esta no
+            // relatorio): sem ela, volta ao titulo
+            Err(_) => {
+                self.auto = false;
+                self.advancing = None;
+                self.has_save = career::has_save();
+                self.go(Screen::Title);
+                self.fail(tr!("a tarefa parou sem resposta").to_owned());
+            }
+        }
+    }
+
+    fn carreira_done(&mut self, feito: Feito) {
+        self.dirty = true;
+        match feito {
+            Feito::Dia { antes, stop, auto } => {
+                let r = self.dia_feito(antes, stop);
+                if auto {
+                    let paced = self.prefs.ritmo.pct() > 0
+                        && self.advancing.as_ref().is_some_and(|a| !a.rush);
+                    self.apos_dia_auto(r, paced);
+                } else {
+                    match r {
+                        Ok(stop) => self.route(stop),
+                        Err(e) => self.fail(e),
+                    }
+                }
+            }
+            Feito::Salvo(r) => {
+                self.done(r, tr!("Carreira salva."));
+                // D4: o erro de disco oferece "Tentar de novo"
+                if self.toast.as_ref().is_some_and(|t| t.1.is_infinite()) {
+                    self.toast_action = Some((tr!("Tentar de novo"), Action::Save));
+                }
+            }
+        }
+    }
+
+    /// O que o avanco automatico faz depois de um dia; `false` para o laco
+    /// do quadro.
+    fn apos_dia_auto(&mut self, r: Result<Stop, String>, paced: bool) -> bool {
+        match r {
+            Ok(Stop::None) => {
+                // a posse saiu: apresenta o clube
+                let hired = self.career.as_ref().is_some_and(|c| c.my_club().is_some());
+                if self.screen == Screen::Offers && hired {
+                    self.auto = false;
+                    self.go(Screen::Hub);
+                    // o clube novo e a noticia: o modal sai da frente
+                    self.advancing = None;
+                    return false;
+                }
+            }
+            Ok(stop) => {
+                self.route(stop);
+                return false;
+            }
+            Err(e) => {
+                self.fail(e);
+                return false;
+            }
+        }
+        if paced {
+            if let Some(a) = &mut self.advancing {
+                let secs = a.days.last().map_or(0.25, DayLog::secs);
+                a.wait = secs * self.prefs.ritmo.pct() as f32 / 100.0;
+            }
+            return false;
+        }
+        true
     }
 
     fn ok(&mut self, msg: impl Into<String>) {
@@ -1122,7 +1314,21 @@ impl Game {
             return Ok(Stop::None);
         };
         let day = c.today();
-        let stop = c.advance_day()?;
+        let stop = c.advance_day();
+        self.dia_feito(day, stop)
+    }
+
+    /// O resto de [`Self::step_day`] depois do dia `day` avancado (aqui ou na
+    /// thread): os cartoes, o resumo do modal e o aviso do autosave.
+    fn dia_feito(
+        &mut self,
+        day: uaifoot_engine::Date,
+        stop: Result<Stop, String>,
+    ) -> Result<Stop, String> {
+        let stop = stop?;
+        let Some(c) = &mut self.career else {
+            return Ok(stop);
+        };
         let autosave = c.autosave_err.take();
         if c.today() != day {
             self.note_trophies(day);
@@ -1206,6 +1412,16 @@ impl Game {
     }
 
     fn handle(&mut self, a: Action) {
+        // Frente J: com a carreira na thread, so o que nao mexe nela
+        // (fechar o modal, apressar o avanco, sair); o resto e ignorado
+        if self.trabalho.is_some()
+            && !matches!(
+                a,
+                Action::Dismiss | Action::AdvanceGo | Action::Quit | Action::Noop
+            )
+        {
+            return;
+        }
         let before = self.place();
         let back = matches!(a, Action::Back);
         // D4: erro de disco oferece "Tentar de novo" com a mesma acao
@@ -1369,6 +1585,9 @@ impl Game {
                 }
                 self.auto = false;
                 self.advancing = None;
+                if self.em_thread {
+                    return self.dia_na_thread(false);
+                }
                 match self.step_day() {
                     Ok(stop) => self.route(stop),
                     Err(e) => self.fail(e),
@@ -1544,22 +1763,31 @@ impl Game {
     fn act_wizard(&mut self, a: Action) {
         match a {
             Action::NewGame => {
-                self.wizard = Wizard::new();
-                if let Err(e) = self.wizard.load_pack() {
-                    return self.fail(e);
+                // frente J: o pack (~2 s no full) e lido na thread; a tela do
+                // assistente abre quando ele chega ([`Self::wiz_done`])
+                if self.wizard.job.is_some() {
+                    return;
                 }
-                self.go(Screen::NewGame);
+                self.wizard = Wizard::new();
+                let (i, name) = (self.wizard.pack_idx, self.wizard.pack_name());
+                self.wiz_start(tr!("Carregando o pack…"), move || {
+                    ler_pack_do_assistente(&name)
+                        .map(|(info, pack)| WizFeito::Pack(i, name, info, pack))
+                });
             }
             Action::StartCareer => {
+                if self.wizard.job.is_some() {
+                    return;
+                }
+                let Some(pack) = self.wizard.tomar_pack() else {
+                    return;
+                };
                 let w = &self.wizard;
                 let seed = w
                     .seed
                     .trim()
                     .parse::<u64>()
                     .unwrap_or_else(|_| random_seed());
-                let Some((pack, _)) = w.pack.clone() else {
-                    return;
-                };
                 let opts = [
                     uaifoot_engine::OpcaoAjustavel::NivelCaos(w.caos),
                     uaifoot_engine::OpcaoAjustavel::AutosaveDias(w.autosave),
@@ -1567,8 +1795,7 @@ impl Game {
                 let (ficha, dificuldade, livre) = (w.ficha(), w.dificuldade, w.livre);
                 let recorte = w.recorte();
                 self.wiz_start(tr!("Criando o jogo…"), move || {
-                    let pack = career::open_pack(&pack)?;
-                    Career::new_with(pack, seed, ficha, dificuldade, livre, &opts, &recorte)
+                    Career::new_with(pack()?, seed, ficha, dificuldade, livre, &opts, &recorte)
                         .map(|c| WizFeito::Carreira(Box::new(c)))
                 });
             }
@@ -1596,7 +1823,8 @@ impl Game {
                 // ele for recusado, nada muda
                 let name = self.wizard.packs.get(i).cloned().unwrap_or_default();
                 self.wiz_start(tr!("Carregando o pack…"), move || {
-                    ler_pack_do_assistente(&name).map(|info| WizFeito::Pack(i, name, info))
+                    ler_pack_do_assistente(&name)
+                        .map(|(info, pack)| WizFeito::Pack(i, name, info, pack))
                 });
             }
             Action::WizLivre(v) => self.wizard.livre = v,
@@ -1673,6 +1901,7 @@ impl Game {
     /// So recebe as acoes deste grupo (o `act` filtra); o resto e ignorado.
     fn act_saves(&mut self, a: Action) {
         match a {
+            Action::Save if self.em_thread => self.carreira_start(|c| Feito::Salvo(c.save())),
             Action::Save => {
                 if let Some(c) = &mut self.career {
                     let r = c.save();
@@ -2355,6 +2584,7 @@ fn main() {
                 play_live,
                 |mut g: ResMut<Game>| g.bf_poll(),
                 |mut g: ResMut<Game>| g.wiz_poll(),
+                |mut g: ResMut<Game>| g.carreira_poll(),
                 rebuild,
                 ui::phone_sheets,
                 ui::button_states,
@@ -2363,6 +2593,7 @@ fn main() {
                 ui::scrollbars,
                 ui::show_tips,
                 animate,
+                quadros,
                 quit,
             )
                 .chain(),
@@ -2731,7 +2962,11 @@ fn advance_days(time: Res<Time>, mut game: ResMut<Game>) {
 /// quando a espera do anterior acaba; no Instantaneo (ou depois de "Ir para o
 /// jogo"), dias ate parar ou gastar `budget`. `dt` e o tempo do quadro.
 fn advance_frame(game: &mut Game, dt: f32, budget: Duration) {
-    if !game.auto || !matches!(game.screen, Screen::Hub | Screen::Table | Screen::Offers) {
+    // frente J: o dia anterior ainda roda na thread
+    if game.trabalho.is_some()
+        || !game.auto
+        || !matches!(game.screen, Screen::Hub | Screen::Table | Screen::Offers)
+    {
         return;
     }
     // o avanco que outra tela ligou (novo jogo, posse) tambem mostra o modal
@@ -2747,39 +2982,20 @@ fn advance_frame(game: &mut Game, dt: f32, budget: Duration) {
             return;
         }
     }
+    game.dirty = true;
+    // frente J: um dia por vez na thread; o resto (resumo, parada, espera do
+    // ritmo) vem no `carreira_poll` quando ele volta
+    if game.em_thread {
+        return game.dia_na_thread(true);
+    }
     let start = Instant::now();
     // `fail` (autosave que falhou) desliga o automatico no meio do quadro
     while game.auto && (paced || start.elapsed() < budget) {
-        match game.step_day() {
-            Ok(Stop::None) => {
-                // a posse saiu: apresenta o clube
-                let hired = game.career.as_ref().is_some_and(|c| c.my_club().is_some());
-                if game.screen == Screen::Offers && hired {
-                    game.auto = false;
-                    game.go(Screen::Hub);
-                    // o clube novo e a noticia: o modal sai da frente
-                    game.advancing = None;
-                    break;
-                }
-            }
-            Ok(stop) => {
-                game.route(stop);
-                break;
-            }
-            Err(e) => {
-                game.fail(e);
-                break;
-            }
-        }
-        if paced {
-            if let Some(a) = &mut game.advancing {
-                let secs = a.days.last().map_or(0.25, DayLog::secs);
-                a.wait = secs * pct as f32 / 100.0;
-            }
+        let r = game.step_day();
+        if !game.apos_dia_auto(r, paced) {
             break;
         }
     }
-    game.dirty = true;
 }
 
 fn play_live(time: Res<Time>, mut game: ResMut<Game>) {
@@ -2858,7 +3074,8 @@ fn rebuild(
     time: Res<Time>,
     mut held: Local<f32>,
 ) {
-    if !game.dirty {
+    // frente J: sem a carreira (na thread) a tela de agora fica ate ela voltar
+    if !game.dirty || game.trabalho.is_some() {
         return;
     }
     // bug 2 de 16/12: o `PointerClick` so sai se a entidade apertada ainda
@@ -3161,6 +3378,40 @@ fn host_plugin(app: &mut App) {
 
 #[cfg(not(target_arch = "wasm32"))]
 fn host_plugin(_: &mut App) {}
+
+/// Frente J: fora do Ao vivo a janela so atualiza com evento
+/// (`WinitSettings::desktop_app`, economia de quadros); no Ao vivo, continua
+/// (`game`, o padrao). Enquanto ha o que andar sozinho (avanco, tarefa,
+/// aviso com prazo, tela a redesenhar, PNG chegando) pede o proximo quadro.
+/// So no desktop e fora do roteiro de playtest, que espera por tempo.
+fn quadros(
+    game: Res<Game>,
+    winit: Option<ResMut<bevy::winit::WinitSettings>>,
+    mut redraw: MessageWriter<bevy::window::RequestRedraw>,
+    roteiro: Local<std::sync::OnceLock<bool>>,
+) {
+    use bevy::winit::WinitSettings;
+    let Some(mut winit) = winit else { return };
+    if cfg!(target_arch = "wasm32") || *roteiro.get_or_init(playtest::ativo) {
+        return;
+    }
+    let want = if game.screen == Screen::Live {
+        WinitSettings::game()
+    } else {
+        WinitSettings::desktop_app()
+    };
+    if winit.focused_mode != want.focused_mode {
+        *winit = want;
+    }
+    let andando = game.dirty
+        || game.auto
+        || game.ocupado()
+        || game.editor.bf_job.is_some()
+        || game.toast.as_ref().is_some_and(|t| t.1.is_finite());
+    if andando {
+        redraw.write(bevy::window::RequestRedraw);
+    }
+}
 
 fn quit(game: Res<Game>, mut exit: MessageWriter<AppExit>) {
     if game.quit {

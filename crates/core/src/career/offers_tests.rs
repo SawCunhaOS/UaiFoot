@@ -542,8 +542,8 @@ fn determinism_same_seed_same_offers_and_counteroffers() -> TestResult {
     Ok(())
 }
 
-#[test]
-fn divisao_do_clube_usa_as_competicoes_vigentes() -> TestResult {
+/// Origens `a`..`e` nos clubes 0..5 e cinco competições, uma encerrada.
+pub(crate) fn com_competicoes(w: &mut World) -> TestResult {
     use crate::Competition;
     use crate::Slug;
     use uaifoot_rules::CompetitionDef;
@@ -571,7 +571,6 @@ fn divisao_do_clube_usa_as_competicoes_vigentes() -> TestResult {
             fases: Vec::new(),
         }
     };
-    let mut w = world()?;
     for (n, o) in ["a", "b", "c", "d", "e"].into_iter().enumerate() {
         w.clubes.get_mut(ClubId(n as u32))?.origem = Some(slug(o)?);
     }
@@ -600,6 +599,13 @@ fn divisao_do_clube_usa_as_competicoes_vigentes() -> TestResult {
             },
         )?;
     }
+    Ok(())
+}
+
+#[test]
+fn divisao_do_clube_usa_as_competicoes_vigentes() -> TestResult {
+    let mut w = world()?;
+    com_competicoes(&mut w)?;
     let r = OfertasRules::default();
     let div = |w: &World, c: u32| -> Result<u8, CoreError> {
         Ok(divisao_do_clube(w, w.clubes.get(ClubId(c))?, &r))
@@ -1673,5 +1679,76 @@ fn liberacao_recusada_derruba_a_confianca_e_impoe_intervalo() -> TestResult {
     let livre = proximo_pedido_exclusividade(&w, meu)?.ok_or(CoreError::InvalidRange)?;
     w.data = livre;
     pedir_liberacao(&mut w)?;
+    Ok(())
+}
+
+// ---- perf item F: índices do dia ----
+
+/// Sistema de teste: na leitura da etapa, compara cada consulta feita pelo
+/// índice com a mesma consulta num clone (sem índice, logo por varredura).
+struct SondaDeIndices;
+
+impl System for SondaDeIndices {
+    fn stage(&self) -> crate::Stage {
+        crate::Stage::Aggregate
+    }
+    fn tag(&self) -> crate::SystemTag {
+        crate::SystemTag::Financas
+    }
+    fn run(&self, _: &World) -> Vec<Command> {
+        Vec::new()
+    }
+    fn try_run(&self, w: &World) -> Result<Vec<Command>, CoreError> {
+        use crate::gestao::{clube_do_usuario, patrocinio, prioridade_do_clube};
+        // sem índice a sonda compararia a varredura com ela mesma
+        w.indices.get().ok_or(CoreError::InvalidRange)?;
+        let sem = w.clone();
+        let r = w.regras_carreira()?.ofertas.clone();
+        let ids = patrocinio::mapa_de_origem(w);
+        let ids_sem = patrocinio::mapa_de_origem(&sem);
+        let mut iguais = w.tecnico_do_usuario() == sem.tecnico_do_usuario()
+            && clube_do_usuario(w) == clube_do_usuario(&sem);
+        for (id, c) in w.clubes.iter() {
+            iguais &= divisao_do_clube(w, c, &r) == divisao_do_clube(&sem, c, &r)
+                && prioridade_do_clube(w, id) == prioridade_do_clube(&sem, id)
+                && patrocinio::competicoes_do_clube_em(w, &ids, id)
+                    == patrocinio::competicoes_do_clube_em(&sem, &ids_sem, id);
+        }
+        if iguais {
+            Ok(Vec::new())
+        } else {
+            Err(CoreError::InvalidRange)
+        }
+    }
+}
+
+#[test]
+fn indices_do_dia_batem_com_a_varredura_apos_contrato_e_virada() -> TestResult {
+    let mut w = mundo(true, ModoJogo::Carreira)?;
+    com_competicoes(&mut w)?;
+    let career = Career { seed: 7 };
+    let dia_com_sonda = |w: &mut World| run_day(w, &[&career, &SondaDeIndices]).map(|_| ());
+    dia_com_sonda(&mut w)?;
+    // fora da leitura da etapa o mundo fica sem índice
+    assert!(w.indices.get().is_none());
+    assert_eq!(crate::gestao::clube_do_usuario(&w), None);
+
+    // mudança de contrato: o usuário aceita uma proposta e assume em D+1
+    let (escolhida, _) = propostas(&w)
+        .first()
+        .ok_or(CoreError::InvalidRange)?
+        .clone();
+    responder(&mut w, escolhida, OPCAO_ACEITAR, None)?;
+    dia_com_sonda(&mut w)?;
+    dia_com_sonda(&mut w)?;
+    assert!(crate::gestao::clube_do_usuario(&w).is_some());
+
+    // virada: a temporada muda e a serie A encerrada volta a valer para `c`
+    let c = w.clubes.get(ClubId(2))?.clone();
+    let r = w.regras_carreira()?.ofertas.clone();
+    let antes = divisao_do_clube(&w, &c, &r);
+    w.season = 2026;
+    dia_com_sonda(&mut w)?;
+    assert_ne!(divisao_do_clube(&w, &c, &r), antes);
     Ok(())
 }

@@ -2058,6 +2058,20 @@ fn validate_rejects_a_calendar_without_enough_dates() -> TestResult {
     );
     assert!(error.to_string().contains("calendar.no_available_slot"));
 
+    // falta data em toda temporada (2027 em diante): o erro e o da primeira,
+    // com 1 ou N threads no `check_capacity`
+    let files = with("", 6, "")?;
+    let em = |threads| -> Result<String, Box<dyn Error>> {
+        let pool = rayon::ThreadPoolBuilder::new()
+            .num_threads(threads)
+            .build()?;
+        let erro = pool.install(|| rejected(&files).map_err(|e| e.to_string()))?;
+        Ok(erro.to_string())
+    };
+    let serial = em(1)?;
+    assert!(serial.contains("temporada 2027"), "{serial}");
+    assert_eq!(serial, em(8)?);
+
     // a parada de Copa so pesa em quem tem a flag
     let copa = "world_cup_windows: [(year: 2030, start: (mes: 3, dia: 1),
         end: (mes: 3, dia: 31))]";
@@ -2703,5 +2717,34 @@ fn streaming_recusa_o_mesmo_pack_corrompido_que_a_leitura_inteira() -> TestResul
         assert!(inteiro.is_err(), "{caso}: a leitura inteira aceitou");
         assert_eq!(format!("{streaming:?}"), format!("{inteiro:?}"), "{caso}");
     }
+    Ok(())
+}
+
+/// Perf item I: `archive::entries` empresta dos bytes as mesmas entradas que
+/// o `archive::read` copia, e o mundo criado dos bytes (agora pelo
+/// `load_reader`, sem copiar os PNGs) e o mesmo do pack lido inteiro.
+#[test]
+fn entradas_emprestadas_e_mundo_sem_pngs_iguais_aos_copiados() -> TestResult {
+    let mut files = sample()?;
+    files.insert(
+        "assets/escudos/atletico-brumavento.png".to_owned(),
+        b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR".to_vec(),
+    );
+    let (bytes, pack) = build(&files)?;
+    let emprestadas: Files = archive::entries(&bytes, MAX_UNPACKED_BYTES)?
+        .into_iter()
+        .map(|(p, c)| (p.to_owned(), c.to_vec()))
+        .collect();
+    assert_eq!(emprestadas, archive::read(&bytes, MAX_UNPACKED_BYTES)?);
+
+    let opcoes = FixedSaveOptions {
+        pack_id: String::new(),
+        seed: 9,
+        modo: uaifoot_core::ModoJogo::Carreira,
+        selecao_alvo: None,
+    };
+    let do_pack =
+        uaifoot_pack::instantiate_pack(pack, 9, opcoes.clone(), &uaifoot_core::Recorte::default())?;
+    assert_eq!(instantiate_sim_state(&bytes, 9, opcoes)?, do_pack);
     Ok(())
 }

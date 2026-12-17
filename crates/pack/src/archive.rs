@@ -65,17 +65,63 @@ pub fn write(files: &Files) -> Result<Vec<u8>, PackError> {
     Ok(out)
 }
 
-/// Le o tar sem nunca alocar mais que `limit` bytes de conteudo.
+/// Le o tar copiando cada arquivo para um [`Files`] (quem vai editar os
+/// fontes). So para ler, [`entries`] empresta dos bytes e nao copia nada.
 pub fn read(bytes: &[u8], limit: u64) -> Result<Files, PackError> {
+    Ok(entries(bytes, limit)?
+        .into_iter()
+        .map(|(name, content)| (name.to_owned(), content.to_vec()))
+        .collect())
+}
+
+/// As entradas do tar `(caminho, conteudo)` em ordem, emprestadas de `bytes`:
+/// nenhum conteudo e copiado (os PNGs sao quase todo o pack full, 370 MB).
+/// Recusa o mesmo que o [`read_stream`], com os mesmos erros e posicoes.
+pub fn entries(bytes: &[u8], limit: u64) -> Result<Vec<(&str, &[u8])>, PackError> {
     if bytes.len() as u64 > limit {
         return Err(too_large(limit));
     }
-    let mut files = Files::new();
-    read_stream(bytes, limit, |name, content| {
-        files.insert(name.to_owned(), content);
-        Ok(())
-    })?;
-    Ok(files)
+    let mut out: Vec<(&str, &[u8])> = Vec::new();
+    let mut at = 0usize;
+    loop {
+        let bad = |motivo| PackError::Archive {
+            posicao: at,
+            motivo,
+        };
+        let header: &[u8; BLOCK] = bytes
+            .get(at..at + BLOCK)
+            .and_then(|h| h.try_into().ok())
+            .ok_or_else(|| bad("arquivo truncado"))?;
+        let Some((name, size)) = entry(header, at)? else {
+            // fim: pelo menos mais um bloco, e tudo dali ate o fim so zeros
+            let resto = &bytes[at + BLOCK..];
+            return if resto.len() >= BLOCK && resto.iter().all(|&b| b == 0) {
+                Ok(out)
+            } else {
+                Err(bad("marcador de fim invalido"))
+            };
+        };
+        if out.last().is_some_and(|&(l, _)| l >= name) {
+            return Err(bad("entradas repetidas ou fora de ordem"));
+        }
+        if size > limit {
+            return Err(too_large(limit));
+        }
+        let inicio = at + BLOCK;
+        let content = usize::try_from(size)
+            .ok()
+            .and_then(|n| bytes.get(inicio..inicio.checked_add(n)?))
+            .ok_or_else(|| bad("conteudo truncado"))?;
+        at = inicio + content.len().next_multiple_of(BLOCK);
+        // o enchimento ate o bloco: se faltar, o proximo cabecalho esta truncado
+        if at > bytes.len() {
+            return Err(PackError::Archive {
+                posicao: at,
+                motivo: "arquivo truncado",
+            });
+        }
+        out.push((name, content));
+    }
 }
 
 /// Le o tar de `r` uma entrada por vez e entrega cada `(caminho, conteudo)` a

@@ -25,7 +25,7 @@ use web_sys::{IdbDatabase, IdbTransactionMode};
 
 const DB: &str = "uaifoot";
 const STORE: &str = "saves";
-/// Teto de um arquivo escolhido no seletor (o mesmo dos saves).
+/// Teto de um save escolhido no seletor (o mesmo dos saves).
 const MAX_PICK_BYTES: f64 = 64.0 * 1024.0 * 1024.0;
 
 thread_local! {
@@ -305,7 +305,14 @@ pub fn pick_files() -> Result<(), String> {
         for i in 0..files.length() {
             let Some(f) = files.get(i) else { continue };
             let name = f.name();
-            if f.size() > MAX_PICK_BYTES {
+            // um pack tem o teto do pack (o full do Brasfoot tem 370 MB e
+            // cabe no teto de 2 GB da web); um save, o dos saves
+            let max = if name.ends_with(".uaipack") {
+                uaifoot_engine::MAX_PACK_BYTES as f64
+            } else {
+                MAX_PICK_BYTES
+            };
+            if f.size() > max {
                 report(format!("{name}: arquivo grande demais"));
                 continue;
             }

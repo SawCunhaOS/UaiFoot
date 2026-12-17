@@ -18,8 +18,8 @@ use uaifoot_rules::CoachRankingWeights;
 
 use super::confidence::forca_do_clube;
 use crate::{
-    ClubId, Coach, CoachId, Command, CompetitionId, Date, DesempenhoTemporada, EmployerKind, Stage,
-    System, SystemTag, TipoPartida, World,
+    ClubId, Coach, CoachId, Command, CompetitionId, Date, DesempenhoTemporada, EmployerKind,
+    Fixture, Stage, System, SystemTag, TipoPartida, World, par_map_sorted,
 };
 
 /// Uma linha do ranking, da melhor para a pior.
@@ -173,6 +173,67 @@ fn pontuar(
     (score, titulos, vitorias)
 }
 
+/// Perf item K: o que [`vitorias_ponderadas`] le do mundo, montado uma vez
+/// por calculo do ranking. Antes cada tecnico varria todos os contratos e, por
+/// vinculo, todas as partidas (pack full: ~8.600 tecnicos x ~100 mil partidas).
+struct Base<'a> {
+    /// Vinculos vigentes de cada tecnico, `(clube, inicio)`, na ordem de id
+    /// dos contratos.
+    vinculos: BTreeMap<CoachId, Vec<(ClubId, Date)>>,
+    /// Partidas com resultado de cada clube, na ordem de id.
+    jogos: BTreeMap<ClubId, Vec<&'a Fixture>>,
+    /// Forca de cada clube que tem jogo ([`forca_do_clube`]); calculada em
+    /// paralelo, mesmo valor da chamada direta.
+    forcas: BTreeMap<ClubId, i64>,
+}
+
+impl<'a> Base<'a> {
+    fn de(world: &'a World) -> Self {
+        let mut vinculos: BTreeMap<CoachId, Vec<(ClubId, Date)>> = BTreeMap::new();
+        for (_, c) in world.contratos.iter().filter(|(_, c)| c.ativo(world.data)) {
+            let clube = match c.employer {
+                EmployerKind::Clube(k) => Some(k),
+                EmployerKind::Selecao(n) => world
+                    .clubes
+                    .iter()
+                    .find_map(|(k, club)| (club.selecao == Some(n)).then_some(k)),
+            };
+            if let Some(k) = clube {
+                vinculos
+                    .entry(c.coach_id)
+                    .or_default()
+                    .push((k, c.start_date));
+            }
+        }
+        let mut jogos: BTreeMap<ClubId, Vec<&Fixture>> = BTreeMap::new();
+        for (_, f) in world.partidas.iter().filter(|(_, f)| f.resultado.is_some()) {
+            jogos.entry(f.mandante).or_default().push(f);
+            // o jogo do clube contra si mesmo conta uma vez, como na varredura
+            if f.visitante != f.mandante {
+                jogos.entry(f.visitante).or_default().push(f);
+            }
+        }
+        let clubes: Vec<ClubId> = jogos.keys().copied().collect();
+        let forcas = clubes
+            .iter()
+            .copied()
+            .zip(par_map_sorted(&clubes, |&k| forca_do_clube(world, k)))
+            .collect();
+        Self {
+            vinculos,
+            jogos,
+            forcas,
+        }
+    }
+
+    fn forca(&self, world: &World, clube: ClubId) -> i64 {
+        self.forcas
+            .get(&clube)
+            .copied()
+            .unwrap_or_else(|| forca_do_clube(world, clube))
+    }
+}
+
 /// Vitorias da temporada do tecnico no clube e na selecao que comanda,
 /// ponderadas pela forca do adversario e pela competicao, em milesimos. `None`
 /// sem contrato vigente.
@@ -180,30 +241,15 @@ fn pontuar(
 // contratos vigentes; a virada congela o ultimo valor mensal
 fn vitorias_ponderadas(
     world: &World,
+    base: &Base<'_>,
     coach: CoachId,
     w: &CoachRankingWeights,
-    forcas: &mut BTreeMap<ClubId, i64>,
 ) -> Option<i64> {
-    let vinculos: Vec<(ClubId, Date)> = world
-        .contratos
-        .iter()
-        .filter(|(_, c)| c.coach_id == coach && c.ativo(world.data))
-        .filter_map(|(_, c)| match c.employer {
-            EmployerKind::Clube(k) => Some((k, c.start_date)),
-            EmployerKind::Selecao(n) => world
-                .clubes
-                .iter()
-                .find_map(|(k, club)| (club.selecao == Some(n)).then_some((k, c.start_date))),
-        })
-        .collect();
-    if vinculos.is_empty() {
-        return None;
-    }
+    let vinculos = base.vinculos.get(&coach)?;
     let mut total = 0i64;
-    for (clube, desde) in vinculos {
-        let mut forca = |k| *forcas.entry(k).or_insert_with(|| forca_do_clube(world, k));
-        let propria = forca(clube);
-        for (_, f) in world.partidas.iter() {
+    for &(clube, desde) in vinculos {
+        let propria = base.forca(world, clube);
+        for f in base.jogos.get(&clube).map_or(&[][..], Vec::as_slice) {
             let Some(r) = &f.resultado else { continue };
             let (pro, contra, adv) = if f.mandante == clube {
                 (r.gols_mandante, r.gols_visitante, f.visitante)
@@ -223,8 +269,9 @@ fn vitorias_ponderadas(
                 continue;
             }
             let max = i64::from(w.forca_adversario_max_pct).max(0);
-            let pct = ((forca(adv) - propria) / i64::from(w.forca_adversario_divisor_bps.max(1)))
-                .clamp(-max, max);
+            let pct = ((base.forca(world, adv) - propria)
+                / i64::from(w.forca_adversario_divisor_bps.max(1)))
+            .clamp(-max, max);
             let tipo = i64::from(match f.tipo {
                 TipoPartida::Amistoso
                 | TipoPartida::AmistosoSelecao
@@ -290,26 +337,30 @@ pub fn ranking_tecnicos(
     world: &World,
     w: &CoachRankingWeights,
 ) -> Vec<(CoachRankingEntry, Option<i64>)> {
-    let mut forcas = BTreeMap::new();
+    let base = Base::de(world);
+    let tecnicos: Vec<(CoachId, &Coach)> = world.tecnicos.iter().collect();
+    // perf item K: cada tecnico so le o mundo e a base; sem sorteio
+    let calculo = par_map_sorted(&tecnicos, |&(id, c)| {
+        let mut historico = c.ranking.historico.clone();
+        let fresca = vitorias_ponderadas(world, &base, id, w);
+        if let Some(v) = fresca {
+            let mut r = c.ranking.clone();
+            let linha = r.temporada_mut(world.season);
+            // troca de clube no meio do ano: nunca baixa o que ja contou
+            linha.vitorias_ponderadas = linha.vitorias_ponderadas.max(v);
+            historico = r.historico;
+        }
+        let (score, titulos, vitorias) = pontuar(world, &historico, world.season, w);
+        ((id, score, titulos, vitorias), fresca)
+    });
     let mut frescas = BTreeMap::new();
-    let linhas = world
-        .tecnicos
-        .iter()
-        .map(|(id, c)| {
-            let mut historico = c.ranking.historico.clone();
-            let fresca = vitorias_ponderadas(world, id, w, &mut forcas);
-            if let Some(v) = fresca {
-                frescas.insert(id, v);
-                let mut r = c.ranking.clone();
-                let linha = r.temporada_mut(world.season);
-                // troca de clube no meio do ano: nunca baixa o que ja contou
-                linha.vitorias_ponderadas = linha.vitorias_ponderadas.max(v);
-                historico = r.historico;
-            }
-            let (score, titulos, vitorias) = pontuar(world, &historico, world.season, w);
-            (id, score, titulos, vitorias)
-        })
-        .collect();
+    let mut linhas = Vec::with_capacity(calculo.len());
+    for (linha, fresca) in calculo {
+        if let Some(v) = fresca {
+            frescas.insert(linha.0, v);
+        }
+        linhas.push(linha);
+    }
     ordenar(linhas)
         .into_iter()
         .map(|e| (e, frescas.get(&e.coach_id).copied()))

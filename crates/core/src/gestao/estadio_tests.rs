@@ -108,7 +108,7 @@ fn a_work_costs_cash_closes_seats_and_then_adds_them() -> Result<(), CoreError> 
         ClubId(0),
         super::financas::FinancasClube::novo(Money(2_000_000_000)),
     );
-    let r = regras(&w);
+    let r = regras(&w).into_owned();
     let tipo = TipoObra::AmpliacaoArquibancada;
     let custo = custo_obra(&r, &estadio(&w, ClubId(0)), tipo);
     iniciar_obra(&mut w, ClubId(0), tipo)?;
@@ -284,5 +284,226 @@ fn the_ai_builds_only_with_cash_beyond_the_reserve() -> Result<(), CoreError> {
         .ok_or(CoreError::InvalidRange)?
         .emprestimo = Some(super::financas::Emprestimo::default());
     assert_eq!(obra(&w), None);
+    Ok(())
+}
+
+/// `obras_da_ia` antes do perf item 4 (Fase 4): `publico` por clube, que varre
+/// todas as partidas para achar a fase. So para comparar com o atual.
+fn obras_da_ia_antigo(world: &World, seed: u64, out: &mut Vec<Command>) {
+    let (r, rf) = (regras(world), financas::regras(world));
+    let usuario = super::super::clube_do_usuario(world);
+    let mut ultimo: BTreeMap<ClubId, &Fixture> = BTreeMap::new();
+    for (_, f) in world.partidas.iter() {
+        if f.fase.is_some() && f.resultado.is_some() && f.data < world.data {
+            let atual = ultimo.entry(f.mandante).or_insert(f);
+            if f.data > atual.data {
+                *atual = f;
+            }
+        }
+    }
+    for (&clube, fin) in &world.gestao.financas {
+        let e = estadio(world, clube);
+        if Some(clube) == usuario
+            || fin.emprestimo.is_some()
+            || !e.obras.is_empty()
+            || e.capacidade() == 0
+        {
+            continue;
+        }
+        let d = financas::divisao(world, clube);
+        let mut candidatas = Vec::new();
+        if !cumpre_exigencias(world, clube) {
+            if RegrasFinancas::por_divisao(&r.exigencia_iluminacao, d) && !e.iluminacao {
+                candidatas.push(TipoObra::Iluminacao);
+            }
+            candidatas.push(TipoObra::AmpliacaoArquibancada);
+        } else if ultimo.get(&clube).is_some_and(|f| {
+            publico(world, seed, f).lotacao_bps() >= u32::from(r.ia_obra_lotacao_bps)
+        }) {
+            candidatas.push(TipoObra::AmpliacaoArquibancada);
+        }
+        let folha = financas::folha(world, &rf, clube);
+        let reserva = folha.0.saturating_mul(i64::from(r.ia_obra_reserva_meses));
+        let obra = candidatas.into_iter().find(|&tipo| {
+            pode_obra(world, clube, tipo).is_ok()
+                && fin.caixa.0 - custo_obra(&r, &e, tipo).0 >= reserva
+        });
+        if let Some(tipo) = obra {
+            out.push(Command::Gestao(crate::ComandoGestao::IniciarObra {
+                clube,
+                tipo,
+            }));
+        }
+    }
+}
+
+/// `gramado_e_shows` antes do perf item 4: `Vec::contains` e laco serial.
+fn gramado_e_shows_antigo(world: &World, seed: u64, out: &mut Vec<Command>) {
+    let r = regras(world);
+    let hoje = world.data;
+    let folga = i32::from(r.show_folga_dias);
+    let seq = i32::from(r.sequencia_dias);
+    let mut em_casa: BTreeMap<ClubId, Fixture> = BTreeMap::new();
+    let mut recente: Vec<ClubId> = Vec::new();
+    let mut ocupados: Vec<ClubId> = Vec::new();
+    for (_, f) in world.partidas.iter() {
+        let dias = f.data.days_since(hoje);
+        if dias.abs() <= folga {
+            ocupados.extend([f.mandante, f.visitante]);
+        }
+        if dias == 0 && f.resultado.is_some() {
+            em_casa.insert(f.mandante, f.clone());
+        } else if (-seq..0).contains(&dias) {
+            recente.push(f.mandante);
+        }
+    }
+    for &clube in world.gestao.financas.keys() {
+        let e = estadio(world, clube);
+        let cfg = config(world, clube);
+        let mut g = i32::from(e.gramado);
+        if let Some(f) = em_casa.get(&clube) {
+            if !emprestado(world, f) {
+                g -= i32::from(r.gramado_jogo);
+                g -= i32::from(match clima(world, seed, f) {
+                    Clima::Chuva => r.gramado_chuva,
+                    Clima::ChuvaForte => r.gramado_chuva_forte,
+                    _ => 0,
+                });
+                if recente.contains(&clube) {
+                    g -= i32::from(r.gramado_sequencia);
+                }
+            }
+        } else if hoje.days().rem_euclid(i32::from(
+            r.recuperacao_dias[cfg.manutencao.indice()].max(1),
+        )) == 0
+        {
+            g = (g + 1).min(i32::from(r.gramado_teto).max(i32::from(e.gramado)));
+        }
+        if !ocupados.contains(&clube) {
+            let chance = if cfg.aluguel {
+                r.show_liberado_bps
+            } else {
+                r.show_diretoria_bps
+            };
+            let mut rng = SeedTree::stream(
+                seed,
+                SystemTag::Financas,
+                PROPOSITO_SHOW,
+                hoje,
+                clube.0,
+                None,
+            );
+            if rng.chance_bps(chance).unwrap_or(false) {
+                let valor = Money(i64::from(e.capacidade()).saturating_mul(r.show_por_lugar));
+                g -= i32::from(r.gramado_show);
+                out.push(Command::Gestao(crate::ComandoGestao::Lancar {
+                    clube,
+                    categoria: financas::Categoria::Aluguel,
+                    valor,
+                }));
+                out.push(Command::Emit {
+                    priority: super::super::prioridade_do_clube(world, clube),
+                    kind: GameEventKind::EstadioAlugado { clube, valor },
+                });
+            }
+        }
+        let g = g.clamp(0, 100) as u8;
+        if g != e.gramado {
+            out.push(Command::Gestao(crate::ComandoGestao::Gramado {
+                clube,
+                valor: g,
+            }));
+        }
+    }
+}
+
+/// Perf item 4: o dia 1 do estadio (obras da IA com a fase indexada, gramado
+/// e shows por clube em paralelo) da os mesmos comandos da versao antiga.
+#[test]
+fn diario_igual_ao_antigo() -> Result<(), CoreError> {
+    let mut w = mundo()?;
+    w.data = Date::new(2027, 3, 1)?;
+    w.partidas = Default::default();
+    let fase = Some(crate::FaseId {
+        competicao: crate::CompetitionId(0),
+        fase: 0,
+    });
+    let mut id = 0u32;
+    // 20 dias de jogos oficiais (e um amistoso por dia), uns no passado, um
+    // hoje e uns a seguir, todos os clubes em casa e fora
+    for k in -16i32..4 {
+        for i in 0..4u32 {
+            let mandante = ClubId((i + k.unsigned_abs()) % 8);
+            let visitante = ClubId((i + 4 + k.unsigned_abs() * 3) % 8);
+            if mandante == visitante {
+                continue;
+            }
+            let resultado = (k <= 0).then_some(MatchResult {
+                gols_mandante: u8::try_from((i + k.unsigned_abs()) % 4).unwrap_or(0),
+                gols_visitante: u8::try_from((i * 3 + 1) % 3).unwrap_or(0),
+                acrescimos: [0; 2],
+                penaltis: None,
+                vencedor_desempate: None,
+            });
+            let amistoso = i == 3;
+            w.partidas.insert(
+                MatchId(id),
+                Fixture {
+                    data: w.data.add_days(k)?,
+                    mandante,
+                    visitante,
+                    tipo: if amistoso {
+                        TipoPartida::Amistoso
+                    } else {
+                        TipoPartida::Liga
+                    },
+                    regras: "padrao".to_owned(),
+                    fase: if amistoso { None } else { fase },
+                    resultado,
+                    notas: Vec::new(),
+                },
+            )?;
+            id += 1;
+        }
+    }
+    w.ids.match_ = id;
+    for c in 0..8 {
+        let caixa = if c % 3 == 0 { 0 } else { 1_000_000_000_000 };
+        w.gestao.financas.insert(
+            ClubId(c),
+            super::financas::FinancasClube::novo(Money(caixa)),
+        );
+    }
+    regras_mut(&mut w)?.show_folga_dias = 0;
+    regras_mut(&mut w)?.show_diretoria_bps = 5_000;
+    regras_mut(&mut w)?.show_liberado_bps = 5_000;
+    let mut obras = 0;
+    for lotacao in [0u16, 2_000, 2_500, 3_000, 3_500, 4_000, 10_000] {
+        regras_mut(&mut w)?.ia_obra_lotacao_bps = lotacao;
+        for seed in 0..6 {
+            let mut novo = Vec::new();
+            diario(&w, seed, &mut novo);
+            let mut antigo = Vec::new();
+            obras_da_ia_antigo(&w, seed, &mut antigo);
+            gramado_e_shows_antigo(&w, seed, &mut antigo);
+            assert_eq!(novo, antigo, "lotacao {lotacao}, seed {seed}");
+            #[cfg(feature = "parallel")]
+            for n in [1, 8] {
+                let com_n = crate::parallel::com_threads(n, || {
+                    let mut out = Vec::new();
+                    diario(&w, seed, &mut out);
+                    out
+                })
+                .map_err(|_| CoreError::InvalidRange)?;
+                assert_eq!(com_n, novo, "{n} threads");
+            }
+            obras += novo
+                .iter()
+                .filter(|c| matches!(c, Command::Gestao(crate::ComandoGestao::IniciarObra { .. })))
+                .count();
+        }
+    }
+    // houve obra por lotacao e clube sem obra: o filtro da fase decidiu algo
+    assert!(obras > 0);
     Ok(())
 }

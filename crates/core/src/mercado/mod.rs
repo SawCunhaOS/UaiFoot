@@ -428,13 +428,14 @@ impl ComandoMercado {
 }
 
 /// As regras do mercado: as do [`RuleSet`](crate::rules::RuleSet) de menor `id`.
-pub fn regras(world: &World) -> RegrasMercado {
+pub fn regras(world: &World) -> std::borrow::Cow<'_, RegrasMercado> {
+    // Emprestado do mundo (chamado em laços por clube e por atleta); o padrão
+    // só é montado quando o mundo não traz regras.
     world
         .regras
         .values()
         .next()
-        .map(|r| r.mercado.clone())
-        .unwrap_or_default()
+        .map_or_else(Default::default, |r| std::borrow::Cow::Borrowed(&r.mercado))
 }
 
 /// O clube do atleta: o do contrato ou, sem ele, o elenco que o lista.

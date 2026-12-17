@@ -662,3 +662,113 @@ fn paulista_contra_os_outros_grupos_cabe_sem_buraco() -> TestResult {
     assert!(maior_intervalo(&todas) <= 7, "{}", maior_intervalo(&todas));
     Ok(())
 }
+
+/// A varredura quadratica de antes do item G (Docs/plano-perf-pack-full.md): a
+/// referencia que o Kahn de [`super::ordenar`] tem que repetir.
+#[allow(clippy::type_complexity)]
+fn ordenar_antiga<'a>(
+    calendario: &'a Calendario,
+    vigentes: &BTreeMap<&'a str, &'a CompetitionDef>,
+) -> Result<Vec<(super::No<'a>, &'a CompetitionDef, &'a StageDef)>, super::No<'a>> {
+    let mut pendentes: Vec<_> = calendario
+        .competicoes
+        .iter()
+        .filter_map(|id| vigentes.get(id.as_str()).copied())
+        .flat_map(|d| {
+            let fases = d.fases.iter().enumerate();
+            fases.map(move |(i, s)| ((d.id.as_str(), i), d, s))
+        })
+        .collect();
+    let mut faltam: BTreeSet<super::No> = pendentes.iter().map(|p| p.0).collect();
+    let mut ordem = Vec::with_capacity(pendentes.len());
+    while let Some(&(primeiro, ..)) = pendentes.first() {
+        let pronta = pendentes
+            .iter()
+            .position(|p| !super::antes_de(vigentes, p.1, p.2).any(|o| faltam.contains(&o)))
+            .ok_or(primeiro)?;
+        let fase = pendentes.remove(pronta);
+        faltam.remove(&fase.0);
+        ordem.push(fase);
+    }
+    Ok(ordem)
+}
+
+/// So os nos de uma ordenacao.
+#[allow(clippy::type_complexity)]
+fn nos<'a>(
+    r: Result<Vec<(super::No<'a>, &CompetitionDef, &StageDef)>, super::No<'a>>,
+) -> Result<Vec<super::No<'a>>, super::No<'a>> {
+    r.map(|v| v.into_iter().map(|(no, ..)| no).collect())
+}
+
+/// As duas ordenacoes sobre o mesmo calendario: mesmos nos, mesma ordem, mesmo
+/// erro.
+fn comparar_ordenacoes(calendario: &Calendario, defs: &[CompetitionDef]) {
+    let vigentes: BTreeMap<&str, &CompetitionDef> =
+        defs.iter().map(|d| (d.id.as_str(), d)).collect();
+    assert_eq!(
+        nos(super::ordenar(calendario, &vigentes)),
+        nos(ordenar_antiga(calendario, &vigentes))
+    );
+}
+
+fn final_de(comp_id: &str, stage_idx: u8) -> StageDef {
+    StageDef::Final(EliminationDef {
+        entrada: EntrySource::FromOutcome {
+            comp_id: comp_id.to_owned(),
+            stage_idx,
+            from_rank: 1,
+            to_rank: 2,
+        },
+        jogos: LegMode::Single,
+        mando: HomeRule::Draw,
+        sorteio: DrawConstraint::Open,
+        datas: Vec::new(),
+    })
+}
+
+#[test]
+fn ordenar_topologico_repete_a_ordem_antiga_com_empates_e_dependencias() {
+    // a temporada em miniatura (estaduais antes da Serie A, final depois da
+    // liga), mais uma copa que depende da Serie B e vem antes dela na
+    // prioridade, e um `id` repetido no calendario
+    let (mut calendario, mut defs) = temporada();
+    for d in &mut defs {
+        if d.id == "serie-a" {
+            d.divisao = Some(1);
+        }
+    }
+    let mut copa = competicao(
+        "copa-b",
+        clubes(20, 22),
+        Turnos::Unico,
+        janela(dia(2, 1), dia(12, 20), PreferredWeekday::Any),
+    );
+    copa.fases.push(final_de("serie-b", 0));
+    calendario.competicoes.insert(0, copa.id.clone());
+    calendario.competicoes.push("mineiro".to_owned());
+    defs.push(copa);
+    comparar_ordenacoes(&calendario, &defs);
+}
+
+#[test]
+fn ordenar_topologico_acusa_a_mesma_fase_presa_num_ciclo() {
+    let w = janela(dia(2, 1), dia(12, 20), PreferredWeekday::Any);
+    let mut a = competicao("a", clubes(0, 4), Turnos::Unico, w);
+    let mut b = competicao("b", clubes(4, 8), Turnos::Unico, w);
+    let livre = competicao("livre", clubes(8, 12), Turnos::Unico, w);
+    a.fases.push(final_de("b", 1));
+    b.fases.push(final_de("a", 1));
+    let calendario = Calendario {
+        competicoes: vec!["livre".to_owned(), "a".to_owned(), "b".to_owned()],
+        ..Calendario::default()
+    };
+    let defs = [livre, a, b];
+    comparar_ordenacoes(&calendario, &defs);
+    let vigentes: BTreeMap<&str, &CompetitionDef> =
+        defs.iter().map(|d| (d.id.as_str(), d)).collect();
+    assert_eq!(
+        super::ordenar(&calendario, &vigentes).map(|v| v.len()),
+        Err(("a", 1))
+    );
+}

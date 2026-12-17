@@ -131,6 +131,7 @@ struct Memo {
     ativo: bool,
     home: Option<HomeView>,
     blocking: Option<Vec<InboxItemDto>>,
+    offers: Option<OffersView>,
     digests: std::collections::BTreeMap<
         uaifoot_engine::Date,
         uaifoot_engine::views::home::DayDigestView,
@@ -1251,26 +1252,31 @@ impl Career {
     }
 
     pub fn offers(&self) -> OffersView {
-        let v = offers_view(Some(self.session.sim_state()))
-            .map_err(err)
-            .shown();
-        v.unwrap_or(OffersView {
-            mode: None,
-            current_date: None,
-            has_club: false,
-            offers: Vec::new(),
-            awaiting_next_batch: true,
-            pending_response: false,
-            free_clubs: Vec::new(),
-            divisions: Vec::new(),
-            states: Vec::new(),
-        })
+        self.lembrar(
+            |m| &mut m.offers,
+            || {
+                let v = offers_view(Some(self.session.sim_state()))
+                    .map_err(err)
+                    .shown();
+                v.unwrap_or(OffersView {
+                    mode: None,
+                    current_date: None,
+                    has_club: false,
+                    offers: Vec::new(),
+                    awaiting_next_batch: true,
+                    pending_response: false,
+                    free_clubs: Vec::new(),
+                    divisions: Vec::new(),
+                    states: Vec::new(),
+                })
+            },
+        )
     }
 
-    /// Desempregado, com proposta na mesa e nada respondido ainda.
+    /// Desempregado, com proposta na mesa e nada respondido ainda. Consulta
+    /// barata: nao monta a [`OffersView`] (centenas de ms no pack full).
     pub fn must_choose_offer(&self) -> bool {
-        let o = self.offers();
-        !o.has_club && !o.pending_response && !o.offers.is_empty()
+        uaifoot_engine::views::career::tem_proposta_a_escolher(&self.session.sim_state().world)
     }
 
     pub fn accept_offer(&mut self, item_id: u32) -> Res<()> {
@@ -1406,6 +1412,25 @@ impl Career {
         uaifoot_engine::calendar_view(Some(self.session.sim_state()), req).map_err(err)
     }
 
+    /// Partidas: os jogos do clube do usuario na temporada atual, em ordem
+    /// de data (no mesmo dia, na ordem do Calendario), numa consulta so.
+    /// Plano perf E: antes a tela pedia 25 meses de [`Career::calendar`], e
+    /// cada um recalculava a agenda. Sem clube, vazio (como o Calendario).
+    pub fn season_matches(&self) -> Res<Vec<uaifoot_engine::CalendarEntryView>> {
+        let Some(clube) = self.my_club() else {
+            return Ok(Vec::new());
+        };
+        let filtro = uaifoot_engine::CalendarFilter {
+            clube: Some(clube),
+            ..Default::default()
+        };
+        let mut v = uaifoot_engine::agenda_view(self.session.sim_state(), filtro)
+            .map_err(err)?
+            .entradas;
+        v.retain(|e| matches!(e.kind, uaifoot_engine::CalendarEntryKind::Match { .. }));
+        Ok(v)
+    }
+
     pub fn tactics(&self) -> Res<uaifoot_engine::dto::TacticsBoardView> {
         uaifoot_engine::views::tactics::tactics_board_dto(Some(self.session.sim_state()))
             .map_err(err)
@@ -1467,8 +1492,10 @@ impl Career {
         Some((w.nomes.get(c.nome).ok()?.to_owned(), c.reputacao))
     }
 
-    pub fn clubs(&self, division: Option<u8>) -> Vec<uaifoot_engine::views::ClubRowView> {
-        uaifoot_engine::views::clubs_view(&self.session.sim_state().world, division, "")
+    /// Todos os clubes (sem as selecoes), por divisao e nome; a tela Clubes
+    /// filtra a divisao e o pais nela mesma (uma consulta por redesenho).
+    pub fn clubs(&self) -> Vec<uaifoot_engine::views::ClubRowView> {
+        uaifoot_engine::views::clubs_view(&self.session.sim_state().world, None, "")
             .map_err(err)
             .shown()
             .unwrap_or_default()
@@ -2341,10 +2368,11 @@ mod side_tests {
         w.name = "importacao_real_vira_jogo".into();
         w.attrs = [5; 6];
         assert!(w.reputation().is_some(), "reputacao sem previa");
-        let (nome_do_pack, _) = w.pack.take().ok_or("sem pack")?;
+        // o pack validado no load_pack, sem ler o `.uaipack` de novo
+        let pack = w.tomar_pack().ok_or("sem pack")?;
         let mut c = etapa("novo jogo (new_with)", || {
             Career::new_with(
-                open_pack(&nome_do_pack)?,
+                pack()?,
                 5,
                 w.ficha(),
                 uaifoot_engine::DifficultyPreset::Classico,
@@ -2927,9 +2955,9 @@ mod side_tests {
             .ok_or("uma selecao")?
             .0;
         w.alvo = Some(alvo);
-        let (pack, _) = w.pack.clone().ok_or("sem pack")?;
+        let pack = w.tomar_pack().ok_or("sem pack")?;
         let c = Career::new_with(
-            open_pack(&pack)?,
+            pack()?,
             5,
             w.ficha(),
             uaifoot_engine::DifficultyPreset::Classico,

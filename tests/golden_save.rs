@@ -381,6 +381,11 @@ fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
 
+/// Versao 68 (perf item M): treino e recuperacao viram o comando em lote
+/// `AjustarJogadores` (fora do save), junto com o treino semanal do mundo
+/// nao visto (item L). O dourado e o hash da sessao com virada foram
+/// regenerados de proposito.
+///
 /// Versao 67 (frente FC, formatos do Brasfoot): a variante
 /// `Pairing::OtherGroups` (grupos que jogam contra todos os outros grupos,
 /// Paulista e Mineiro reais). O dourado foi regenerado de proposito.

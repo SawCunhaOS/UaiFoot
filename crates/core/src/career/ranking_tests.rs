@@ -113,7 +113,7 @@ fn mesmo_aproveitamento_vale_mais_na_divisao_de_cima() -> TestResult {
                 fase: 0,
             });
         }
-        vitorias_ponderadas(w, id, &pesos, &mut BTreeMap::new()).ok_or(CoreError::InvalidRange)
+        vitorias_ponderadas(w, &Base::de(w), id, &pesos).ok_or(CoreError::InvalidRange)
     };
     let na_a = pontos(&mut w, a)?;
     let na_d = pontos(&mut w, d)?;

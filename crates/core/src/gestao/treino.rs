@@ -12,8 +12,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::rng::{Sampling, SeedTree};
 use crate::{
-    ClubId, Command, Date, GameEventKind, Player, PlayerId, Ref, Stage, System, SystemTag, World,
-    apto, par_map_sorted,
+    AjusteJogador, ClubId, Command, Date, GameEventKind, Player, PlayerId, Ref, Stage, System,
+    SystemTag, World, apto, par_map_sorted,
 };
 
 #[derive(Clone, Copy, Debug, Default, Eq, Ord, PartialEq, PartialOrd, Serialize, Deserialize)]
@@ -200,13 +200,13 @@ pub fn atividade_em(plano: &PlanoTreino, data: Date) -> Atividade {
     plano.semana[data.weekday() as usize]
 }
 
-/// Os clubes com partida na `data`.
-fn clubes_com_jogo(world: &World, data: Date) -> BTreeSet<ClubId> {
+/// Os pares `(clube, data)` com partida de `inicio` a `fim`.
+fn jogos_entre(world: &World, inicio: Date, fim: Date) -> BTreeSet<(ClubId, Date)> {
     world
         .partidas
         .iter()
-        .filter(|(_, f)| f.data == data)
-        .flat_map(|(_, f)| [f.mandante, f.visitante])
+        .filter(|(_, f)| (inicio..=fim).contains(&f.data))
+        .flat_map(|(_, f)| [(f.mandante, f.data), (f.visitante, f.data)])
         .collect()
 }
 
@@ -227,30 +227,63 @@ impl System for Treinos {
     }
 
     fn run(&self, world: &World) -> Vec<Command> {
-        let jogam = clubes_com_jogo(world, world.data);
-        let Ok(desde) = world.data.add_days(1) else {
+        let (Ok(desde), Ok(semana)) = (world.data.add_days(1), world.data.add_days(-6)) else {
             return Vec::new();
         };
+        let jogos = jogos_entre(world, semana, world.data);
+        // item L: o clube não visto treina só no seu dia da semana
         let clubes: Vec<ClubId> = world
             .clubes
             .iter()
-            .filter(|(id, c)| c.selecao.is_none() && !jogam.contains(id))
+            .filter(|&(id, c)| c.selecao.is_none() && crate::indices::roda_hoje(world, id))
             .map(|(id, _)| id)
             .collect();
         // um clube por vez em paralelo (AD-10), em ordem de ID: a saida
-        // concatenada e a mesma da serial
+        // concatenada e a mesma da serial. Perf item M: o elenco sai num
+        // `AjustarJogadores` so; lesoes e eventos seguem avulsos (sao raros)
         par_map_sorted(&clubes, |&clube_id| {
             let mut out = Vec::new();
             let Ok(clube) = world.clubes.get(clube_id) else {
                 return out;
             };
+            let mut lote = Vec::new();
             let plano = plano_do_clube(world, clube_id);
-            let mut base = efeito(atividade_em(&plano, world.data), plano.intensidade);
             // story 12.2: o CT soma pontos em cada grupo treinado
             let ct = super::estadio::estadio(world, clube_id).ct;
             let extra = u16::from(ct) * super::estadio::regras(world).ct_pontos;
-            for p in base.pontos.iter_mut().filter(|p| **p > 0) {
-                *p = p.saturating_add(extra);
+            // item L: o visto treina o dia; o não visto, de uma vez, os 7 dias
+            // até hoje, somando pontos e moral de cada dia sem jogo (o que
+            // daria treinando dia a dia). O risco de lesão também soma: a
+            // chance de 7 dias com `p` pequeno (no máximo 25 bps) é ~`7p`. A
+            // condição não soma: a recuperação diária (até 100) devolve o
+            // gasto de cada dia, então só o treino de hoje pesa nela.
+            let dias = if crate::indices::visto(world, clube_id) {
+                0
+            } else {
+                6
+            };
+            let mut base = EfeitoDia::default();
+            let mut treinados = 0u16;
+            for d in (0..=dias).filter_map(|k| world.data.add_days(-k).ok()) {
+                if jogos.contains(&(clube_id, d)) {
+                    continue;
+                }
+                let mut e = efeito(atividade_em(&plano, d), plano.intensidade);
+                for p in e.pontos.iter_mut().filter(|p| **p > 0) {
+                    *p = p.saturating_add(extra);
+                }
+                if d == world.data {
+                    base.condicao = e.condicao;
+                }
+                base.moral += e.moral;
+                for (b, p) in base.pontos.iter_mut().zip(e.pontos) {
+                    *b = b.saturating_add(p);
+                }
+                base.risco_bps += e.risco_bps;
+                treinados += 1;
+            }
+            if treinados == 0 {
+                return out;
             }
             for &id in clube.profissionais.iter().chain(&clube.juniores) {
                 let Ok(p) = world.jogadores.get(id) else {
@@ -261,9 +294,17 @@ impl System for Treinos {
                 }
                 let mut e = base;
                 if let Some(g) = plano.individuais.get(&id) {
-                    e.pontos[g.indice()] = e.pontos[g.indice()].saturating_add(1);
+                    e.pontos[g.indice()] = e.pontos[g.indice()].saturating_add(treinados);
                 }
-                treinar(world, self.seed, clube_id, id, p, e, desde, &mut out);
+                let ajuste = treinar(world, self.seed, clube_id, id, p, e, desde, &mut out);
+                if !ajuste.vazio() {
+                    lote.push((id, ajuste));
+                }
+            }
+            // a ordem entre o lote e as lesoes nao importa: a chave de
+            // ordenacao separa os tipos de comando
+            if !lote.is_empty() {
+                out.push(Command::AjustarJogadores(lote));
             }
             out
         })
@@ -273,6 +314,8 @@ impl System for Treinos {
     }
 }
 
+/// O treino de um atleta: o ajuste do dia vai para o lote do clube; a lesao
+/// no treino e o evento dela saem em `out`.
 #[allow(clippy::too_many_arguments)]
 fn treinar(
     world: &World,
@@ -283,28 +326,15 @@ fn treinar(
     e: EfeitoDia,
     desde: Date,
     out: &mut Vec<Command>,
-) {
-    let jogador = Ref::Id(id);
-    if e.condicao != 0 {
-        out.push(Command::DeltaCondicao {
-            jogador,
-            delta: e.condicao,
-        });
-    }
-    if e.moral != 0 {
-        out.push(Command::DeltaMoral {
-            jogador,
-            delta: e.moral,
-        });
-    }
-    if e.pontos != [0; 3] {
-        out.push(Command::Gestao(super::ComandoGestao::Treinar {
-            jogador: id,
-            pontos: e.pontos,
-        }));
-    }
+) -> AjusteJogador {
+    let ajuste = AjusteJogador {
+        moral: e.moral,
+        condicao: e.condicao,
+        pontos: e.pontos,
+        ..AjusteJogador::default()
+    };
     if e.risco_bps == 0 {
-        return;
+        return ajuste;
     }
     // cansado treina pior: o risco dobra com a condição zerada
     let cansaco = u32::from(100u8.saturating_sub(p.estado.condicao));
@@ -325,7 +355,7 @@ fn treinar(
     };
     if dias > 0 {
         out.push(Command::Lesionar {
-            jogador,
+            jogador: Ref::Id(id),
             dias,
             desde,
         });
@@ -338,6 +368,7 @@ fn treinar(
             },
         });
     }
+    ajuste
 }
 
 /// Até esta idade o treino soma ao ano (story 10.10): depois o atleta já
@@ -516,20 +547,28 @@ mod tests {
 
     #[test]
     fn the_default_plan_is_balanced_and_trains_everyone_without_a_match() -> TestResult {
-        let w = sem_jogos()?;
+        let mut w = sem_jogos()?;
+        crate::indices::ver_todos(&mut w);
         let padrao = PlanoTreino::default();
         assert!(padrao.semana.contains(&Atividade::Tatico));
         assert!(padrao.semana.contains(&Atividade::Folga));
         let cmds = Treinos { seed: 1 }.run(&w);
-        let treinaram = cmds
+        let treinaram: usize = cmds
             .iter()
-            .filter(|c| matches!(c, Command::Gestao(_)))
-            .count();
+            .map(|c| match c {
+                Command::AjustarJogadores(lote) => {
+                    lote.iter().filter(|(_, a)| a.pontos != [0; 3]).count()
+                }
+                _ => 0,
+            })
+            .sum();
         // a quinta-feira (16/01/2027) do plano padrão é técnico: 88 atletas pontuam
         assert_eq!(w.data.weekday(), crate::Weekday::Sabado);
         assert_eq!(treinaram, 88);
         // quem joga hoje não treina
-        assert!(Treinos { seed: 1 }.run(&world()?).is_empty());
+        let mut w = world()?;
+        crate::indices::ver_todos(&mut w);
+        assert!(Treinos { seed: 1 }.run(&w).is_empty());
         Ok(())
     }
 

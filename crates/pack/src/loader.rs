@@ -15,7 +15,7 @@ use uaifoot_rules::{Calendario, CompetitionDef, PlayerRulesDef, RuleSet};
 use crate::archive::{self, MAX_UNPACKED_BYTES};
 use crate::manifest::{MANIFEST_PATH, hash_entry};
 use crate::schema::{self, Amistoso, Arbitro, Estadio, Jogador, Pessoa, Selecao};
-use crate::validate::{PNG_MAGIC, Parser, Records, check, validate};
+use crate::validate::{PNG_MAGIC, Parser, Records, check, validate_entries};
 use crate::{Files, PackError, PackManifest};
 
 /// Clube com as referencias resolvidas. `id` continua sendo o textual.
@@ -72,9 +72,11 @@ impl Pack {
     }
 }
 
-/// Le um `.uaipack`.
+/// Le um `.uaipack`, com os PNGs em [`Pack::assets`]. As entradas sao
+/// emprestadas dos bytes ([`archive::entries`]): so os PNGs sao copiados, uma
+/// vez, para o pack. Quem nao precisa deles usa o [`load_reader`].
 pub fn load_bytes(bytes: &[u8]) -> Result<Pack, PackError> {
-    load(&archive::read(bytes, MAX_UNPACKED_BYTES)?)
+    load_entries(&archive::entries(bytes, MAX_UNPACKED_BYTES)?)
 }
 
 /// Le e valida um `.uaipack` de `r` sem ter o arquivo inteiro na memoria: as
@@ -147,24 +149,39 @@ pub fn load_reader(r: impl std::io::Read) -> Result<Pack, PackError> {
 
 /// Le os arquivos de um pack ja desempacotado.
 pub fn load(files: &Files) -> Result<Pack, PackError> {
-    let total = files.values().map(|c| c.len() as u64).sum::<u64>();
+    let entradas: Vec<(&str, &[u8])> = files
+        .iter()
+        .map(|(p, c)| (p.as_str(), c.as_slice()))
+        .collect();
+    load_entries(&entradas)
+}
+
+/// [`load`] de entradas emprestadas, em ordem de caminho e sem repetir.
+fn load_entries(files: &[(&str, &[u8])]) -> Result<Pack, PackError> {
+    let total = files.iter().map(|(_, c)| c.len() as u64).sum::<u64>();
     if total > MAX_UNPACKED_BYTES {
         return Err(PackError::TooLarge {
             limite: MAX_UNPACKED_BYTES,
         });
     }
-    for path in files.keys() {
+    for (path, _) in files {
         archive::check_path(path)?;
     }
-    let manifest = PackManifest::read(files)?;
-    let computed = manifest.compute_pack_id(files)?;
+    let manifest = files
+        .iter()
+        .find(|(p, _)| *p == MANIFEST_PATH)
+        .ok_or(PackError::MissingFile {
+            caminho: MANIFEST_PATH,
+        })
+        .and_then(|(_, c)| PackManifest::from_bytes(c))?;
+    let computed = manifest.pack_id_das(files.iter().copied())?;
     if manifest.pack_id != computed {
         return Err(PackError::PackIdMismatch {
             declarado: manifest.pack_id,
             calculado: computed,
         });
     }
-    index(manifest, validate(files)?)
+    index(manifest, validate_entries(files.iter().copied())?)
 }
 
 fn index(manifest: PackManifest, records: Records) -> Result<Pack, PackError> {
@@ -333,7 +350,9 @@ pub fn instantiate_recortado(
     opcoes_fixas: FixedSaveOptions,
     recorte: &Recorte,
 ) -> Result<SimState, PackError> {
-    instantiate_pack(load_bytes(pack_bytes)?, seed, opcoes_fixas, recorte)
+    // o mundo nao usa os PNGs: o `load_reader` nao os copia (o `load_bytes`
+    // dobrava os 370 MB do pack full) e valida o mesmo
+    instantiate_pack(load_reader(pack_bytes)?, seed, opcoes_fixas, recorte)
 }
 
 /// Como [`instantiate_recortado`], com o pack ja lido (por [`load_reader`],
@@ -608,6 +627,8 @@ fn world(pack: Pack, seed: u64, data: Date, modo: ModoJogo) -> Result<World, Pac
         gestao: Default::default(),
         mercado: Default::default(),
         recorte: Default::default(),
+        indices: Default::default(),
+        agendas: Default::default(),
     };
     // K7: fundacao e titulos anteriores ao save
     for (id, c) in pack.clubes.iter() {

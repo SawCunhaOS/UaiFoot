@@ -33,6 +33,16 @@ fn walk(dir: &Path, prefix: &str, out: &mut uaifoot_pack::Files) -> Result<(), B
 
 fn main() -> Result<(), Box<dyn Error>> {
     println!("cargo:rerun-if-env-changed=UAIFOOT_PACK");
+    // Teto de RAM da web: 2 GB (decisao de 17/12/2026, para caber o pack full
+    // do Brasfoot). Sem `--max-memory` o wasm32 cresce ate 4 GiB; com ele o
+    // jogo falha ao passar do teto em vez de levar o navegador junto.
+    // 2147483648 bytes = 32768 paginas de 64 KiB (multiplo de pagina, abaixo
+    // dos 4 GiB da memoria de 32 bits). Aqui e nao num `.cargo/config.toml`:
+    // os builds rodam da raiz com `--manifest-path`, e o config do `game/`
+    // nao seria lido.
+    if env::var("CARGO_CFG_TARGET_ARCH").as_deref() == Ok("wasm32") {
+        println!("cargo:rustc-link-arg=--max-memory=2147483648");
+    }
     let out = PathBuf::from(env::var_os("OUT_DIR").ok_or("sem OUT_DIR")?).join("padrao.uaipack");
     if let Some(pack) = env::var_os("UAIFOOT_PACK").map(PathBuf::from) {
         println!("cargo:rerun-if-changed={}", pack.display());

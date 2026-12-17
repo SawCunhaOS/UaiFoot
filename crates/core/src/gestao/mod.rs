@@ -659,7 +659,7 @@ pub(crate) fn aplicar(world: &mut World, comando: ComandoGestao) -> Result<(), C
             fila.push((hoje, clube, valor));
         }
         ComandoGestao::ContratarEmprestimo { clube, valor } => {
-            let r = financas::regras(world);
+            let r = financas::regras(world).into_owned();
             financas::de(world, clube)?.contratar(&r, valor)?;
         }
         ComandoGestao::Amortizar { clube, valor } => {
@@ -709,17 +709,7 @@ pub(crate) fn aplicar(world: &mut World, comando: ComandoGestao) -> Result<(), C
             }
         }
         ComandoGestao::Treinar { jogador, pontos } => {
-            let temporada = world.season;
-            let t = world.gestao.treino_pontos.entry(jogador).or_default();
-            if t.temporada != temporada {
-                *t = PontosTreino {
-                    temporada,
-                    pontos: [0; 3],
-                };
-            }
-            for (acc, p) in t.pontos.iter_mut().zip(pontos) {
-                *acc = acc.saturating_add(p);
-            }
+            somar_pontos_treino(world, jogador, pontos);
         }
     }
     Ok(())
@@ -748,15 +738,9 @@ pub fn sujeitos_do_evento(kind: crate::GameEventKind) -> Option<(ClubId, Option<
 }
 
 /// O clube do técnico do usuário: o do contrato de clube ativo.
+/// Lido do índice do dia quando há um ([`crate::indices`]).
 pub fn clube_do_usuario(world: &World) -> Option<ClubId> {
-    let tecnico = world.tecnico_do_usuario()?;
-    // o contrato ativo de clube, como a tela Início
-    world.contratos.iter().find_map(|(_, c)| match c.employer {
-        crate::EmployerKind::Clube(clube) if c.coach_id == tecnico && c.ativo(world.data) => {
-            Some(clube)
-        }
-        _ => None,
-    })
+    crate::indices::clube_do_usuario(world)
 }
 
 /// Feed para o clube do usuário; silêncio para o resto do mundo.
@@ -780,6 +764,22 @@ pub fn sequencia_ativa(world: &World, jogador: PlayerId) -> u8 {
             world.gestao.sequencia.get(&jogador).copied().unwrap_or(1)
         }
         _ => 0,
+    }
+}
+
+/// Soma `pontos` aos pontos de treino da temporada do atleta, zerando os de
+/// uma temporada anterior.
+pub(crate) fn somar_pontos_treino(world: &mut World, jogador: PlayerId, pontos: [u16; 3]) {
+    let temporada = world.season;
+    let t = world.gestao.treino_pontos.entry(jogador).or_default();
+    if t.temporada != temporada {
+        *t = PontosTreino {
+            temporada,
+            pontos: [0; 3],
+        };
+    }
+    for (acc, p) in t.pontos.iter_mut().zip(pontos) {
+        *acc = acc.saturating_add(p);
     }
 }
 

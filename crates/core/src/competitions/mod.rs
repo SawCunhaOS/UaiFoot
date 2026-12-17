@@ -11,22 +11,22 @@ pub mod knockout;
 pub mod league;
 pub mod season_rollover;
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use uaifoot_rules::{Calendario, CompetitionDef, DiaDoAno, StageDef};
 
 pub use calendar::{
-    Agenda, CalendarError, FaseAgendada, Fixture, TipoPartida, agenda_do_mundo, agenda_filtrada,
-    agendar, partidas_do_dia,
+    Agenda, AgendasEmCache, CalendarError, FaseAgendada, Fixture, TipoPartida, agenda_da_temporada,
+    agenda_do_mundo, agenda_filtrada, agendar, atualizar_agendas, partidas_do_dia,
 };
-pub(crate) use calendar::{barrados, datas_da_fase, fatia};
+pub(crate) use calendar::{barrados, datas_da_fase, fatia, temporadas_com_agenda};
 pub use cbf_ranking::pontos_ponderados;
 pub use continental::{classificacao_estrangeira, ligas_continentais, tabelas_iniciais};
 pub use encerramento::{
     DecididoNaTemporada, EncerramentoDeCompeticoes, lider_garantido, melhor_tecnico,
 };
 pub use groups::{Candidato, formar_grupos, gerar_rodadas_de_grupos};
-pub(crate) use groups::{conferir_grupos, herdar_campanha, resolver_entrada};
+pub(crate) use groups::{conferir_grupos, herdar_campanha};
 pub use history::{
     ClubStats, CompetitionSummary, FullSeasonHistory, HistoricoAnterior, SeasonArchive,
     SeasonSummary, TEMPORADAS_COMPLETAS, TituloAnterior, plan_compaction,
@@ -117,22 +117,22 @@ impl System for AberturaDeLigas {
         // Story 18.2: cada competicao na propria temporada (a europeia ja esta na
         // seguinte depois da virada de junho)
         let hoje = |def: &CompetitionDef| temporada_em(def, world.data);
+        let no_calendario: BTreeSet<&str> = world
+            .calendario
+            .competicoes
+            .iter()
+            .map(String::as_str)
+            .collect();
         let vale = |def: &CompetitionDef| {
-            def.vigente(hoje(def)) && world.calendario.competicoes.contains(&def.id)
+            def.vigente(hoje(def)) && no_calendario.contains(def.id.as_str())
         };
-        // ponytail: recalculada a cada dia, e so se alguma fase nao traz datas;
-        // guardar no World se o perfil da Story 3.9 apontar
-        let mut agendas: BTreeMap<u16, Agenda> = BTreeMap::new();
-        for (_, c) in world.competicoes.iter() {
-            if vale(&c.def) && c.def.fases.iter().any(|f| f.datas().is_empty()) {
-                let t = hoje(&c.def);
-                // o pack validate ja garantiu as datas: um mundo incoerente so
-                // deixa as fases sem datas por abrir
-                agendas.entry(t).or_insert_with(|| {
-                    agenda_filtrada(world, t, |d| hoje(d) == t).unwrap_or_default()
-                });
-            }
-        }
+        // item G: do cache que `atualizar_agendas` encheu antes da etapa
+        let agendas: BTreeMap<u16, std::borrow::Cow<'_, Agenda>> = temporadas_com_agenda(world)
+            .into_iter()
+            // o pack validate ja garantiu as datas: um mundo incoerente so
+            // deixa as fases sem datas por abrir
+            .map(|t| (t, agenda_da_temporada(world, t).unwrap_or_default()))
+            .collect();
         let vazia = Agenda::new();
         let mut commands = Vec::new();
         // as selecoes sem jogo ganham amistosos quando o prazo de convocacao
@@ -150,13 +150,21 @@ impl System for AberturaDeLigas {
                 commands.extend(schedule_fifa_window_fixtures(world, janela, self.seed));
             }
         }
-        for (id, competicao) in world.competicoes.iter() {
+        // Fase 4, item 5: as origens saem uma vez por dia (antes, a cada
+        // entrada resolvida), e as competições rodam em paralelo. Cada uma só
+        // lê o mundo e sorteia por streams sem estado; o `concat` mantém a
+        // ordem de id, então o lote é o mesmo da execução em série.
+        let ids = groups::por_origem(world);
+        let vigentes: Vec<_> = world
+            .competicoes
+            .iter()
+            .filter(|(_, c)| vale(&c.def))
+            .collect();
+        let por_competicao = crate::par_map_sorted(&vigentes, |&(id, competicao)| {
             let def = &competicao.def;
-            if !vale(def) {
-                continue;
-            }
             let temporada = hoje(def);
-            let agenda = agendas.get(&temporada).unwrap_or(&vazia);
+            let agenda = agendas.get(&temporada).map_or(&vazia, |a| &**a);
+            let mut commands = Vec::new();
             for (indice, stage) in (0..).zip(&def.fases) {
                 let fase = FaseId {
                     competicao: id,
@@ -165,7 +173,7 @@ impl System for AberturaDeLigas {
                 if stage.eliminatoria().is_some() {
                     // mesma tolerancia da liga: a fase incoerente fica sem abrir
                     if let Ok(rodada) =
-                        comandos_da_rodada(world, self.seed, fase, temporada, agenda)
+                        knockout::rodada_com(world, &ids, self.seed, fase, temporada, agenda)
                     {
                         commands.extend(rodada);
                     }
@@ -180,11 +188,13 @@ impl System for AberturaDeLigas {
                 }
                 // ponytail: o pack ja foi validado; um mundo incoerente so deixa a
                 // fase sem abrir. Vira evento quando houver relatorio de erros.
-                if let Ok(abertura) = abrir(world, self.seed, fase, temporada, agenda) {
+                if let Ok(abertura) = abrir(world, &ids, self.seed, fase, temporada, agenda) {
                     commands.extend(abertura);
                 }
             }
-        }
+            commands
+        });
+        commands.extend(por_competicao.into_iter().flatten());
         commands
     }
 }
@@ -194,6 +204,7 @@ impl System for AberturaDeLigas {
 /// seguinte).
 fn abrir(
     world: &World,
+    ids: &groups::Origens<'_>,
     seed: u64,
     fase: FaseId,
     temporada: u16,
@@ -205,7 +216,9 @@ fn abrir(
     if datas.first().is_none_or(|&primeira| world.data > primeira) {
         return Ok(Vec::new());
     }
-    let Some(clubes) = resolver_entrada(world, seed, competicao, &def.entrada, temporada)? else {
+    let Some(clubes) =
+        groups::resolver_entrada_com(world, ids, seed, competicao, &def.entrada, temporada)?
+    else {
         return Ok(Vec::new());
     };
     let (grupos, rodadas) = match world.fase_def(fase)? {
@@ -285,4 +298,89 @@ fn registro(world: &World, sumula: &Sumula) -> Option<Command> {
         partida: sumula.partida,
         jogo,
     })
+}
+
+// o teste compara 1 e 8 threads: só existe com a feature `parallel`
+#[cfg(all(test, feature = "parallel"))]
+mod tests {
+    use uaifoot_rules::{DiaDoAno, EntrySource, LeagueDef, StageDef};
+
+    use super::season_rollover::tests::{R, chave, def, encerrar_liga, liga, mundo, origem};
+    use super::*;
+
+    /// A abertura antes da Fase 4 (competições em série, origens remontadas a
+    /// cada entrada), sem as janelas FIFA, que o mundo do teste não tem.
+    fn abertura_em_serie(world: &World, seed: u64) -> Vec<Command> {
+        let mut commands = Vec::new();
+        for (id, competicao) in world.competicoes.iter() {
+            let def = &competicao.def;
+            let temporada = temporada_em(def, world.data);
+            if !def.vigente(temporada) || !world.calendario.competicoes.contains(&def.id) {
+                continue;
+            }
+            let agenda = agenda_da_temporada(world, temporada).unwrap_or_default();
+            for (indice, stage) in (0..).zip(&def.fases) {
+                let fase = FaseId {
+                    competicao: id,
+                    fase: indice,
+                };
+                if stage.eliminatoria().is_some() {
+                    if let Ok(r) = comandos_da_rodada(world, seed, fase, temporada, &agenda) {
+                        commands.extend(r);
+                    }
+                    continue;
+                }
+                if world
+                    .ligas
+                    .get(&fase)
+                    .is_some_and(|l| l.temporada >= temporada)
+                {
+                    continue;
+                }
+                let ids = groups::por_origem(world);
+                if let Ok(a) = abrir(world, &ids, seed, fase, temporada, &agenda) {
+                    commands.extend(a);
+                }
+            }
+        }
+        commands
+    }
+
+    /// Fase 4, item 5: com as competições em paralelo e as origens montadas
+    /// uma vez, a abertura do dia é a mesma da execução em série, com 1 ou 8
+    /// threads, antes e depois de a origem da copa terminar.
+    #[test]
+    fn parallel_opening_matches_the_serial_run() -> R {
+        let dia = |m, d| DiaDoAno { mes: m, dia: d };
+        let pontos = LeagueDef {
+            datas: (1..=7).map(|d| dia(2, d)).collect(),
+            ..liga(8)
+        };
+        let mut copa = chave(origem("pontos", 0, 1, 4));
+        copa.datas = vec![dia(6, 1), dia(6, 8)];
+        let mut fixa = chave(EntrySource::Fixed(4));
+        fixa.datas = vec![dia(3, 1), dia(3, 8)];
+        let mut w = mundo(vec![
+            def("pontos", 0, 8, vec![StageDef::League(pontos)]),
+            def("copa", 0, 0, vec![StageDef::Knockout(copa)]),
+            def("fixa", 10, 4, vec![StageDef::Knockout(fixa)]),
+        ])?;
+        w.data = Date::new(2027, 1, 1)?;
+        let um = rayon::ThreadPoolBuilder::new().num_threads(1).build()?;
+        let oito = rayon::ThreadPoolBuilder::new().num_threads(8).build()?;
+        let confere = |w: &World| -> Result<usize, Box<dyn std::error::Error>> {
+            let antigo = abertura_em_serie(w, 7);
+            let sistema = AberturaDeLigas { seed: 7 };
+            assert_eq!(um.install(|| sistema.run(w)), antigo);
+            assert_eq!(oito.install(|| sistema.run(w)), antigo);
+            Ok(antigo.len())
+        };
+        // a liga e a copa fixa abrem; a copa espera a liga
+        assert!(confere(&w)? > 0);
+        encerrar_liga(&mut w, "pontos", &[3, 1, 4, 0, 5, 2, 6, 7])?;
+        w.data = Date::new(2027, 5, 1)?;
+        // a liga acabou: a copa abre
+        assert!(confere(&w)? > 0);
+        Ok(())
+    }
 }

@@ -486,6 +486,38 @@ Antes dela, entrou o importador completo do Brasfoot (`a1ba782`). Estas frentes 
 
 ~~**Achado na RV (bug do `a1ba782`, P1):** as eliminatórias de seleções com número ímpar de seleções dão `competitions.invalid_def: numero impar de clubes sem folga prevista` e o pack não fecha. Isso acontece em `data-builder brasfoot --countries BRA` (`eliminatorias-caf-2026`) e no `build` dos reais com países europeus ou vários países (`eliminatorias-afc/caf/conmebol-2030`). Só o Brasfoot com todos os países e os reais com BRA, ARG ou COL sozinhos geram o pack.~~ Corrigido: `selecoes::eliminatoria` agora prevê a folga quando a liga ou o grupo tem número ímpar. O teste `toda_fase_valida_com_qualquer_numero_de_selecoes` varre de 1 a 60 seleções. O `brasfoot-bra` fecha de novo (830 clubes, 2,3 s, 215 MB de pico) e passa no `pack validate`. A E9b tinha corrigido o mesmo defeito cortando a seleção mais fraca; na junção ficou a versão com folga, em que todas jogam.
 
+### Desempenho com o pack full (feita, 17/12/2026, save v68, branch `perf/pack-full`)
+
+Plano em `Docs/plano-perf-pack-full.md`, mais uma Fase 4 de paralelismo. Por fase:
+- **Fase 1:** patrocínio, regras sem clone, seleções, ofertas e telas Partidas e Clubes.
+- **Fase 2:** `IndicesDoMundo` por etapa, agenda em cache, mercado da IA, pack validado uma vez, dia e autosave fora da thread da tela, e finanças e ranking em paralelo.
+- **Fase 3:**
+  - mercado, patrocínio e treino semanais para clubes não vistos (`hash(clube) % 7`);
+  - treino e recuperação em lote por clube (`AjustarJogadores`);
+  - wasm com teto de 2 GB.
+- **Fase 4:** validação do pack por temporada, carrossel de técnicos, estádio, virada, os passos do `MercadoDia`, a abertura de ligas e o índice, todos em paralelo e sem trabalho quadrático.
+
+Medição final:
+- **Sonda:** `simprobe`, com o pack `brasfoot-full-assets`, 18 threads e seed 42.
+- **Versões:** a mesma sonda contra `82b6996` (antes) e contra a branch (depois), rodadas em sequência com a máquina parada.
+- **Ritmo do mundo:** a sonda não tem técnico do usuário, então o mundo todo roda no ritmo semanal. Num jogo, o país e as competições do usuário seguem diários, e o ganho fica um pouco menor.
+
+| Cenário | Antes | Depois |
+|---|---|---|
+| Novo jogo: `pack_countries` + criação (Brasil) | 4,9 s + 5,3 s | 1,3 s + 1,2 s |
+| Brasil (1.054 clubes), 365 dias | 13,0 s (35 ms/dia; pior dia registrado 317 ms) | 3,9 s (11 ms/dia; 118 ms) |
+| 8 países (2.021 clubes), 365 dias | 30,9 s (85 ms/dia; 1.249 ms) | 9,0 s (25 ms/dia; 250 ms) |
+| Mundo inteiro (8.622 clubes), 30 dias | 56,0 s (1º dia do mês 29,9 s) | 6,0 s (1º dia do mês 1,2 s) |
+| Pico de RAM, Brasil e 8 países | 1,25 GB e 1,35 GB | 0,78 GB |
+| Pico de RAM, mundo inteiro | 1,56 GB | 1,09 GB |
+| Web: pico de memória do wasm (Chrome) | sem teto | 976 MB, com teto de 2 GB |
+
+Sobras:
+- **Primeiro dia do mês:** passa de 0,1 s no mundo inteiro (1,2 s) e nos 8 países (250 ms).
+- **`instantiate_pack`:** a varredura O(n²) em `generate_foreign_clubs` e `caixas_iniciais`/`contratos_iniciais` ainda em série, uns 300 ms com o mundo inteiro.
+- **`Box` no `Command`:** ainda com 240 B. Com o lote, o PostMatch caiu de ~110 mil para alguns milhares de comandos por dia.
+- **Web:** falta validar no Firefox e no celular, e numa temporada longa no navegador.
+
 ### Plano seguinte: décima segunda rodada (core, em sequência)
 
 Ainda de core e dados, sem tela, numa ordem que evita conflito. As frentes de dados e de mercado rodam juntas; a de release fica por último.
@@ -495,8 +527,9 @@ Ainda de core e dados, sem tela, numa ordem que evita conflito. As frentes de da
    - a folha do pack mini é ~13 vezes a cota de TV;
    - a verba mínima do contrato do técnico (FR-27);
    - o público guardado por partida, para a meta de média de público do patrocínio;
-   - conferir se as só 2 propostas da UJ-3 depois da demissão são um bug do pool de clubes.
-2. **Frente CT (continentais):** fase de grupos com mais clubes e ordem das ligas por coeficiente. Junta depois da FC, porque mexe nos mesmos formatos.
+   - conferir se as só 2 propostas da UJ-3 depois da demissão são um bug do pool de clubes;
+   - bônus em dinheiro pela classificação para o mata-mata, em qualquer campeonato, e a notificação da diretoria agradecendo (4.3, itens 2 e 3).
+2. **Frente CT (continentais):** fase de grupos com mais clubes e ordem das ligas por coeficiente. O coeficiente (ranking internacional de clubes e de ligas) conta os títulos e as campanhas guardados no save (`CompetitionSummary`), como o ranking da CBF. Junta depois da FC, porque mexe nos mesmos formatos.
 3. **Frente DP (dados do pack):**
    - escudo por id do clube, não pelo nome (dois homônimos dividem o PNG);
    - "Eliminatórias" com acento no pack de exemplo: muda o `pack_id` e os dourados, então vai na mesma junção de quem subir o formato;
@@ -510,24 +543,35 @@ Ainda de core e dados, sem tela, numa ordem que evita conflito. As frentes de da
    - V1: os comandos de fila e de desfazer no `LiveCommandDto`;
    - V2: avisos classificados no ao vivo (cansaço, pendurado, lesão leve, gol em outro campo);
    - V7: prévia "O que muda" de uma mudança tática ao vivo;
-   - regra da tela 70: a renovação recusada só volta a ser negociada em 30 dias (V13, com campo no save).
+   - regra da tela 70: a renovação recusada só volta a ser negociada em 30 dias (V13, com campo no save);
+   - no `LiveMatchView`, a fase do mata-mata, ida ou volta e o placar agregado (4.3, item 4);
+   - a disputa de pênaltis cobrança a cobrança, com evento e narração de cada uma (batedor, goleiro, gol, defesa ou erro), e a ordem dos batedores escolhida pelo usuário, junto com o K2 (4.3, item 5);
+   - a partida e a disputa de pênaltis só começam com um comando do usuário (4.3, item 6).
    
    Ela destrava as G2 e G3 da décima terceira rodada. Não mexe em tela: deixa só o contrato pronto.
-5. **Frente PF (desempenho, só se a medida pedir):**
-   - `Box` nas variantes grandes do `Command` (~7%);
-   - medir o p95 do dia com o pack bra e fazer a T10 só se passar de 33 ms.
-6. **Frente RL (release do Épico 9, por último no core):**
+5. **Frente TC (técnico, auxiliar, entrosamento e prêmios; muda o save):** os itens 10 a 17 da seção 4.3. Tudo desta frente é pago com o dinheiro do técnico, nunca com o do clube.
+   - cursos novos: para treinar seleções e clubes no exterior, e cursos que dão pontos de atributo do técnico com efeito no time; mais de um curso por técnico;
+   - atributo do técnico que melhora a moral dos jogadores;
+   - escolha do auxiliar, com pontos fortes e fracos que ajudam no controle do time, e cursos para ele;
+   - entrosamento do time, com efeito no desempenho e na moral;
+   - corrigir o ranking de técnicos (o 1º com reputação 0,3), conferindo que os títulos guardados no save entram na pontuação;
+   - títulos do jogador, craque do campeonato e seleção do ano (time ideal), na `Premiacoes` (4.3, itens 15 a 17).
+6. **Frente PF (desempenho, só se a medida pedir):**
+   - `Box` nas variantes grandes do `Command` (era ~7%; depois do lote da frente de desempenho com o pack full, medir de novo antes);
+   - medir o p95 do dia com o pack bra e fazer a T10 só se passar de 33 ms;
+   - o dia 1 do mês acima de 0,1 s com o pack full e a sobra do `instantiate_pack` (ver "Desempenho com o pack full").
+7. **Frente RL (release do Épico 9, por último no core):**
    - cada release em `/vX.Y.Z/`, com a raiz redirecionando (AD-13);
    - corrigir o AD-13 sobre o `data-builder` ir na distribuição;
    - gerar o pack real na release (`UAIFOOT_PACK`);
    - conferir o `.zip` e o instalador do Windows no CI;
    - ativar o GitHub Pages (ação do usuário).
-7. **Conferir com o usuário:** os valores calibrados de memória (premiação da CBF, cotas da Copa do Brasil e da Conmebol, listas de nomes da N).
+8. **Conferir com o usuário:** os valores calibrados de memória (premiação da CBF, cotas da Copa do Brasil e da Conmebol, listas de nomes da N).
 
 **Ordem:**
 - MK, DP e PF podem rodar juntas.
 - A CT vai depois da junção da FC.
-- A AV vai depois da MK, porque as duas sobem o formato; o `FORMAT_VERSION` sobe uma vez por junção.
+- A AV vai depois da MK, e a TC depois da AV, porque as três sobem o formato; o `FORMAT_VERSION` sobe uma vez por junção.
 - A RL vai por último.
 
 ### Décima terceira rodada: UI/UX final (seção 5, depois do release)
@@ -536,9 +580,9 @@ Toda frente desta rodada carrega as skills `bevy-ecs` e `game-ui-ux`, segue o `D
 
 | Frente | Escopo | Depende de |
 |---|---|---|
-| **UA (ao vivo)** | G2 restante (faixa de avisos sob o placar, que some em 6 s e tem fila no Tab; lesão e expulsão com "Jogo pausado" e "Decidir depois"; pênalti a favor como pausa curta), G3 (gaveta "Editar time" com fila e Desfazer, sem Confirmar), goleiro da Tática, gaveta em 270×400 com MEI→MC, celular ao vivo, força do reserva, gol contra, linha do passe e tabela compacta | AV |
-| **UM (modais e fluxos)** | telas 48, 70 a 72b, 77, 79 e 80 a 85; G11 (proposta de contratação); G12 (Carreira com "+", Aplicar e Desfazer); Comparar até 3; selo de E25 e de vaga real nas propostas de emprego; diálogo nativo (`rfd`) para importar e exportar; Cancelar e progresso no Brasfoot; erro das views na tela | — |
-| **UP (pós-jogo e temporada)** | G7 (pré-jogo com camisa, força por setor, chance e banco); G10 (pós-jogo com "Efeitos", fim de temporada, demissão em modal); G15 (salas de troféus 45 e 46); taça na ficha da competição e no fim de temporada; trocar o troféu padrão do cartão da C1 por `ui::trophy`; texto do `ConviteTorneio` e Aceitar/Recusar; texto do dinheiro no feed; filtros de gols, lesões e cartões no Feed; Ranking CBF | — |
+| **UA (ao vivo)** | G2 restante (faixa de avisos sob o placar, que some em 6 s e tem fila no Tab; lesão e expulsão com "Jogo pausado" e "Decidir depois"; pênalti a favor como pausa curta), G3 (gaveta "Editar time" com fila e Desfazer, sem Confirmar), goleiro da Tática, gaveta em 270×400 com MEI→MC, celular ao vivo, força do reserva, gol contra, linha do passe e tabela compacta; mata-mata visível no ao vivo (fase, ida/volta, agregado); tela própria da disputa de pênaltis, cobrança a cobrança com narração, e escolha da ordem dos batedores; botão para começar a partida e os pênaltis (4.3, itens 4 a 6) | AV |
+| **UM (modais e fluxos)** | telas 48, 70 a 72b, 77, 79 e 80 a 85; G11 (proposta de contratação); G12 (Carreira com "+", Aplicar e Desfazer); Comparar até 3; selo de E25 e de vaga real nas propostas de emprego; diálogo nativo (`rfd`) para importar e exportar; Cancelar e progresso no Brasfoot; erro das views na tela; cursos com resposta visual ao inscrever, cursos novos, escolha e cursos do auxiliar e indicador de entrosamento (4.3, itens 9 a 12 e 14) | TC |
+| **UP (pós-jogo e temporada)** | G7 (pré-jogo com camisa, força por setor, chance e banco); G10 (pós-jogo com "Efeitos", fim de temporada, demissão em modal); G15 (salas de troféus 45 e 46); taça na ficha da competição e no fim de temporada; trocar o troféu padrão do cartão da C1 por `ui::trophy`; texto do `ConviteTorneio` e Aceitar/Recusar; texto do dinheiro no feed; filtros de gols, lesões e cartões no Feed; Ranking CBF; fase de mata-mata na tela do campeonato; troféu na tela de campeão e títulos na galeria do clube; tela de fim de temporada com campeões, prêmios, seleção do ano, craques e títulos do jogador na ficha dele e tela de prêmios por temporada (4.3, itens 1, 7, 8 e 15 a 20) | TC (prêmios novos) |
 
 **Antes de começar, decidir com o usuário:**
 - a fonte (Noto Sans ou outra);
@@ -582,6 +626,51 @@ Depois: seção 7 (Brasfoot local, só no PC do usuário) e o formato 1.0.0 de v
 3. Seção 6: limpeza (só depois da frente M).
 4. Seção 7: Brasfoot local.
 5. **Por último: o formato 1.0.0 de verdade.** O 1.0.0 é a primeira versão liberada. **Parte adiantada em 16/12/2026 (junção da frente G, save v56):** o 1.1.0 artificial saiu (passo `v54_para_v55`, `formatos_anteriores`, dourados `save-1.0.0.*`, `save-1.1.0.*` e o `save-v55.*` da frente K, `FORMATOS`/`FORMAT_1_0_0`); `PASSOS` ficou vazio e a infraestrutura da cadeia segue coberta por testes com cadeia sintética em `crates/save/src/migration.rs`; o cartão Sobre mostra só o número do formato. Até o release, cada junção que muda o formato sobe `FORMAT_VERSION` uma vez e regenera os dourados, sem passo de migração. **Sobra para o release:** congelar o dourado do formato que sair (com a versão semântica 1.0.0 no Sobre) e começar a cadeia por ele. Texto original: Tirar o 1.1.0 artificial da frente K (passo `v54_para_v55` em `crates/save/src/migration.rs`, campo `formatos_anteriores` no `SimState`, dourados `save-1.0.0.*`, `save-1.1.0.*` e `save-v55.*`, tabela `FORMATOS`/`FORMAT_1_0_0` em `crates/save/src/format.rs`); manter a cadeia de migração, o teste do pack editado, o cartão Sobre e a migração no `uaifoot sim`. No release, congelar o dourado 1.0.0 com o formato que sair e começar a cadeia por ele; um 1.1.0 só existe quando houver mudança real de formato depois do release.
+
+## 4.3 Achados jogando (17/12/2026, a fazer)
+
+Anotados pelo usuário numa partida de teste. Distribuídos nas rodadas da seção 4.2: a parte de core vai na décima segunda (frentes MK, AV e a nova TC) e a de tela na décima terceira (UA, UM e UP). O destino está entre colchetes em cada item.
+
+### Mata-mata e pênaltis
+
+1. A tela do campeonato não mostra direito a fase de mata-mata (chaves, confrontos, quem passou). [UP]
+2. A classificação para o mata-mata de qualquer campeonato dá um bônus em dinheiro ao clube. [MK]
+3. A diretoria manda uma notificação agradecendo a classificação para o mata-mata, em qualquer campeonato. [MK]
+4. O jogo ao vivo não deixa claro que a partida é de mata-mata (fase, ida/volta, placar agregado). [AV no contrato, UA na tela]
+5. O jogo ao vivo não mostra a disputa de pênaltis (cobrança a cobrança, quem converteu ou errou, quem passou) nem deixa escolher a ordem dos batedores. Quer uma tela própria da disputa, mostrando cada cobrança uma a uma com narração (batedor, goleiro, gol, defesa ou erro), no ritmo de quem acompanha, para dar emoção. [AV no contrato, UA na tela]
+6. A partida só começa quando o usuário mandar; os pênaltis também. [AV no contrato, UA na tela]
+
+### Troféus
+
+Regra: o save guarda o campeão de cada campeonato em toda temporada, e esse título conta na pontuação dos clubes e dos técnicos e nos rankings nacional e internacional. Conferido no código em 17/12/2026: o campeão já fica no save (`CompetitionSummary::campeao` em `crates/core/src/competitions/history.rs`, que sobrevive à compactação; `TituloTecnico` no técnico; `HistoricoAnterior` com os títulos do pack). O ranking da CBF e o de técnicos já contam títulos. O ranking internacional ainda não usa títulos: o coeficiente de `crates/core/src/competitions/continental.rs` é a força média dos primeiros da liga, sem campanha continental. A troca vai na frente CT. Então os itens 7 e 8 são de tela.
+
+7. A tela de campeão não mostra o troféu, e a galeria também não. [UP]
+8. A galeria de troféus do clube não mostra o que o clube ganhou. [UP]
+
+### Técnico, cursos e auxiliar
+
+Regra: tudo desta parte (cursos do técnico, escolha do auxiliar e cursos do auxiliar) é pago com o dinheiro do técnico, nunca com o do clube.
+
+9. Ao clicar em inscrever num curso, a tela não indica o que aconteceu e fica no mesmo estado (falta resposta visual: inscrito, sem dinheiro, já feito etc.). [UM; bug pequeno, pode ir antes como correção]
+10. Novos cursos: para poder treinar seleções e clubes no exterior, e cursos que dão pontos de atributos do técnico, com efeito no time. O técnico pode fazer mais de um curso. [TC no core, UM na tela]
+11. Novo atributo do técnico que ajuda a melhorar a moral dos jogadores. [TC]
+12. Na carreira do técnico, poder escolher o auxiliar (com pontos fortes e fracos que ajudam no controle do time) e comprar cursos para ele. [TC no core, UM na tela]
+13. O ranking de técnicos não faz sentido: o 1º da lista tem reputação 0,3. [TC; ranking da C3]
+
+### Time
+
+14. Indicador de entrosamento do time, que afeta o desempenho e melhora a moral. [TC no core, UM na tela]
+
+### Prêmios e fim de temporada
+
+Já existem (`crates/core/src/career/premios.rs`, guardados para sempre no save): Bola de Ouro, técnico do mês, do ano e revelação, melhor clube, melhor país, melhor de cada posição, artilheiro de cada competição e o melhor em campo de cada partida (`is_man_of_the_match`). Faltam:
+
+15. Títulos do jogador: no fim de cada campeonato, gravar o título no histórico de cada jogador do elenco campeão (muda o save). [TC no core, UP na tela]
+16. Craque do campeonato: o melhor jogador de cada competição, pela soma dos melhores em campo e pelas notas. [TC no core, UP na tela]
+17. Seleção do ano (time ideal): 11 jogadores numa formação fechada, pelas notas da temporada, a geral e uma por campeonato. Hoje há só um melhor por posição, sem formação. [TC no core, UP na tela]
+18. Tela de fim de temporada: o usuário jogou uma temporada inteira e ela não apareceu. Deve mostrar campeões, prêmios (Bola de Ouro, técnico do ano, craques, seleção do ano, artilheiros), títulos do clube e do técnico, acessos e rebaixamentos. É a G10 da UP; se a virada não abre nada hoje, corrigir antes como bug. [UP]
+19. Tela de prêmios: não existe. Hoje os prêmios aparecem só no filtro "Prêmios" do feed e, os do próprio técnico, na Carreira (`game/src/screens.rs`). Falta uma tela que mostre os prêmios de cada temporada, com seletor de ano: Bola de Ouro, técnico do ano, melhores por posição, seleção do ano, craques e artilheiros de cada campeonato. Os dados já estão no save (`Premiacoes`, nunca podado). [UP]
+20. Regra para toda tela com várias competições e países (prêmios, artilharia, campeões, competições, galerias): escolher primeiro o país e depois a competição, e só então carregar e mostrar os dados daquela competição. Nunca montar a lista de todas de uma vez (memória e tempo, ver o teto de RAM da web). Começa no país e na competição do clube do usuário. [UP e UM; a view do engine passa a receber país e competição em vez de devolver tudo]
 
 ## 5. Refinamento final de UI/UX (depois de tudo pronto)
 
@@ -725,7 +814,7 @@ Feita em 16/12/2026. Relatórios: `Docs/revisao-ui-ux-2026-12-16.md`, `Docs/revi
 2. **Teto da escala:** testar 1,10 e 1,15 com screenshots em 1900×1000, 2560×1080 e 1000×620, e definir pelo que mostrar mais conteúdo sem perder a leitura. **Escolhido: 1,10** (frente T, 16/12/2026; `MAX_SCALE` em `game/src/main.rs`). Em 1900×1000 o Elenco mostra 15 linhas com 1,10 contra 14 com 1,15, e o corpo de 14 px fica com ~15 px, ainda confortável; em 2560×1080 a diferença é a mesma (a altura limita); em 1000×620 os dois dão 0,917 (o piso). Capturas `teto110-*` e `teto115-*` em `Docs/capturas-t-2026-12-16/`.
 3. **Avanço de dias:** o modal de avanço **só fecha quando o usuário confirma** e mostra o resumo de tudo o que aconteceu nos dias pulados (resultados, eventos do clube, mercado, lesões). O resumo do "+1 dia" fica num **cartão fixo no Início**, sem toast.
 
-**Princípio de memória (16/12/2026):** o jogo precisa economizar RAM. Carregar só o que vai ser usado, na hora em que vai ser usado, e soltar o que saiu de uso. Vale para o pack, para as imagens, para as views e para os saves, no desktop e principalmente na web. Tetos: **web, 2 GB (subido de 512 MB em 17/12/2026, para caber o pack full do Brasfoot); PC, mínimo de 2 GB e máximo de 8 GB** (16/12/2026).
+**Princípio de memória (16/12/2026):** o jogo precisa economizar RAM. Carregar só o que vai ser usado, na hora em que vai ser usado, e soltar o que saiu de uso. Vale para o pack, para as imagens, para as views e para os saves, no desktop e principalmente na web. Tetos: **web, 2 GB (subido de 512 MB em 17/12/2026, para caber o pack full do Brasfoot); PC, mínimo de 2 GB e máximo de 8 GB** (16/12/2026). Na web o teto é imposto pelo próprio wasm: `game/build.rs` liga com `--max-memory=2147483648` (32.768 páginas de 64 KiB; sem isso o wasm32 crescia até 4 GiB), e o seletor de arquivos aceita um `.uaipack` até o teto do pack (1 GB; saves seguem em 64 MiB). **Validado no Chrome em 17/12/2026** (build do `scripts/build-web.sh`, perfil novo): importar o `brasfoot-full-assets` (372 MB), criar um jogo no Brasil, avançar 13 dias e simular o 1º jogo. A memória do wasm vai de 40 MB a 976 MB (931 MiB) na importação e não sobe mais (escolher o pack, criar o jogo e avançar os dias reusam a mesma memória); o processo da aba chega a 2,28 GB só durante a importação (o arquivo também fica no JS e no IndexedDB) e fica em ~1,2 GB depois.
 
 > As fases 0, 0b e 0c, os itens de desempenho da fase 2 e as sobras dos relatórios Rust foram para a **nona rodada** (seção 4.2). A fase 0d vai junto com o Épico 9.
 
@@ -756,7 +845,7 @@ Feita em 16/12/2026. Relatórios: `Docs/revisao-ui-ux-2026-12-16.md`, `Docs/revi
 - **Tema (decisão 5):** paleta clara do protótipo (`LIGHT` de `gerador/comps.py`, telas 86 a 89e) trocada em tempo de execução; "Sistema" lê o tema da janela ao nascer (`prefers-color-scheme` na web) e o `WindowThemeChanged`; nenhuma cor literal fora de `ui.rs` (teste); contraste WCAG ≥ 4,5:1 dos pares de texto nos dois temas (teste).
 - **Som (item 6 de 16/12/2026):** gol do adversário com som próprio (`Sfx::GolAdversario`: duas notas graves que descem, a 60% do volume), sintetizado como os outros (o jogo não tem arquivos de som), respeitando o volume das Configurações.
 
-Sobras dos relatórios Rust para depois das fases: erros das views que viram tela vazia (`.ok()` em `career.rs`), clone do `SimState` a cada redesenho da tabela ao vivo (`engine/src/views/competitions.rs:599`), funções e arquivos enormes (`act`, `apply`, `screens.rs`), dois formatadores de dinheiro, importação do Brasfoot sem cancelar. Dos testes: 114 `assert!(x.is_err())` que aceitam qualquer erro (trocar por `matches!` com o motivo); proptest para `uaifoot-rules` (sem nenhum teste), livro-caixa (`core/src/gestao/financas.rs:129-197`) e `leilao::proximo_lance` (sem `checked_*`); teclado e foco do `game/` sem teste; `gates.sh` não testa o `core` sem a feature `parallel`. Do desempenho (`Docs/revisao-rust-desempenho-2026-12-16.md`): tamanho do wasm: **não adotar `opt-level = "s"` no build todo** (publicado 40,7 → 29,8 MB, 11,1 → 8,6 MB com gzip, mas o motor fica 13 a 16% mais lento e o service worker já guarda o download); se o download no celular pesar, testar um `[profile.web]` misto (dependências em `"s"`, `uaifoot-*` e o jogo em 3: 9,5 MB com gzip, de 0 a 9% mais lento); `strip = false` já pode entrar (mesmo tamanho publicado e some o aviso do `wasm-bindgen`). No wasm o motor roda na mesma velocidade do nativo com 1 thread; 13 laços que percorrem todos os jogos todo dia para indexar por data (~10% da CPU); agenda recalculada todo dia (~1 ms); no wasm, packs e saves copiados inteiros a cada leitura (o pack bra vai de 40 MiB na tela inicial a 204 MiB depois de importado, com várias cópias; ~380 MiB estimados no fim da 2ª temporada; o pack full chega a 1,2 GiB em 20 dias e não cabe nos 512 MB, e o seletor de arquivo da web já recusa acima de 64 MiB, `game/src/web.rs:29`); nomes guardados duas vezes. Os packs do Brasfoot em `data/generated` estavam no schema 11, que esta versão não lê. Foram regenerados em 16/12/2026 em `~/Downloads/Brasfoot/uaipacks/`, e os dois passam no `pack validate`: `brasfoot-bra.uaipack` com 34 MB, 830 clubes e 27.181 jogadores; `brasfoot-full.uaipack` com 171 MB, 8.396 clubes e 290.123 jogadores, gerado com `--no-assets`. O limite do pack subiu de 256 MB para 1 GB (`MAX_UNPACKED_BYTES`, 16/12/2026), e o `brasfoot-full-assets.uaipack`, com imagens, tem 367 MB e passa no `pack validate` (pico de 1,1 GB de RAM ao validar). No wasm um pack desse tamanho não cabe no teto de 512 MB: na web, usar só o pack sem imagens ou carregar as imagens sob demanda.
+Sobras dos relatórios Rust para depois das fases: erros das views que viram tela vazia (`.ok()` em `career.rs`), clone do `SimState` a cada redesenho da tabela ao vivo (`engine/src/views/competitions.rs:599`), funções e arquivos enormes (`act`, `apply`, `screens.rs`), dois formatadores de dinheiro, importação do Brasfoot sem cancelar. Dos testes: 114 `assert!(x.is_err())` que aceitam qualquer erro (trocar por `matches!` com o motivo); proptest para `uaifoot-rules` (sem nenhum teste), livro-caixa (`core/src/gestao/financas.rs:129-197`) e `leilao::proximo_lance` (sem `checked_*`); teclado e foco do `game/` sem teste; `gates.sh` não testa o `core` sem a feature `parallel`. Do desempenho (`Docs/revisao-rust-desempenho-2026-12-16.md`): tamanho do wasm: **não adotar `opt-level = "s"` no build todo** (publicado 40,7 → 29,8 MB, 11,1 → 8,6 MB com gzip, mas o motor fica 13 a 16% mais lento e o service worker já guarda o download); se o download no celular pesar, testar um `[profile.web]` misto (dependências em `"s"`, `uaifoot-*` e o jogo em 3: 9,5 MB com gzip, de 0 a 9% mais lento); `strip = false` já pode entrar (mesmo tamanho publicado e some o aviso do `wasm-bindgen`). No wasm o motor roda na mesma velocidade do nativo com 1 thread; 13 laços que percorrem todos os jogos todo dia para indexar por data (~10% da CPU); agenda recalculada todo dia (~1 ms); no wasm, packs e saves copiados inteiros a cada leitura (o pack bra vai de 40 MiB na tela inicial a 204 MiB depois de importado, com várias cópias; ~380 MiB estimados no fim da 2ª temporada; o pack full chegava a 1,2 GiB em 20 dias e não cabia nos 512 MB; com o teto de 2 GB e a leitura por streaming, cabe: 976 MB de wasm no pico, veja o princípio de memória acima); nomes guardados duas vezes. Os packs do Brasfoot em `data/generated` estavam no schema 11, que esta versão não lê. Foram regenerados em 16/12/2026 em `~/Downloads/Brasfoot/uaipacks/`, e os dois passam no `pack validate`: `brasfoot-bra.uaipack` com 34 MB, 830 clubes e 27.181 jogadores; `brasfoot-full.uaipack` com 171 MB, 8.396 clubes e 290.123 jogadores, gerado com `--no-assets`. O limite do pack subiu de 256 MB para 1 GB (`MAX_UNPACKED_BYTES`, 16/12/2026), e o `brasfoot-full-assets.uaipack`, com imagens, tem 367 MB e passa no `pack validate` (pico de 1,1 GB de RAM ao validar). No wasm ele cabia mal no antigo teto de 512 MB; com o teto de 2 GB (17/12/2026) e os PNGs lidos sob demanda, roda no navegador (976 MB de wasm no pico).
 
 ### 5.3 Lacunas do `game/` frente ao protótipo (auditoria 16/12/2026)
 

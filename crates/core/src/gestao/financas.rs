@@ -14,7 +14,7 @@ pub use uaifoot_rules::RegrasFinancas;
 use super::{ComandoGestao, prioridade_do_clube};
 use crate::{
     ClubId, Command, CoreError, EmployerKind, GameEventKind, Money, Player, Stage, System,
-    SystemTag, TipoPartida, World, divisao_do_clube, forca_efetiva_posicao,
+    SystemTag, TipoPartida, World, divisao_do_clube, forca_efetiva_posicao, par_map_sorted,
 };
 
 /// De onde vem ou para onde vai cada lançamento.
@@ -229,13 +229,16 @@ impl FinancasClube {
 
 /// As regras de finanças do mundo: as do [`RuleSet`](uaifoot_rules::RuleSet)
 /// de menor `id` (o pack sem a seção usa [`RegrasFinancas::default`]).
-pub fn regras(world: &World) -> RegrasFinancas {
+pub fn regras(world: &World) -> std::borrow::Cow<'_, RegrasFinancas> {
+    // Emprestado do mundo (chamado em laços por clube e por atleta); o padrão
+    // só é montado quando o mundo não traz regras.
     world
         .regras
         .values()
         .next()
-        .map(|r| r.financas.clone())
-        .unwrap_or_default()
+        .map_or_else(Default::default, |r| {
+            std::borrow::Cow::Borrowed(&r.financas)
+        })
 }
 
 /// A divisão do clube nas regras de carreira (`1..=5`); a do clube
@@ -683,15 +686,14 @@ fn convite(world: &World, seed: u64, out: &mut Vec<Command>) {
 }
 
 /// Story 10.8: a diretoria de cada clube fixa o orçamento da temporada.
+/// Perf item K: cada clube só lê o mundo; em paralelo, na ordem de id.
 fn orcamentos(world: &World, out: &mut Vec<Command>) {
-    for &clube in world.gestao.financas.keys() {
-        if let Some(orcamento) = orcamento_da_virada(world, clube) {
-            out.push(Command::Gestao(ComandoGestao::DefinirOrcamento {
-                clube,
-                orcamento,
-            }));
-        }
-    }
+    let clubes: Vec<ClubId> = world.gestao.financas.keys().copied().collect();
+    let orcamentos = par_map_sorted(&clubes, |&clube| {
+        orcamento_da_virada(world, clube)
+            .map(|orcamento| Command::Gestao(ComandoGestao::DefinirOrcamento { clube, orcamento }))
+    });
+    out.extend(orcamentos.into_iter().flatten());
 }
 
 /// O prêmio ao campeão de `def`: o da tabela `premio_titulo` pelo `id`
@@ -718,11 +720,18 @@ fn mes(world: &World, r: &RegrasFinancas, out: &mut Vec<Command>) {
     let usuario = super::clube_do_usuario(world);
     // o que cada comprador já gastou nas vendas forçadas do mês: um clube rico
     // não pode ser escolhido por todos os clubes em crise de uma vez
-    let mut gasto: std::collections::BTreeMap<ClubId, i64> = Default::default();
-    for (&clube, fin) in &world.gestao.financas {
-        if world.clubes.get(clube).is_err() {
-            continue;
-        };
+    // perf item K: os lançamentos de cada clube só leem o mundo e saem em
+    // paralelo; a crise fica serial, porque o gasto de cada comprador no mês
+    // passa de um clube ao seguinte
+    let clubes: Vec<(ClubId, &FinancasClube)> = world
+        .gestao
+        .financas
+        .iter()
+        .filter(|(k, _)| world.clubes.get(**k).is_ok())
+        .map(|(&k, f)| (k, f))
+        .collect();
+    let lancamentos_por_clube = par_map_sorted(&clubes, |&(clube, fin)| {
+        let mut out = Vec::new();
         // o fechamento vem antes dos lançamentos do mês novo (mesma entidade,
         // emitido antes)
         out.push(Command::Gestao(ComandoGestao::FecharMes {
@@ -784,6 +793,11 @@ fn mes(world: &World, r: &RegrasFinancas, out: &mut Vec<Command>) {
                 valor: e.parcela.min(e.saldo),
             }));
         }
+        out
+    });
+    let mut gasto: std::collections::BTreeMap<ClubId, i64> = Default::default();
+    for (&(clube, fin), lancamentos) in clubes.iter().zip(lancamentos_por_clube) {
+        out.extend(lancamentos);
         crise(
             world,
             r,

@@ -78,11 +78,11 @@ use uaifoot_rules::{
 use crate::entities::{Club, Coach, Contract, Nation, Player, Referee, Stadium};
 use crate::gestao::Gestao;
 use crate::{
-    Arena, CallupAssignment, Chave, ClubId, CoachId, CompetitionId, ContractId, Controle,
-    CoreError, Date, Delegacoes, DiaAberto, FaseId, FixedSaveOptions, Fixture, GameEvent,
-    InboxItem, InboxItemId, InboxKind, InboxStatus, Liga, MatchId, ModoJogo, NameTable, NationId,
-    Patrimonio, PlayerId, Premiacoes, RefereeId, SaveOptions, SeasonArchive, SeasonReport, Slug,
-    StadiumId, Stage, Sumula, TemporadaCarreira, UserCommand, VagasContinentais,
+    Arena, CallupAssignment, Chave, ClubId, CoachId, CompetitionId, ContractId, CoreError, Date,
+    Delegacoes, DiaAberto, FaseId, FixedSaveOptions, Fixture, GameEvent, InboxItem, InboxItemId,
+    InboxKind, InboxStatus, Liga, MatchId, ModoJogo, NameTable, NationId, Patrimonio, PlayerId,
+    Premiacoes, RefereeId, SaveOptions, SeasonArchive, SeasonReport, Slug, StadiumId, Stage,
+    Sumula, TemporadaCarreira, UserCommand, VagasContinentais,
 };
 
 /// Uma competicao embutida no mundo. `def` referencia regras e clubes pelo
@@ -188,6 +188,14 @@ pub struct World {
     /// depois da criacao.
     #[serde(default)]
     pub recorte: crate::Recorte,
+    /// Perf item F: índices derivados, só durante a leitura de uma etapa
+    /// ([`crate::indices`]). Fora do save e do `content_hash`.
+    #[serde(skip)]
+    pub indices: crate::indices::CacheDeIndices,
+    /// Item G: as agendas de temporada ja montadas. Derivado, fora do save e do
+    /// hash; so [`atualizar_agendas`](crate::atualizar_agendas) escreve.
+    #[serde(skip)]
+    pub agendas: crate::AgendasEmCache,
 }
 
 impl World {
@@ -212,10 +220,7 @@ impl World {
 
     /// O tecnico do usuario, se ja foi criado.
     pub fn tecnico_do_usuario(&self) -> Option<CoachId> {
-        self.tecnicos
-            .iter()
-            .find(|(_, c)| c.controle == Controle::Usuario)
-            .map(|(id, _)| id)
+        crate::indices::tecnico_do_usuario(self)
     }
 
     /// As regras de carreira do pack: as do [`RuleSet`] de menor `id`.

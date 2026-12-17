@@ -230,6 +230,8 @@ pub(crate) fn world() -> Result<World, CoreError> {
         gestao: Default::default(),
         mercado: Default::default(),
         recorte: Default::default(),
+        indices: Default::default(),
+        agendas: Default::default(),
     };
     for club in 0..8 {
         let elenco: Vec<PlayerId> = (0..11).map(|n| PlayerId(club * 11 + n)).collect();
@@ -834,39 +836,70 @@ fn match_id_and_date_key_the_streams() -> TestResult {
     Ok(())
 }
 
+/// O mundo e os eventos de um dia de `start` rodado com `threads` threads.
+#[cfg(feature = "parallel")]
+fn dia_com_threads(
+    start: &World,
+    threads: usize,
+) -> Result<(Vec<u8>, Vec<crate::GameEvent>), Box<dyn std::error::Error>> {
+    use crate::{MatchDay, default_systems, run_day};
+
+    let pool = rayon::ThreadPoolBuilder::new()
+        .num_threads(threads)
+        .build()?;
+    let mut world = start.clone();
+    let events = pool.install(|| {
+        let matches = MatchDay { seed: 42 };
+        run_day(
+            &mut world,
+            &default_systems(
+                &matches,
+                &crate::AberturaDeLigas { seed: 42 },
+                &crate::Virada { seed: 42 },
+                &crate::Career { seed: 42 },
+                &crate::Treinos { seed: 42 },
+                &crate::MercadoDia { seed: 42 },
+                &crate::PostMatch { seed: 42 },
+                &crate::gestao::financas::Financas { seed: 42 },
+                &crate::EncerramentoDeCompeticoes { seed: 42 },
+            ),
+        )
+    })?;
+    // o content_hash e o blake3 destes bytes
+    Ok((postcard::to_allocvec(&world)?, events))
+}
+
+/// Perf item K: no dia 1 do mês, o fechamento das finanças, as ofertas de
+/// patrocínio e o ranking de técnicos (por clube e por técnico, em paralelo)
+/// dão o mesmo mundo com uma ou várias threads.
+#[cfg(feature = "parallel")]
+#[test]
+fn month_start_is_identical_with_one_or_many_threads() -> TestResult {
+    let mut start = world()?;
+    start.data = Date::new(2027, 2, 1)?;
+    start.partidas.get_mut(MatchId(0))?.data = start.data;
+    start.gestao.financas = crate::gestao::financas::caixas_iniciais(&start);
+    // a peneira do dia 1 cria juniores: o contador tem de passar dos atletas
+    start.ids.player = start
+        .jogadores
+        .iter()
+        .map(|(id, _)| id.0 + 1)
+        .max()
+        .unwrap_or(0);
+    let one = dia_com_threads(&start, 1).map_err(|_| CoreError::InvalidRange)?;
+    let many = dia_com_threads(&start, 8).map_err(|_| CoreError::InvalidRange)?;
+    assert_eq!(one, many);
+    // o dia teve fechamento, patrocínio e ranking de fato
+    assert!(start.gestao.financas.len() >= 2);
+    Ok(())
+}
+
 #[cfg(feature = "parallel")]
 #[test]
 fn match_day_is_identical_with_one_or_many_threads() -> TestResult {
-    use crate::{MatchDay, default_systems, run_day};
-
     let start = world()?;
-    let run = |threads| -> Result<_, Box<dyn std::error::Error>> {
-        let pool = rayon::ThreadPoolBuilder::new()
-            .num_threads(threads)
-            .build()?;
-        let mut world = start.clone();
-        let events = pool.install(|| {
-            let matches = MatchDay { seed: 42 };
-            run_day(
-                &mut world,
-                &default_systems(
-                    &matches,
-                    &crate::AberturaDeLigas { seed: 42 },
-                    &crate::Virada { seed: 42 },
-                    &crate::Career { seed: 42 },
-                    &crate::Treinos { seed: 42 },
-                    &crate::MercadoDia { seed: 42 },
-                    &crate::PostMatch { seed: 42 },
-                    &crate::gestao::financas::Financas { seed: 42 },
-                    &crate::EncerramentoDeCompeticoes { seed: 42 },
-                ),
-            )
-        })?;
-        // o content_hash e o blake3 destes bytes
-        Ok((postcard::to_allocvec(&world)?, events))
-    };
-    let one = run(1).map_err(|_| CoreError::InvalidRange)?;
-    let many = run(8).map_err(|_| CoreError::InvalidRange)?;
+    let one = dia_com_threads(&start, 1).map_err(|_| CoreError::InvalidRange)?;
+    let many = dia_com_threads(&start, 8).map_err(|_| CoreError::InvalidRange)?;
     assert_eq!(one, many);
     assert!(one.1.len() > 4);
     Ok(())
