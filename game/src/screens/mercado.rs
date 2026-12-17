@@ -110,7 +110,11 @@ pub fn inbox_text(world: &World, item: u32) -> (&'static str, String) {
             let j = nome(world, o.jogador);
             let money = |v: uaifoot_core::Money| crate::ui::money(v.0);
             match (fase, o.etapa) {
-                (Fase::ContrapropostaClube, Etapa::ContrapropostaClube { valor }) => (
+                (
+                    Fase::ContrapropostaClube,
+                    Etapa::ContrapropostaClube { valor }
+                    | Etapa::ContrapropostaClubeComTermos { valor, .. },
+                ) => (
                     tr!("Contraproposta do clube"),
                     trf!(
                         "{} pede {} por {} (você ofereceu {}).",
@@ -819,7 +823,10 @@ fn etapa(e: Etapa) -> String {
         Etapa::Clube { ate } | Etapa::ClubeComTermos { ate, .. } => {
             trf!("o clube responde até {}", dm(ate))
         }
-        Etapa::ContrapropostaClube { valor } => trf!("o clube pede {}", ui::money(valor.0)),
+        Etapa::ContrapropostaClube { valor }
+        | Etapa::ContrapropostaClubeComTermos { valor, .. } => {
+            trf!("o clube pede {}", ui::money(valor.0))
+        }
         Etapa::Recebida => tr!("espera a sua resposta").into(),
         Etapa::ContrapropostaUsuario { valor, ate } => {
             trf!(

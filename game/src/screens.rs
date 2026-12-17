@@ -14,6 +14,7 @@ use crate::ui::{self, Fonts, card, col, heading, label, row, strong, txt};
 use crate::{Action, Field, Game, Screen, Toast};
 
 mod ao_vivo;
+mod atalhos;
 mod avanco;
 mod browse;
 mod caixa;
@@ -163,6 +164,12 @@ pub struct Modal;
 #[derive(Component)]
 pub struct Scrollable;
 
+/// Uma area [`Scrollable`] cujas linhas (os filhos diretos) so aparecem
+/// inteiras: a que a borda corta fica escondida (14B, a narracao do ao vivo
+/// compacto). Ver [`crate::sistemas::linhas_inteiras`].
+#[derive(Component)]
+pub struct LinhasInteiras;
+
 /// Uma faixa que rola para o lado (FU3: a postura do ao vivo no celular):
 /// dedo arrastado na horizontal, roda horizontal ou Shift+roda. A posicao vai
 /// para `Game::live.ext.postura_x` (a unica faixa assim por enquanto).
@@ -190,6 +197,7 @@ pub fn build(p: P, g: &Game, f: &Fonts) {
         Screen::Coaches => shell(p, g, f, coaches),
         Screen::National => shell(p, g, f, national),
         Screen::Settings => shell(p, g, f, settings),
+        Screen::Atalhos => shell(p, g, f, atalhos::atalhos),
         Screen::PreMatch => shell(p, g, f, pre_match),
         Screen::SeasonEnd => shell(p, g, f, fim_temporada::season_end),
         Screen::Live => live(p, g, f),

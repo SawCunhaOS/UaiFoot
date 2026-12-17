@@ -399,7 +399,7 @@ fn link_sized(p: P, f: &Fonts, name: &str, action: Action, size: f32) {
 
 /// O rastro da ficha (C9, tela 31): "Clubes › União Zanto". A lista e um
 /// link e responde ao Esc; o Voltar do topo volta ao que veio antes.
-fn crumbs(p: P, f: &Fonts, list: &str, screen: Screen, name: &str) {
+pub(super) fn crumbs(p: P, f: &Fonts, list: &str, screen: Screen, name: &str) {
     p.spawn(row(4)).with_children(|p| {
         p.spawn((
             Node {

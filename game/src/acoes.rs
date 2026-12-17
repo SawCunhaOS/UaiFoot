@@ -9,6 +9,8 @@ impl Game {
     pub(crate) fn new() -> Self {
         // Story 8.1: as escolhas das tabelas da sessao passada
         let tabelas = career::Tabelas::load();
+        // tela 83: as teclas trocadas pelo jogador valem desde o titulo
+        atalhos::carregar();
         Self {
             career: None,
             screen: Screen::Title,
@@ -29,6 +31,7 @@ impl Game {
             mkt: tabelas.mercado.clone(),
             tabelas,
             fu3: Default::default(),
+            atalhos: Default::default(),
             editor: Default::default(),
             up: Default::default(),
             trophies: Vec::new(),
@@ -77,6 +80,7 @@ impl Game {
             peneira: Vec::new(),
             focus: None,
             key_eaten: false,
+            foco_modal: false,
             prefs: {
                 let p = career::Prefs::load();
                 ui::set_light(p.light);
@@ -838,6 +842,7 @@ impl Game {
             Action::Ao(e) => ao_vivo::act(self, e),
             Action::Um(a) => um::act(self, a),
             Action::Fu3(a) => fu3::act(self, a),
+            Action::Atalho(a) => self.atalho_act(a),
             Action::Dismiss => {
                 if self.advancing.take().is_some() {
                     self.auto = false;

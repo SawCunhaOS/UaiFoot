@@ -250,6 +250,42 @@ pub(super) fn fixed_heads(
     }
 }
 
+/// 14B: nas areas [`screens::LinhasInteiras`], a linha que sai (mesmo em
+/// parte) da area visivel fica escondida, em vez de cortada pela borda. So
+/// escreve quando muda; a linha escondida segue ocupando o lugar, entao a
+/// rolagem nao pula.
+pub fn linhas_inteiras(
+    areas: Query<
+        (&ComputedNode, &bevy::ui::UiGlobalTransform, &Children),
+        With<screens::LinhasInteiras>,
+    >,
+    mut linhas: Query<
+        (&ComputedNode, &bevy::ui::UiGlobalTransform, &mut Visibility),
+        (Without<ui::ScrollBar>, Without<ui::ScrollFade>),
+    >,
+) {
+    for (an, at, kids) in &areas {
+        let topo = at.translation.y - an.size().y / 2.0;
+        let fim = at.translation.y + an.size().y / 2.0;
+        for &k in kids {
+            let Ok((n, t, mut vis)) = linhas.get_mut(k) else {
+                continue;
+            };
+            // meio px de folga: o arredondamento do layout nao esconde a linha
+            let dentro = t.translation.y - n.size().y / 2.0 >= topo - 0.5
+                && t.translation.y + n.size().y / 2.0 <= fim + 0.5;
+            let quer = if dentro {
+                Visibility::Inherited
+            } else {
+                Visibility::Hidden
+            };
+            if *vis != quer {
+                *vis = quer;
+            }
+        }
+    }
+}
+
 /// A faixa [`screens::ScrollX`] que contem `e` (ele mesmo ou um pai).
 fn faixa_de(
     e: Entity,
@@ -285,6 +321,31 @@ fn scroll_area_of(
     None
 }
 
+/// As camadas [`screens::Modal`] abertas, com a ordem de desenho de cada uma.
+type Modais<'w, 's> = Query<'w, 's, (Entity, Option<&'static GlobalZIndex>), With<screens::Modal>>;
+
+/// A camada modal de cima (a de maior `GlobalZIndex`; no empate, a ultima):
+/// so ela recebe o foco e os atalhos (14B: o dialogo sobre a gaveta do
+/// jogador nao deixa o foco voltar a ela).
+fn modal_do_topo(modais: &Modais) -> Option<Entity> {
+    modais
+        .iter()
+        .max_by_key(|(e, z)| (z.map_or(0, |z| z.0), *e))
+        .map(|(e, _)| e)
+}
+
+/// `e` esta dentro de `topo` (ele mesmo ou um pai).
+fn dentro_de(e: Entity, topo: Entity, parents: &Query<&ChildOf>) -> bool {
+    let mut cur = Some(e);
+    while let Some(x) = cur {
+        if x == topo {
+            return true;
+        }
+        cur = parents.get(x).ok().map(ChildOf::parent);
+    }
+    false
+}
+
 /// `e` esta dentro de uma camada [`screens::Modal`].
 fn in_modal(
     e: Entity,
@@ -301,18 +362,41 @@ fn in_modal(
     false
 }
 
+/// Tela 83 (14B): com um atalho esperando a tecla nova, a tecla apertada
+/// vai para ele e nenhum outro atalho (nem o foco) a usa neste quadro.
+pub(super) fn capturar_tecla(keys: Res<ButtonInput<KeyCode>>, mut game: ResMut<Game>) {
+    if game.atalhos.captura.is_none() {
+        return;
+    }
+    // modificadores sozinhos nao contam: o Buscar e Ctrl+letra
+    if let Some(&k) = keys.get_just_pressed().find(|k| {
+        !matches!(
+            k,
+            KeyCode::ControlLeft
+                | KeyCode::ControlRight
+                | KeyCode::ShiftLeft
+                | KeyCode::ShiftRight
+                | KeyCode::AltLeft
+                | KeyCode::AltRight
+        )
+    }) {
+        game.key_eaten = true;
+        game.atalho_tecla(k);
+    }
+}
+
 pub(super) fn hotkeys(
     keys: Res<ButtonInput<KeyCode>>,
     buttons: Query<(Entity, &Hotkey, &Action)>,
     parents: Query<&ChildOf>,
-    modals: Query<(), With<screens::Modal>>,
+    modals: Modais,
     mut game: ResMut<Game>,
 ) {
     if std::mem::take(&mut game.key_eaten) {
         return;
     }
     let ctrl = keys.any_pressed([KeyCode::ControlLeft, KeyCode::ControlRight]);
-    if ctrl && keys.just_pressed(KeyCode::KeyK) && game.career.is_some() {
+    if ctrl && keys.just_pressed(crate::atalhos::tecla("buscar")) && game.career.is_some() {
         game.handle(Action::Search);
         return;
     }
@@ -330,10 +414,10 @@ pub(super) fn hotkeys(
     }
     // um atalho por quadro: a tela muda com a acao. C12: com uma camada
     // modal aberta, so os atalhos dela valem (e o "?", que abre a ajuda)
-    let modal = !modals.is_empty();
+    let topo = modal_do_topo(&modals);
     if let Some((.., a)) = buttons.iter().find(|(e, h, a)| {
         keys.just_pressed(h.0)
-            && (!modal || in_modal(*e, &parents, &modals) || matches!(a, Action::Help))
+            && (topo.is_none_or(|t| dentro_de(*e, t, &parents)) || matches!(a, Action::Help))
     }) {
         game.handle(a.clone());
     }
@@ -342,14 +426,23 @@ pub(super) fn hotkeys(
 /// Navegacao so pelo teclado (NFR-5): Tab e Shift+Tab (ou as setas para cima
 /// e para baixo) andam pelos botoes e linhas clicaveis em ordem de leitura,
 /// Enter aciona o do foco e Esc solta o foco. O foco ganha um contorno.
-// Com uma camada modal aberta o foco fica preso nela (C12).
-// ponytail: o foco nao rola a lista ate o item
+// Com uma camada modal aberta o foco fica preso na de cima (C12, 14B), e a
+// area que rola leva o item com o foco para dentro da vista (14B).
 // sistema do Bevy: cada parametro e um acesso declarado
 #[allow(clippy::too_many_arguments)]
 pub(super) fn focus_nav(
     mut commands: Commands,
     keys: Res<ButtonInput<KeyCode>>,
     mut game: ResMut<Game>,
+    mut areas: Query<
+        (
+            &mut ScrollPosition,
+            &ComputedNode,
+            &bevy::ui::UiGlobalTransform,
+        ),
+        (With<screens::Scrollable>, Without<Action>),
+    >,
+    side: Query<(), With<screens::SideScroll>>,
     nodes: Query<(
         Entity,
         &Action,
@@ -363,10 +456,18 @@ pub(super) fn focus_nav(
     outlined: Query<Entity, (With<Outline>, With<Action>)>,
     windows: Query<&Window, With<bevy::window::PrimaryWindow>>,
     parents: Query<&ChildOf>,
-    modals: Query<(), With<screens::Modal>>,
+    modals: Modais,
 ) {
-    if game.wizard.focus.is_some() {
+    if game.wizard.focus.is_some() || game.atalhos.captura.is_some() {
         return;
+    }
+    let topo = modal_do_topo(&modals);
+    // 14B: abrir ou fechar um dialogo solta o foco, que nao pula para um
+    // item qualquer da camada nova; o proximo Tab comeca pelo primeiro dela
+    let com_modal = topo.is_some();
+    if game.foco_modal != com_modal {
+        game.foco_modal = com_modal;
+        game.focus = None;
     }
     let Ok(win) = windows.single() else { return };
     let full = Vec2::new(win.physical_width() as f32, win.physical_height() as f32);
@@ -382,7 +483,7 @@ pub(super) fn focus_nav(
                 // fundos de dialogo ocupam a tela toda: nao sao alvo
                 && (s.x < full.x * 0.8 || s.y < full.y * 0.8)
         })
-        .filter(|(e, ..)| modals.is_empty() || in_modal(*e, &parents, &modals))
+        .filter(|(e, ..)| topo.is_none_or(|t| dentro_de(*e, t, &parents)))
         .map(|(e, a, n, t, ..)| {
             let top_left = t.translation - n.size() / 2.0;
             (
@@ -402,7 +503,8 @@ pub(super) fn focus_nav(
     let next = (tab && !shift) || keys.just_pressed(KeyCode::ArrowDown);
     let prev = (tab && shift) || keys.just_pressed(KeyCode::ArrowUp);
     let n = list.len();
-    if n > 0 && (next || prev) {
+    let andou = n > 0 && (next || prev);
+    if andou {
         game.focus = Some(match game.focus {
             None if next => 0,
             None => n - 1,
@@ -424,6 +526,44 @@ pub(super) fn focus_nav(
         }
     }
     let target = game.focus.and(focused.map(|f| f.2));
+    // 14B: a lista rola ate o item que ganhou o foco
+    if andou
+        && let Some(e) = target
+        && let Ok((_, _, n, t, ..)) = nodes.get(e)
+    {
+        let (topo_item, fim_item) = (
+            t.translation.y - n.size().y / 2.0,
+            t.translation.y + n.size().y / 2.0,
+        );
+        let mut cur = parents.get(e).ok().map(ChildOf::parent);
+        while let Some(x) = cur {
+            if let Ok((mut pos, an, at)) = areas.get_mut(x) {
+                let inv = an.inverse_scale_factor();
+                let (topo_area, fim_area) = (
+                    at.translation.y - an.size().y / 2.0,
+                    at.translation.y + an.size().y / 2.0,
+                );
+                // px fisicos da tela; a `ScrollPosition` e logica
+                let delta = if topo_item < topo_area {
+                    topo_item - topo_area
+                } else if fim_item > fim_area {
+                    (fim_item - fim_area).min(topo_item - topo_area)
+                } else {
+                    0.0
+                };
+                if delta != 0.0 {
+                    let max = (an.content_size().y - an.size().y).max(0.0) * inv;
+                    pos.y = (pos.y + delta * inv).clamp(0.0, max);
+                    // como na roda: so a area da tela volta pelo `game.scroll`
+                    if topo.is_none() && !side.contains(x) {
+                        game.scroll = pos.y;
+                    }
+                }
+                break;
+            }
+            cur = parents.get(x).ok().map(ChildOf::parent);
+        }
+    }
     for e in &outlined {
         if Some(e) != target {
             commands.entity(e).remove::<Outline>();

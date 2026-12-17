@@ -2570,3 +2570,8 @@ fn expulso_titular_vai_para_a_vaga_vazia_e_a_partida_segue_assim() {
         "a vaga não valeu na partida"
     );
 }
+
+// ---------------------------------------------------------------- frente 14B
+
+#[path = "jornadas_14b.rs"]
+mod b14;

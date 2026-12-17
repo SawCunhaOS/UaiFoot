@@ -227,6 +227,17 @@ pub(super) fn settings(p: P, g: &Game, f: &Fonts) {
                 );
             });
             settings_card(p, f, tr!("Jogo")).with_children(|p| {
+                // tela 83: os atalhos remapeaveis
+                setting(
+                    p,
+                    f,
+                    tr!("Atalhos do teclado"),
+                    tr!("troque a tecla de cada tela e ação"),
+                    |p| {
+                        let a = Action::Go(crate::Screen::Atalhos);
+                        ui::button(p, f, ui::Kind::Secondary, tr!("Trocar teclas"), a, None);
+                    },
+                );
                 setting(
                     p,
                     f,

@@ -15,6 +15,7 @@ mod acoes;
 mod ao_vivo;
 #[cfg(test)]
 mod assets_testes;
+mod atalhos;
 mod audio;
 mod career;
 #[cfg(test)]
@@ -106,6 +107,8 @@ pub enum Screen {
     ClubTrophies,
     /// Frente UP (tela 46): a sala de trofeus do tecnico em `Game::coach`.
     CoachTrophies,
+    /// Tela 83 (14B): Configurações › Atalhos do teclado.
+    Atalhos,
 }
 
 #[derive(Component, Clone, Debug)]
@@ -322,6 +325,8 @@ pub enum Action {
     Um(um::Acao),
     /// Frente FU3: colunas e filtros salvos, Estaduais e amistosos.
     Fu3(fu3::Acao),
+    /// Tela 83 (frente 14B): atalhos remapeáveis.
+    Atalho(atalhos::Acao),
 }
 
 /// Story 8.9: os filtros do feed (todos valem juntos) e a página.
@@ -859,6 +864,9 @@ pub struct Game {
     pub focus: Option<usize>,
     /// A tecla deste quadro ja foi usada pelo foco; os atalhos a ignoram.
     pub key_eaten: bool,
+    /// 14B: havia um dialogo aberto no quadro anterior; quando muda, o foco
+    /// do teclado e solto (nao pula para um item da outra camada).
+    pub foco_modal: bool,
     /// Aba aberta de Contratações e os filtros da busca.
     pub mkt_tab: u8,
     pub mkt: uaifoot_engine::views::BuscaFiltro,
@@ -882,6 +890,8 @@ pub struct Game {
     pub tabelas: career::Tabelas,
     /// Frente FU3: o estado das telas dela.
     pub fu3: fu3::Estado,
+    /// Tela 83 (14B): a captura da tecla nova e o conflito avisado.
+    pub atalhos: atalhos::Estado,
 }
 
 /// Frente J: o que a carreira fez na thread ([`Game::trabalho`]).
@@ -1026,7 +1036,8 @@ fn main() {
             Update,
             (
                 fit_ui,
-                type_text,
+                // a tecla da captura (tela 83) antes do foco e dos atalhos
+                (type_text, capturar_tecla).chain(),
                 focus_nav,
                 hotkeys,
                 wheel,
@@ -1040,7 +1051,7 @@ fn main() {
                 ui::button_states,
                 ui::row_hover,
                 ui::hand_cursor,
-                (ui::scrollbars, fixed_heads).chain(),
+                (ui::scrollbars, fixed_heads, sistemas::linhas_inteiras).chain(),
                 ui::show_tips,
                 animate,
                 quadros,

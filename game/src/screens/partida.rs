@@ -726,6 +726,9 @@ pub(super) fn live(p: P, g: &Game, f: &Fonts) {
         });
     });
     ao_vivo::alert_list(p, g, f);
+    if g.compact || g.phone {
+        ao_vivo::tabela_modal(p, g, c, f);
+    }
     if g.live.halftime {
         halftime(p, g, f, &m);
     }
@@ -863,7 +866,7 @@ fn goal_modal(p: P, g: &Game, c: &Career, f: &Fonts, m: &MatchLiveDto) {
                     ..default()
                 });
                 if ours {
-                    let t = Some((KeyCode::KeyT, "T"));
+                    let t = Some(crate::atalhos::par("substituir"));
                     button(
                         p,
                         f,
@@ -1041,11 +1044,13 @@ fn live_topbar(p: P, g: &Game, c: &Career, f: &Fonts, m: &MatchLiveDto) {
             let hint = |h: &'static str| if g.compact { "" } else { h };
             let space = Some((KeyCode::Space, hint(tr!("Espaço"))));
             button(p, f, kind, pause, Action::TogglePause, space);
-            let speeds = [
-                (1, "1×", KeyCode::Digit1, "1"),
-                (2, "2×", KeyCode::Digit2, "2"),
-                (4, "4×", KeyCode::Digit3, "3"),
-            ];
+            // tela 83: as teclas da velocidade vem dos atalhos em vigor
+            let vel = crate::atalhos::teclas("velocidade");
+            let speeds: Vec<_> = [(1, "1×"), (2, "2×"), (4, "4×")]
+                .into_iter()
+                .zip(vel)
+                .map(|((s, n), k)| (s, n, k, crate::atalhos::nome_estatico(k)))
+                .collect();
             if g.compact || g.phone {
                 // FU3 (tela 55b): no compacto e no celular as velocidades e o
                 // "Pular" ficam no menu "⋯"; as teclas S, 1, 2 e 3 seguem
@@ -1108,7 +1113,9 @@ fn mais(p: P, g: &Game, f: &Fonts) {
         .with_children(|p| {
             txt(p, &f.bold, 12.0, ui::MUTED(), tr!("VELOCIDADE"));
             p.spawn(row(6)).with_children(|p| {
-                for (s, name, h) in [(1, "1×", "1"), (2, "2×", "2"), (4, "4×", "3")] {
+                let vel = crate::atalhos::teclas("velocidade");
+                for ((s, name), k) in [(1, "1×"), (2, "2×"), (4, "4×")].into_iter().zip(vel) {
+                    let h = crate::atalhos::nome_estatico(k);
                     let kind = if g.live.speed == s {
                         Kind::ChipOn
                     } else {
@@ -1176,14 +1183,12 @@ fn live_controls(p: P, g: &Game, f: &Fonts, m: &MatchLiveDto) {
     })
     .with_children(|p| {
         txt(p, &f.bold, 11.0, ui::MUTED(), tr!("POSTURA:"));
-        let keys = [
-            KeyCode::KeyQ,
-            KeyCode::KeyW,
-            KeyCode::KeyE,
-            KeyCode::KeyR,
-            KeyCode::KeyY,
-        ];
-        let hints = ["Q", "W", "E", "R", "Y"];
+        // tela 83: as teclas da postura vem dos atalhos em vigor
+        let keys = crate::atalhos::teclas("postura");
+        let hints: Vec<&str> = keys
+            .iter()
+            .map(|k| crate::atalhos::nome_estatico(*k))
+            .collect();
         for (i, (posture, dto, name)) in postures().iter().enumerate() {
             let kind = if team.posture == *dto {
                 Kind::ChipOn
@@ -1245,11 +1250,12 @@ fn live_controls(p: P, g: &Game, f: &Fonts, m: &MatchLiveDto) {
                 Kind::Secondary,
                 &t,
                 Action::OpenSubs,
-                Some((KeyCode::KeyT, "T")),
+                Some(crate::atalhos::par("substituir")),
             );
         } else {
             let why = crate::ao_vivo::motivo_sem_troca(team).unwrap_or_default();
-            ui::button_off(p, f, Kind::Secondary, &t, Some("T"), &why, "");
+            let t_key = crate::atalhos::par("substituir").1;
+            ui::button_off(p, f, Kind::Secondary, &t, Some(t_key), &why, "");
         }
     });
 }
@@ -1364,44 +1370,63 @@ fn all_games(p: P, c: &Career, f: &Fonts, m: &MatchLiveDto) {
 }
 
 pub(super) fn live_table(p: P, c: &Career, f: &Fonts) {
-    let Some(t) = c.live_table().shown().flatten() else {
+    if c.live_table().shown().flatten().is_none() {
         return;
-    };
-    let me = c.my_club();
+    }
     sized_card(p, card_node()).with_children(|p| {
         p.spawn(spaced(8)).with_children(|p| {
             overline(p, f, tr!("Classificação ao vivo"));
             txt(p, &f.bold, 11.0, ui::ACCENT(), tr!("EM TEMPO REAL"));
         });
-        let head = [
-            ("#", 26.0),
-            ("Δ", 26.0),
-            (tr!("Clube"), 0.0),
-            ("P", 30.0),
-            (tr!("SG"), 36.0),
-        ];
-        table_head(p, f, &head);
-        for r in &t.agora {
-            let antes = t
-                .antes
-                .iter()
-                .find(|x| x.clube == r.clube)
-                .map_or(r.posicao, |x| x.posicao);
-            let delta = match antes.cmp(&r.posicao) {
-                std::cmp::Ordering::Greater => format!("+{}", antes - r.posicao),
-                std::cmp::Ordering::Less => format!("-{}", r.posicao - antes),
-                std::cmp::Ordering::Equal => "-".into(),
-            };
-            let cols = [
-                (r.posicao.to_string(), 26.0),
-                (delta, 26.0),
-                (r.nome.clone(), 0.0),
-                (r.pontos.to_string(), 30.0),
-                (format!("{:+}", r.saldo), 36.0),
-            ];
-            standing_row(p, f, Some(r.clube) == me, &cols, None);
-        }
+        live_table_rows(p, c, f, None);
     });
+}
+
+/// As linhas da classificacao ao vivo, com o titulo das colunas. `janela`:
+/// so essa quantidade de linhas em volta do clube do usuario (14B: a aba
+/// Classificacao do ao vivo compacto, que nao cabe a tabela inteira).
+pub(super) fn live_table_rows(p: P, c: &Career, f: &Fonts, janela: Option<usize>) {
+    let Some(t) = c.live_table().shown().flatten() else {
+        return;
+    };
+    let me = c.my_club();
+    let head = [
+        ("#", 26.0),
+        ("Δ", 26.0),
+        (tr!("Clube"), 0.0),
+        ("P", 30.0),
+        (tr!("SG"), 36.0),
+    ];
+    table_head(p, f, &head);
+    let n = janela.unwrap_or(t.agora.len());
+    // o usuario com um clube acima (o que ele persegue); no fim da tabela,
+    // as ultimas `n`
+    let meu = t
+        .agora
+        .iter()
+        .position(|r| Some(r.clube) == me)
+        .unwrap_or(0);
+    let inicio = meu.saturating_sub(1).min(t.agora.len().saturating_sub(n));
+    for r in t.agora.iter().skip(inicio).take(n) {
+        let antes = t
+            .antes
+            .iter()
+            .find(|x| x.clube == r.clube)
+            .map_or(r.posicao, |x| x.posicao);
+        let delta = match antes.cmp(&r.posicao) {
+            std::cmp::Ordering::Greater => format!("+{}", antes - r.posicao),
+            std::cmp::Ordering::Less => format!("-{}", r.posicao - antes),
+            std::cmp::Ordering::Equal => "-".into(),
+        };
+        let cols = [
+            (r.posicao.to_string(), 26.0),
+            (delta, 26.0),
+            (r.nome.clone(), 0.0),
+            (r.pontos.to_string(), 30.0),
+            (format!("{:+}", r.saldo), 36.0),
+        ];
+        standing_row(p, f, Some(r.clube) == me, &cols, None);
+    }
 }
 
 pub(super) fn overlay<'a>(p: &'a mut ChildSpawnerCommands<'_>) -> EntityCommands<'a> {
@@ -1484,7 +1509,7 @@ fn halftime(p: P, g: &Game, f: &Fonts, m: &MatchLiveDto) {
                     let s = &team.substitutions;
                     p.spawn(row(10)).with_children(|p| {
                         label(p, f, trf!("Substituições ({}/{})", s.used, s.max));
-                        let t = Some((KeyCode::KeyT, "T"));
+                        let t = Some(crate::atalhos::par("substituir"));
                         button(
                             p,
                             f,

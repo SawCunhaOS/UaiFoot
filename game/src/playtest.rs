@@ -38,6 +38,10 @@
 //! `X:<passo>` abre um estado da frente FU3: `colunas` (escolha de colunas),
 //! `estaduais` e `outras` (abas de Competições), `pais` (o 1o país das
 //! outras) e `mais` (o "⋯" do placar).
+//! `I:<semente>` cria a carreira e vai ao pre-jogo do 1o jogo de liga;
+//! `aba:<n>` abre a aba `n` do painel do ao vivo compacto e `tabela` a
+//! classificacao ao vivo inteira; `G:atalhos` abre a tela 83,
+//! `atalho:<id>` aperta o "Trocar" do atalho e `tecla:<K>` a tecla nova.
 
 use crate::career::Shown;
 use bevy::prelude::*;
@@ -490,6 +494,8 @@ fn run(
             match arg {
                 "premios" => game.handle(Action::Up(crate::up::Up::AbrirPremios(None))),
                 "rankings" => game.handle(Action::Go(S::Rankings)),
+                // tela 83 (14B)
+                "atalhos" => game.handle(Action::Go(S::Atalhos)),
                 "campeonato" => game.handle(Action::Go(S::Table)),
                 "salaclube" => {
                     if let Some(id) = clube {
@@ -566,6 +572,39 @@ fn run(
                 Err(e) => warn!("playtest: {e}"),
             }
         }
+        // `I:<semente>`: carreira nova pela semente (a 1a proposta) e avanco
+        // ate o pre-jogo do 1o jogo de liga (com classificacao ao vivo)
+        "I" => {
+            let seed = arg.parse().unwrap_or(7);
+            match crate::career::Career::new(seed, "Roteiro N") {
+                Ok(mut c) => {
+                    ate_jogo_de_liga(&mut c);
+                    game.career = Some(c);
+                    game.go(crate::Screen::PreMatch);
+                }
+                Err(e) => warn!("playtest: {e}"),
+            }
+        }
+        // `aba:<n>`: abre a aba `n` do painel do ao vivo compacto (0 lances,
+        // 1 jogos agora, 2 classificacao, 3 estatisticas)
+        "aba" => {
+            if let Ok(n) = arg.parse() {
+                game.handle(Action::Ao(crate::ao_vivo::Edit::Panel(n)));
+            }
+        }
+        // `atalho:<id>`: "Trocar" do atalho na tela 83; `tecla:<K>` aperta
+        // a tecla que a captura espera (14B)
+        "atalho" => {
+            if let Some(d) = crate::atalhos::def_de(arg) {
+                game.handle(Action::Atalho(crate::atalhos::Acao::Trocar(d.id)));
+            }
+        }
+        "tecla" => match key(arg) {
+            Some(k) => game.atalho_tecla(k),
+            None => warn!("playtest: tecla {arg} desconhecida"),
+        },
+        // `tabela`: abre ou fecha a classificacao ao vivo inteira (14B)
+        "tabela" => game.handle(Action::Ao(crate::ao_vivo::Edit::Tabela)),
         // `J`: joga a partida aberta minuto a minuto, sem esperar o relogio,
         // ate a disputa de penaltis (ou o fim): prelecao "Elogiar" no
         // intervalo, como a sonda `career::sonda_disputa`
@@ -734,4 +773,32 @@ pub(crate) fn jogar_ate(g: &mut Game, lance: &str) -> bool {
         }
     }
     false
+}
+
+/// Passo `I`: avanca a carreira ate o pre-jogo de um jogo de liga (sem
+/// mata-mata), simulando os de copa e respondendo as pendencias no padrao.
+fn ate_jogo_de_liga(c: &mut crate::career::Career) {
+    use crate::career::Stop;
+    for _ in 0..500 {
+        match c.advance_day() {
+            Ok(Stop::Offers) => {
+                let id = c.offers().offers[0].item_id;
+                let _ = c.accept_offer(id);
+            }
+            Ok(Stop::PreMatch) => {
+                let copa = c.live().shown().flatten().and_then(|m| m.knockout);
+                if copa.is_none() {
+                    return;
+                }
+                let _ = c.finish_match();
+            }
+            Ok(Stop::Blocked) => {
+                for i in c.blocking() {
+                    let _ = c.respond(i.item_id, 0);
+                }
+            }
+            Ok(Stop::SeasonEnd | Stop::Dismissal) | Err(_) => return,
+            Ok(_) => {}
+        }
+    }
 }
