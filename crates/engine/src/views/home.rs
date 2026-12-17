@@ -376,13 +376,25 @@ fn match_summary(state: &SimState, club: ClubId, id: MatchId) -> Option<NextMatc
     })
 }
 
-/// A posicao do jogo entre os do clube na fase, por `(data, id)`.
-fn rodada(world: &World, club: ClubId, fase: FaseId, data: Date, id: MatchId) -> Option<u16> {
+/// A posicao do jogo entre os do clube na fase, por `(data, id)`, so na
+/// temporada do jogo: as partidas das 2 temporadas anteriores seguem no mundo
+/// ate a compactacao e a mesma fase volta a cada ano (frente C1, item 21: a
+/// rodada nao voltava a 1 depois da virada).
+pub(crate) fn rodada(
+    world: &World,
+    club: ClubId,
+    fase: FaseId,
+    data: Date,
+    id: MatchId,
+) -> Option<u16> {
+    let def = &world.competicoes.get(fase.competicao).ok()?.def;
+    let temporada = uaifoot_core::competitions::temporada_em(def, data);
     let n = world
         .partidas
         .iter()
         .filter(|(i, f)| {
             f.fase == Some(fase)
+                && uaifoot_core::competitions::temporada_em(def, f.data) == temporada
                 && (f.mandante == club || f.visitante == club)
                 && (f.data, i.0) <= (data, id.0)
         })
@@ -753,6 +765,24 @@ fn feed_item(world: &World, e: &GameEvent) -> FeedItemDto {
                     .to_owned();
                 vec![nome_clube(world, clube), nome]
             }
+            // frente C1: o clube e a competicao
+            GameEventKind::CompeticaoEncerrada {
+                campeao: clube,
+                competicao,
+                ..
+            }
+            | GameEventKind::LiderGarantido {
+                clube,
+                fase: uaifoot_core::FaseId { competicao, .. },
+                ..
+            } => vec![
+                nome_clube(world, clube),
+                world
+                    .competicoes
+                    .get(competicao)
+                    .map(|c| c.def.nome.clone())
+                    .unwrap_or_default(),
+            ],
             GameEventKind::RecordeDeGoleada { clube, .. }
             | GameEventKind::RecordeDeInvencibilidade { clube, .. }
             | GameEventKind::ReuniaoDeAlerta { clube, .. }
@@ -960,6 +990,39 @@ pub fn day_digest_view(state: &SimState, data: Date) -> DayDigestView {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Frente C1, item 21: as partidas da mesma fase na temporada anterior
+    /// (o mundo as guarda ate a compactacao) nao contam na rodada.
+    #[test]
+    fn rodada_recomeca_na_temporada_nova() -> Result<(), Box<dyn std::error::Error>> {
+        let mut w = crate::tests::sample_game()?.sim_state().world.clone();
+        let (comp, _) = w.competicoes.iter().next().ok_or("sem competicao")?;
+        let fase = FaseId {
+            competicao: comp,
+            fase: 0,
+        };
+        let jogo = |data: Date| uaifoot_core::Fixture {
+            data,
+            mandante: ClubId(0),
+            visitante: ClubId(1),
+            tipo: uaifoot_core::TipoPartida::Liga,
+            regras: String::new(),
+            fase: Some(fase),
+            resultado: None,
+            notas: Vec::new(),
+        };
+        let base = w.partidas.iter().map(|(k, _)| k.0 + 1).max().unwrap_or(0);
+        let hoje = w.data;
+        // a 2a rodada desta temporada e, com id maior, um jogo um ano antes
+        w.partidas.insert(MatchId(base), jogo(hoje))?;
+        w.partidas
+            .insert(MatchId(base + 1), jogo(hoje.add_days(7)?))?;
+        w.partidas
+            .insert(MatchId(base + 2), jogo(hoje.add_days(-365)?))?;
+        let id = MatchId(base + 1);
+        assert_eq!(rodada(&w, ClubId(0), fase, hoje.add_days(7)?, id), Some(2));
+        Ok(())
+    }
 
     #[test]
     fn resumo_do_dia_traz_os_resultados_do_dia_e_nada_de_outro()
