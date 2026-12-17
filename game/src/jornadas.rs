@@ -79,6 +79,9 @@ fn render(g: &Game) -> World {
 impl Ui {
     fn new() -> Self {
         let mut g = Game::new();
+        // o caminho sincrono do dia e do save: da o mesmo estado que a
+        // thread (frente J, `dia_na_thread_da_o_mesmo_estado`)
+        g.em_thread = false;
         // os testes avancam sem o ritmo do modal (E8)
         g.prefs.ritmo = crate::career::Ritmo::Instantaneo;
         Self {
@@ -159,6 +162,7 @@ impl Ui {
     fn new_career(&mut self, seed: u64, name: &str) {
         assert_eq!(self.g.screen, Screen::Title);
         click!(self, Action::NewGame);
+        self.wait_job();
         self.fill_wizard(seed, name);
     }
 
@@ -1093,6 +1097,7 @@ fn importacao_real_pelos_botoes() {
     assert!(ui.g.toast.as_ref().is_some_and(|t| t.1.is_finite()));
     click!(ui, Action::Go(Screen::Title));
     click!(ui, Action::NewGame);
+    ui.wait_job();
     let i = ui.g.wizard.packs.len() - 1;
     click!(ui, Action::WizPack(x) if *x == i);
     ui.wait_job();
@@ -1852,6 +1857,7 @@ fn novo_jogo_paises_agrupados_e_tabela_de_clubes() {
     use uaifoot_engine::novo_jogo::PaisDoPack;
     let mut ui = Ui::new();
     click!(ui, Action::NewGame);
+    ui.wait_job();
     // dois países de mentira na Europa, ao lado dos do pack: a tela só lê a
     // lista, e o recorte volta ao pack antes de começar
     let reais = ui.g.wizard.paises.clone();
@@ -2014,4 +2020,77 @@ fn partidas_numa_consulta_e_clubes_paginados() {
         click!(ui, Action::EscolhaMais);
     }
     assert_eq!(linhas(&ui), todos);
+}
+
+// ------------------------------------------------- frente J: dia fora da thread
+
+impl Ui {
+    /// Espera a tarefa da carreira (dia, save) na thread, como o
+    /// `carreira_poll` faz a cada quadro.
+    fn wait_carreira(&mut self) {
+        while self.g.trabalho.is_some() {
+            std::thread::sleep(Duration::from_millis(5));
+            self.g.carreira_poll();
+        }
+    }
+}
+
+/// Frente J: o "+1 dia" e o avanco automatico pela thread terminam no mesmo
+/// estado do caminho sincrono; enquanto a carreira esta na thread, o que
+/// mexe nela (navegar, salvar, outro dia) e ignorado.
+#[test]
+fn dia_na_thread_da_o_mesmo_estado_e_bloqueia_o_resto() {
+    let carreira = |em_thread: bool| {
+        let mut ui = Ui::new();
+        ui.new_career(21, "Thread");
+        let ids = ui.wait_offers();
+        ui.sign(ids[0]);
+        ui.g.em_thread = em_thread;
+        ui
+    };
+    let (mut sinc, mut fio) = (carreira(false), carreira(true));
+    let hash = |ui: &Ui| ui.career().session.content_hash().expect("hash");
+    assert_eq!(hash(&sinc), hash(&fio));
+    for _ in 0..3 {
+        click!(sinc, Action::StepDay);
+        click!(fio, Action::StepDay);
+        assert!(fio.g.trabalho.is_some() && fio.g.career.is_none());
+        let tela = fio.g.screen;
+        for a in [
+            Action::Go(Screen::Squad),
+            Action::Save,
+            Action::StepDay,
+            Action::ToggleAdvance,
+        ] {
+            fio.g.handle(a);
+        }
+        assert_eq!(fio.g.screen, tela, "navegou com a carreira na thread");
+        assert!(!fio.g.auto, "ligou o avanco com a carreira na thread");
+        fio.wait_carreira();
+        assert_eq!(hash(&sinc), hash(&fio), "o dia na thread divergiu");
+        assert_eq!(sinc.g.screen, fio.g.screen);
+    }
+    // o "Salvar" tambem roda na thread e avisa quando volta (o save zera o
+    // contador do autosave: os dois salvam)
+    sinc.g.handle(Action::Save);
+    fio.g.handle(Action::Save);
+    assert!(fio.g.trabalho.is_some());
+    fio.wait_carreira();
+    let toast = fio.g.toast.clone().expect("sem aviso do save");
+    assert!(toast.1.is_finite(), "o save falhou: {}", toast.0);
+    // o avanco automatico, um dia por tarefa, ate a mesma parada
+    let parada = sinc.advance();
+    click!(fio, Action::ToggleAdvance);
+    for _ in 0..2000 {
+        if !fio.g.auto {
+            break;
+        }
+        crate::advance_frame(&mut fio.g, 0.0, Duration::from_secs(5));
+        fio.wait_carreira();
+    }
+    assert!(!fio.g.auto, "o avanco na thread nao parou");
+    // o modal parado: "Ir para o jogo" ou fechar, como no `advance`
+    fio.frame();
+    assert_eq!(fio.g.screen, parada);
+    assert_eq!(hash(&sinc), hash(&fio), "o avanco na thread divergiu");
 }

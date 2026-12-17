@@ -968,9 +968,12 @@ pub fn row_hover(mut q: Query<(Ref<Hovered>, &RowHover, &mut BackgroundColor)>) 
     }
 }
 
-/// Cursor de mao sobre o que e clicavel (D3); seta no resto e nos desabilitados.
+/// Cursor de mao sobre o que e clicavel (D3); seta no resto e nos
+/// desabilitados; espera enquanto o jogo trabalha numa thread ou avanca
+/// (frente J).
 pub fn hand_cursor(
     mut commands: Commands,
+    game: Res<crate::Game>,
     hovered: Query<&Hovered, (With<BtnStyle>, Without<Disabled>)>,
     windows: Query<(Entity, Option<&bevy::window::CursorIcon>), With<bevy::window::PrimaryWindow>>,
 ) {
@@ -978,7 +981,9 @@ pub fn hand_cursor(
     let Ok((win, now)) = windows.single() else {
         return;
     };
-    let want: CursorIcon = if hovered.iter().any(Hovered::get) {
+    let want: CursorIcon = if game.ocupado() || game.auto {
+        SystemCursorIcon::Progress.into()
+    } else if hovered.iter().any(Hovered::get) {
         SystemCursorIcon::Pointer.into()
     } else {
         SystemCursorIcon::Default.into()

@@ -103,3 +103,32 @@ fn arranjo_por_tamanho_de_janela() {
     // o piso: nada abaixo de 11 px
     assert!(celular.scale * ui::MIN_FONT >= 11.0 - 1e-3);
 }
+
+/// Frente J: fora do Ao vivo a janela economiza quadros (`desktop_app`) e so
+/// pede o proximo com algo andando (aqui, o avanco); no Ao vivo, continua.
+#[test]
+fn economia_de_quadros_fora_do_ao_vivo() {
+    use bevy::window::RequestRedraw;
+    use bevy::winit::{UpdateMode, WinitSettings};
+    let mut world = World::new();
+    world.insert_resource(WinitSettings::game());
+    world.init_resource::<Messages<RequestRedraw>>();
+    let mut g = Game::new();
+    g.dirty = false;
+    g.toast = None;
+    world.insert_resource(g);
+    let rodar = |world: &mut World| {
+        world.run_system_once(crate::quadros).expect("quadros roda");
+        let pedidos = world
+            .resource_mut::<Messages<RequestRedraw>>()
+            .drain()
+            .count();
+        (world.resource::<WinitSettings>().focused_mode, pedidos)
+    };
+    let economia = WinitSettings::desktop_app().focused_mode;
+    assert_eq!(rodar(&mut world), (economia, 0), "parado: sem quadro extra");
+    world.resource_mut::<Game>().auto = true;
+    assert_eq!(rodar(&mut world), (economia, 1), "avancando: pede quadros");
+    world.resource_mut::<Game>().screen = crate::Screen::Live;
+    assert_eq!(rodar(&mut world).0, UpdateMode::Continuous);
+}
