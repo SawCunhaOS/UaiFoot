@@ -276,7 +276,7 @@ pub(crate) fn recortar(mut pack: Pack, recorte: &Recorte) -> Result<Pack, PackEr
     };
     // (id, vagas que as ligas ativas enchem) de cada continental sem as
     // vagas todas
-    let sem_vagas: Vec<(String, usize)> = pack
+    let sem_vagas: Vec<(String, Confederation, usize, u16)> = pack
         .competicoes
         .values()
         .filter(|d| !saem.contains(d.serie_id()))
@@ -309,10 +309,15 @@ pub(crate) fn recortar(mut pack: Pack, recorte: &Recorte) -> Result<Pack, PackEr
                         *confederacao,
                         (*from_pos, *to_pos),
                     );
-                    (vagas < usize::from(*count)).then(|| (d.id.clone(), vagas))
+                    (vagas < usize::from(*count))
+                        .then(|| (d.id.clone(), *confederacao, vagas, *count))
                 })
         })
         .collect();
+    // frente LB: a confederacao com selecao que gera atletas (o pack
+    // importado so com o Brasil ativo) passa a gerar os clubes que faltam, em
+    // vez de encolher a copa: a Libertadores fica com 8 grupos de 4
+    let sem_vagas = gerar_os_que_faltam(&mut pack, sem_vagas, &ativo);
     // a que da para encolher fica, do tamanho que as ligas enchem (so o
     // Brasil ativo no pack completo: a Libertadores de 16 vira de 4); a que
     // nem a final enche sai
@@ -384,6 +389,76 @@ pub(crate) fn recortar(mut pack: Pack, recorte: &Recorte) -> Result<Pack, PackEr
         return Ok(pack);
     }
     renumerar(pack, &fora)
+}
+
+/// Frente LB: as continentais da Conmebol de `sem_vagas` com alguma vaga das
+/// ligas ativas, se a confederacao tem selecao com geracao, ganham os clubes
+/// gerados que faltam, como o `brasfoot --countries` faz no pack (a
+/// Libertadores e a Sul-Americana tem sempre 8 grupos de 4; as das outras
+/// confederacoes seguem encolhendo): cada copa tira os gerados de uma faixa propria
+/// (`from_rank`, na ordem do calendario), e as selecoes da confederacao fora
+/// dos `ativo`s (todas, se nenhuma) geram, da mais forte para a mais fraca em
+/// rodizio, o pior caso que o core pede (`from_rank - 1 + count`). Devolve as
+/// que sobram, sem selecao que gere, para encolher.
+fn gerar_os_que_faltam(
+    pack: &mut Pack,
+    sem_vagas: Vec<(String, Confederation, usize, u16)>,
+    ativo: &impl Fn(NationId) -> bool,
+) -> Vec<(String, usize)> {
+    let geram = |pack: &Pack, conf: Confederation| -> Vec<NationId> {
+        let mut todas: Vec<(NationId, bool, u8)> = pack
+            .selecoes
+            .iter()
+            .filter_map(|(n, s)| {
+                let g = s.geracao.as_ref().filter(|g| g.confederacao == conf)?;
+                Some((n, ativo(n), g.forca))
+            })
+            .collect();
+        if todas.iter().any(|&(_, a, _)| !a) {
+            todas.retain(|&(_, a, _)| !a);
+        }
+        todas.sort_by_key(|&(n, _, forca)| (std::cmp::Reverse(forca), n));
+        todas.into_iter().map(|(n, ..)| n).collect()
+    };
+    let ordem = |id: &str| pack.calendario.competicoes.iter().position(|c| c == id);
+    let mut sem_vagas = sem_vagas;
+    sem_vagas.sort_by_key(|(id, ..)| (ordem(id), id.clone()));
+    let mut sobram = Vec::new();
+    // confederacao -> (gerados ja distribuidos, pior caso pedido)
+    let mut demanda: BTreeMap<Confederation, (u16, u16)> = BTreeMap::new();
+    for (id, conf, vagas, count) in sem_vagas {
+        if conf != Confederation::Conmebol || vagas == 0 || geram(pack, conf).is_empty() {
+            sobram.push((id, vagas));
+            continue;
+        }
+        let falta = count.saturating_sub(u16::try_from(vagas).unwrap_or(count));
+        let (ja, pior) = demanda.entry(conf).or_default();
+        let from = *ja + 1;
+        if let Some(EntrySource::ConfederationQualifiers { from_rank, .. }) = pack
+            .competicoes
+            .get_mut(&id)
+            .and_then(|d| d.fases.first_mut())
+            .map(|f| f.entrada_mut())
+        {
+            *from_rank = from;
+        }
+        *ja += falta;
+        *pior = (*pior).max(from - 1 + count);
+    }
+    for (conf, (_, pior)) in demanda {
+        let nacoes = geram(pack, conf);
+        for k in 0..usize::from(pior) {
+            let Some(&n) = nacoes.get(k % nacoes.len().max(1)) else {
+                break;
+            };
+            if let Ok(s) = pack.selecoes.get_mut(n)
+                && let Some(g) = &mut s.geracao
+            {
+                g.clubes += 1;
+            }
+        }
+    }
+    sobram
 }
 
 /// Tira os clubes `fora`, com elencos e tecnicos, e numera o resto de novo na
