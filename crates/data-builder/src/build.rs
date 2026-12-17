@@ -449,7 +449,8 @@ fn calendario(competicoes: &[CompetitionDef], ids: &[String], ano: u16) -> Calen
 
 // --- blocos das definicoes ----------------------------------------------
 
-fn de(comp_id: &str, stage_idx: u8, from_rank: u16, to_rank: u16) -> EntrySource {
+/// As posicoes `from_rank..=to_rank` da fase `stage_idx` de `comp_id`.
+pub(crate) fn de(comp_id: &str, stage_idx: u8, from_rank: u16, to_rank: u16) -> EntrySource {
     EntrySource::FromOutcome {
         comp_id: comp_id.to_owned(),
         stage_idx,
@@ -477,7 +478,12 @@ fn ranking(count: u16) -> EntrySource {
     }
 }
 
-fn liga(entrada: EntrySource, turnos: Turnos, zonas: &[(u16, u16, &str, ZoneKind)]) -> LeagueDef {
+/// Fase de pontos com o desempate padrao do sample e as `zonas`.
+pub(crate) fn liga(
+    entrada: EntrySource,
+    turnos: Turnos,
+    zonas: &[(u16, u16, &str, ZoneKind)],
+) -> LeagueDef {
     use Tiebreaker::{
         DrawLot, FewestRedCards, FewestYellowCards, GoalDiff, GoalsFor, HeadToHead, Points, Wins,
     };
@@ -511,7 +517,8 @@ fn liga(entrada: EntrySource, turnos: Turnos, zonas: &[(u16, u16, &str, ZoneKind
     }
 }
 
-fn grupos(grupos: u16, liga: LeagueDef, pareamento: Pairing) -> StageDef {
+/// `grupos` grupos com a `liga` de cada um.
+pub(crate) fn grupos(grupos: u16, liga: LeagueDef, pareamento: Pairing) -> StageDef {
     StageDef::Groups(GroupsDef {
         liga,
         grupos,
@@ -521,7 +528,7 @@ fn grupos(grupos: u16, liga: LeagueDef, pareamento: Pairing) -> StageDef {
 }
 
 /// Chave com o melhor de campanha decidindo em casa.
-fn chave(entrada: EntrySource, jogos: LegMode) -> EliminationDef {
+pub(crate) fn chave(entrada: EntrySource, jogos: LegMode) -> EliminationDef {
     EliminationDef {
         entrada,
         jogos,
@@ -591,7 +598,12 @@ fn com_var(mut def: CompetitionDef) -> CompetitionDef {
 }
 
 /// O formato de `serie` que vale de `de_ano` a `ate`.
-fn formato(mut def: CompetitionDef, serie: &str, de_ano: u16, ate: Option<u16>) -> CompetitionDef {
+pub(crate) fn formato(
+    mut def: CompetitionDef,
+    serie: &str,
+    de_ano: u16,
+    ate: Option<u16>,
+) -> CompetitionDef {
     def.serie = (def.id != serie).then(|| serie.to_owned());
     def.valid_from = de_ano;
     def.valid_until = ate;
@@ -1521,7 +1533,7 @@ fn competicoes_de_selecoes(ano: u16) -> Vec<CompetitionDef> {
 /// As vigencias de uma serie de quatro em quatro anos desde `ano`: `(de, ate,
 /// joga)`, cada ano de disputa seguido de uma pausa que vai ate o ano anterior
 /// a proxima disputa; a pausa final nao tem fim.
-fn ciclo(ano: u16, disputas: &[u16]) -> Vec<(u16, Option<u16>, bool)> {
+pub(crate) fn ciclo(ano: u16, disputas: &[u16]) -> Vec<(u16, Option<u16>, bool)> {
     let mut vigencias = Vec::new();
     let mut cursor = ano;
     for &y in disputas.iter().filter(|&&y| y >= ano) {

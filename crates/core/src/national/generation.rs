@@ -136,7 +136,8 @@ fn demanda_estrangeira(world: &World) -> BTreeMap<Confederation, u16> {
 /// As `nations` com os clubes que faltam a cada confederacao para as vagas
 /// sorteadas das continentais (a fase de grupos pede mais do que o pack
 /// traz): um a um, da nacao mais forte para a mais fraca (empate, menor
-/// `NationId`), em rodizio.
+/// `NationId`), em rodizio. So nas confederacoes em que alguma nacao ja gera
+/// clubes.
 fn com_clubes_que_faltam(world: &World, nations: &[NationDef]) -> Vec<NationDef> {
     let mut defs = nations.to_vec();
     let confederacao = |n: NationId| world.selecoes.get(n).ok().and_then(|s| s.confederacao);
@@ -146,6 +147,12 @@ fn com_clubes_que_faltam(world: &World, nations: &[NationDef]) -> Vec<NationDef>
             .collect();
         da.sort_by_key(|&i| (std::cmp::Reverse(defs[i].forca), defs[i].nacao));
         let tem: u16 = da.iter().map(|&i| defs[i].clubes).sum();
+        // a confederacao sem clube gerado no pack (o importado, cujas
+        // continentais o recorte encolhe para as vagas das ligas) nao ganha
+        // clubes: seriam gerados e nunca jogariam
+        if tem == 0 {
+            continue;
+        }
         for k in 0..demanda.saturating_sub(tem) {
             let Some(&i) = da.get(usize::from(k) % da.len().max(1)) else {
                 break;

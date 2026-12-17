@@ -839,3 +839,109 @@ fn continentais_do_brasfoot_sao_jogadas() -> TestResult {
     }
     Ok(())
 }
+
+/// Nenhum clube (nem seleção) com dois jogos no mesmo dia.
+fn um_jogo_por_dia(s: &GameSession) -> TestResult {
+    let mut vistos = std::collections::BTreeSet::new();
+    for (_, f) in s.sim_state().world.partidas.iter() {
+        for c in [f.mandante, f.visitante] {
+            if !vistos.insert((f.data, c)) {
+                return Err(format!("{c:?} com dois jogos em {:?}", f.data).into());
+            }
+        }
+    }
+    Ok(())
+}
+
+/// O pack completo do Brasfoot (`UAIFOOT_PACK_REAL`) com só o Brasil ativo: a
+/// Copa do Nordeste, a Copa Verde e o Rio-São Paulo, montados dos estaduais,
+/// são jogados até o fim em 2026, e a virada os renova pelos estaduais.
+#[test]
+#[ignore = "pack real fora do repo"]
+fn regionais_do_brasfoot_sao_jogadas() -> TestResult {
+    let pack =
+        std::fs::read(std::env::var_os("UAIFOOT_PACK_REAL").ok_or("defina UAIFOOT_PACK_REAL")?)?;
+    let recorte = Recorte {
+        paises_ativos: vec![pais(&pack, "Brasil")?],
+        grupos_desligados: Vec::new(),
+    };
+    let mut s = jogo(&pack, &recorte)?;
+    ate(&mut s, 2026, 12, 20)?;
+    for id in ["copa-do-nordeste", "copa-verde", "rio-sao-paulo"] {
+        let (jogos, feitos) = jogados(&s, id)?;
+        assert!(
+            jogos > 0 && jogos == feitos,
+            "{id}: {jogos} jogos, {feitos} feitos"
+        );
+    }
+    um_jogo_por_dia(&s)?;
+    ate(&mut s, 2027, 1, 5)?;
+    let (_, participantes) = competicao(&s, "copa-do-nordeste")?;
+    assert_eq!(participantes.len(), 20);
+    Ok(())
+}
+
+/// As competicoes de selecoes de 2026 no pack completo do Brasfoot: as
+/// eliminatorias de cada confederacao, a Copa do Mundo e as Ligas das Nacoes.
+const SELECOES_2026: [&str; 9] = [
+    "eliminatorias-uefa-2026",
+    "eliminatorias-caf-2026",
+    "eliminatorias-conmebol-2026",
+    "eliminatorias-afc-2026",
+    "eliminatorias-concacaf-2026",
+    "eliminatorias-ofc-2026",
+    "copa-do-mundo-2026",
+    "liga-das-nacoes-2026",
+    "liga-das-nacoes-concacaf-2026",
+];
+
+/// Joga 2026 com os `paises` ativos e confere que as [`SELECOES_2026`] vão
+/// até o fim (a Copa com os 63 jogos de 32 seleções), sem clube nem seleção
+/// com dois jogos no mesmo dia. Devolve a sessao em 31/12/2026.
+fn selecoes_jogadas_em_2026(paises: &[&str]) -> Result<GameSession, Box<dyn Error>> {
+    let pack =
+        std::fs::read(std::env::var_os("UAIFOOT_PACK_REAL").ok_or("defina UAIFOOT_PACK_REAL")?)?;
+    let mut paises_ativos = Vec::new();
+    for nome in paises {
+        paises_ativos.push(pais(&pack, nome)?);
+    }
+    paises_ativos.sort();
+    let recorte = Recorte {
+        paises_ativos,
+        grupos_desligados: Vec::new(),
+    };
+    let mut s = jogo(&pack, &recorte)?;
+    ate(&mut s, 2026, 12, 31)?;
+    for id in SELECOES_2026 {
+        let (jogos, feitos) = jogados(&s, id)?;
+        assert!(
+            jogos > 0 && jogos == feitos,
+            "{id}: {jogos} jogos, {feitos} feitos"
+        );
+    }
+    assert_eq!(jogados(&s, "copa-do-mundo-2026")?, (63, 63));
+    um_jogo_por_dia(&s)?;
+    Ok(s)
+}
+
+/// Só o Brasil ativo: as seleções dos outros 223 países jogam com o elenco
+/// gerado no `new_game` (a geração do pack). A virada passa as séries para
+/// as edições de 2027: a Copa da África e a da Ásia, em janeiro e
+/// fevereiro, são jogadas até o fim.
+#[test]
+#[ignore = "pack real fora do repo"]
+fn selecoes_do_brasfoot_so_com_o_brasil() -> TestResult {
+    let mut s = selecoes_jogadas_em_2026(&["Brasil"])?;
+    ate(&mut s, 2027, 2, 20)?;
+    for id in ["copa-da-africa-2027", "copa-da-asia-2027"] {
+        assert_eq!(jogados(&s, id)?, (31, 31), "{id}");
+    }
+    um_jogo_por_dia(&s)
+}
+
+/// Brasil, Argentina, Inglaterra e Espanha ativos.
+#[test]
+#[ignore = "pack real fora do repo"]
+fn selecoes_do_brasfoot_com_quatro_paises() -> TestResult {
+    selecoes_jogadas_em_2026(&["Brasil", "Argentina", "Inglaterra", "Espanha"]).map(drop)
+}

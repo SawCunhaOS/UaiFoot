@@ -251,10 +251,14 @@ pub(crate) fn recortar(mut pack: Pack, recorte: &Recorte) -> Result<Pack, PackEr
             Some((c.id.as_str(), conf))
         })
         .collect();
+    // gera clubes a confederacao com uma selecao de `clubes` > 0 (a geracao
+    // so de atletas, do pack importado, nao conta)
     let gera = |conf: Confederation| {
-        pack.selecoes
-            .iter()
-            .any(|(_, s)| s.geracao.as_ref().is_some_and(|g| g.confederacao == conf))
+        pack.selecoes.iter().any(|(_, s)| {
+            s.geracao
+                .as_ref()
+                .is_some_and(|g| g.confederacao == conf && g.clubes > 0)
+        })
     };
     // (id, vagas que as ligas ativas enchem) de cada continental sem as
     // vagas todas
