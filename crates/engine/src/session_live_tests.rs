@@ -649,6 +649,11 @@ fn pre_match_view_is_a_deterministic_read_only_projection() -> TestResult {
         // media dos pontos-base arredondada: a um ponto da media dos arredondados
         assert!(u32::from(lado.average_strength).abs_diff(soma / 11) <= 1);
         assert!(lado.form.results.len() <= 5);
+        // item 14 da 4.3: o entrosamento do clube, o do core
+        let clube = ClubId(lado.club.id);
+        let world = &s.sim_state().world;
+        let esperado = uaifoot_core::gestao::entrosamento::valor(world, clube);
+        assert_eq!(lado.entrosamento, esperado);
         let datas: Vec<_> = lado.form.results.iter().map(|r| &r.date).collect();
         assert!(datas.windows(2).all(|d| d[0] >= d[1]));
     }
@@ -1367,6 +1372,13 @@ fn session_live_team_view_exposes_the_pending_injury() -> TestResult {
     assert_eq!(lesao.player_id, lesionado.0);
     assert_eq!(lesao.sacrifice_loss_percent, 40);
     assert!(!time.can_intervene && live.started);
+    // item 14 da 4.3: o entrosamento do time do usuario, o do core
+    let world = &s.sim_state().world;
+    let meu = crate::views::home::contrato_de_clube(world)
+        .ok_or("sem clube")?
+        .0;
+    let esperado = uaifoot_core::gestao::entrosamento::valor(world, meu);
+    assert_eq!(time.entrosamento, esperado);
     dto::apply_user_command_dto(
         &mut s,
         UserCommandDto::AoVivo {

@@ -834,6 +834,9 @@ pub struct PreMatchClubDto {
     pub form: ClubFormSummaryDto,
     /// No adversario, o provavel XI.
     pub lineup: Vec<PreMatchPlayerDto>,
+    /// Item 14 da 4.3: o entrosamento do clube antes do jogo, `0..=100`
+    /// (`50` neutro), o mesmo que pesa na forca em campo.
+    pub entrosamento: u8,
 }
 
 /// Um titular que impede o apito.
@@ -1231,6 +1234,9 @@ pub struct LiveTeamDto {
     /// responder e fora da disputa); vale mesmo com o penalti ou a lesao ja
     /// respondida esperando o proximo minuto, quando `can_intervene` e falso.
     pub can_queue: bool,
+    /// Item 14 da 4.3: o entrosamento do time do usuario, `0..=100` (`50`
+    /// neutro); so muda depois do jogo.
+    pub entrosamento: u8,
 }
 
 /// Por que o avanco parou depois de um passo (`None`: o dia fechou normalmente).
@@ -1584,6 +1590,9 @@ pub struct SquadView {
     /// Por setor, forca (maior primeiro) e id.
     pub professionals: Vec<SquadPlayerDto>,
     pub youth: Vec<SquadPlayerDto>,
+    /// Item 14 da 4.3: o entrosamento do clube, `0..=100` (`50` neutro);
+    /// `None` sem clube.
+    pub entrosamento: Option<u8>,
 }
 
 /// O grupo de atributos da ficha.

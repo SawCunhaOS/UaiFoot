@@ -292,6 +292,7 @@ fn projetar_clube(
         average_strength: percentual(u16::try_from(soma / n).unwrap_or(u16::MAX)),
         form: sequencia(world, id),
         lineup,
+        entrosamento: uaifoot_core::gestao::entrosamento::valor(world, id),
     })
 }
 
@@ -866,6 +867,7 @@ fn time_do_usuario(state: &SimState, dia: &DiaAberto) -> Result<Option<LiveTeamD
                 estado.fase,
                 MatchPhase::PenaltyShootout | MatchPhase::Encerrada
             ),
+        entrosamento: uaifoot_core::gestao::entrosamento::valor(world, time.clube),
     }))
 }
 
