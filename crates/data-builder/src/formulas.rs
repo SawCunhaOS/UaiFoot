@@ -205,6 +205,40 @@ fn mata_mata_desde(
     fases
 }
 
+/// A formula `f` com grupos iguais para `n` clubes: a divisao que recebeu a
+/// sobra do estado (decisao do usuario, 17/12/2026: 22 clubes no
+/// `estadual-rj-4`, de 4 grupos de 5) fica com o divisor de `n` mais perto
+/// dos grupos da formula, com ao menos 2 clubes por grupo (22: 2 grupos de
+/// 11), e os mesmos classificados no total; sem divisor, tabela unica.
+fn grupos_iguais(f: FormulaEstadual, n: u16, comp: &str, out: &mut Simplified) -> FormulaEstadual {
+    if f.grupos < 2 || n.is_multiple_of(f.grupos) {
+        return f;
+    }
+    let total = f.classificados * f.grupos;
+    let grupos = (2..=n / 2)
+        .filter(|&g| n.is_multiple_of(g))
+        .min_by_key(|&g| (g.abs_diff(f.grupos), g))
+        .unwrap_or(0);
+    note(
+        out,
+        comp,
+        format!(
+            "{n} clubes nao formam {} grupos iguais: {}",
+            f.grupos,
+            n.checked_div(grupos)
+                .map_or("tabela unica".to_owned(), |por| format!(
+                    "{grupos} grupos de {por}"
+                ))
+        ),
+    );
+    FormulaEstadual {
+        grupos,
+        // sem grupos, `total` na tabela unica
+        classificados: total.div_ceil(grupos.max(1)),
+        ..f
+    }
+}
+
 /// Divisao de estadual com `n` clubes (os que o estado tem para ela, ate os
 /// da formula). `formula` ja vem trocada pela [`formula_real`] quando ha.
 pub fn estadual(
@@ -253,6 +287,7 @@ pub fn estadual(
     } else {
         f
     };
+    let f = grupos_iguais(f, n, comp, out);
     let turnos = if f.returno {
         Turnos::TurnoEReturno
     } else {
