@@ -1008,6 +1008,38 @@ pub struct MatchEventDto {
     pub shootout_outcome: Option<ShootoutOutcomeDto>,
 }
 
+/// 4.3, item 4: qual jogo do confronto de mata-mata e este.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum KnockoutLegDto {
+    /// Jogo unico.
+    Single,
+    /// A ida de um confronto de dois jogos: o empate vale.
+    First,
+    /// A volta: o agregado decide.
+    Second,
+}
+
+/// 4.3, item 4: a partida do usuario e de mata-mata. A fase (oitavas,
+/// quartas...) sai de `rounds_total - round` na UI.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LiveKnockoutDto {
+    /// `1..`: a rodada da chave deste confronto.
+    pub round: u16,
+    /// Rodadas da chave ate a final: `round == rounds_total` e a final.
+    pub rounds_total: u16,
+    pub leg: KnockoutLegDto,
+    /// Na volta: o placar da ida, nos gols do mandante e do visitante desta
+    /// partida.
+    pub first_leg: Option<(u8, u8)>,
+    /// Na volta: o agregado de agora (ida mais o placar desta), mandante e
+    /// visitante desta partida.
+    pub aggregate: Option<(u8, u8)>,
+    /// Este jogo decide o confronto: empate no fim vai aos penaltis.
+    pub decisive: bool,
+}
+
 /// 4.3, item 5: uma cobranca da disputa de penaltis. A frase (batedor,
 /// goleiro, gol, defesa ou erro) e da UI.
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
@@ -1075,6 +1107,9 @@ pub struct MatchLiveDto {
     /// V2: os avisos que nao pausam (faixa sob o placar), do mais antigo ao
     /// mais novo.
     pub alerts: Vec<LiveAlertDto>,
+    /// 4.3, item 4: fase, ida ou volta e agregado; `None` fora do mata-mata.
+    #[serde(default)]
+    pub knockout: Option<LiveKnockoutDto>,
     /// 4.3, item 5: a disputa de penaltis, desde a entrada nela.
     #[serde(default)]
     pub shootout: Option<LiveShootoutDto>,

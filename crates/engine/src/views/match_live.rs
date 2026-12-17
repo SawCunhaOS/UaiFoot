@@ -16,14 +16,14 @@ use uaifoot_core::{
 };
 
 use crate::dto::{
-    ClubFormSummaryDto, FormOutcomeDto, FormResultDto, GridCellDto, HalfTimeDto, LineupIssueDto,
-    LiveAlertDto, LiveAlertKindDto, LiveIncidentDto, LiveInjuryDto, LiveLeftDto,
-    LiveMatchSummaryDto, LivePenaltyDto, LivePenaltyTakerDto, LivePlayerDto, LiveQueuedSubDto,
-    LiveSentOffDto, LiveShootoutDto, LiveShootoutKickDto, LiveSideDto, LiveSubstitutionsDto,
-    LiveSwapBlockDto, LiveTeamDto, MatchEventDto, MatchKitDto, MatchLiveDto, MatchPhaseDto,
-    MatchStatsDto, MatchTeamStatsDto, PreMatchClubDto, PreMatchDto, PreMatchPlayerDto,
-    ReorganizeKindDto, ReorganizeOptionDto, TacticsPlayerDto, TacticsSlotDto, TalkReactionDto,
-    VarCallDto, VarReviewDto, format_date,
+    ClubFormSummaryDto, FormOutcomeDto, FormResultDto, GridCellDto, HalfTimeDto, KnockoutLegDto,
+    LineupIssueDto, LiveAlertDto, LiveAlertKindDto, LiveIncidentDto, LiveInjuryDto,
+    LiveKnockoutDto, LiveLeftDto, LiveMatchSummaryDto, LivePenaltyDto, LivePenaltyTakerDto,
+    LivePlayerDto, LiveQueuedSubDto, LiveSentOffDto, LiveShootoutDto, LiveShootoutKickDto,
+    LiveSideDto, LiveSubstitutionsDto, LiveSwapBlockDto, LiveTeamDto, MatchEventDto, MatchKitDto,
+    MatchLiveDto, MatchPhaseDto, MatchStatsDto, MatchTeamStatsDto, PreMatchClubDto, PreMatchDto,
+    PreMatchPlayerDto, ReorganizeKindDto, ReorganizeOptionDto, TacticsPlayerDto, TacticsSlotDto,
+    TalkReactionDto, VarCallDto, VarReviewDto, format_date,
 };
 use crate::views::competitions::nome_clube;
 use crate::views::home::{club_dto, contrato_de_clube};
@@ -424,10 +424,51 @@ pub fn match_live_dto(session: Option<&GameSession>) -> Result<Option<MatchLiveD
         } else {
             Vec::new()
         },
+        knockout: mata_mata(world, dia),
         shootout: dia
             .do_usuario()
             .and_then(|estado| disputa(world, estado, lado)),
     }))
+}
+
+/// 4.3, item 4: a rodada da chave, ida ou volta e o agregado da partida do
+/// usuario; `None` fora de uma fase eliminatoria aberta.
+pub(crate) fn mata_mata(world: &World, dia: &DiaAberto) -> Option<LiveKnockoutDto> {
+    let partida = dia.partida;
+    let fase = world.partidas.get(partida).ok()?.fase?;
+    let chave = world.chaves.get(&fase)?;
+    let (rodada, confronto) = chave.rodadas.iter().enumerate().find_map(|(i, r)| {
+        let c = r
+            .iter()
+            .find(|c| c.ida == partida || c.volta == Some(partida))?;
+        Some((i, *c))
+    })?;
+    let leg = match confronto.volta {
+        None => KnockoutLegDto::Single,
+        Some(_) if confronto.ida == partida => KnockoutLegDto::First,
+        Some(_) => KnockoutLegDto::Second,
+    };
+    let placar = dia.do_usuario().map(|s| (s.times[0].gols, s.times[1].gols));
+    // na volta o mandante e o visitante da ida: o placar da ida se inverte
+    let ida = (leg == KnockoutLegDto::Second)
+        .then(|| world.partidas.get(confronto.ida).ok()?.resultado)
+        .flatten()
+        .map(|r| (r.gols_visitante, r.gols_mandante));
+    let aggregate = ida.map(|(casa, fora)| {
+        let (agora_casa, agora_fora) = placar.unwrap_or_default();
+        (
+            casa.saturating_add(agora_casa),
+            fora.saturating_add(agora_fora),
+        )
+    });
+    Some(LiveKnockoutDto {
+        round: u16::try_from(rodada + 1).unwrap_or(u16::MAX),
+        rounds_total: crate::views::competitions::rodadas_da_chave(chave.clubes.len()),
+        leg,
+        first_leg: ida,
+        aggregate,
+        decisive: confronto.decisivo() == partida,
+    })
 }
 
 /// 4.3, itens 5 e 6: a disputa de penaltis da partida do usuario, desde a
