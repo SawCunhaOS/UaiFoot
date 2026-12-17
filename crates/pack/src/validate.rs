@@ -66,7 +66,18 @@ pub struct Records {
 
 /// Le todos os arquivos (menos o manifesto) e valida o conjunto.
 pub fn validate(files: &Files) -> Result<Records, PackError> {
-    check(parse(files)?)
+    validate_entries(files.iter().map(|(p, c)| (p.as_str(), c.as_slice())))
+}
+
+/// [`validate`] de entradas emprestadas (as de [`crate::archive::entries`]).
+pub(crate) fn validate_entries<'a>(
+    files: impl IntoIterator<Item = (&'a str, &'a [u8])>,
+) -> Result<Records, PackError> {
+    let mut p = Parser::default();
+    for (path, bytes) in files {
+        p.entry(path, bytes)?;
+    }
+    check(p.finish()?)
 }
 
 /// Valida o conjunto ja lido por um [`Parser`].
@@ -97,14 +108,6 @@ pub(crate) fn check(records: Records) -> Result<Records, PackError> {
         check_squad(clube)?;
     }
     Ok(records)
-}
-
-fn parse(files: &Files) -> Result<Records, PackError> {
-    let mut p = Parser::default();
-    for (path, bytes) in files {
-        p.entry(path, bytes)?;
-    }
-    p.finish()
 }
 
 /// Le os arquivos do pack um por vez, em ordem de caminho, sem precisar de

@@ -363,6 +363,10 @@ pub struct Wizard {
     /// O que o assistente leu do pack (a previa da reputacao vem dele, sem
     /// ler o pack a cada redesenho).
     pub info: Option<uaifoot_engine::novo_jogo::PackDoAssistente>,
+    /// O pack de `pack`, ja validado e sem os PNGs (perf item I): o "Comecar"
+    /// o repassa ao motor em vez de ler e validar o `.uaipack` de novo (~5 s
+    /// com o pack full). Sai daqui ao criar o jogo; sem ele, le de novo.
+    pub validado: Option<uaifoot_engine::Pack>,
     pub nations: Vec<(NationId, String)>,
     /// Os packs instalados (story 15.4) e o escolhido.
     pub packs: Vec<String>,
@@ -391,21 +395,35 @@ pub struct Wizard {
 
 /// Frente E9b: o que a tarefa do assistente devolve (veja [`Game::wiz_start`]).
 pub enum WizFeito {
-    /// O pack de indice `.0` em `packs`, com o nome e o que o assistente le dele.
-    Pack(usize, String, uaifoot_engine::novo_jogo::PackDoAssistente),
+    /// O pack de indice `.0` em `packs`, com o nome, o que o assistente le
+    /// dele e o pack validado (em caixa: atravessa a thread).
+    Pack(
+        usize,
+        String,
+        uaifoot_engine::novo_jogo::PackDoAssistente,
+        Box<uaifoot_engine::Pack>,
+    ),
     /// A carreira nova (em caixa: o resultado atravessa a thread).
     Carreira(Box<Career>),
 }
 
-/// Le e valida o pack `name` por streaming (uma leitura so: ~2 s com os packs
-/// full) e tira dele o que o assistente mostra. Nao toca o assistente: roda
+/// Le e valida o pack `name` por streaming (uma leitura so: ~5 s com os packs
+/// full) e tira dele o que o assistente mostra; devolve tambem o pack
+/// validado, que o "Comecar" repassa ao motor. Nao toca o assistente: roda
 /// fora da thread da tela.
 fn ler_pack_do_assistente(
     name: &str,
-) -> Result<uaifoot_engine::novo_jogo::PackDoAssistente, String> {
+) -> Result<
+    (
+        uaifoot_engine::novo_jogo::PackDoAssistente,
+        Box<uaifoot_engine::Pack>,
+    ),
+    String,
+> {
     let pack = career::open_pack(name).map_err(|e| trf!("Pack recusado: {}", e))?;
-    uaifoot_engine::novo_jogo::pack_do_assistente_de(&pack)
-        .map_err(|e| trf!("Pack recusado: {}", e))
+    let info = uaifoot_engine::novo_jogo::pack_do_assistente_de(&pack)
+        .map_err(|e| trf!("Pack recusado: {}", e))?;
+    Ok((info, Box::new(pack)))
 }
 
 impl Wizard {
@@ -428,6 +446,7 @@ impl Wizard {
             livre: false,
             pack: None,
             info: None,
+            validado: None,
             nations: Vec::new(),
             packs: career::installed_packs(),
             pack_idx: 0,
@@ -454,9 +473,19 @@ impl Wizard {
             return Ok(());
         }
         let name = self.pack_name();
-        let info = ler_pack_do_assistente(&name)?;
-        self.apply_pack(name, info);
+        let (info, pack) = ler_pack_do_assistente(&name)?;
+        self.apply_pack(name, info, pack);
         Ok(())
+    }
+
+    /// O pack escolhido para criar o jogo: o validado ao escolher (sai do
+    /// assistente) ou, se ja foi usado, lido e validado de novo.
+    pub fn tomar_pack(
+        &mut self,
+    ) -> Option<impl FnOnce() -> Result<uaifoot_engine::Pack, String> + Send + 'static> {
+        let (name, _) = self.pack.clone()?;
+        let validado = self.validado.take();
+        Some(move || validado.map_or_else(|| career::open_pack(&name), Ok))
     }
 
     /// O nome do pack escolhido (vazio = o padrao).
@@ -465,7 +494,13 @@ impl Wizard {
     }
 
     /// Guarda o que [`ler_pack_do_assistente`] leu do pack `name`.
-    fn apply_pack(&mut self, name: String, info: uaifoot_engine::novo_jogo::PackDoAssistente) {
+    fn apply_pack(
+        &mut self,
+        name: String,
+        info: uaifoot_engine::novo_jogo::PackDoAssistente,
+        validado: Box<uaifoot_engine::Pack>,
+    ) {
+        self.validado = Some(*validado);
         let pack = (name, info.pack_id.clone());
         self.nations.clone_from(&info.nations);
         self.paises.clone_from(&info.countries);
@@ -985,9 +1020,9 @@ impl Game {
 
     fn wiz_done(&mut self, r: Result<WizFeito, String>) {
         match r {
-            Ok(WizFeito::Pack(i, name, info)) => {
+            Ok(WizFeito::Pack(i, name, info, pack)) => {
                 self.wizard.pack_idx = i;
-                self.wizard.apply_pack(name, info);
+                self.wizard.apply_pack(name, info, pack);
                 // o "Carregando…" sai assim que o pack chega
                 self.toast = None;
                 self.dirty = true;
@@ -998,6 +1033,7 @@ impl Game {
                 self.wizard.focus = None;
                 // o assistente seguinte (NewGame) le o pack de novo
                 self.wizard.pack = None;
+                self.wizard.validado = None;
                 self.toast = None;
                 // as propostas chegam com o primeiro dia; no livre,
                 // a escolha e no dia zero
@@ -1554,15 +1590,18 @@ impl Game {
                 self.go(Screen::NewGame);
             }
             Action::StartCareer => {
+                if self.wizard.job.is_some() {
+                    return;
+                }
+                let Some(pack) = self.wizard.tomar_pack() else {
+                    return;
+                };
                 let w = &self.wizard;
                 let seed = w
                     .seed
                     .trim()
                     .parse::<u64>()
                     .unwrap_or_else(|_| random_seed());
-                let Some((pack, _)) = w.pack.clone() else {
-                    return;
-                };
                 let opts = [
                     uaifoot_engine::OpcaoAjustavel::NivelCaos(w.caos),
                     uaifoot_engine::OpcaoAjustavel::AutosaveDias(w.autosave),
@@ -1570,8 +1609,7 @@ impl Game {
                 let (ficha, dificuldade, livre) = (w.ficha(), w.dificuldade, w.livre);
                 let recorte = w.recorte();
                 self.wiz_start(tr!("Criando o jogo…"), move || {
-                    let pack = career::open_pack(&pack)?;
-                    Career::new_with(pack, seed, ficha, dificuldade, livre, &opts, &recorte)
+                    Career::new_with(pack()?, seed, ficha, dificuldade, livre, &opts, &recorte)
                         .map(|c| WizFeito::Carreira(Box::new(c)))
                 });
             }
@@ -1599,7 +1637,8 @@ impl Game {
                 // ele for recusado, nada muda
                 let name = self.wizard.packs.get(i).cloned().unwrap_or_default();
                 self.wiz_start(tr!("Carregando o pack…"), move || {
-                    ler_pack_do_assistente(&name).map(|info| WizFeito::Pack(i, name, info))
+                    ler_pack_do_assistente(&name)
+                        .map(|(info, pack)| WizFeito::Pack(i, name, info, pack))
                 });
             }
             Action::WizLivre(v) => self.wizard.livre = v,

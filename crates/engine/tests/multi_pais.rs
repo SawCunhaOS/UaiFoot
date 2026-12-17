@@ -945,3 +945,40 @@ fn selecoes_do_brasfoot_so_com_o_brasil() -> TestResult {
 fn selecoes_do_brasfoot_com_quatro_paises() -> TestResult {
     selecoes_jogadas_em_2026(&["Brasil", "Argentina", "Inglaterra", "Espanha"]).map(drop)
 }
+
+/// Perf item I: o Novo jogo valida o pack uma vez. O `Pack` aberto lista os
+/// países e é repassado ao motor (`new_game_do_pack`): só uma validação
+/// existe no caminho, porque o `Pack` só sai dela. O jogo criado assim é o
+/// mesmo (hash de conteúdo do save) do caminho antigo, que validava os bytes
+/// de novo em `pack_countries` e em `new_game_recortado`.
+#[test]
+fn pack_validado_uma_vez_cria_o_mesmo_jogo() -> TestResult {
+    let bytes = pack_multi()?;
+    let primeiro = |p: Vec<uaifoot_engine::novo_jogo::PaisDoPack>| -> Result<Recorte, String> {
+        Ok(Recorte {
+            paises_ativos: vec![p.first().ok_or("sem paises")?.id],
+            grupos_desligados: Vec::new(),
+        })
+    };
+    let antigo = jogo(&bytes, &primeiro(pack_countries(&bytes)?)?)?;
+
+    let pack = uaifoot_engine::abrir_pack(&bytes[..])?;
+    let recorte = primeiro(uaifoot_engine::novo_jogo::pack_do_assistente_de(&pack)?.countries)?;
+    let fixas = FixedSaveOptions {
+        pack_id: String::new(),
+        seed: 7,
+        modo: ModoJogo::Carreira,
+        selecao_alvo: None,
+    };
+    let novo = uaifoot_engine::new_game_do_pack(
+        pack,
+        7,
+        fixas,
+        "padrao",
+        ficha(NationId(0)),
+        DifficultyPreset::Classico,
+        &recorte,
+    )?;
+    assert_eq!(novo.content_hash()?, antigo.content_hash()?);
+    Ok(())
+}
