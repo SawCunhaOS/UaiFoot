@@ -1487,9 +1487,9 @@ impl Game {
             }
             Action::StartMatch => {
                 self.live = LiveState::new(self.prefs.speed);
-                // 4.3, item 6: o campo abre parado no 0'; a bola so rola com
-                // o "Começar" (Espaço) do ao vivo
-                self.live.paused = true;
+                // FU3 (desvio da UA decidido em 17/12/2026): o "Apito
+                // inicial" ja solta a bola; um Espaco so do pre-jogo ao jogo
+                self.live.paused = false;
                 self.live.pitch = self
                     .career
                     .as_ref()

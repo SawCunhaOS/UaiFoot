@@ -146,6 +146,12 @@ pub struct Modal;
 #[derive(Component)]
 pub struct Scrollable;
 
+/// Uma faixa que rola para o lado (FU3: a postura do ao vivo no celular):
+/// dedo arrastado na horizontal, roda horizontal ou Shift+roda. A posicao vai
+/// para `Game::live.ext.postura_x` (a unica faixa assim por enquanto).
+#[derive(Component)]
+pub struct ScrollX;
+
 /// Uma area [`Scrollable`] que nao guarda a posicao em `Game::scroll` (a
 /// lista da barra lateral): so a area da tela volta onde estava.
 #[derive(Component)]

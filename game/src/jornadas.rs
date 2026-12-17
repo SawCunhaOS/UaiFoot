@@ -523,19 +523,16 @@ fn live_now(ui: &Ui) -> uaifoot_engine::dto::MatchLiveDto {
     ui.career().live().shown().flatten().expect("sem ao vivo")
 }
 
-/// 4.3, item 6: o ao vivo abre parado no 0' e a bola so rola com o
-/// "Começar" do placar.
+/// FU3 (desvio da UA decidido em 17/12/2026): o "Apito inicial" do
+/// pre-jogo ja solta a bola; o Espaco do placar so pausa.
 #[test]
 fn ua_partida_comeca_pelo_botao() {
     let mut ui = ate_o_ao_vivo(7, "UA1");
-    for _ in 0..5 {
-        ui.frame();
-    }
-    assert!(!live_now(&ui).started, "a bola rolou sem o Começar");
-    assert!(texts(&ui.g).iter().any(|t| t == "Começar"));
-    click!(ui, Action::TogglePause);
     ui.frame();
-    assert!(live_now(&ui).started);
+    assert!(live_now(&ui).started, "o apito inicial nao soltou a bola");
+    assert!(texts(&ui.g).iter().any(|t| t == "Pausar"));
+    click!(ui, Action::TogglePause);
+    assert!(ui.g.live.paused);
 }
 
 /// G3: a troca vai direto para a fila da gaveta, sem Confirmar, e o
@@ -543,7 +540,6 @@ fn ua_partida_comeca_pelo_botao() {
 #[test]
 fn ua_fila_de_troca_com_desfazer() {
     let mut ui = ate_o_ao_vivo(7, "UA2");
-    click!(ui, Action::TogglePause);
     ui.until(60, "bola rolando", |g| {
         g.career
             .as_ref()
@@ -573,7 +569,6 @@ fn ua_disputa_com_ordem_escolhida_e_cobrancas_uma_a_uma() {
     ui.g.career = Some(c);
     ui.g.go(Screen::PreMatch);
     click!(ui, Action::StartMatch);
-    click!(ui, Action::TogglePause);
     for _ in 0..400 {
         if ui.g.live.ext.shootout.is_some() || ui.g.screen != Screen::Live {
             break;
@@ -645,7 +640,6 @@ fn uj2_uma_semana_com_jogo_ao_vivo() {
     let me = ui.career().my_club().expect("sem clube");
     click!(ui, Action::StartMatch);
     assert_eq!(ui.g.screen, Screen::Live);
-    click!(ui, Action::TogglePause);
     let (mut talked, mut subbed) = (false, false);
     for _ in 0..400 {
         if ui.g.screen != Screen::Live {
@@ -1105,7 +1099,6 @@ fn regra_dos_dois_cliques() {
     // substituir: na partida ao vivo, "Fazer substituições" e a sugestao
     assert!(ui.ate_o_jogo());
     click!(ui, Action::StartMatch);
-    click!(ui, Action::TogglePause);
     // no 2o tempo, com o time cansado, o auxiliar sugere trocas
     for _ in 0..75 {
         if ui.g.live.halftime {
@@ -2316,3 +2309,8 @@ fn up_chave_do_mata_mata_na_ficha_e_no_campeonato() {
 
 #[path = "jornadas_um.rs"]
 mod um;
+
+// ---------------------------------------------------------------- frente FU3
+
+#[path = "jornadas_fu3.rs"]
+mod fu3;

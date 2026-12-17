@@ -69,6 +69,9 @@ pub enum Edit {
     ShootoutEnd,
     /// A aba do painel de baixo no compacto e no celular (telas 55 e 64).
     Panel(u8),
+    /// FU3: abre ou fecha o menu "⋯" do placar (velocidades e "Pular") no
+    /// compacto e no celular.
+    Mais,
 }
 
 /// Um aviso na faixa: a etiqueta da classe, a cor, o texto e, se houver, o
@@ -158,6 +161,13 @@ pub struct Estado {
     /// A aba do painel de baixo no compacto e no celular: 0 lances, 1 jogos
     /// agora, 2 classificacao, 3 estatisticas.
     pub panel: u8,
+    /// FU3: o menu "⋯" do placar aberto (compacto e celular).
+    pub mais: bool,
+    /// FU3: quanto a barra de postura do celular rolou para o lado (px
+    /// logicos); a tela e remontada a cada minuto e a posicao volta daqui.
+    pub postura_x: f32,
+    /// FU3 (tela 74b): o ultimo batedor movido com ▲▼, que fica em destaque.
+    pub movido: Option<u32>,
 }
 
 impl Estado {
@@ -576,6 +586,7 @@ pub fn act(g: &mut Game, e: Edit) {
             g.live.ext.panel = i;
             g.scroll = 0.0;
         }
+        Edit::Mais => g.live.ext.mais = !g.live.ext.mais,
         Edit::InjuryLater(player_id) => {
             let command = LiveCommandDto::SairSemReposicao { player_id };
             if live_cmd(g, command, tr!("Ele sai e o time fica com um a menos.")) {
@@ -662,6 +673,9 @@ fn shootout_move(g: &mut Game, id: u32, up: bool) {
     };
     ids.swap(i, j);
     let r = c.shootout_order(ids);
+    if r.is_ok() {
+        g.live.ext.movido = Some(id);
+    }
     g.done(r, tr!("Ordem dos batedores alterada."));
 }
 

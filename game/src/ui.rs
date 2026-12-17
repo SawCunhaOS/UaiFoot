@@ -396,6 +396,28 @@ pub fn button(
     e.with_children(|b| button_label(b, fonts, kind, ink, text, key.map(|k| k.1)));
 }
 
+/// Botao que so mostra a dica da tecla, sem registrar o atalho: para quando
+/// a mesma tecla ja vale em outro no da tela (FU3, menu "⋯" do placar).
+pub fn button_hint(
+    p: &mut ChildSpawnerCommands,
+    fonts: &Fonts,
+    kind: Kind,
+    text: &str,
+    action: Action,
+    hint: &str,
+) {
+    let (idle, hover, ink, border) = kind_colors(kind);
+    p.spawn((
+        button_node(kind),
+        BackgroundColor(idle),
+        BorderColor::all(border),
+        BtnStyle { idle, hover },
+        Hovered::default(),
+        action,
+    ))
+    .with_children(|b| button_label(b, fonts, kind, ink, text, Some(hint)));
+}
+
 /// O estado "desabilitado com motivo" (D3, prancha 40): o botao aparece a 40%,
 /// nao responde a clique nem a atalho, e mostra `why` numa dica ao passar o
 /// mouse ou ao receber o foco do teclado. `why` e o titulo da dica e
