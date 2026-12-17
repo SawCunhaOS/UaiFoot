@@ -60,9 +60,13 @@ const PALETA: [(&str, &str); 8] = [
     ("#b91c1c", "#0f172a"),
 ];
 /// Palavras que so dizem o tipo de clube: ficam fora da comparacao de nomes.
+///
+/// Frente SB: "atletico" (o "CA" por extenso: "Club Atlético Belgrano" contra
+/// "Belgrano de Córdoba") e as siglas e palavras de tipo da Itália ("US
+/// Catanzaro" contra "Unione Sportiva Catanzaro" e "Catanzaro Calcio").
 const GENERICAS: &str = "fc cf sc ec ac ca cr se cd ud sd rc afc club clube futebol football \
      futbol esporte esportes sport de do da dos das del la el e y and the of regatas \
-     associacao sociedade";
+     associacao sociedade atletico us ss ssc asd calcio unione sportiva";
 
 /// Texto da atribuicao gravado no pack (`licencas.txt`).
 pub const ATRIBUICAO: &str = "\
@@ -141,12 +145,25 @@ pub fn clubes_wikidata(bytes: &[u8]) -> Result<Vec<ClubeFonte>> {
 }
 
 /// As palavras que distinguem um nome de clube (sem acento, sem as genericas).
+///
+/// Frente SB: letras soltas seguidas viram uma sigla ("U.S." e "US" dao
+/// "us"), para a sigla com pontos cair nas genericas como a sem.
 pub fn palavras(nome: &str) -> BTreeSet<String> {
     let genericas: BTreeSet<&str> = GENERICAS.split_whitespace().collect();
-    slugify(nome, "", 200)
-        .split('-')
-        .filter(|p| !p.is_empty() && !genericas.contains(p))
-        .map(str::to_owned)
+    let slug = slugify(nome, "", 200);
+    let mut juntas: Vec<String> = Vec::new();
+    let mut sigla = false;
+    for p in slug.split('-').filter(|p| !p.is_empty()) {
+        let letra = p.len() == 1 && p.bytes().all(|b| b.is_ascii_alphabetic());
+        match juntas.last_mut() {
+            Some(u) if letra && sigla => u.push_str(p),
+            _ => juntas.push(p.to_owned()),
+        }
+        sigla = letra;
+    }
+    juntas
+        .into_iter()
+        .filter(|p| !genericas.contains(p.as_str()))
         .collect()
 }
 
@@ -1135,14 +1152,76 @@ mod tests {
 
     #[test]
     fn empate_desfaz_pela_liga_ou_nao_reconcilia() {
-        let c = base();
+        let mut c = base();
+        c.push(clube("Q6", &["Nacional Futebol Clube"], &["QA"]));
+        c.push(clube("Q7", &["Clube Nacional"], &["QB"]));
         let divs: [&[&str]; 2] = [&["QA"], &["QB"]];
-        // "Atlético" sozinho casa com o Mineiro (QA) e o Goianiense (QB)
-        assert_eq!(reconciliar("Atlético", &c, 1, &divs), Some(3));
+        // "Nacional" casa com o de QA e o de QB
+        assert_eq!(reconciliar("Nacional", &c, 1, &divs), Some(6));
         // fora das duas divisoes: fica o da divisao mais alta
-        assert_eq!(reconciliar("Atlético", &c, 5, &divs), Some(2));
-        assert_eq!(reconciliar("Atlético", &c, 0, &[&["QB"], &["QB"]]), Some(3));
+        assert_eq!(reconciliar("Nacional", &c, 5, &divs), Some(5));
+        assert_eq!(reconciliar("Nacional", &c, 0, &[&["QB"], &["QB"]]), Some(6));
         assert_eq!(reconciliar("Fluminense FC", &c, 0, &divs), None);
+    }
+
+    /// Frente SB: os 3 clubes do football.json que nao casavam no cache de
+    /// 17/12/2026, com as grafias do Wikidata.
+    #[test]
+    fn casa_belgrano_central_cordoba_e_catanzaro() {
+        let c = vec![
+            clube(
+                "Q1421829",
+                &[
+                    "Instituto Atlético Central Córdoba",
+                    "Instituto Atlético Central Córdoba",
+                    "Instituto de Córdoba",
+                ],
+                &["QA"],
+            ),
+            clube(
+                "Q2634936",
+                &[
+                    "Club Atlético Central Córdoba (Rosário)",
+                    "Central Córdoba de Rosario",
+                    "Club Atletico Central Cordoba",
+                ],
+                &["QB"],
+            ),
+            clube(
+                "Q5060684",
+                &[
+                    "Club Atlético Central Córdoba",
+                    "Central Córdoba de Santiago del Estero",
+                ],
+                &["QA"],
+            ),
+            clube("Q59962", &["Club Atlético Belgrano"], &["QA"]),
+            clube(
+                "Q501372",
+                &[
+                    "Unione Sportiva Catanzaro",
+                    "Unione Sportiva Catanzaro",
+                    "Catanzaro Calcio",
+                    "U.S. Catanzaro 1929",
+                ],
+                &["QA"],
+            ),
+        ];
+        let divs: [&[&str]; 2] = [&["QA"], &["QB"]];
+        assert_eq!(reconciliar("Belgrano de Córdoba", &c, 0, &divs), Some(3));
+        // o de Rosario empata no nome e perde pela liga
+        assert_eq!(reconciliar("Central Córdoba SdE", &c, 0, &divs), Some(2));
+        assert_eq!(reconciliar("US Catanzaro", &c, 0, &divs), Some(4));
+    }
+
+    /// A sigla com pontos e a sem dao a mesma palavra.
+    #[test]
+    fn sigla_com_pontos_vira_uma_palavra() {
+        assert_eq!(
+            palavras("U.S. Catanzaro 1929"),
+            palavras("US Catanzaro 1929")
+        );
+        assert_eq!(palavras("A.C. Monza"), palavras("Monza"));
     }
 
     /// Frente DP: o extinto de mesmo nome e liga perde para o que tem
