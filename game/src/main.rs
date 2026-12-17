@@ -993,12 +993,6 @@ impl Game {
     fn imported(&mut self, ok: Vec<String>, bad: Vec<String>) {
         match (ok.is_empty(), bad.is_empty()) {
             (true, true) => {
-                #[cfg(not(target_arch = "wasm32"))]
-                let msg = trf!(
-                    "Nada para importar. Coloque arquivos .uaifoot ou .uaipack em {}",
-                    career::exchange_dir().display()
-                );
-                #[cfg(target_arch = "wasm32")]
                 let msg = tr!("Nada para importar.").to_owned();
                 self.toast = Some((msg, TOAST_INFO_SECS));
             }

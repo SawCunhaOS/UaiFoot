@@ -1,7 +1,6 @@
 # pt-BR	en	es
 Técnico	Manager	Entrenador
 Pack recusado: {}	Pack rejected: {}	Pack rechazado: {}
-Nada para importar. Coloque arquivos .uaifoot ou .uaipack em {}	Nothing to import. Put .uaifoot or .uaipack files in {}	Nada para importar. Coloca archivos .uaifoot o .uaipack en {}
 Nada para importar.	Nothing to import.	Nada para importar.
 Importado(s): {}	Imported: {}	Importado(s): {}
 Importado(s): {}. Recusado(s): {}	Imported: {}. Rejected: {}	Importado(s): {}. Rechazado(s): {}
@@ -69,7 +68,6 @@ Postura alterada.	Stance changed.	Postura cambiada.
 Substituição feita.	Substitution made.	Sustitución hecha.
 Ele segue em campo, no sacrifício.	He stays on the pitch, playing through the pain.	Sigue en el campo, con sacrificio.
 O jogo continua, mas o autosave falhou: {}	The game goes on, but the autosave failed: {}	El juego sigue, pero el autoguardado falló: {}
-Importar lê os arquivos .uaifoot e .uaipack de {} (cada um é validado antes de entrar na lista). Exportar copia o save para a mesma pasta.	Import reads the .uaifoot and .uaipack files from {} (each one is validated before entering the list). Export copies the save to the same folder.	Importar lee los archivos .uaifoot y .uaipack de {} (cada uno se valida antes de entrar en la lista). Exportar copia la partida a la misma carpeta.
 este navegador	this browser	este navegador
 Importar abre o seletor de arquivos .uaifoot e .uaipack (cada um é validado antes de entrar na lista). Exportar baixa o save como arquivo.	Import opens the .uaifoot and .uaipack file picker (each one is validated before entering the list). Export downloads the save as a file.	Importar abre el selector de archivos .uaifoot y .uaipack (cada uno se valida antes de entrar en la lista). Exportar descarga la partida como archivo.
 Exportado para {}	Exported to {}	Exportado a {}

@@ -539,11 +539,11 @@ pub fn import_files(files: Vec<(String, Vec<u8>)>) -> (Vec<String>, Vec<String>)
 pub fn saves_help() -> (String, String) {
     (
         data_dir().display().to_string(),
-        trf!(
-            "Importar lê os arquivos .uaifoot e .uaipack de {} (cada um é validado antes de \
-             entrar na lista). Exportar copia o save para a mesma pasta.",
-            exchange_dir().display()
-        ),
+        tr!(
+            "Importar abre o seletor de arquivos .uaifoot e .uaipack (cada um é validado antes \
+             de entrar na lista). Exportar pergunta onde gravar o save."
+        )
+        .into(),
     )
 }
 
@@ -585,14 +585,59 @@ pub fn exchange_dir() -> std::path::PathBuf {
     data_dir().join("troca")
 }
 
-/// Copia o save para `troca/` sem mexer no original; diz para onde foi.
+/// O diálogo nativo (`rfd`) de onde gravar, aberto em `troca/`; `None` se o
+/// jogador cancelou. Nos testes não há janela: vai direto para `troca/`.
+#[cfg(all(not(test), not(target_arch = "wasm32")))]
+fn onde_exportar(name: &str) -> Option<std::path::PathBuf> {
+    let _ = std::fs::create_dir_all(exchange_dir());
+    rfd::FileDialog::new()
+        .set_title(tr!("Exportar save"))
+        .set_directory(exchange_dir())
+        .set_file_name(name)
+        .add_filter("UaiFoot", &["uaifoot"])
+        .save_file()
+}
+
+#[cfg(all(test, not(target_arch = "wasm32")))]
+fn onde_exportar(name: &str) -> Option<std::path::PathBuf> {
+    Some(exchange_dir().join(name))
+}
+
+/// O diálogo nativo de escolher arquivos para importar, aberto em `troca/`;
+/// `None` se o jogador cancelou. Nos testes, tudo o que está em `troca/`.
+#[cfg(all(not(test), not(target_arch = "wasm32")))]
+fn escolher_para_importar() -> Option<Vec<std::path::PathBuf>> {
+    let _ = std::fs::create_dir_all(exchange_dir());
+    rfd::FileDialog::new()
+        .set_title(tr!("Importar saves e packs"))
+        .set_directory(exchange_dir())
+        .add_filter("UaiFoot", &["uaifoot", "uaipack"])
+        .pick_files()
+}
+
+#[cfg(all(test, not(target_arch = "wasm32")))]
+fn escolher_para_importar() -> Option<Vec<std::path::PathBuf>> {
+    let troca = FileStorage::new(exchange_dir());
+    Some(
+        troca
+            .list()
+            .into_iter()
+            .map(|(n, _)| troca.dir().join(n))
+            .collect(),
+    )
+}
+
+/// Copia o save para onde o jogador escolher (diálogo nativo) sem mexer no
+/// original; diz para onde foi.
 #[cfg(not(target_arch = "wasm32"))]
 pub fn export_save(slot: &str) -> Res<String> {
     let name = save_name(slot);
     let bytes = store().read(&name, MAX_FILE_BYTES).map_err(err)?;
-    let troca = FileStorage::new(exchange_dir());
-    troca.write(&name, &bytes).map_err(err)?;
-    Ok(trf!("Exportado para {}", troca.dir().join(name).display()))
+    let Some(destino) = onde_exportar(&name) else {
+        return Ok(tr!("Exportação cancelada.").into());
+    };
+    std::fs::write(&destino, &bytes).map_err(err)?;
+    Ok(trf!("Exportado para {}", destino.display()))
 }
 
 /// Baixa o save como arquivo pelo navegador.
@@ -604,36 +649,53 @@ pub fn export_save(slot: &str) -> Res<String> {
     Ok(trf!("Baixando {}", name))
 }
 
-/// Importa cada `.uaifoot` de `troca/` e apaga os que entraram. `None` quando
-/// o resultado chega depois (no navegador, pelo seletor de arquivos).
+/// Importa os `.uaifoot` e `.uaipack` escolhidos no diálogo nativo; os
+/// arquivos de origem ficam onde estão. `None` quando o jogador cancela ou
+/// quando o resultado chega depois (no navegador, pelo seletor de arquivos).
 #[cfg(not(target_arch = "wasm32"))]
 pub fn import_saves() -> Res<Option<(Vec<String>, Vec<String>)>> {
-    let troca = FileStorage::new(exchange_dir());
-    std::fs::create_dir_all(troca.dir()).map_err(err)?;
+    let Some(arquivos) = escolher_para_importar() else {
+        return Ok(None);
+    };
     let (mut ok, mut bad) = (Vec::new(), Vec::new());
-    for (name, _) in troca.list() {
+    for caminho in arquivos {
+        let name = caminho
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_default();
         let (mut o, mut b) = if name.ends_with(".uaipack") {
             // o pack (171-367 MB nos do Brasfoot) e validado e copiado por
             // streaming, sem passar inteiro pela memoria
-            match install_pack_file(&troca.dir().join(&name)) {
+            match install_pack_file(&caminho) {
                 Ok(pack) => (vec![pack], Vec::new()),
                 Err(e) => (Vec::new(), vec![format!("{name}: {e}")]),
             }
         } else if name.ends_with(".uaifoot") {
-            match troca.read(&name, MAX_FILE_BYTES) {
+            match ler_limitado(&caminho, MAX_FILE_BYTES) {
                 Ok(bytes) => import_files(vec![(name.clone(), bytes)]),
                 Err(e) => (Vec::new(), vec![format!("{name}: {e}")]),
             }
         } else {
             continue;
         };
-        if !o.is_empty() {
-            let _ = troca.remove(&name);
-        }
         ok.append(&mut o);
         bad.append(&mut b);
     }
     Ok(Some((ok, bad)))
+}
+
+/// Lê o arquivo de fora sem passar de `max` bytes (o save de fora não é
+/// confiável).
+#[cfg(not(target_arch = "wasm32"))]
+fn ler_limitado(caminho: &std::path::Path, max: u64) -> Res<Vec<u8>> {
+    use std::io::Read;
+    let arquivo = std::fs::File::open(caminho).map_err(err)?;
+    let mut bytes = Vec::new();
+    arquivo.take(max + 1).read_to_end(&mut bytes).map_err(err)?;
+    if bytes.len() as u64 > max {
+        return Err(format!("arquivo grande demais (mais de {max} bytes)"));
+    }
+    Ok(bytes)
 }
 
 #[cfg(target_arch = "wasm32")]

@@ -2680,12 +2680,6 @@ fn wiz_world(p: P, g: &Game, f: &Fonts) {
             Action::ImportSaves,
             None,
         );
-        #[cfg(not(target_arch = "wasm32"))]
-        label(
-            p,
-            f,
-            trf!("lê de {}", crate::career::exchange_dir().display()),
-        );
     });
     // story 15.4: os exportados pelo editor de packs tambem servem
     if w.packs.len() > 1 {

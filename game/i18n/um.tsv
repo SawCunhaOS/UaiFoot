@@ -101,3 +101,7 @@ Vaga aberta	Open position	Vacante abierta
 Convite: o técnico atual sai	Invitation: the current coach leaves	Invitación: el técnico actual sale
 +{}% da média da divisão	+{}% vs division average	+{}% de la media de la división
 {}% da média da divisão	{}% vs division average	{}% de la media de la división
+Importar abre o seletor de arquivos .uaifoot e .uaipack (cada um é validado antes de entrar na lista). Exportar pergunta onde gravar o save.	Import opens the file picker for .uaifoot and .uaipack files (each one is checked before it joins the list). Export asks where to save the file.	Importar abre el selector de archivos .uaifoot y .uaipack (cada uno se valida antes de entrar en la lista). Exportar pregunta dónde guardar la partida.
+Exportar save	Export save	Exportar partida
+Importar saves e packs	Import saves and packs	Importar partidas y packs
+Exportação cancelada.	Export cancelled.	Exportación cancelada.
