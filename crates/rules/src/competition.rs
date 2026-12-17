@@ -525,6 +525,12 @@ pub struct GroupConstraint {
     /// Grupos por proximidade (regiao, UF, ranking) em vez de sorteio.
     #[serde(default)]
     pub regional: bool,
+    /// Grupos pela ordem da entrada, sem sorteio: o `k`-esimo clube vai ao
+    /// grupo `k mod grupos`, como potes (o Brasfoot em `f.s.j`, com a lista do
+    /// mais forte ao mais fraco). Tem precedencia sobre o teto por UF e o
+    /// `regional`.
+    #[serde(default)]
+    pub potes: bool,
 }
 
 /// Quem joga com quem numa fase de grupos.
@@ -554,6 +560,12 @@ pub struct GroupsDef {
     pub restricao: GroupConstraint,
     #[serde(default)]
     pub pareamento: Pairing,
+    /// A classificacao da fase para as entradas seguintes (`FromOutcome`) e a
+    /// renovacao segue a tabela geral, todos os clubes por campanha, e nao os
+    /// primeiros de cada grupo, depois os segundos. E a do Brasfoot no playoff
+    /// de acesso com grupos (`f.B.BQ`). As zonas continuam por grupo.
+    #[serde(default)]
+    pub classificacao_geral: bool,
 }
 
 impl GroupsDef {

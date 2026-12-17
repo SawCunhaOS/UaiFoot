@@ -89,46 +89,54 @@ pub fn season_end(p: P, g: &Game, f: &Fonts) {
     )
     .insert(BorderColor::all(ui::ACCENT()))
     .with_children(|p| {
-        p.spawn(super::col_node(6)).with_children(|p| {
-            let over = trf!("Temporada {} encerrada", ano).to_uppercase();
-            txt(p, &f.bold, 12.0, ui::ACCENT(), over);
-            let liga = campanhas.first();
-            let nome = c.home().club.map(|k| k.name).unwrap_or_default();
-            let (manchete, linha) = match liga {
-                Some(k) if k.campeao => (
-                    trf!("Campeão da {}!", k.nome),
-                    trf!("O {} levou a taça.", nome),
-                ),
-                Some(k) if subiu(k.competicao.0) => (
-                    tr!("Acesso!").to_owned(),
-                    trf!(
-                        "O {} terminou a {} em {} e subiu.",
-                        nome,
-                        k.nome,
-                        resultado(k).0
+        // frente S7 (desenho 29c): a taca grande ao lado da manchete do titulo
+        p.spawn(row(16)).with_children(|p| {
+            if let Some(k) = campanhas.first().filter(|k| k.campeao) {
+                let id = k.competicao.0;
+                let lado = if super::phone() { 64.0 } else { 96.0 };
+                ui::trophy(p, f, id, c.trophy_kind(id), lado);
+            }
+            p.spawn(super::col_node(6)).with_children(|p| {
+                let over = trf!("Temporada {} encerrada", ano).to_uppercase();
+                txt(p, &f.bold, 12.0, ui::ACCENT(), over);
+                let liga = campanhas.first();
+                let nome = c.home().club.map(|k| k.name).unwrap_or_default();
+                let (manchete, linha) = match liga {
+                    Some(k) if k.campeao => (
+                        trf!("Campeão da {}!", k.nome),
+                        trf!("O {} levou a taça.", nome),
                     ),
-                ),
-                Some(k) if caiu(k.competicao.0) => (
-                    tr!("Rebaixado").to_owned(),
-                    trf!(
-                        "O {} terminou a {} em {} e caiu.",
-                        nome,
-                        k.nome,
-                        resultado(k).0
+                    Some(k) if subiu(k.competicao.0) => (
+                        tr!("Acesso!").to_owned(),
+                        trf!(
+                            "O {} terminou a {} em {} e subiu.",
+                            nome,
+                            k.nome,
+                            resultado(k).0
+                        ),
                     ),
-                ),
-                Some(k) => (
-                    trf!("{} na {}", resultado(k).0, k.nome),
-                    trf!("O {} terminou a {} em {}.", nome, k.nome, resultado(k).0),
-                ),
-                None => (
-                    tr!("Temporada encerrada").to_owned(),
-                    tr!("Sem campanha de clube nesta temporada.").to_owned(),
-                ),
-            };
-            let tam = if super::phone() { 22.0 } else { 30.0 };
-            txt(p, &f.display, tam, ui::TEXT(), manchete);
-            body(p, f, linha);
+                    Some(k) if caiu(k.competicao.0) => (
+                        tr!("Rebaixado").to_owned(),
+                        trf!(
+                            "O {} terminou a {} em {} e caiu.",
+                            nome,
+                            k.nome,
+                            resultado(k).0
+                        ),
+                    ),
+                    Some(k) => (
+                        trf!("{} na {}", resultado(k).0, k.nome),
+                        trf!("O {} terminou a {} em {}.", nome, k.nome, resultado(k).0),
+                    ),
+                    None => (
+                        tr!("Temporada encerrada").to_owned(),
+                        tr!("Sem campanha de clube nesta temporada.").to_owned(),
+                    ),
+                };
+                let tam = if super::phone() { 22.0 } else { 30.0 };
+                txt(p, &f.display, tam, ui::TEXT(), manchete);
+                body(p, f, linha);
+            });
         });
         p.spawn(Node {
             flex_wrap: FlexWrap::Wrap,

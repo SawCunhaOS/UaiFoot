@@ -29,8 +29,8 @@ use crate::competitions::{
 use crate::competitions::{push_zona, zona};
 use crate::fallback_png::{generate_jersey_png, generate_shield_png};
 use crate::formulas::{
-    MIN_ESTADUAL, Peca, clubes_do_estadual, estadual, formula_real, national, nome_estadual,
-    renovacoes,
+    MIN_ESTADUAL, PAULISTA_GRUPOS, Peca, clubes_do_estadual, estadual, formula_real, intercalar,
+    national, nome_estadual, renovacoes,
 };
 use crate::nomes;
 use crate::paises::nome_do_pais;
@@ -825,9 +825,30 @@ pub fn convert_to_pack(
     let mut estaduais_d1: BTreeMap<String, Vec<String>> = BTreeMap::new();
     if let Some(bra) = bra_id {
         for (&sid, st) in &dataset.states {
-            let idxs: Vec<usize> = (0..selected_teams.len())
+            let mut idxs: Vec<usize> = (0..selected_teams.len())
                 .filter(|&i| selected_teams[i].pais == bra && selected_teams[i].estado == sid)
                 .collect();
+            // Brasfoot (`best.w.z`): com os 16 clubes dos grupos padrao no
+            // estado, a 1a divisao do Paulista e deles (frente S7)
+            let padrao: Option<Vec<usize>> = st
+                .uf
+                .eq_ignore_ascii_case("SP")
+                .then(|| {
+                    PAULISTA_GRUPOS
+                        .iter()
+                        .map(|r| {
+                            idxs.iter()
+                                .copied()
+                                .find(|&i| selected_teams[i].file_ref == *r)
+                        })
+                        .collect()
+                })
+                .flatten();
+            if let Some(p) = &padrao {
+                // os 16 primeiro, cada parte na ordem de forca
+                idxs.sort_by_key(|i| !p.contains(i));
+            }
+            let mut d1_por_forca: Option<Vec<String>> = None;
             let uf = st.uf.to_lowercase();
             let mut cursor = 0;
             let mut divs = Vec::new();
@@ -884,6 +905,16 @@ pub fn convert_to_pack(
                 cursor += take;
                 let n = u16::try_from(take).unwrap_or(0);
                 let divisao = estadual(&comp_id, n, div.formula, div, &mut simplified);
+                // os grupos padrao: os participantes na ordem que os `potes`
+                // do estadual transformam nos grupos A a D do Brasfoot
+                let participantes = match &padrao {
+                    Some(p) if d == 1 && div.formula == 7 && take == p.len() => {
+                        d1_por_forca = Some(participantes);
+                        let blocos: Vec<String> = p.iter().map(|&i| club_ids[i].clone()).collect();
+                        intercalar(&blocos, 4)
+                    }
+                    _ => participantes,
+                };
                 divs.push((comp_id, d, participantes, divisao));
             }
             // Decisao do usuario (17/12/2026): entre divisoes do estadual
@@ -963,7 +994,13 @@ pub fn convert_to_pack(
                 let mut comp = definicao(&comp_id, nome, base_year, participantes, divisao.fases);
                 if d == 1 {
                     comp.estado = Some(st.uf.clone());
-                    estaduais_d1.insert(st.uf.clone(), comp.participantes.clone());
+                    // as regionais pegam os mais fortes: a ordem de forca
+                    estaduais_d1.insert(
+                        st.uf.clone(),
+                        d1_por_forca
+                            .take()
+                            .unwrap_or_else(|| comp.participantes.clone()),
+                    );
                 } else {
                     // Sem `estado` (as buscas de "o estadual da UF" pegam a
                     // 1a divisao), a divisao inferior caia no `divisao_padrao`

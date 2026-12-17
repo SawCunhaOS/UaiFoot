@@ -2326,6 +2326,7 @@ mod career_views {
                 liga: make_league(),
                 restricao: GroupConstraint::default(),
                 pareamento: Pairing::default(),
+                classificacao_geral: false,
             })],
             ..st.world.competicoes.get(comp_groups)?.def.clone()
         };

@@ -92,7 +92,7 @@ A tradução fica em `crates/data-builder/src/competitions.rs`. A semântica exa
 | `classificaPeloGeral` | Nota: a classificação é por grupo |
 | `rebaixadosDireto`, `nRebaixados`, `rebaixadoPeloGrupo` | Zonas de rebaixamento e acesso e a `renovacao` entre divisões (quem cai, quem fica, quem sobe); se as contas não fecham, sem troca, com nota |
 | `playoffRebaixamento`, `duasVoltasplayoffReb` | Nota: não suportado |
-| `vagasSobemPeloMataMata`, `duasVoltasMataMataSobe` | Nota: não suportado |
+| `vagasSobemPeloMataMata`, `duasVoltasMataMataSobe` | Playoff de acesso (frente FC); com grupos, pela tabela geral (frente S7) |
 | `doisTurnos` | Nota: campeão por turno não existe; a tabela é única |
 | `valido`, `versaoArquivo` | Metadados do editor do Brasfoot: ignorados |
 
@@ -128,11 +128,15 @@ Um patch é uma pasta com `patch.ron` e, se precisar, `arquivos/`:
     remover: ["assets/escudos/x.png"],
     transferencias: [(jogador: "bf101", para: "bra2")],
     elencos_completos: ["bra3"],               // clubes cuja fonte traz o elenco inteiro
+    completar_cotas: true,                     // opcional: fecha as cotas com atletas gerados
 )
 ```
 
 Regras:
 - `arquivos/<caminho>` entra no pack no mesmo caminho. Um `clubes/<id>.json` de clube existente é mesclado campo a campo. Sem `elencos_completos`, os jogadores da fonte são atualizados ou acrescentados e os outros ficam: a fonte parcial não conta como saída. O atleta que chega sai do clube de origem;
+- o atleta transferido pode estar no profissional ou nos juniores (o junior sobe ao profissional);
+- com `elencos_completos`, quem não veio na fonte sai do pack, e o `report.json` lista os ids (`jogadores_removidos`);
+- uma saída que deixa o clube abaixo das cotas (3 goleiros, 7 juniores...) recusa o patch, com a dica; com `completar_cotas: true`, o elenco ganha atletas gerados como os do `import-csv --completar-cotas`, contados em `jogadores_gerados`. A opção fica no `patch.ron` para o mesmo patch dar sempre o mesmo pack;
 - uma base com outro `pack_id` ou SHA-256 é recusada;
 - com `--patch a --patch b`, cada patch confere a saída do anterior, e o resultado é o mesmo de aplicar um de cada vez;
 - `report.json` (ou `--report`) traz, por patch, a base e o resultado (`pack_id` e SHA-256), as contagens, os excluídos, os padrões (por exemplo, o elenco anterior mantido), as limitações e a origem de cada campo alterado;
@@ -169,6 +173,65 @@ O `jogadores.csv` é a fonte completa dos elencos: uma linha apagada é um atlet
 | I9: 224 países e 8.396 clubes | Confirmado na base da comunidade desta máquina. A base original tem só `BRA.cfg` e `ESP.cfg` | execução real acima |
 | I10: escudos e camisas de reserva | Validado: sem PNG, gera escudo e camisa padrão | `importa_valida_e_aplica_patch` |
 | 17.2: novo `pack_id`, base intacta, saída determinística | Validado no patch feito à mão do teste | idem |
-| 17.2: `data-builder patch`, hash da base, cadeia e `report.json` | Validado | `patch_pelo_data_builder` |
+| 17.2: `data-builder patch`, hash da base, cadeia e `report.json` | Validado, também na base real (frente S7) | `patch_pelo_data_builder`, `patch_completa_cotas_e_transfere_junior` |
 | 17.2: `export-csv`, `import-csv` e `uaifoot pack unpack` | Validado, com o preenchimento opcional de cotas (`--completar-cotas`) | `csv_ida_e_volta`; `unpack_and_build_round_trip` (`crates/cli/tests/pack_cli.rs`): unpack e `pack build` dão os mesmos bytes |
 | 17.2: aplicar patch pelo editor de packs | **Falta**. Só existe o caminho pelo `data-builder` | — |
+
+## Patch na base real (frente S7, 17/12/2026)
+
+Base: `brasfoot-bra` importado de `~/Downloads/Brasfoot/AP` (890 clubes, 29.382 atletas, 302 competições). Os packs de teste ficam fora do repositório, na pasta de rascunho da sessão; os de `~/Downloads/Brasfoot/uaipacks/` não foram trocados.
+
+| Teste | Resultado |
+|---|---|
+| `p1`: 6 transferências (uma de juniores, uma de atleta inexistente, uma para clube inexistente), fonte parcial do Palmeiras (técnico, um atleta atualizado e um novo), remoção de 2 caminhos (um inexistente), nome e data novos | 4 transferências, 3 excluídos com o motivo, 3 padrões, 8 origens no `report.json`; o pack passa no `pack validate` e joga 2 temporadas no `uaifoot sim` |
+| `p2` sobre a saída do `p1`: `elencos_completos` do Vasco (sai um atleta, chega um do Botafogo-SP) e uma transferência | o atleta que chega sai do clube de origem; o que não veio na fonte sai do pack e aparece em `padroes` |
+| `--patch p1 --patch p2` contra `p1` e depois `p2` | os mesmos bytes (SHA-256 igual) |
+| `p2` sobre a base original | recusado: "base recusada" com os dois `pack_id` e SHA-256 |
+| 300 transferências de uma vez | cerca de 5 s em release, com 255 atletas gerados para as cotas |
+
+Ajustes no `data-builder patch`, com teste em `patch_completa_cotas_e_transfere_junior`:
+- **cotas:** a saída de um dos 3 goleiros do Flamengo recusava o patch inteiro ("GOL: 2 de 3"). Agora a mensagem sugere `completar_cotas: true`, e com ele o elenco ganha atletas gerados, contados em `jogadores_gerados`;
+- **juniores:** a transferência só procurava no profissional; o junior era excluído como "não está em outro clube";
+- **fonte completa:** quem saía do pack por não estar em `elencos_completos` não aparecia no relatório.
+
+Limites que ficam:
+- os atletas sem `tid` único e os gerados (95% dos ids do `brasfoot-bra`) têm id da sequência da importação (`j<n>`). Um patch vale só para a base do hash dele; reimportar outra base (ou outra lista de países) muda os ids;
+- a data nova precisa vir antes do início da primeira competição (o validador recusa `2026-02-01` porque a Supercopa começa em 25/01).
+
+## Estaduais e playoff (frente S7)
+
+- **Grupos:** o Brasfoot não sorteia; os grupos saem por potes, pela força (`f.s.j`), e o Paulista usa os grupos padrão (`best.aq.sO`). Na base real, os 16 clubes estão em SP, e o `estadual-sp` sai com os grupos A (Corinthians, Santo André, Inter de Limeira, Botafogo-SP), B (São Paulo, Ferroviária, Ponte Preta, São Bento), C (Bragantino, Palmeiras, Ituano, Novorizontino) e D (Mirassol, Santos, Guarani, São Caetano). O Mineiro sai por potes. Veja `Docs/brasfoot-formulas.md`.
+- **Playoff de acesso com grupos:** a tabela geral, em `esp-div-3`, `esp-div-4` e `ing-div-4` (nota no resumo da importação).
+- **Packs e simulação:** `brasfoot-bra` e `brasfoot-full` regenerados passam no `pack validate`; o `brasfoot-bra` e o `brasfoot-bra` com o `p1` jogam 2 temporadas no `uaifoot sim` sem erro (cerca de 17 s em release).
+
+## Brasfoot Mega Patch (análise estática, 17/12/2026)
+
+Pacote `~/Downloads/Brasfoot/Brasfoot-Mega-Patch-2026.6.40-linux-x64/`. **Não foi executado.** A análise usou só `file`, `strings`, `readelf` e a leitura dos arquivos de texto. Os dados que ele traz são de terceiros e ficam só no uso local.
+
+**Conteúdo:** `LEIA-ME.txt`, `abrir.sh` (só `cd` na pasta e `exec ./brasfoot-mega-patch "$@"`), `build-info.json` e o binário `brasfoot-mega-patch` (5,9 MB, SHA-256 `5582a841…0f1`).
+
+**O binário:** ELF x86-64 estático e sem símbolos de depuração. É Go 1.23.12, módulo `brassfoot-homologacao` (devel), `CGO_ENABLED=0`, só com a biblioteca padrão do Go. O `build-info.json` diz "atualizador (hub) 1.4.6, patch 2026.6.40, 2.799 arquivos", `compatibility: not-verified` e `tests: not-run-at-owner-request`: o próprio mantenedor declara que não rodou os testes.
+
+**O que faz:** é um atualizador, e não o patch em si. A cada uso:
+1. baixa o `release.json` e o `.zip` do pacote do GitHub, de `https://github.com/yzPeedro/brassfoot-patch/releases/latest/download/` (com `--bundle <zip>`, usa um zip local, sem rede);
+2. confere o zip contra o SHA-256 publicado na mesma release e o manifesto (`bundled_release/manifest.json`), com limite de tamanho e de caminhos (recusa `..` e caminhos fora da lista);
+3. confere se a pasta é um Brasfoot 22-23 original ou já atualizado (pelos SHA-256 dos originais, inclusive o do executável) e se o jogo está fechado;
+4. faz backup dos arquivos que vai trocar e grava por cópia verificada e troca atômica.
+
+Não há referência ao 365Scores no binário. Os dados vêm prontos no zip da release, e a coleta fica do lado do mantenedor.
+
+**O que grava e onde:**
+- na pasta do jogo: `teams/` (os `.ban`, `escudos`, `escudosMini`, `camisas`, `camisas2`, `camisas3`), `options.bcf`, `conf_ligas_nacionais` e componentes `patch`/`live` (`--only patch|live`). Aparecem também `java.jar` e `data-axo` entre os nomes conhecidos, ou seja, ele pode trocar código do jogo, e não só dados;
+- backups e originais ("Backups", `snapshots`), um diagnóstico e o estado em `$XDG_CONFIG_HOME` ou `~/.config` (muda com `--state-dir`), e o cache de download na pasta temporária (`BrasfootMegaPatchHub/`);
+- procura a pasta do jogo no Wine (`WINEPREFIX`, `drive_c/Program Files (x86)/Brasfoot22-23`), no Bottles e no CrossOver, e abre o seletor de pastas por `zenity` ou `kdialog` (os únicos programas externos citados).
+
+**Opções:** `--game <pasta>`, `--restore`, `--remove`, `--inspect`, `--only patch|live`, `--bundle <zip>`, `--state-dir <pasta>` e `--help`.
+
+**É seguro rodar?** O código parece cuidadoso (backup, SHA-256, caminhos limitados, sem shell nem `sudo`). Os riscos:
+- ele roda o que estiver na release mais recente do GitHub, e a única garantia é o SHA-256 publicado na mesma release, sem assinatura. Se a conta do mantenedor for comprometida, o hub instala o que estiver lá, inclusive um `java.jar`, que o Brasfoot executa;
+- os testes não foram rodados (`build-info.json`).
+
+**Recomendação (a decisão é do usuário):**
+1. baixar à mão o zip da release e conferir o conteúdo (só dados em `teams/` e `.bcf`? há `.jar` ou `.exe`?);
+2. aplicar com `--bundle <zip> --game <cópia da instalação> --state-dir <pasta descartável>`, numa cópia e nunca na instalação em uso, de preferência num sandbox sem rede (`bwrap` ou `firejail --net=none`);
+3. importar a `teams/` resultante com `data-builder brasfoot` e gerar packs à parte (por exemplo, `brasfoot-bra-megapatch`). Como os ids dos atletas sem `tid` vêm da sequência da importação (`j<n>`), um patch do UaiFoot feito sobre a base antiga não vale para a nova: o hash da base já recusa.

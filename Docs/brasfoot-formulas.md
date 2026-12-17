@@ -58,6 +58,12 @@ O clube enfrenta uma vez (ou duas, com returno) cada clube dos **outros** grupos
 
 Cada encontro de duas unidades de `m` clubes vira `m` rodadas em que o `i`-ésimo de uma enfrenta o `(i + s)`-ésimo da outra. O mando alterna a cada rodada dentro do encontro, o lado troca a cada bloco e um sorteio da fase inverte tudo. Com tamanho par, cada clube tem tantos jogos em casa quanto fora, com diferença de no máximo 1. O número de rodadas sai de `GroupsDef::rodadas`, e o alocador do calendário o usa como as outras fases.
 
+### Grupos dos estaduais (frente S7)
+
+O Brasfoot não sorteia os grupos. O `f.s.j` recebe os clubes do mais forte ao mais fraco e põe o `k`-ésimo no grupo `k mod g`, como potes. O UaiFoot faz o mesmo com `GroupConstraint::potes`, pela ordem dos participantes, nas fórmulas 7, 10 e 100.
+
+O Paulista tem os grupos padrão (`best.w.z`, ligado por padrão em `est.Options.usaGrupoPadraoEstadual`): uma lista fixa de 16 clubes (`best.aq.sO`), os grupos A a D em blocos de 4, que só vale quando os 16 estão em SP. Nesse caso, eles são a 1ª divisão, seja qual for a força. O importador procura os 16 pelo nome do `.ban` (`PAULISTA_GRUPOS` em `formulas.rs`) e põe os participantes numa ordem em que os potes dão os mesmos grupos. Nas temporadas seguintes, com acesso e rebaixamento, os participantes vêm da classificação, e os grupos saem por potes pela campanha.
+
 As regras abaixo valem para todos os estaduais:
 
 - **Mata-mata com modos diferentes por rodada.** O motor joga um só modo por fase. Cada rodada que muda de modo vira um `Playoff` de uma rodada, e o trecho final vira `Knockout` ou `Final`. Exemplo: quartas em jogo único e semifinal e final em ida e volta dão `P8u K4v`.
@@ -76,8 +82,8 @@ As regras abaixo valem para todos os estaduais:
 
 | Campeonato | Brasfoot | UaiFoot agora | Real | Diferença que fica |
 |---|---|---|---|---|
-| Paulista | 9 (16, tabela única) | 4 grupos de 4 contra os outros grupos (12 jogos), quartas, semi e final | 16 clubes em 4 grupos, 12 jogos contra os outros grupos, quartas e semi em jogo único, final em ida e volta | Bate. Os grupos são sorteados, e não os grupos padrão do Paulista |
-| Mineiro | 4 (12, tabela única, top 4) | `G3x4o K4` | 12 clubes em 3 grupos de 4, 8 jogos contra os outros grupos; os líderes e o melhor 2º vão à semifinal; semi e final em ida e volta | Bate. Os grupos são sorteados |
+| Paulista | 9 (16, tabela única) | 4 grupos de 4 contra os outros grupos (12 jogos), quartas, semi e final | 16 clubes em 4 grupos, 12 jogos contra os outros grupos, quartas e semi em jogo único, final em ida e volta | Bate. Os grupos são os padrão do Brasfoot (`best.aq.sO`) quando os 16 clubes estão no estado; senão, por potes |
+| Mineiro | 4 (12, tabela única, top 4) | `G3x4o K4` | 12 clubes em 3 grupos de 4, 8 jogos contra os outros grupos; os líderes e o melhor 2º vão à semifinal; semi e final em ida e volta | Bate. Os grupos saem por potes (do mais forte ao mais fraco), como no Brasfoot |
 | Carioca | 4 | `L12u K4` | 12 clubes; Taça Guanabara em turno único; os 4 primeiros à semifinal, depois a final | Bate na estrutura |
 | Gaúcho | 4 | `L12u K4` | 12 clubes, turno único e mata-mata | Bate na estrutura. **Ambíguo:** o número de classificados mudou entre os anos (4 ou 8) |
 | Paranaense, Catarinense, Goiano | 4 | `L12u K4` | 12 clubes, turno único e mata-mata (em alguns anos, com quartas) | **Ambíguo** pela mesma razão. Fica o do Brasfoot |
@@ -150,5 +156,5 @@ Os genéricos do Brasfoot não entram. Uma competição sem taça própria fica 
 - Estaduais de 12 clubes em que o número de classificados mudou entre as temporadas reais (Gaúcho, Paranaense, Catarinense): fica o do Brasfoot.
 - No Brasfoot, as divisões do estadual são remontadas todo ano pela força. No UaiFoot, há acesso e rebaixamento entre elas, pela tabela da 1ª fase.
 - O rebaixamento num estadual com grupos (fórmulas 7, 10 e 100) vem dos piores de cada grupo, na ordem da campanha. O Paulista real rebaixa os 2 piores na classificação geral.
-- Playoff de acesso com grupos (League Two, Tercera División): os 4 do playoff saem da ordem entre os grupos (os primeiros de cada grupo, depois os segundos), como no Brasfoot, que usa a tabela geral.
+- Playoff de acesso com grupos (League Two, Tercera División, frente S7): o acesso direto, os 4 do playoff e o rebaixamento saem da tabela geral (`GroupsDef::classificacao_geral`), como no Brasfoot. A tabela fica sem faixa por grupo.
 - `nome`/`nomeDivisao` trocados em alguns `.cfg` (PER div. 4, VEN div. 4): o nome sai como veio.

@@ -882,7 +882,8 @@ pub fn competition_sheet(p: P, g: &Game, f: &Fonts) {
     crumbs(p, f, tr!("Competições"), Screen::Table, &v.nome);
     p.spawn(row(12)).with_children(|p| {
         let id = v.competicao.0;
-        ui::trophy(p, f, id, c.trophy_kind(id), 40.0);
+        // frente S7 (desenho 17c): a taca do pack em 64 px ao lado do nome
+        ui::trophy(p, f, id, c.trophy_kind(id), 64.0);
         title_mono(p, f, v.nome.clone());
     });
     if v.fases.is_empty() {

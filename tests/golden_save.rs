@@ -378,6 +378,12 @@ fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
 
+/// Versao 74 (frente S7): os grupos por potes, pela ordem da entrada
+/// (`GroupConstraint::potes`, os estaduais do Brasfoot), e a classificacao
+/// pela tabela geral da fase de grupos (`GroupsDef::classificacao_geral`, o
+/// playoff de acesso com grupos). O dourado e o hash da sessao com virada
+/// foram regenerados de proposito.
+///
 /// Versao 73 (frente SE): o dia do ultimo pedido de aumento por atleta
 /// (`Mercado::ultimo_aumento`) e as ausencias recentes do clube do usuario
 /// no entrosamento (`Entrosamento::ausencias`). O dourado e o hash da sessao
