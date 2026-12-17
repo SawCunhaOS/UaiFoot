@@ -466,14 +466,13 @@ fn contrato_aceito_garante_a_verba_minima_ao_clube() -> TestResult {
     let world = &s.sim_state().world;
     assert_eq!(financas::verba_minima(world, escolhida.clube).0, verba);
     assert!(financas::verba(world, escolhida.clube).0 >= verba);
-    // a diretoria fixou o orçamento na assinatura, antes da primeira virada
-    let orcamento = world
+    // a garantia vale já na assinatura, antes da primeira virada
+    let garantida = world
         .gestao
         .financas
         .get(&escolhida.clube)
-        .and_then(|f| f.orcamento)
-        .ok_or("sem orçamento")?;
-    assert!(orcamento.verba.0 >= verba);
+        .map(|f| f.verba_garantida.0);
+    assert_eq!(garantida, Some(verba));
     Ok(())
 }
 

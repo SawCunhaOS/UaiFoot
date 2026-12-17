@@ -711,7 +711,11 @@ pub(crate) fn aplicar(world: &mut World, comando: ComandoGestao) -> Result<(), C
             world.gestao.convite = convite.map(|c| *c);
         }
         ComandoGestao::DefinirOrcamento { clube, orcamento } => {
-            financas::de(world, clube)?.orcamento = Some(orcamento);
+            // FR-27: a virada repõe a verba garantida no contrato do técnico
+            let garantida = financas::verba_minima(world, clube);
+            let f = financas::de(world, clube)?;
+            f.orcamento = Some(orcamento);
+            f.verba_garantida = garantida;
         }
         ComandoGestao::FecharMes { clube, ano, mes } => {
             if let Some(f) = world.gestao.financas.get_mut(&clube) {

@@ -1654,10 +1654,9 @@ fn firmar(
     // nesta temporada, não só a partir da próxima virada
     if let EmployerKind::Clube(clube) = employer
         && world.tecnico_do_usuario() == Some(coach)
-        && let Some(o) = crate::gestao::financas::orcamento_com_piso(world, clube, termos.orcamento)
         && let Some(f) = world.gestao.financas.get_mut(&clube)
     {
-        f.orcamento = Some(o);
+        f.verba_garantida = termos.orcamento;
     }
     Ok(id)
 }
