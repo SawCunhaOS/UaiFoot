@@ -104,8 +104,9 @@ pub struct RegrasFinancas {
     /// fase a todo participante.
     pub cota_jogo_copa: [i64; 5],
     /// Item 24: a cota por jogo de torneio internacional disputado (a
-    /// Conmebol paga por jogo da fase de grupos e por fase do mata-mata).
-    pub cota_jogo_continental: i64,
+    /// Conmebol paga por jogo da fase de grupos e por fase do mata-mata),
+    /// pela divisão do clube desde a frente SB, como a da copa nacional.
+    pub cota_jogo_continental: [i64; 5],
     /// Achados de 17/12/2026 (4.3, itens 2 e 3): o bônus ao clube que se
     /// classifica da fase de pontos (liga ou grupos) para o mata-mata de
     /// qualquer campeonato, pela divisão do clube.
@@ -193,7 +194,12 @@ impl Default for RegrasFinancas {
             // mercado, de 10 para 1 clube no vermelho em 262.
             premio_posicao_liga: [8_000 * MIL, 1_000 * MIL, 300 * MIL, 100 * MIL, 50 * MIL],
             cota_jogo_copa: [500 * MIL, 250 * MIL, 120 * MIL, 60 * MIL, 40 * MIL],
-            cota_jogo_continental: 600 * MIL,
+            // Frente SB (17/12/2026): era R$ 600 mil a todo clube. O
+            // estrangeiro gerado de folha pequena (divisão 5, TV de R$ 1,2 mi
+            // por ano) levava ~R$ 5 mi por ano de cota continental, 59% da
+            // receita, e o patrocínio da divisão caía a 5%. Agora escala como
+            // a copa nacional, um pouco acima dela.
+            cota_jogo_continental: [600 * MIL, 300 * MIL, 150 * MIL, 80 * MIL, 50 * MIL],
             // De memória, a conferir: a classificação ao mata-mata do
             // Paulista e da Libertadores rende cotas na casa dos milhões de
             // reais aos grandes; aqui o bônus fica em torno de duas a três
@@ -220,5 +226,22 @@ impl RegrasFinancas {
         };
         let b = t.get(i + 1).copied().unwrap_or(a);
         a + (b - a) * (x % 5) / 5
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Frente SB: a cota continental cai com a divisao e fica acima da copa
+    /// nacional; a de 600 mil a todos fazia a premiacao passar a TV na 5.
+    #[test]
+    fn cota_continental_cai_com_a_divisao_e_passa_a_copa() {
+        let r = RegrasFinancas::default();
+        let c = r.cota_jogo_continental;
+        assert!(c.windows(2).all(|w| w[0] > w[1]), "{c:?}");
+        assert!(c.iter().zip(r.cota_jogo_copa).all(|(c, copa)| *c >= copa));
+        // R$ 50 mil em centavos
+        assert_eq!(RegrasFinancas::por_divisao(&c, 5), 5_000_000);
     }
 }

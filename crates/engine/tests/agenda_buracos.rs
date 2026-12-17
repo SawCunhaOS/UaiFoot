@@ -329,7 +329,9 @@ fn brasileiro_ocupa_a_janela_real_com_o_nome_certo() -> TestResult {
     for (_, c) in w
         .competicoes
         .iter()
-        .filter(|(_, c)| c.def.divisao.is_some())
+        // frente SB: as ligas dos clubes estrangeiros sem liga tem divisao
+        // (a 5) e nao sao do Brasileiro
+        .filter(|(_, c)| c.def.divisao.is_some() && !c.def.id.starts_with("liga-ext-"))
     {
         assert!(
             c.def.nome.starts_with("Brasileiro Série "),

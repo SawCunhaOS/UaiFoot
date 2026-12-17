@@ -310,6 +310,9 @@ fn clubs_to_pick_carry_the_board_goal_of_each_competition() -> TestResult {
     Ok(())
 }
 
+/// As ligas proprias dos estrangeiros sem liga no pack de amostra.
+const LIGAS_PROPRIAS: usize = 11;
+
 /// Tres temporadas cobrem a transicao da Serie C e da Copa do Brasil (2028) e o
 /// formato definitivo da Serie D (2029).
 #[test]
@@ -346,11 +349,14 @@ fn the_national_sample_pack_plays_three_seasons() -> TestResult {
                 .ok_or_else(|| format!("{temporada} sem {serie}"))
         };
         // 27 estaduais, 3 regionais, Supercopa, Copa do Brasil e 4 series, mais
-        // as eliminatorias de 6 confederacoes e, em 2028, os 6 torneios
+        // as eliminatorias de 6 confederacoes e, em 2028, os 6 torneios; e as
+        // ligas proprias dos estrangeiros sem liga (frente SB)
         let series: BTreeSet<&str> = clubes.keys().map(|(s, _)| s.as_str()).collect();
+        let proprias = series.iter().filter(|s| s.starts_with("liga-ext-")).count();
+        assert_eq!(proprias, LIGAS_PROPRIAS, "{series:?}");
         assert_eq!(
             series.len(),
-            36 + nacionais(temporada) + continentais(temporada)
+            36 + nacionais(temporada) + continentais(temporada) + LIGAS_PROPRIAS
         );
         // Libertadores: 2 brasileiros e 2 estrangeiros na previa; nos 8 grupos
         // de 4 (frente CT), 5 brasileiros diretos, 25 estrangeiros e os 2 da previa
@@ -451,7 +457,7 @@ fn the_national_sample_pack_plays_three_seasons() -> TestResult {
         assert_eq!(view.temporada.completa, completa);
         assert_eq!(
             view.competicoes.len(),
-            36 + nacionais(temporada) + continentais(temporada),
+            36 + nacionais(temporada) + continentais(temporada) + LIGAS_PROPRIAS,
             "{temporada}"
         );
         // uma decisao de jogo unico pode acabar 0 x 0: a artilharia e do ano

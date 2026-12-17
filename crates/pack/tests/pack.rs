@@ -1,5 +1,6 @@
 //! Carga deterministica de `data/mini` e todas as rejeicoes do validador.
 
+use std::collections::{BTreeMap, BTreeSet};
 use std::error::Error;
 use std::fs;
 use std::path::Path;
@@ -2872,5 +2873,65 @@ fn clube_so_continental_basta_para_a_confederacao() -> TestResult {
     };
     let world = instantiate_sim_state(&bytes, 0, options)?.world;
     assert!(world.clubes_estrangeiros.len() > 1);
+    Ok(())
+}
+
+/// Frente SB (decisao do usuario, 17/12/2026): todo clube estrangeiro sem
+/// liga joga uma liga criada no `new_game`, a do pais (com 4 ou mais) ou a
+/// da confederacao, na divisao 5 e no calendario.
+#[test]
+fn clubes_estrangeiros_ganham_liga_propria() -> TestResult {
+    let (bytes, _) = build(&pack_dir("sample")?)?;
+    let options = FixedSaveOptions {
+        pack_id: String::new(),
+        seed: 0,
+        modo: ModoJogo::Carreira,
+        selecao_alvo: None,
+    };
+    let world = instantiate_sim_state(&bytes, 0, options)?.world;
+    let ligas: Vec<&uaifoot_rules::CompetitionDef> = world
+        .competicoes
+        .iter()
+        .map(|(_, c)| &c.def)
+        .filter(|d| d.id.starts_with("liga-ext-"))
+        .collect();
+    assert!(!ligas.is_empty());
+    for d in &ligas {
+        assert_eq!(d.divisao, Some(uaifoot_core::DIVISAO_LIGA_PROPRIA));
+        assert!(world.calendario.competicoes.contains(&d.id), "{}", d.id);
+        assert!(d.participantes.len() >= 2, "{}", d.id);
+        assert!(d.fases.iter().all(|f| f.validate().is_ok()), "{}", d.id);
+    }
+    // cada estrangeiro numa liga so; nenhum outro clube nelas
+    let mut vezes: BTreeMap<&str, usize> = BTreeMap::new();
+    for p in ligas.iter().flat_map(|d| &d.participantes) {
+        *vezes.entry(p.as_str()).or_default() += 1;
+    }
+    let estrangeiros: BTreeSet<&str> = world
+        .clubes_estrangeiros
+        .iter()
+        .filter_map(|&c| Some(world.clubes.get(c).ok()?.origem.as_ref()?.as_str()))
+        .collect();
+    assert!(vezes.values().all(|&n| n == 1), "{vezes:?}");
+    assert!(vezes.keys().all(|o| estrangeiros.contains(o)));
+    // so fica sem liga o clube sozinho na confederacao (o da Oceania aqui)
+    let conf = |o: &str| {
+        let (_, c) = world
+            .clubes
+            .iter()
+            .find(|(_, c)| c.origem.as_ref().is_some_and(|x| x.as_str() == o))?;
+        world.selecoes.get(c.pais).ok()?.confederacao
+    };
+    let sem_liga: Vec<&str> = estrangeiros
+        .iter()
+        .copied()
+        .filter(|o| !vezes.contains_key(o))
+        .collect();
+    assert!(sem_liga.len() <= 1, "{sem_liga:?}");
+    for o in sem_liga {
+        let c = conf(o);
+        let da_conf = estrangeiros.iter().filter(|&&x| conf(x) == c).count();
+        assert_eq!(da_conf, 1, "{o} sem liga com outros da confederacao");
+    }
     Ok(())
 }

@@ -82,6 +82,7 @@ pub fn squad_view(world: &World, clube: ClubId) -> Result<SquadView, EngineError
         club_name: Some(world.nomes.get(club.nome)?.to_owned()),
         professionals: project(&club.profissionais, false)?,
         youth: project(&club.juniores, true)?,
+        entrosamento: Some(uaifoot_core::gestao::entrosamento::valor(world, clube)),
     })
 }
 
@@ -247,6 +248,25 @@ mod tests {
         assert!(!view.youth.is_empty());
         assert!(view.youth.iter().all(|p| p.potential_band.is_some()));
         assert!(view.professionals.iter().any(|p| p.pos == "GOL"));
+        Ok(())
+    }
+
+    /// Item 14 da 4.3: o elenco traz o entrosamento do clube, neutro sem
+    /// registro.
+    #[test]
+    fn squad_traz_o_entrosamento_do_clube() -> Result<(), Box<dyn Error>> {
+        let mut world = sample_game()?.sim_state().world.clone();
+        let clube = ClubId(0);
+        assert_eq!(squad_view(&world, clube)?.entrosamento, Some(50));
+        world.gestao.entrosamento.insert(
+            clube,
+            uaifoot_core::gestao::entrosamento::Entrosamento {
+                valor: 80,
+                onze: Vec::new(),
+            },
+        );
+        assert_eq!(squad_view(&world, clube)?.entrosamento, Some(80));
+        assert_eq!(squad_dto(None)?.entrosamento, None);
         Ok(())
     }
 

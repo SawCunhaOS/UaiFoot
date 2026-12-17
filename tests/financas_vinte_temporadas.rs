@@ -74,6 +74,11 @@ const FAIXA_NIVEL: i64 = 5;
 /// competição e tipo (posição, título, fase, acesso, não cair, vitórias).
 /// Fica ignorado mesmo passando (16/12/2026, seed 42): leva ~2,5 min em
 /// `--release` e o CI roda em debug.
+/// Frente SB (17/12/2026): a divisão 5 saía de 9% de patrocínio, metade dela
+/// clubes estrangeiros gerados vivendo de cota continental. Com a liga
+/// própria deles, a cota continental por divisão e o estádio gerado menor:
+/// patrocínio 19/21/18/19/15% e bilheteria 15/17/16/10/9%, 6 de 308 no
+/// vermelho e nenhum em crise.
 #[test]
 #[ignore = "20 temporadas: rodado à mão ou pelo job semanal"]
 fn ai_clubs_do_not_go_broke_across_twenty_seasons() -> Result<(), Box<dyn Error>> {
@@ -96,6 +101,31 @@ fn ai_clubs_do_not_go_broke_across_twenty_seasons() -> Result<(), Box<dyn Error>
     let world = &session.sim_state().world;
     let fin = &world.gestao.financas;
     assert!(!fin.is_empty());
+    // frente SB: as ligas dos clubes estrangeiros sem liga foram jogadas por
+    // inteiro na última temporada encerrada (turno e returno)
+    let (_, ultima) = world
+        .historico
+        .recent_seasons
+        .last_key_value()
+        .ok_or("sem temporada encerrada")?;
+    let mut ligas_ext = 0;
+    for (&id, c) in &ultima.summary.competitions {
+        let def = &world.competicoes.get(id)?.def;
+        if !def.id.starts_with("liga-ext-") {
+            continue;
+        }
+        ligas_ext += 1;
+        let n = def.participantes.len();
+        assert_eq!(c.clubes.len(), n, "{}", def.id);
+        let jogos = 2 * (n - 1) as u16;
+        assert!(
+            c.clubes.values().all(|s| s.jogos == jogos),
+            "{}: {:?}",
+            def.id,
+            c.clubes.values().map(|s| s.jogos).collect::<Vec<_>>()
+        );
+    }
+    assert!(ligas_ext > 0, "nenhuma liga dos estrangeiros encerrada");
     // caixa por divisão: (clubes, no vermelho, soma em reais)
     let mut por_div = [(0usize, 0usize, 0i64); 5];
     for (&clube, f) in fin {

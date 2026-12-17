@@ -124,6 +124,36 @@ pub const PONTOS_TITULO: u64 = 8;
 /// O coeficiente de liga em milesimos, como as 3 casas da Uefa.
 const MILESIMOS: u64 = 1000;
 
+/// As competicoes encerradas nas [`JANELA_COEFICIENTE`] temporadas antes da
+/// `temporada`, cada `(ano, competicao)` uma vez: o arquivo do save (completo
+/// e compactado) e as encerradas antes da virada que ainda nao foram
+/// arquivadas.
+fn resumos_da_janela(
+    world: &World,
+    temporada: u16,
+) -> impl Iterator<Item = (u16, CompetitionId, &super::CompetitionSummary)> {
+    let janela = temporada.saturating_sub(JANELA_COEFICIENTE)..temporada;
+    let historico = &world.historico;
+    let mut vistas = BTreeSet::new();
+    historico
+        .recent_seasons
+        .iter()
+        .map(|(&ano, h)| (ano, &h.summary))
+        .chain(historico.archived_seasons.iter().map(|(&ano, s)| (ano, s)))
+        .chain(
+            historico
+                .decidido
+                .encerradas
+                .iter()
+                .map(|(&ano, s)| (ano, s)),
+        )
+        .filter(move |(ano, _)| janela.contains(ano))
+        .flat_map(|(ano, s)| s.competitions.iter().map(move |(&id, c)| (ano, id, c)))
+        // o arquivo e as encerradas nao repetem uma competicao, mas o `vistas`
+        // garante
+        .filter(move |&(ano, id, _)| vistas.insert((ano, id)))
+}
+
 /// Os pontos de cada clube em cada temporada da janela: a campanha e os
 /// titulos dos torneios [`internacional`](super::season_rollover::internacional)
 /// encerrados no arquivo do save, e os titulos internacionais do
@@ -137,43 +167,21 @@ fn pontos_por_temporada(world: &World, temporada: u16) -> BTreeMap<(u16, ClubId)
         *total = total.saturating_add(p);
     };
     let historico = &world.historico;
-    // as encerradas antes da virada que ainda nao foram arquivadas entram
-    // tambem; o arquivo e elas nao repetem uma competicao, mas o `vistas`
-    // garante
-    let resumos = historico
-        .recent_seasons
-        .iter()
-        .map(|(&ano, h)| (ano, &h.summary))
-        .chain(historico.archived_seasons.iter().map(|(&ano, s)| (ano, s)))
-        .chain(
-            historico
-                .decidido
-                .encerradas
-                .iter()
-                .map(|(&ano, s)| (ano, s)),
-        )
-        .filter(|(ano, _)| janela.contains(ano));
-    let mut vistas = BTreeSet::new();
-    for (ano, resumo) in resumos {
-        for (&id, comp) in &resumo.competitions {
-            if !vistas.insert((ano, id)) {
-                continue;
-            }
-            let Ok(c) = world.competicoes.get(id) else {
-                continue;
-            };
-            if !super::season_rollover::internacional(world, &c.def) {
-                continue;
-            }
-            for (&clube, jogos) in &comp.clubes {
-                let p = u64::from(jogos.vitorias)
-                    .saturating_mul(PONTOS_VITORIA)
-                    .saturating_add(u64::from(jogos.empates).saturating_mul(PONTOS_EMPATE));
-                somar(ano, clube, p);
-            }
-            if let Some(campeao) = comp.campeao {
-                somar(ano, campeao, PONTOS_TITULO);
-            }
+    for (ano, id, comp) in resumos_da_janela(world, temporada) {
+        let Ok(c) = world.competicoes.get(id) else {
+            continue;
+        };
+        if !super::season_rollover::internacional(world, &c.def) {
+            continue;
+        }
+        for (&clube, jogos) in &comp.clubes {
+            let p = u64::from(jogos.vitorias)
+                .saturating_mul(PONTOS_VITORIA)
+                .saturating_add(u64::from(jogos.empates).saturating_mul(PONTOS_EMPATE));
+            somar(ano, clube, p);
+        }
+        if let Some(campeao) = comp.campeao {
+            somar(ano, campeao, PONTOS_TITULO);
         }
     }
     // os titulos do pack: o `id` (ou o da serie) de uma competicao internacional
@@ -247,8 +255,14 @@ pub fn coeficiente_das_ligas(world: &World, temporada: u16) -> Vec<(String, Conf
 
 /// Frente CT: o coeficiente de cada tabela continental da `confederacao`
 /// antes da `temporada`, em milesimos: em cada temporada da janela, os pontos
-/// dos clubes da liga (os da tabela de hoje) divididos pelos que pontuaram,
-/// somados na janela, como o coeficiente de pais da Uefa. Sem historico, 0.
+/// dos clubes da liga divididos pelos que pontuaram, somados na janela, como
+/// o coeficiente de pais da Uefa. Sem historico, 0.
+///
+/// Frente SB: a campanha conta para a liga que o clube jogou naquela
+/// temporada (os clubes do resumo arquivado da liga, pelo `serie_id`), nao
+/// para a de hoje: quem subiu ou caiu nao leva a campanha para a liga nova.
+/// Sem a liga no arquivo daquele ano (o titulo do pack, antes do save, ou o
+/// clube fora de toda liga de elite), vale a tabela de hoje.
 fn coeficiente_de_ligas(
     world: &World,
     calendario: &Calendario,
@@ -256,8 +270,6 @@ fn coeficiente_de_ligas(
     confederacao: Confederation,
     temporada: u16,
 ) -> BTreeMap<String, u64> {
-    // ponytail: a liga do clube e a da tabela de hoje; um clube que subiu ou
-    // caiu leva a campanha para a liga nova
     let mut liga_do_clube: BTreeMap<ClubId, &str> = BTreeMap::new();
     for (id, t) in &calendario.tabelas_continentais {
         if t.confederacao != confederacao {
@@ -267,10 +279,30 @@ fn coeficiente_de_ligas(
             liga_do_clube.insert(*c, id.as_str());
         }
     }
+    // a liga de cada clube em cada ano, pelos clubes do resumo da liga
+    let mut liga_no_ano: BTreeMap<(u16, ClubId), &str> = BTreeMap::new();
+    for (ano, id, comp) in resumos_da_janela(world, temporada) {
+        let Ok(c) = world.competicoes.get(id) else {
+            continue;
+        };
+        let Some((liga, _)) = calendario
+            .tabelas_continentais
+            .get_key_value(c.def.serie_id())
+            .filter(|(_, t)| t.confederacao == confederacao)
+        else {
+            continue;
+        };
+        for &clube in comp.clubes.keys() {
+            liga_no_ano.insert((ano, clube), liga.as_str());
+        }
+    }
     // (temporada, liga) -> (pontos, clubes que pontuaram)
     let mut por_ano: BTreeMap<(u16, &str), (u64, u64)> = BTreeMap::new();
     for ((ano, clube), p) in pontos_por_temporada(world, temporada) {
-        if let Some(&liga) = liga_do_clube.get(&clube) {
+        let liga = liga_no_ano
+            .get(&(ano, clube))
+            .or_else(|| liga_do_clube.get(&clube));
+        if let Some(&liga) = liga {
             let (pontos, clubes) = por_ano.entry((ano, liga)).or_default();
             *pontos = pontos.saturating_add(p);
             *clubes = clubes.saturating_add(1);
@@ -376,7 +408,7 @@ mod tests {
         Ok(())
     }
 
-    use super::super::season_rollover::tests::{chave, def, mundo};
+    use super::super::season_rollover::tests::{chave, def, liga, mundo};
     use crate::{ClubStats, CompetitionSummary, HistoricoAnterior, SeasonSummary, TituloAnterior};
     use uaifoot_rules::{EntrySource, StageDef};
 
@@ -465,6 +497,47 @@ mod tests {
         );
         assert_eq!(coef.get("b"), Some(&14_000));
         assert_eq!(coef.get("a"), Some(&0));
+        Ok(())
+    }
+
+    /// Frente SB: `c2` ganhou a copa de 2026 jogando a liga "a" e hoje esta
+    /// na "b": a campanha fica com a "a", a liga daquela temporada.
+    #[test]
+    fn a_campanha_conta_para_a_liga_daquela_temporada() -> R {
+        let mut w = cenario()?;
+        arquivar_copa(&mut w, 2026);
+        let liga_a = def("a", 0, 2, vec![StageDef::League(liga(2))]);
+        w.competicoes.insert(
+            CompetitionId(1),
+            crate::Competition {
+                origem: None,
+                def: liga_a,
+            },
+        )?;
+        let liga_2026 = CompetitionSummary {
+            clubes: BTreeMap::from([
+                (ClubId(0), ClubStats::default()),
+                (ClubId(2), ClubStats::default()),
+            ]),
+            ..CompetitionSummary::default()
+        };
+        w.historico
+            .archived_seasons
+            .get_mut(&2026)
+            .ok_or("sem 2026")?
+            .competitions
+            .insert(CompetitionId(1), liga_2026);
+        let coef = coeficiente_de_ligas(
+            &w,
+            &w.calendario,
+            &BTreeMap::from([("c0", ClubId(0)), ("c2", ClubId(2))]),
+            Confederation::Uefa,
+            2027,
+        );
+        // "a": (14 de `c2` + 0 de `c0`) / 2 clubes; "b" sem campanha
+        assert_eq!(coef.get("a"), Some(&7_000));
+        assert_eq!(coef.get("b"), None);
+        assert_eq!(primeiros(&w, 2027), ["c0", "c2"]);
         Ok(())
     }
 

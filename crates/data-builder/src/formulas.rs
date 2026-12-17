@@ -469,7 +469,9 @@ pub fn national(
         Some(_) if !cfg.jogos_dentro_grupo => Pairing::OtherGroups,
         _ => Pairing::IntraGroup,
     };
-    if grupos.is_some() && descem > 0 && !cfg.rebaixado_pelo_grupo {
+    // a faixa por grupo aproxima a tabela geral do Brasfoot; sem faixa (menos
+    // rebaixados que grupos), a nota e a de baixo
+    if grupos.is_some_and(|g| descem.is_multiple_of(g)) && descem > 0 && !cfg.rebaixado_pelo_grupo {
         note(
             out,
             comp,
@@ -577,7 +579,20 @@ pub fn national(
             note(out, comp, "zona de acesso nao cabe na tabela".to_owned());
         }
     }
-    if descem > 0 {
+    // frente SB: menos rebaixados que grupos (Argentina 3: 4 em 8 grupos;
+    // Austria 3: 4 em 12) nao tem faixa por grupo. O rebaixamento em si sai
+    // certo: a divisao de baixo pega as ultimas posicoes da ordem geral da
+    // fase (os piores dos ultimos de cada grupo, `classificacao_da_fase`);
+    // so a tabela fica sem a faixa
+    if let Some(g) = grupos.filter(|&g| descem > 0 && !descem.is_multiple_of(g)) {
+        note(
+            out,
+            comp,
+            format!(
+                "rebaixamento de {descem} pela ordem geral dos {g} grupos: sem faixa na tabela"
+            ),
+        );
+    } else if descem > 0 {
         let ok = por_grupo(descem).is_some_and(|d| {
             push_zona(
                 &mut base.zonas,

@@ -1052,7 +1052,9 @@ fn jogos(world: &World, seed: u64, r: &RegrasFinancas, out: &mut Vec<Command>) {
                 Some(Torneio::Copa) => {
                     RegrasFinancas::por_divisao(&r.cota_jogo_copa, divisao(world, k))
                 }
-                Some(Torneio::Continental) => r.cota_jogo_continental,
+                Some(Torneio::Continental) => {
+                    RegrasFinancas::por_divisao(&r.cota_jogo_continental, divisao(world, k))
+                }
                 _ => continue,
             };
             out.extend(lancar(k, Categoria::Premiacao, Money(cota)));

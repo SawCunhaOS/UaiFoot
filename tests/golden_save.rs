@@ -381,6 +381,12 @@ fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
 
+/// Versao 72 (frente SB): a cota continental por jogo passa a ser por
+/// divisao (`RegrasFinancas::cota_jogo_continental: [i64; 5]`), as ligas
+/// proprias dos clubes estrangeiros sem liga (`liga-ext-*`) e o estadio
+/// menor do clube gerado. O dourado e o hash da sessao com virada foram
+/// regenerados de proposito.
+///
 /// Versao 71 (frente TC, juntada depois da AV): liderança nos atributos do tecnico, cursos e
 /// auxiliar no patrimonio (`Patrimonio::cursos`, `auxiliar`), entrosamento por
 /// clube (`Gestao::entrosamento`), titulos dos jogadores
