@@ -222,6 +222,11 @@ impl System for UserCommands {
             UserCommand::Carreira(pedido) => {
                 crate::career::painel::comandos_do_pedido(world, pedido)
             }
+            // conferido ao entrar na fila; o que mudou desde entao some
+            UserCommand::PedirFimExclusividade => coach
+                .filter(|&c| crate::career::offers::checar_pedido_exclusividade(world, c).is_ok())
+                .and_then(|c| crate::career::offers::responder_pedido_exclusividade(world, c).ok())
+                .unwrap_or_default(),
         });
         let dequeue = Command::Dequeue {
             quantidade: queue.len(),

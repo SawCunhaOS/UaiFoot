@@ -1644,6 +1644,7 @@ mod tests {
                     salario: Money(salario),
                     duracao_anos: o.duration_years,
                     orcamento: Money(orcamento),
+                    sem_exclusividade: false,
                 })));
         let v = offers_view(Some(s.sim_state()))?;
         assert!(v.pending_response && !v.awaiting_next_batch);

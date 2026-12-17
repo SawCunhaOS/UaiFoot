@@ -1922,6 +1922,7 @@ pub fn apply_user_command_dto(
                     salario: Money(salario.0),
                     duracao_anos,
                     orcamento: Money(orcamento.0),
+                    sem_exclusividade: false,
                 }),
             })
         }

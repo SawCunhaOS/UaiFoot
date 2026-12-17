@@ -33,6 +33,10 @@ pub struct CarreiraUsuario {
     pub confianca: Vec<AmostraConfianca>,
     /// K5: as metas de competicao da temporada do clube atual.
     pub metas: Option<super::metas::MetasTemporada>,
+    /// Item 6 de 16/12/2026: a resposta da diretoria ao ultimo pedido de
+    /// liberacao da exclusividade (motivo na tela e intervalo apos recusa).
+    #[serde(default)]
+    pub exclusividade: Option<super::offers::RespostaExclusividade>,
 }
 
 /// Escritas da carreira do usuario (AD-2), aplicadas so por [`aplicar`].
@@ -52,6 +56,10 @@ pub enum ComandoCarreira {
         temporada: u16,
         titulo: crate::TituloTecnico,
     },
+    /// Item 6: grava a resposta ao pedido de liberacao; liberado, a clausula
+    /// sai do contrato; recusado, a diretoria perde
+    /// `liberacao_queda_confianca`.
+    ResponderExclusividade(super::offers::RespostaExclusividade),
 }
 
 impl ComandoCarreira {
@@ -63,6 +71,7 @@ impl ComandoCarreira {
             Self::DefinirMetas(m) => m.clube.0,
             Self::RegistrarTitulo { coach, .. } => coach.0,
             Self::GanharPontos { .. } => 0,
+            Self::ResponderExclusividade(r) => r.contrato.0,
         }
     }
 }
@@ -241,6 +250,16 @@ pub(crate) fn aplicar(world: &mut World, comando: ComandoCarreira) -> Result<(),
             if let Err(i) = linha.conquistas.binary_search(&titulo) {
                 linha.conquistas.insert(i, titulo);
             }
+        }
+        ComandoCarreira::ResponderExclusividade(r) => {
+            let queda = world.regras_carreira()?.ofertas.liberacao_queda_confianca;
+            let c = world.contratos.get_mut(r.contrato)?;
+            if r.recusa.is_some() {
+                c.board_confidence = c.board_confidence.saturating_sub(queda);
+            } else {
+                c.exclusive_to_club = false;
+            }
+            world.patrimonio.carreira.exclusividade = Some(r);
         }
     }
     Ok(())

@@ -623,6 +623,35 @@ pub struct OfertasRules {
     /// leva de propostas, por seed e data: sem ele a leva era so a ordem do
     /// escore, e o mesmo punhado de clubes voltava a cada demissao.
     pub ruido_escore: u16,
+    /// Item 5 de 16/12/2026: reputacao minima (pontos-base, `10_000` = 10,0)
+    /// para a leva do desempregado trazer clubes de outros paises do pack. O
+    /// padrao e a reputacao da faixa da divisao 3: quem ja serviria a um clube
+    /// de Serie C em casa interessa a um clube de fora.
+    pub estrangeiro_reputacao_min: u16,
+    /// Fatia maxima da leva (pontos-base) reservada a clubes de fora, na
+    /// reputacao `10_000`; cresce em linha reta a partir de uma vaga no
+    /// `estrangeiro_reputacao_min`. Sem ela, o bonus de pais natal e os
+    /// centenas de clubes da casa tiravam os de fora de toda leva.
+    pub estrangeiro_fracao_max_bps: u16,
+    /// Item 6 de 16/12/2026: desconto no salario (pontos-base) quando a
+    /// diretoria aceita tirar a exclusividade na contraproposta. 10%: o
+    /// tecnico que divide o tempo com uma selecao vale menos ao clube, e o
+    /// desconto fica abaixo da `tolerancia_salario_bps` (15%) para a troca
+    /// nao anular a negociacao.
+    pub sem_exclusividade_desconto_bps: u16,
+    /// Confianca minima da diretoria (0..=100) para liberar o tecnico da
+    /// exclusividade no meio do contrato ou para o convite da selecao. O
+    /// padrao fica acima do `limiar_alerta` (50): a
+    /// diretoria so cede a quem vai bem.
+    pub liberacao_confianca_min: u8,
+    /// Quanto a reputacao do tecnico pode ficar abaixo da faixa da divisao do
+    /// clube e ainda assim a diretoria ceder (pontos-base). Na contraproposta
+    /// a folga e zero: o clube so abre mao de quem ja esta no nivel dele.
+    pub liberacao_folga_reputacao: u16,
+    /// Dias de espera depois de um pedido de liberacao recusado.
+    pub liberacao_intervalo_dias: u16,
+    /// Confianca da diretoria perdida a cada pedido de liberacao recusado.
+    pub liberacao_queda_confianca: u8,
 }
 
 impl Default for OfertasRules {
@@ -691,6 +720,14 @@ impl Default for OfertasRules {
             // da ordem do bonus de estado natal mais o de pais: embaralha os
             // degraus vizinhos do escore sem trazer a divisao errada
             ruido_escore: 2_000,
+            estrangeiro_reputacao_min: 4_000,
+            estrangeiro_fracao_max_bps: 5_000,
+            sem_exclusividade_desconto_bps: 1_000,
+            liberacao_confianca_min: 60,
+            liberacao_folga_reputacao: 1_000,
+            // um mes: a diretoria nao reabre o assunto toda semana
+            liberacao_intervalo_dias: 30,
+            liberacao_queda_confianca: 3,
         }
     }
 }

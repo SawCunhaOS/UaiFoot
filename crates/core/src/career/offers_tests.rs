@@ -271,6 +271,7 @@ fn negociar_contrapoe_dentro_da_tolerancia_e_retira_na_ruptura() -> TestResult {
         salario: Money(p.termos.salario.0 + bps(p.termos.salario.0, 500)),
         duracao_anos: 3,
         orcamento: p.termos.orcamento,
+        sem_exclusividade: false,
     };
     responder(&mut w, id, OPCAO_NEGOCIAR, Some(pedido))?;
     dia(&mut w, 7)?;
@@ -288,6 +289,7 @@ fn negociar_contrapoe_dentro_da_tolerancia_e_retira_na_ruptura() -> TestResult {
         salario: Money(c.termos.salario.0 + bps(c.termos.salario.0, 3_000)),
         duracao_anos: 3,
         orcamento: c.termos.orcamento,
+        sem_exclusividade: false,
     };
     responder(&mut w, id2, OPCAO_NEGOCIAR, Some(ousado))?;
     dia(&mut w, 7)?;
@@ -313,6 +315,7 @@ fn negociar_contrapoe_dentro_da_tolerancia_e_retira_na_ruptura() -> TestResult {
         salario: Money(p3.termos.salario.0 * 3),
         duracao_anos: 2,
         orcamento: p3.termos.orcamento,
+        sem_exclusividade: false,
     };
     responder(&mut w2, id3, OPCAO_NEGOCIAR, Some(absurdo))?;
     dia(&mut w2, 7)?;
@@ -378,6 +381,7 @@ fn orcamento_pedido_tem_teto_e_ruptura() -> TestResult {
             salario: t.salario,
             duracao_anos: t.duracao_anos,
             orcamento: Money(t.orcamento.0 + bps(t.orcamento.0, bps_acima)),
+            sem_exclusividade: false,
         };
         responder(&mut w, id, OPCAO_NEGOCIAR, Some(pedido))?;
         dia(&mut w, 7)?;
@@ -410,6 +414,7 @@ fn negociacao_fora_das_faixas_e_recusada() -> TestResult {
         salario: p.termos.salario,
         duracao_anos: 2,
         orcamento: p.termos.orcamento,
+        sem_exclusividade: false,
     };
     let enviar = |w: &mut World, opcao, negociacao| {
         apply(
@@ -526,6 +531,7 @@ fn determinism_same_seed_same_offers_and_counteroffers() -> TestResult {
             salario: Money(t.salario.0 + 1),
             duracao_anos: 4,
             orcamento: t.orcamento,
+            sem_exclusividade: false,
         };
         responder(&mut w, id, OPCAO_NEGOCIAR, Some(pedido))?;
         dia(&mut w, seed)?;
@@ -684,6 +690,7 @@ fn troca_de_empregado_negocia_multa_reduz_fidelidade_e_assume_em_d_mais_1() -> T
         salario: p.termos.salario,
         duracao_anos: p.termos.duracao_anos,
         orcamento: p.termos.orcamento,
+        sem_exclusividade: false,
     };
     responder(&mut w, item, OPCAO_NEGOCIAR, Some(pedido))?;
     dia(&mut w, 7)?;
@@ -1497,5 +1504,169 @@ fn com_poucas_vagas_reais_os_convites_completam() -> TestResult {
     let (primeiros, convites) = leva.split_at(2);
     assert!(primeiros.iter().all(|k| reais.contains(k)), "{leva:?}");
     assert!(convites.iter().all(|k| !reais.contains(k)), "{leva:?}");
+    Ok(())
+}
+
+// ---- item 5 de 16/12/2026: clubes de outros paises na leva ----
+
+#[test]
+fn vagas_estrangeiras_crescem_com_a_reputacao() {
+    let r = OfertasRules::default();
+    assert_eq!(vagas_estrangeiras(&r, 3_999, 4), 0);
+    assert_eq!(vagas_estrangeiras(&r, 4_000, 4), 1);
+    assert_eq!(vagas_estrangeiras(&r, 7_000, 4), 1);
+    assert_eq!(vagas_estrangeiras(&r, 10_000, 4), 2);
+    assert_eq!(vagas_estrangeiras(&r, 10_000, 0), 0);
+}
+
+/// Os clubes 4 a 7 passam a ser de outro pais; o tecnico, de reputacao `rep`.
+fn mundo_com_estrangeiros(rep: u16) -> Result<World, CoreError> {
+    let mut w = mundo(true, ModoJogo::Carreira)?;
+    for k in 4..8 {
+        w.clubes.get_mut(ClubId(k))?.pais = NationId(1);
+    }
+    w.tecnicos.get_mut(USUARIO)?.reputacao = rep;
+    Ok(w)
+}
+
+#[test]
+fn tecnico_de_reputacao_alta_recebe_clubes_de_fora() -> TestResult {
+    for seed in 1..=5u64 {
+        let w = mundo_com_estrangeiros(9_000)?;
+        let leva = leva_de(&w, seed)?;
+        let r = OfertasRules::default();
+        let fora = leva
+            .iter()
+            .filter(|k| w.clubes.get(**k).is_ok_and(|c| c.pais == NationId(1)))
+            .count();
+        assert!(
+            fora >= vagas_estrangeiras(&r, 9_000, leva.len()),
+            "seed {seed}: {leva:?}"
+        );
+    }
+    Ok(())
+}
+
+#[test]
+fn com_vagas_reais_bastantes_a_cota_estrangeira_nao_traz_convites() -> TestResult {
+    let mut w = mundo_com_estrangeiros(9_000)?;
+    for k in 0..4 {
+        ameacado(&mut w, k)?;
+    }
+    // so ha vagas reais em casa (clubes 0 a 3); n <= 4, entao nenhum convite
+    let leva = leva_de(&w, 7)?;
+    let reais = clubes_com_vaga_real(&w);
+    if leva.len() <= reais.len() {
+        assert!(leva.iter().all(|k| reais.contains(k)), "{leva:?}");
+    }
+    Ok(())
+}
+
+#[test]
+fn escolher_leva_respeita_cota_e_vagas_reais() {
+    // (convite, estrangeiro) na ordem da leva
+    let c = [(false, false), (false, false), (true, false), (true, true)];
+    // 3 vagas, 2 reais: o convite estrangeiro toma a vaga de convite
+    assert_eq!(escolher_leva(&c, 3, 1), vec![true, true, false, true]);
+    // 2 vagas e 2 reais: nada de convite, nem estrangeiro
+    assert_eq!(escolher_leva(&c, 2, 1), vec![true, true, false, false]);
+    // sem cota, a ordem pura
+    assert_eq!(escolher_leva(&c, 3, 0), vec![true, true, true, false]);
+}
+
+// ---- item 6 de 16/12/2026: negociar a exclusividade ----
+
+fn proposta_elite() -> Proposta {
+    let r = OfertasRules::default();
+    Proposta {
+        clube: ClubId(1),
+        divisao: 1,
+        meta_posicao: 4,
+        termos: termos_de(&r, 1, Money(100_000_000), 2, Money(1_000)),
+        rodada: 0,
+        pedido: None,
+        processada: false,
+        multa_troca: None,
+    }
+}
+
+#[test]
+fn contraproposta_sem_exclusividade_aceita_com_desconto() {
+    let r = OfertasRules::default();
+    let p = proposta_elite();
+    assert!(p.termos.exclusividade);
+    let pedido = Negociacao {
+        salario: Money(100_000_000),
+        duracao_anos: 2,
+        orcamento: Money(1_000),
+        sem_exclusividade: true,
+    };
+    let Contraoferta::Contra(t) = contraproposta(&r, &p, &pedido, 8_000) else {
+        panic!("retirada");
+    };
+    assert!(!t.exclusividade);
+    assert_eq!(t.salario, Money(90_000_000), "10% de desconto");
+}
+
+#[test]
+fn contraproposta_sem_exclusividade_recusada_mantem_a_clausula() {
+    let r = OfertasRules::default();
+    let p = proposta_elite();
+    let pedido = Negociacao {
+        salario: Money(100_000_000),
+        duracao_anos: 2,
+        orcamento: Money(1_000),
+        sem_exclusividade: true,
+    };
+    let Contraoferta::Contra(t) = contraproposta(&r, &p, &pedido, 7_999) else {
+        panic!("retirada");
+    };
+    assert!(t.exclusividade);
+    assert_eq!(t.salario, Money(100_000_000));
+    assert_eq!(
+        sem_exclusividade_na_proposta(&r, 1, 7_999),
+        Err(MotivoExclusividade::ReputacaoBaixa {
+            reputacao: 7_999,
+            minima: 8_000
+        })
+    );
+}
+
+fn pedir_liberacao(w: &mut World) -> Result<(), CoreError> {
+    apply(w, Command::Enqueue(UserCommand::PedirFimExclusividade)).map(drop)
+}
+
+#[test]
+fn liberacao_no_meio_do_contrato_responde_no_dia_seguinte() -> TestResult {
+    use crate::cycle::UserCommands;
+    let (mut w, meu) = empregado()?;
+    w.contratos.get_mut(meu)?.exclusive_to_club = true;
+    pedir_liberacao(&mut w)?;
+    // na fila, ainda exclusivo
+    assert!(w.contratos.get(meu)?.exclusive_to_club);
+    run_day(&mut w, &[&UserCommands, &Career { seed: 7 }])?;
+    assert!(!w.contratos.get(meu)?.exclusive_to_club);
+    assert!(w.inbox.iter().any(|(_, i)| i.tipo == InboxKind::Contrato));
+    // sem a clausula, nao ha o que pedir
+    assert!(pedir_liberacao(&mut w).is_err());
+    Ok(())
+}
+
+#[test]
+fn liberacao_recusada_derruba_a_confianca_e_impoe_intervalo() -> TestResult {
+    use crate::cycle::UserCommands;
+    let (mut w, meu) = empregado()?;
+    w.contratos.get_mut(meu)?.exclusive_to_club = true;
+    w.contratos.get_mut(meu)?.board_confidence = 50;
+    pedir_liberacao(&mut w)?;
+    assert!(pedir_liberacao(&mut w).is_err(), "um pedido por vez na fila");
+    run_day(&mut w, &[&UserCommands, &Career { seed: 7 }])?;
+    let c = *w.contratos.get(meu)?;
+    assert!(c.exclusive_to_club);
+    assert!(c.board_confidence < 50);
+    assert!(pedir_liberacao(&mut w).is_err(), "intervalo apos a recusa");
+    let livre = proximo_pedido_exclusividade(&w, meu)?.ok_or(CoreError::InvalidRange)?;
+    w.data = livre;
+    pedir_liberacao(&mut w)?;
     Ok(())
 }

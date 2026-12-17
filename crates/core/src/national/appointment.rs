@@ -155,7 +155,15 @@ fn resolver_vaga(
     match convite {
         Some((item, i)) if i.proposta.is_some_and(|p| !p.processada) => match i.estado {
             InboxStatus::Pendente => return Ok(comandos),
-            InboxStatus::Respondido(opcao) if opcao == OPCAO_ACEITAR => {
+            // item 6: aceito, mas ainda exclusivo (a diretoria recusou a
+            // liberacao): conta como recusa em vez de falhar no `apply`
+            InboxStatus::Respondido(opcao)
+                if opcao == OPCAO_ACEITAR
+                    && world.tecnico_do_usuario().is_some_and(|u| {
+                        validar_vinculo(world, u, EmployerKind::Selecao(nacao), false, None)
+                            .is_ok()
+                    }) =>
+            {
                 return Ok(vec![Command::AceitarProposta { item }]);
             }
             // recusa ou prazo vencido: resfriamento e a vaga passa a IA
@@ -199,9 +207,12 @@ fn convidar(
         return Ok(None);
     };
     let n = world.selecoes.get(nacao)?;
+    // item 6: o contrato exclusivo nao impede o convite; a tela oferece pedir
+    // a liberacao a diretoria. So outra selecao ja assumida impede
+    let vinculo = validar_vinculo(world, usuario, EmployerKind::Selecao(nacao), false, None);
     let qualificado = pontuacao(world, r, usuario, nacao)
         .is_some_and(|p| p >= r.required_reputation(n.forca))
-        && validar_vinculo(world, usuario, EmployerKind::Selecao(nacao), false, None).is_ok();
+        && matches!(vinculo, Ok(()) | Err(CoreError::ExclusividadeAtiva));
     if !qualificado {
         return Ok(None);
     }

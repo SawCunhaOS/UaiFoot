@@ -862,6 +862,17 @@ fn check_user_command(
             }
             crate::curso_disponivel(world, crate::despesas_na_fila(world, anteriores)).map(|_| ())
         }
+        UserCommand::PedirFimExclusividade => {
+            if anteriores.contains(comando) {
+                return Err(CoreError::AcaoInvalida {
+                    motivo: "liberacao ja pedida na fila",
+                });
+            }
+            let coach = world.tecnico_do_usuario().ok_or(CoreError::AcaoInvalida {
+                motivo: "sem tecnico do usuario",
+            })?;
+            crate::career::offers::checar_pedido_exclusividade(world, coach)
+        }
         UserCommand::PedirRenovacaoOuAumento { salario } => {
             let coach = world.tecnico_do_usuario().ok_or(CoreError::AcaoInvalida {
                 motivo: "sem tecnico do usuario",
@@ -1426,11 +1437,23 @@ fn compactar(world: &mut World, temporada: u16) -> Result<(), CoreError> {
 fn check_resposta(world: &World, id: InboxItemId, opcao: InboxOptionId) -> Result<(), CoreError> {
     let invalida = CoreError::InboxRespostaInvalida { item: id.0 };
     let item = world.inbox.get(id).map_err(|_| invalida.clone())?;
-    if item.estado == InboxStatus::Pendente && item.tem_opcao(opcao) {
-        Ok(())
-    } else {
-        Err(invalida)
+    if item.estado != InboxStatus::Pendente || !item.tem_opcao(opcao) {
+        return Err(invalida);
     }
+    // item 6: o convite chega mesmo com contrato exclusivo, mas so se aceita
+    // depois que a diretoria liberar (mensagem clara em vez de falhar no dia)
+    if item.tipo == InboxKind::ConviteSelecao
+        && opcao == OPCAO_ACEITAR
+        && let (Some(coach), Some(p)) = (world.tecnico_do_usuario(), item.proposta)
+    {
+        let nacao = world
+            .clubes
+            .get(p.clube)?
+            .selecao
+            .ok_or(invalida.clone())?;
+        validar_vinculo(world, coach, crate::EmployerKind::Selecao(nacao), false, None)?;
+    }
+    Ok(())
 }
 
 /// O pedido de ajuste so existe em `Negociar` de uma proposta, e cabe nas
