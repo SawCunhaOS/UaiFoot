@@ -52,7 +52,7 @@ BRA/MA; Sampaio Corrêa; Moto Club|Moto
 BRA/SE; Sergipe; Confiança
 BRA/AM; Nacional - AM|Nacional; Rio Negro - AM|Rio Negro
 BRA/PI; River; Flamengo - PI|Flamengo
-BRA/DF; Gama; Brasiliense
+BRA/DF; Gama; Brasiliense  # o SE Gama não vem na consulta de clubes do Wikidata (cache de 17/12/2026): só o build dos reais avisa
 
 # --- Argentina ---
 ARG; Boca Juniors; River Plate

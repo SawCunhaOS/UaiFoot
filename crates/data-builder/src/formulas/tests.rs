@@ -440,3 +440,30 @@ fn estaduais_terminam_antes_da_primeira_serie_nacional() {
         );
     }
 }
+
+/// Frente SB: 4 rebaixados em 8 grupos (a 3ª da Argentina no Brasfoot) nao
+/// tem faixa por grupo; o aviso diz isso, sem o "nao cabe", e a ordem da
+/// divisao segue com as 64 posicoes para a de baixo pegar as 4 ultimas.
+#[test]
+fn menos_rebaixados_que_grupos_ficam_sem_faixa() {
+    let mut out = Simplified::new();
+    let c = BfLeagueConfig {
+        n_grupos: 8,
+        times_mata_mata: 4,
+        ida_volta_mata_mata: vec![true; 7],
+        ..cfg(64)
+    };
+    let d = national("arg-div-3", 64, &c, 2, 4, &mut out);
+    assert!(d.fases.iter().all(|f| f.validate().is_ok()));
+    assert!(matches!(&d.fases[0], StageDef::Groups(g)
+        if g.liga.zonas.iter().all(|z| z.kind != ZoneKind::Relegation)));
+    let notas: Vec<&String> = out.keys().collect();
+    assert!(notas.iter().all(|n| !n.contains("nao cabe")), "{notas:?}");
+    assert!(
+        notas
+            .iter()
+            .any(|n| n.contains("rebaixamento de 4 pela ordem geral dos 8 grupos")),
+        "{notas:?}"
+    );
+    assert_eq!(d.ordem.iter().map(|p| p.ate - p.de + 1).sum::<u16>(), 64);
+}
