@@ -34,7 +34,17 @@ pub(super) fn coaches(p: P, g: &Game, f: &Fonts) {
         4 => num(x.rep),
         _ => num(x.salary),
     });
-    sized_card(p, card_node()).with_children(|p| {
+    // N8 da 14D (tela 218): no celular, um cartão por técnico; a tabela de
+    // seis colunas quebrava cada linha em quatro soltas
+    let mut wrap = if g.phone {
+        p.spawn(Node {
+            width: Val::Percent(100.0),
+            ..col(8)
+        })
+    } else {
+        sized_card(p, card_node())
+    };
+    wrap.with_children(|p| {
         let head = [
             ("#", 34.0, true),
             ("Δ", 34.0, true),
@@ -61,6 +71,10 @@ pub(super) fn coaches(p: P, g: &Game, f: &Fonts) {
                 if (a..b).contains(&i) || i >= around {
                     continue;
                 }
+            }
+            if g.phone {
+                phone_card(p, f, &x);
+                continue;
             }
             let bg = if x.me {
                 ui::ACCENT().with_alpha(0.13)
@@ -217,4 +231,79 @@ fn coach_gap(p: P, f: &Fonts, hidden: usize) {
                 txt(p, &f.regular, 13.0, ui::MUTED(), t);
             });
         });
+}
+
+/// 218: o técnico no celular, como o cartão do Elenco (E7): posição, iniciais,
+/// nome com o clube embaixo e a reputação à direita; o cartão abre a ficha.
+fn phone_card(p: P, f: &Fonts, x: &crate::career::CoachRow) {
+    let me = x.me;
+    sized_card(
+        p,
+        Node {
+            width: Val::Percent(100.0),
+            padding: UiRect::all(px(12)),
+            align_items: AlignItems::Center,
+            column_gap: px(12),
+            flex_direction: FlexDirection::Row,
+            ..card_node()
+        },
+    )
+    .insert((
+        ui::BtnStyle {
+            idle: if me {
+                ui::ACCENT().with_alpha(0.13)
+            } else {
+                ui::SURFACE()
+            },
+            hover: ui::ELEVATED(),
+        },
+        bevy::picking::hover::Hovered::default(),
+        Action::OpenCoach(x.id),
+    ))
+    .with_children(|p| {
+        let pos = if x.pos == 0 {
+            "—".into()
+        } else {
+            x.pos.to_string()
+        };
+        p.spawn(Node {
+            width: px(30),
+            flex_shrink: 0.0,
+            ..default()
+        })
+        .with_children(|p| txt(p, &f.bold, 15.0, ui::ACCENT(), pos));
+        p.spawn((
+            Node {
+                width: px(30),
+                height: px(30),
+                flex_shrink: 0.0,
+                border_radius: BorderRadius::all(px(15)),
+                justify_content: JustifyContent::Center,
+                align_items: AlignItems::Center,
+                ..default()
+            },
+            BackgroundColor(ui::ELEVATED()),
+        ))
+        .with_children(|p| txt(p, &f.bold, 11.0, ui::MUTED(), ui::initials(&x.name, 2)));
+        p.spawn(Node {
+            flex_grow: 1.0,
+            min_width: px(0),
+            ..col(2)
+        })
+        .with_children(|p| {
+            txt(p, &f.bold, 15.0, ui::TEXT(), x.name.clone());
+            let club = x.club.as_ref().map_or(tr!("Sem clube"), |c| &c.1);
+            txt(p, &f.regular, 13.0, ui::MUTED(), club.to_owned());
+        });
+        let rep = if x.rep == 0 {
+            "—".into()
+        } else {
+            ui::decimal(x.rep, 3, 1)
+        };
+        p.spawn(Node {
+            flex_shrink: 0.0,
+            ..default()
+        })
+        .with_children(|p| txt(p, &f.bold, 16.0, ui::TEXT(), rep));
+    });
 }

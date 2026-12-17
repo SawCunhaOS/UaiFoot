@@ -1799,6 +1799,40 @@ fn faixa_que_rola_de_lado_avisa_que_ha_mais() {
     }
 }
 
+/// N8 da 14D (tela 218): a 360x640 cada técnico do ranking é um cartão, com
+/// a posição, o nome e a reputação na mesma faixa; antes a linha virava
+/// quatro linhas soltas (posição, nome, clube e reputação, salário).
+#[test]
+fn tecnicos_no_celular_em_cartao_numa_faixa() {
+    let mut ui = Ui::new();
+    ui.new_career(1, "Tecnicos Celular");
+    let id = ui.wait_offers()[0];
+    ui.sign(id);
+    let primeiro = ui
+        .career()
+        .coaches()
+        .into_iter()
+        .find(|x| x.pos == 1 && x.rep > 0)
+        .expect("sem o primeiro do ranking");
+    ui.g.go(Screen::Coaches);
+    let textos = com_layout(&mut ui.g, 360, 640, centros_dos_textos);
+    let y = |s: &str| textos.iter().find(|(t, _)| t == s).map(|x| x.1);
+    let rep = crate::ui::decimal(primeiro.rep, 3, 1);
+    let (Some(nome), Some(r)) = (y(&primeiro.name), y(&rep)) else {
+        panic!("sem {} ou {rep}: {textos:?}", primeiro.name);
+    };
+    let pos = textos
+        .iter()
+        .filter(|(t, _)| t == "1")
+        .map(|x| x.1)
+        .find(|yy| (yy - r).abs() < 8.0);
+    assert!(
+        pos.is_some(),
+        "a posição longe da reputação ({r}): {textos:?}"
+    );
+    assert!((nome - r).abs() < 16.0, "nome em {nome}, reputação em {r}");
+}
+
 /// 14D: no titulo a 360x640 o "1.0" fica na linha do "UaiFoot", nao por
 /// cima do subtitulo.
 #[test]
