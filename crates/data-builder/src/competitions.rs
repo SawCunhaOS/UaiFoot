@@ -8,9 +8,12 @@
 use std::collections::BTreeMap;
 
 use uaifoot_pack::rules::{
-    CompetitionDef, DiaDoAno, EntrySource, LeagueDef, PointsDef, PreferredWeekday, ScheduleWindow,
-    StageDef, Tiebreaker, Turnos, ZoneDef, ZoneKind,
+    CompetitionDef, DiaDoAno, DrawConstraint, EliminationDef, EntrySource, HomeRule, LeagueDef,
+    LegMode, PointsDef, PreferredWeekday, ScheduleWindow, StageDef, Tiebreaker, Turnos, ZoneDef,
+    ZoneKind,
 };
+
+use crate::formulas::{Peca, fatia};
 
 /// Motivo -> `id`s das competicoes simplificadas.
 pub type Simplified = BTreeMap<String, Vec<String>>;
@@ -52,6 +55,72 @@ pub fn janela_europeia(fases: &[StageDef]) -> ScheduleWindow {
 pub fn janela_estadual(fases: &[StageDef]) -> ScheduleWindow {
     let n = datas(fases);
     janela((1, 15), (3, 29), n <= 10, n > CAPACIDADE_ESTADUAL)
+}
+
+/// Teto de clubes da copa nacional importada: 6 rodadas de mata-mata.
+pub const MAX_CLUBES_COPA: usize = 64;
+/// Abaixo disto o pais nao tem copa nacional (3 rodadas).
+pub const MIN_CLUBES_COPA: usize = 8;
+
+/// A copa nacional de um pais importado do Brasfoot, que a base nao descreve:
+/// mata-mata em jogo unico, mando sorteado, com a maior potencia de 2 de
+/// clubes (8 a [`MAX_CLUBES_COPA`]) que as divisoes tem. Entram os melhores
+/// pela ordem das divisoes: no primeiro ano, `participantes` (ja nessa ordem);
+/// depois, a tabela final de cada divisao da temporada que termina. `divs` =
+/// `(id, clubes, ordem final)` em ordem de divisao. Nas datas de meio de
+/// semana da temporada do pais (`europeia`: agosto a maio). `None` com menos
+/// de [`MIN_CLUBES_COPA`] clubes.
+pub fn copa_nacional(
+    id: &str,
+    nome: String,
+    ano: u16,
+    participantes: &[String],
+    divs: &[(&str, u16, &[Peca])],
+    europeia: bool,
+) -> Option<CompetitionDef> {
+    let total = participantes.len().min(MAX_CLUBES_COPA);
+    if total < MIN_CLUBES_COPA {
+        return None;
+    }
+    // a maior potencia de 2 que cabe
+    let n = 1u16 << total.ilog2();
+    let mut fontes = Vec::new();
+    let mut faltam = n;
+    for &(div, clubes, ordem) in divs {
+        let pega = faltam.min(clubes);
+        if pega == 0 {
+            break;
+        }
+        fontes.extend(fatia(div, ordem, 1, pega));
+        faltam -= pega;
+    }
+    let chave = EliminationDef {
+        entrada: EntrySource::Fixed(n),
+        jogos: LegMode::Single,
+        mando: HomeRule::Draw,
+        sorteio: DrawConstraint::Open,
+        datas: Vec::new(),
+    };
+    let mut def = definicao(
+        id,
+        nome,
+        ano,
+        participantes[..usize::from(n)].to_vec(),
+        vec![StageDef::Knockout(chave)],
+    );
+    def.renovacao = Some(EntrySource::Combined(fontes));
+    // uma rodada por semana, fora do fim de semana das ligas
+    let (inicio, fim) = if europeia {
+        def.virada = Some(VIRADA_EUROPEIA);
+        ((9, 1), (5, 15))
+    } else {
+        ((3, 1), (11, 30))
+    };
+    let mut janela = janela(inicio, fim, false, false);
+    janela.preferred = PreferredWeekday::Midweek;
+    janela.min_gap_days = 7;
+    def.window = Some(janela);
+    Some(def)
 }
 
 /// `densa`: rodadas a cada 2 dias em vez de 3, antes de cortar fases.

@@ -16,13 +16,16 @@ use uaifoot_pack::{Files, Pack, PackManifest, SCHEMA_VERSION, build};
 use crate::brasfoot::{BfAssetIndex, BfLeagueConfig, BfPlayer, BfTeam, BrasfootDataset};
 use crate::build::copa_continental;
 use crate::competitions::{
-    Simplified, VIRADA_EUROPEIA, definicao, janela_estadual, janela_europeia, janela_nacional,
+    Simplified, VIRADA_EUROPEIA, copa_nacional, definicao, janela_estadual, janela_europeia,
+    janela_nacional,
 };
 use crate::fallback_png::{generate_jersey_png, generate_shield_png};
 use crate::formulas::{
-    MIN_ESTADUAL, clubes_do_estadual, estadual, formula_real, national, nome_estadual, renovacoes,
+    MIN_ESTADUAL, Peca, clubes_do_estadual, estadual, formula_real, national, nome_estadual,
+    renovacoes,
 };
 use crate::nomes;
+use crate::paises::nome_do_pais;
 
 const DEFAULT_RULES_PADRAO: &[u8] = include_bytes!("../../../data/mini/regras/padrao.ron");
 const DEFAULT_RULES_JOGADORES: &[u8] = include_bytes!("../../../data/mini/regras/jogadores.ron");
@@ -188,7 +191,7 @@ pub fn convert_to_pack(
             // o `nome` do `.cfg` e o da liga ("Brasileirão"), nao o do pais
             Some(c) => (
                 c.code.clone(),
-                crate::paises::nome_do_pais(&c.code).map_or_else(|| c.nome.clone(), str::to_owned),
+                nome_do_pais(&c.code).map_or_else(|| c.nome.clone(), str::to_owned),
             ),
             None => (format!("p{pais_id}"), format!("Pais {pais_id}")),
         };
@@ -502,6 +505,32 @@ pub fn convert_to_pack(
                 add_trofeu(&mut files, &mut stats, &dataset.assets, comp_id, &chaves)?;
             }
             comp_ids.push(comp_id.clone());
+            stats.competitions += 1;
+        }
+        // a copa nacional, que a base nao descreve: os clubes das divisoes,
+        // na ordem delas, depois das ligas na prioridade do calendario
+        let pais = dataset.countries.get(&pais_id);
+        let code = pais.map_or("", |c| c.code.as_str());
+        let participantes: Vec<String> = grupo
+            .iter()
+            .flat_map(|(_, _, idxs)| idxs.iter().map(|&i| club_ids[i].clone()))
+            .collect();
+        let pecas: Vec<(&str, u16, &[Peca])> = divs
+            .iter()
+            .map(|(id, n, _, ordem)| (id.as_str(), *n, ordem.as_slice()))
+            .collect();
+        let nome = match code {
+            "BRA" => "Copa do Brasil".to_owned(),
+            _ => format!("Copa {}", nome_do_pais(code).unwrap_or(&pais_slug)),
+        };
+        let id = unique_slug(&format!("{pais_slug}-copa"), &mut used_comp_slugs);
+        if let Some(copa) = copa_nacional(&id, nome, base_year, &participantes, &pecas, cruza) {
+            insert_competition(&mut files, &copa)?;
+            if options.with_assets {
+                let chaves = [format!("tr_copa_{}", code.to_lowercase())];
+                add_trofeu(&mut files, &mut stats, &dataset.assets, &id, &chaves)?;
+            }
+            comp_ids.push(id);
             stats.competitions += 1;
         }
     }

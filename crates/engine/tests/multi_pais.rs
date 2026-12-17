@@ -712,3 +712,40 @@ fn libertadores_encolhe_so_com_o_brasil() -> TestResult {
     assert!(jogos.iter().all(|&jogado| jogado));
     Ok(())
 }
+
+/// O pack completo do Brasfoot (`UAIFOOT_PACK_REAL`) com só o Brasil ativo: a
+/// Copa do Brasil, que a base não descreve, é jogada inteira na temporada (64
+/// clubes, 63 jogos) sem clube com dois jogos no mesmo dia.
+#[test]
+#[ignore = "pack real fora do repo"]
+fn copa_nacional_do_brasfoot_e_jogada() -> TestResult {
+    let pack =
+        std::fs::read(std::env::var_os("UAIFOOT_PACK_REAL").ok_or("defina UAIFOOT_PACK_REAL")?)?;
+    let recorte = Recorte {
+        paises_ativos: vec![pack_countries(&pack)?.first().ok_or("sem paises")?.id],
+        grupos_desligados: Vec::new(),
+    };
+    let mut s = jogo(&pack, &recorte)?;
+    let (copa, _) = competicao(&s, "bra-copa")?;
+    ate(&mut s, 2026, 12, 20)?;
+    let w = &s.sim_state().world;
+    let jogos: Vec<_> = w
+        .partidas
+        .iter()
+        .filter(|(_, f)| f.fase.is_some_and(|f| f.competicao == copa))
+        .map(|(_, f)| f.resultado.is_some())
+        .collect();
+    assert_eq!(jogos.len(), 63);
+    assert!(jogos.iter().all(|&jogado| jogado));
+    let mut vistos = std::collections::BTreeSet::new();
+    for (_, f) in w.partidas.iter() {
+        for c in [f.mandante, f.visitante] {
+            assert!(vistos.insert((f.data, c)), "{:?} {c:?}", f.data);
+        }
+    }
+    // a virada renova a copa pelas tabelas finais das divisoes
+    ate(&mut s, 2027, 1, 10)?;
+    let (_, participantes) = competicao(&s, "bra-copa")?;
+    assert_eq!(participantes.len(), 64);
+    Ok(())
+}
