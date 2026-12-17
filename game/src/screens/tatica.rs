@@ -7,18 +7,16 @@
 //! gaveta ao vivo ([`formation_bar`], [`posture_bar`], [`styles_bar`]).
 
 use crate::career::Shown;
-use bevy::prelude::*;
 use uaifoot_engine::dto::{
-    BlockReasonDto, PlayStyleDto, PostureDto, TacticChangeDto, TacticsBoardView, TacticsPanelDto,
-    TacticsPlayerDto,
+    BlockReasonDto, PlayStyleDto, PostureDto, RoleDto, StanceDto, TacticChangeDto,
+    TacticsBoardView, TacticsPanelDto, TacticsPlayerDto, TacticsStarterDto,
 };
 
-use super::{
-    P, card_node, condition_tone, key_role, lineup, penalty_order, pill, postures, sized_card,
-    starter_orders, styles, tactic_menu,
-};
-use crate::ui::{self, Fonts, Kind, button, col, label, row, txt};
+use super::*;
+use super::{P, card_node, condition_tone, lineup, pill, sized_card, tactic_menu};
+use crate::ui::{self, Fonts, Kind, button, col, label, overline, row, strong, txt};
 use crate::{Action, Game};
+use uaifoot_engine::Posture;
 
 /// Quantas formações ficam à vista; as outras vão para o menu "···" (B7).
 pub const SHOWN_FORMATIONS: usize = 4;
@@ -818,4 +816,258 @@ fn cell_txt(p: P, f: &Fonts, w: f32, s: String) {
         ..default()
     })
     .with_children(|p| txt(p, &f.bold, 12.0, ui::MUTED(), s));
+}
+
+fn styles() -> [(PlayStyleDto, &'static str); 8] {
+    [
+        (PlayStyleDto::MarcacaoAlta, tr!("Marcação alta")),
+        (PlayStyleDto::MarcacaoMedia, tr!("Marcação média")),
+        (PlayStyleDto::MarcacaoBaixa, tr!("Marcação baixa")),
+        (PlayStyleDto::ToqueCurto, tr!("Toque curto")),
+        (PlayStyleDto::BolaLonga, tr!("Bola longa")),
+        (PlayStyleDto::ContraAtaque, tr!("Contra-ataque")),
+        (PlayStyleDto::AtacarPeloMeio, tr!("Pelo meio")),
+        (PlayStyleDto::AtacarPelasLaterais, tr!("Pelas laterais")),
+    ]
+}
+
+pub(super) fn postures() -> [(Posture, PostureDto, &'static str); 5] {
+    [
+        (Posture::Retranca, PostureDto::Retranca, tr!("Retranca")),
+        (Posture::Defensiva, PostureDto::Defensiva, tr!("Defensiva")),
+        (
+            Posture::Equilibrada,
+            PostureDto::Equilibrada,
+            tr!("Equilibrada"),
+        ),
+        (Posture::Ofensiva, PostureDto::Ofensiva, tr!("Ofensiva")),
+        (
+            Posture::TudoAoAtaque,
+            PostureDto::TudoAoAtaque,
+            tr!("Tudo ao ataque"),
+        ),
+    ]
+}
+
+pub(super) fn chips<T: Clone>(
+    p: P,
+    f: &Fonts,
+    items: &[(T, &str, bool)],
+    act: impl Fn(T, bool) -> Action,
+) {
+    p.spawn(Node {
+        flex_wrap: FlexWrap::Wrap,
+        row_gap: px(6),
+        ..row(6)
+    })
+    .with_children(|p| {
+        for (v, name, on) in items {
+            let kind = if *on { Kind::ChipOn } else { Kind::Chip };
+            button(p, f, kind, name, act(v.clone(), *on), None);
+        }
+    });
+}
+
+/// Opcoes liga/desliga (varias ao mesmo tempo), com o chip de ✓ (D9). Para
+/// escolher uma entre varias fica o [`chips`].
+pub(super) fn toggles<T: Clone>(
+    p: P,
+    f: &Fonts,
+    items: &[(T, &str, bool)],
+    act: impl Fn(T, bool) -> Action,
+) {
+    p.spawn(Node {
+        flex_wrap: FlexWrap::Wrap,
+        row_gap: px(6),
+        ..row(6)
+    })
+    .with_children(|p| {
+        for (v, name, on) in items {
+            ui::toggle_chip(p, f, name, *on, act(v.clone(), *on));
+        }
+    });
+}
+
+fn roles() -> [(RoleDto, &'static str); 4] {
+    [
+        (RoleDto::Padrao, tr!("Padrão")),
+        (RoleDto::Marcador, tr!("Marcador")),
+        (RoleDto::Armador, tr!("Armador")),
+        (RoleDto::Finalizador, tr!("Finalizador")),
+    ]
+}
+
+fn stances() -> [(Option<StanceDto>, &'static str); 3] {
+    [
+        (None, tr!("Livre")),
+        (Some(StanceDto::SubirAoAtaque), tr!("Subir ao ataque")),
+        (Some(StanceDto::FicarNaDefesa), tr!("Ficar na defesa")),
+    ]
+}
+
+/// Funcao e instrucoes do titular escolhido no campo (FR-16).
+fn starter_orders(
+    p: P,
+    f: &Fonts,
+    st: &TacticsStarterDto,
+    name: &str,
+    targets: &[uaifoot_engine::dto::MarkTargetDto],
+) {
+    let id = st.player_id;
+    p.spawn((
+        Node {
+            padding: UiRect::all(px(10)),
+            border: UiRect::all(px(1)),
+            border_radius: BorderRadius::all(px(10)),
+            ..col(8)
+        },
+        BorderColor::all(ui::WARN().with_alpha(0.6)),
+    ))
+    .with_children(|p| {
+        overline(p, f, tr!("Jogador escolhido"));
+        strong(p, f, name.to_owned());
+        label(p, f, tr!("Função"));
+        let roles: Vec<_> = roles()
+            .iter()
+            .map(|(r, n)| (*r, *n, st.role == *r))
+            .collect();
+        chips(p, f, &roles, |role, _| {
+            Action::Tactic(TacticChangeDto::Funcao {
+                player_id: id,
+                role,
+            })
+        });
+        label(p, f, tr!("Postura individual"));
+        let stances: Vec<_> = stances()
+            .iter()
+            .map(|(s, n)| (*s, *n, st.stance == *s))
+            .collect();
+        let mark_id = st.mark_id;
+        chips(p, f, &stances, |stance, _| {
+            Action::Tactic(TacticChangeDto::Instrucoes {
+                player_id: id,
+                stance,
+                mark_id,
+            })
+        });
+        label(p, f, tr!("Marcar um adversário"));
+        if targets.is_empty() {
+            label(p, f, tr!("Sem próximo adversário definido."));
+        }
+        let mut marks = vec![(None, tr!("Ninguém").to_owned(), st.mark_id.is_none())];
+        // ponytail: os 8 primeiros do adversário; a lista toda não cabe no painel
+        marks.extend(targets.iter().take(8).map(|t| {
+            (
+                Some(t.id),
+                format!("{} {}", crate::i18n::td(&t.pos), t.name),
+                st.mark_id == Some(t.id),
+            )
+        }));
+        let marks: Vec<_> = marks
+            .iter()
+            .map(|(v, n, on)| (*v, n.as_str(), *on))
+            .collect();
+        let stance = st.stance;
+        chips(p, f, &marks, |mark_id, _| {
+            Action::Tactic(TacticChangeDto::Instrucoes {
+                player_id: id,
+                stance,
+                mark_id,
+            })
+        });
+        label(p, f, tr!("Clique em outro jogador para trocar os dois."));
+    });
+}
+
+/// A ordem dos cobradores de penalti (tela 08): "Pênaltis ① Canto ② Mivel
+/// ③ Dassu"; clicar num cobrador o sobe uma posicao na ordem.
+fn penalty_order(p: P, f: &Fonts, order: &[u32], name: &dyn Fn(u32) -> String) {
+    let up = |i: usize| {
+        let mut v = order.to_vec();
+        v.swap(i, i.saturating_sub(1));
+        Action::Tactic(TacticChangeDto::Penaltis { player_ids: v })
+    };
+    p.spawn(Node {
+        align_items: AlignItems::Center,
+        flex_wrap: FlexWrap::Wrap,
+        row_gap: px(6),
+        ..row(8)
+    })
+    .with_children(|p| {
+        txt(p, &f.regular, 13.0, ui::MUTED(), tr!("Pênaltis"));
+        for (i, &id) in order.iter().take(5).enumerate() {
+            p.spawn((
+                Node {
+                    padding: UiRect::axes(px(6), px(3)),
+                    border_radius: BorderRadius::all(px(12)),
+                    align_items: AlignItems::Center,
+                    ..row(6)
+                },
+                BackgroundColor(Color::NONE),
+                ui::BtnStyle {
+                    idle: Color::NONE,
+                    hover: ui::ELEVATED(),
+                },
+                bevy::picking::hover::Hovered::default(),
+                up(i),
+            ))
+            .with_children(|p| {
+                p.spawn((
+                    Node {
+                        width: px(18),
+                        height: px(18),
+                        border_radius: BorderRadius::all(px(9)),
+                        justify_content: JustifyContent::Center,
+                        align_items: AlignItems::Center,
+                        ..default()
+                    },
+                    BackgroundColor(ui::INFO()),
+                ))
+                .with_children(|p| {
+                    txt(
+                        p,
+                        &f.bold,
+                        12.0,
+                        ui::ink_on(ui::INFO()),
+                        (i + 1).to_string(),
+                    );
+                });
+                txt(p, &f.bold, 14.0, ui::TEXT(), name(id));
+            });
+        }
+        txt(
+            p,
+            &f.regular,
+            12.0,
+            ui::MUTED(),
+            tr!("clique para subir na ordem"),
+        );
+    });
+}
+
+fn key_role(
+    p: P,
+    f: &Fonts,
+    role: &str,
+    current: Option<u32>,
+    starters: &[u32],
+    name: &dyn Fn(u32) -> String,
+    make: &dyn Fn(u32) -> Action,
+) {
+    // tela 08: "Capitão Tivel ›" numa linha; a seta passa ao proximo titular
+    let n = starters.len();
+    let at = current.and_then(|c| starters.iter().position(|&s| s == c));
+    p.spawn(Node {
+        align_items: AlignItems::Center,
+        ..row(8)
+    })
+    .with_children(|p| {
+        txt(p, &f.regular, 13.0, ui::MUTED(), role.to_owned());
+        let who = current.map_or(tr!("Ninguém").into(), name);
+        txt(p, &f.bold, 14.0, ui::TEXT(), who);
+        if n > 0 {
+            let next = starters[at.map_or(0, |i| (i + 1) % n)];
+            button(p, f, Kind::Chip, "›", make(next), None);
+        }
+    });
 }
