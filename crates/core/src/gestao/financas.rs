@@ -238,12 +238,36 @@ pub fn regras(world: &World) -> RegrasFinancas {
         .unwrap_or_default()
 }
 
-/// A divisão do clube nas regras de carreira (`1..=5`).
+/// A divisão do clube nas regras de carreira (`1..=5`); a do clube
+/// estrangeiro gerado sai do elenco ([`divisao_estrangeira`]).
 pub fn divisao(world: &World, clube: ClubId) -> u8 {
     let (Ok(c), Ok(r)) = (world.clubes.get(clube), world.regras_carreira()) else {
         return 5;
     };
+    if world.clubes_estrangeiros.contains(&clube) {
+        return divisao_estrangeira(world, &regras(world), c);
+    }
     divisao_do_clube(world, c, &r.ofertas)
+}
+
+/// Item 24 (16/12/2026): o clube estrangeiro gerado (story 13.1) não disputa
+/// liga e caía na divisão padrão (4): TV da Série D com elenco de
+/// continental. Em 20 temporadas eram 8 dos 10 clubes no vermelho, com folha
+/// de R$ 0,4 a 1,5 mi por mês contra R$ 0,4 mi de receita. Vale a pior
+/// divisão cuja TV, em dobro, cobre a folha de referência do elenco (o
+/// salário da tabela pela força de cada profissional): a TV é cerca de
+/// metade da receita recorrente da divisão no relatório de 20 temporadas.
+fn divisao_estrangeira(world: &World, r: &RegrasFinancas, c: &crate::Club) -> u8 {
+    let folha: i64 = c
+        .profissionais
+        .iter()
+        .filter_map(|&id| world.jogadores.get(id).ok())
+        .map(|p| r.salario(forca(world, p)))
+        .sum();
+    (1..=5u8)
+        .rev()
+        .find(|&d| RegrasFinancas::por_divisao(&r.tv_mensal, d).saturating_mul(2) >= folha)
+        .unwrap_or(1)
 }
 
 /// A força do atleta em `0..=100`: a da melhor posição natural.
@@ -543,6 +567,21 @@ fn premios_da_virada(world: &World, r: &RegrasFinancas, out: &mut Vec<Command>) 
             out.extend(lancar(campeao, Categoria::Premiacao, Money(v)));
         }
     }
+    // item 24: a premiação por colocação das ligas
+    for (&comp, c) in &h.summary.competitions {
+        let Ok(d) = world.competicoes.get(comp) else {
+            continue;
+        };
+        let Some(div) = torneio(world, &d.def).divisao_da_liga() else {
+            continue;
+        };
+        let media = RegrasFinancas::por_divisao(&r.premio_posicao_liga, div);
+        for (clube, v) in premio_por_posicao(media, &c.classificacao) {
+            if com_caixa(&clube) {
+                out.extend(lancar(clube, Categoria::Premiacao, Money(v)));
+            }
+        }
+    }
     for p in world.premiacoes.do_ano(ano) {
         if let (crate::TipoPremio::Artilheiro(_), crate::Premiado::Clube(k)) = (p.tipo, p.vencedor)
             && com_caixa(&k)
@@ -550,6 +589,71 @@ fn premios_da_virada(world: &World, r: &RegrasFinancas, out: &mut Vec<Command>) 
             out.extend(lancar(k, Categoria::Premiacao, Money(r.premio_artilharia)));
         }
     }
+}
+
+/// Item 24: o prêmio de cada clube da `classificacao` (o melhor primeiro)
+/// pela média `media`: `2 * media * (n - p) / (n - 1)` ao `p`º de `n`.
+pub fn premio_por_posicao(media: i64, classificacao: &[ClubId]) -> Vec<(ClubId, i64)> {
+    let n = classificacao.len() as i64;
+    if n < 2 {
+        return Vec::new();
+    }
+    classificacao
+        .iter()
+        .enumerate()
+        .map(|(i, &k)| (k, media.saturating_mul(2 * (n - 1 - i as i64)) / (n - 1)))
+        .filter(|&(_, v)| v > 0)
+        .collect()
+}
+
+/// O tipo de uma competição de clubes, para a premiação (item 24) e as metas
+/// de patrocínio (item 16).
+#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd, Serialize, Deserialize)]
+pub enum Torneio {
+    /// Campeonato estadual (a definição tem `estado`).
+    Estadual,
+    /// Liga nacional com divisão (`1` = elite).
+    Liga(u8),
+    /// Copa nacional ou regional: sem divisão nem estado.
+    Copa,
+    /// Torneio internacional de clubes.
+    Continental,
+}
+
+impl Torneio {
+    /// As quatro famílias, na ordem das metas de patrocínio.
+    pub fn indice(self) -> usize {
+        match self {
+            Self::Estadual => 0,
+            Self::Liga(_) => 1,
+            Self::Copa => 2,
+            Self::Continental => 3,
+        }
+    }
+
+    /// A divisão de quem paga por colocação: a liga e o estadual.
+    fn divisao_da_liga(self) -> Option<u8> {
+        match self {
+            Self::Liga(d) => Some(d),
+            Self::Estadual => Some(5),
+            Self::Copa | Self::Continental => None,
+        }
+    }
+}
+
+/// O [`Torneio`] da definição.
+pub fn torneio(world: &World, def: &uaifoot_rules::CompetitionDef) -> Torneio {
+    if crate::competitions::season_rollover::internacional(world, def) {
+        return Torneio::Continental;
+    }
+    if def.estado.is_some() {
+        return Torneio::Estadual;
+    }
+    world
+        .regras_carreira()
+        .ok()
+        .and_then(|r| crate::career::offers::divisao_da_competicao(def, &r.ofertas))
+        .map_or(Torneio::Copa, Torneio::Liga)
 }
 
 /// Hoje é o dia seguinte à virada do calendário?
@@ -837,6 +941,24 @@ fn jogos(world: &World, seed: u64, r: &RegrasFinancas, out: &mut Vec<Command>) {
             let renda = super::estadio::publico_com_fase(world, seed, f, fase).renda;
             out.extend(lancar(f.mandante, Categoria::Bilheteria, renda));
         }
+        // item 24: a cota de cada clube pelo jogo de copa ou internacional
+        let tipo = f
+            .fase
+            .and_then(|fase| world.competicoes.get(fase.competicao).ok())
+            .map(|c| torneio(world, &c.def));
+        for k in [f.mandante, f.visitante] {
+            if !world.gestao.financas.contains_key(&k) {
+                continue;
+            }
+            let cota = match tipo {
+                Some(Torneio::Copa) => {
+                    RegrasFinancas::por_divisao(&r.cota_jogo_copa, divisao(world, k))
+                }
+                Some(Torneio::Continental) => r.cota_jogo_continental,
+                _ => continue,
+            };
+            out.extend(lancar(k, Categoria::Premiacao, Money(cota)));
+        }
         let vencedor = match res.gols_mandante.cmp(&res.gols_visitante) {
             std::cmp::Ordering::Greater => f.mandante,
             std::cmp::Ordering::Less => f.visitante,
@@ -865,5 +987,27 @@ fn jogos(world: &World, seed: u64, r: &RegrasFinancas, out: &mut Vec<Command>) {
             Categoria::Bicho,
             Money(-bicho.saturating_mul(cotas)),
         ));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Item 24: o campeão leva o dobro da média e o último nada.
+    #[test]
+    fn the_position_prize_goes_from_twice_the_mean_to_zero() {
+        let tabela: Vec<ClubId> = (0..5).map(ClubId).collect();
+        let premios = premio_por_posicao(100, &tabela);
+        assert_eq!(
+            premios,
+            vec![
+                (ClubId(0), 200),
+                (ClubId(1), 150),
+                (ClubId(2), 100),
+                (ClubId(3), 50)
+            ]
+        );
+        assert!(premio_por_posicao(100, &tabela[..1]).is_empty());
     }
 }

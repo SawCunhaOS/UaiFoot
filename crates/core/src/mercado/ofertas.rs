@@ -326,9 +326,14 @@ pub fn exigencia(world: &World, jogador: PlayerId, clube: ClubId) -> TermosJogad
     let atual = world.mercado.contratos.get(&jogador);
     let muda = atual.is_none_or(|k| k.clube != clube);
     let mut s = salario_de_mercado(world, p).0;
-    if let Some(k) = atual {
+    match atual {
         // ninguém sai por menos do que ganha
-        s = s.max(k.salario.0.saturating_mul(if muda { 11 } else { 10 }) / 10);
+        Some(k) if muda => s = s.max(k.salario.0.saturating_mul(11) / 10),
+        // item 29: na renovação, a meio caminho entre o salário de hoje e o de
+        // mercado quando ele caiu; manter o antigo inteiro (e o empresário
+        // ganancioso somar 25% por cima) fazia a folha só crescer
+        Some(k) if k.salario.0 > s => s += (k.salario.0 - s) / 2,
+        _ => {}
     }
     if super::estrela(world, jogador) {
         s = s.saturating_mul(i64::from(r.estrela_salario_bps)) / 10_000;

@@ -93,6 +93,19 @@ pub struct RegrasFinancas {
     /// A raiz da quebradeira: a IA comprava olhando só o caixa e a folha
     /// passava a receita recorrente, que nenhuma venda depois corrigia.
     pub folha_teto_receita_bps: u16,
+    /// Item 24: a premiação por colocação de uma liga (nacional com divisão
+    /// ou estadual), a média por clube, pela divisão da competição. O `p`º de
+    /// `n` recebe `2 * media * (n - p) / (n - 1)`: o campeão o dobro da média,
+    /// o último nada, como a tabela da CBF (o 17º ao 20º da Série A sem
+    /// prêmio). Paga no dia seguinte à virada, junto do prêmio do título.
+    pub premio_posicao_liga: [i64; 5],
+    /// Item 24: a cota por jogo de copa nacional (sem divisão nem estado)
+    /// disputado, pela divisão do clube; as fases da Copa do Brasil pagam por
+    /// fase a todo participante.
+    pub cota_jogo_copa: [i64; 5],
+    /// Item 24: a cota por jogo de torneio internacional disputado (a
+    /// Conmebol paga por jogo da fase de grupos e por fase do mata-mata).
+    pub cota_jogo_continental: i64,
 }
 
 impl Default for RegrasFinancas {
@@ -155,6 +168,28 @@ impl Default for RegrasFinancas {
             emprestimo_ia_parcela_tv_bps: 2_500,
             elenco_minimo_crise: 13,
             folha_teto_receita_bps: 7_500,
+            // Item 24 (16/12/2026). A TV da Série A daqui (R$ 54 mi por ano)
+            // é cerca de metade da média dos contratos de 2025 (Libra e LFU);
+            // as cotas novas ficam entre um quarto e metade do real, para a
+            // receita subir sem deixar todo clube rico:
+            // - liga: a premiação da CBF no Brasileirão 2024 foi de ~R$ 48 mi
+            //   ao campeão a ~R$ 8 mi ao 16º (média de ~R$ 22 mi nos 20); aqui
+            //   R$ 8 mi de média. Na Série B e na C a CBF paga uma fração
+            //   pequena disso, e nos estaduais o prêmio é simbólico;
+            // - copa nacional: a CBF pagou na Copa do Brasil 2025 de R$ 0,8 a
+            //   1,3 mi por clube na 1ª fase até R$ 4 a 10 mi nas quartas e
+            //   semis (cota maior para o clube da Série A); aqui por jogo, de
+            //   R$ 500 mil na divisão 1 a R$ 40 mil na 5;
+            // - continental: a Conmebol pagou na Libertadores 2025 US$ 1 mi
+            //   por jogo em casa da fase de grupos e de US$ 1,25 a 2,3 mi por
+            //   fase do mata-mata (na Sul-Americana, cerca de um terço); aqui
+            //   R$ 600 mil por jogo a cada clube.
+            // Calibrado no `financas_vinte_temporadas` (pack de amostra, seed
+            // 42): com a divisão do estrangeiro e a renovação a preço de
+            // mercado, de 10 para 1 clube no vermelho em 262.
+            premio_posicao_liga: [8_000 * MIL, 1_000 * MIL, 300 * MIL, 100 * MIL, 50 * MIL],
+            cota_jogo_copa: [500 * MIL, 250 * MIL, 120 * MIL, 60 * MIL, 40 * MIL],
+            cota_jogo_continental: 600 * MIL,
         }
     }
 }

@@ -174,19 +174,11 @@ fn vencimentos(world: &World, out: &mut Vec<Command>) {
             let Ok(fim) = Date::new(hoje.year() + anos, 1, 1) else {
                 continue;
             };
-            // no vermelho o clube renova pelo salário de mercado, sem manter
-            // o antigo se ele era maior
-            let mercado = super::salario_de_mercado(world, p);
-            let vermelho = world
-                .gestao
-                .financas
-                .get(&k.clube)
-                .is_some_and(|f| f.caixa.0 < 0);
-            let salario = if vermelho {
-                mercado
-            } else {
-                mercado.max(k.salario)
-            };
+            // item 29 (16/12/2026): a IA renova pelo salário de mercado (a
+            // força de hoje). Manter o antigo quando era maior travava a folha
+            // no pico do atleta que envelhece e cai de divisão: a folha só
+            // subia e a receita não acompanhava
+            let salario = super::salario_de_mercado(world, p);
             renovados.push((jogador, super::novo_contrato(world, k.clube, salario, fim)));
             let prioridade = if forca >= r.estrela_forca {
                 EventPriority::Feed
