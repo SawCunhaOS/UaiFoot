@@ -769,8 +769,8 @@ fn resolver(
                     calendario,
                     ids,
                     *confederacao,
-                    *from_pos,
-                    *to_pos,
+                    (*from_pos, *to_pos),
+                    temporada,
                 )
                 .into_iter()
                 .filter_map(|id| ids.get(id).copied())
