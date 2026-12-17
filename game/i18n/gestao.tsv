@@ -164,14 +164,12 @@ a conquistar {}	to earn {}	por conseguir {}
 rescisão na fila	termination queued	rescisión en cola
 Confirmar multa de {}	Confirm fee of {}	Confirmar indemnización de {}
 Rescindir	Terminate	Rescindir
-Meta: terminar até o {}º lugar rende bônus de {}. Rebaixamento encerra o contrato.	Goal: finishing in the top {} earns a bonus of {}. Relegation ends the contract.	Meta: terminar entre los {} primeros da un bono de {}. El descenso termina el contrato.
 Diretoria	Board	Directiva
 Paciente	Patient	Paciente
 Exigente	Demanding	Exigente
 Política	Political	Política
 Perfil: {}	Profile: {}	Perfil: {}
 Confiança da diretoria: {}% · da torcida: {}%	Board confidence: {}% · fans: {}%	Confianza de la directiva: {}% · de la afición: {}%
-Meta {}: até o {}º lugar ({})	Goal {}: top {} ({})	Meta {}: entre los {} primeros ({})
 Galeria de troféus ({})	Trophy cabinet ({})	Vitrina de trofeos ({})
 Nenhum título ainda.	No titles yet.	Ningún título aún.
 Baixa	Low	Baja
@@ -184,3 +182,19 @@ Responder até {} · faltam {} dias	Reply by {} · {} days left	Responder hasta 
 Aceitar uma oferta fecha a cota: as outras saem da Caixa. Recusar tira só aquela marca, que não volta nesta temporada. Sem resposta até {}, a diretoria assina a melhor da cota.	Accepting an offer closes the slot: the others leave the Inbox. Refusing removes only that brand, which won't return this season. With no reply by {}, the board signs the best offer for the slot.	Aceptar una oferta cierra la cuota: las demás salen del Buzón. Rechazar quita solo esa marca, que no vuelve esta temporada. Sin respuesta hasta {}, la directiva firma la mejor de la cuota.
 {} meses · bônus {}	{} months · bonus {}	{} meses · bono {}
 {} no total	{} in total	{} en total
+
+# itens 8 e 16: metas de patrocínio por competição
+Rebaixamento encerra o contrato.	Relegation ends the contract.	El descenso termina el contrato.
+Meta {}: {}	Goal {}: {}	Meta {}: {}
+ser campeão	win the title	ser campeón
+chegar à final	reach the final	llegar a la final
+chegar à semifinal	reach the semifinal	llegar a la semifinal
+chegar às quartas de final	reach the quarterfinals	llegar a cuartos de final
+chegar às oitavas de final	reach the round of 16	llegar a octavos de final
+ficar entre os {} melhores	finish among the best {}	quedar entre los {} mejores
+subir de divisão	win promotion	ascender de división
+não cair	avoid relegation	no descender
+vencer {} jogos	win {} matches	ganar {} partidos
+terminar entre os {} primeiros	finish in the top {}	terminar entre los {} primeros
+{}: {} · bônus {}	{}: {} · bonus {}	{}: {} · bono {}
+Mínimo para o bônus · {}	Minimum for the bonus · {}	Mínimo para el bono · {}

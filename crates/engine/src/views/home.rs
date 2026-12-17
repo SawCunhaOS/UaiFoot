@@ -1119,6 +1119,7 @@ mod tests {
                 bonus: Money(0),
                 multa: Money(0),
                 divisao: 1,
+                metas: Default::default(),
             },
             prazo: w.data,
         };
