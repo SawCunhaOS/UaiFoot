@@ -632,7 +632,7 @@ pub(super) fn pre_match(p: P, g: &Game, f: &Fonts) {
     let travado = dia_de_jogo::block_reason(&m);
     if let Some(motivo) = &travado {
         let sugestao = c.tactics().shown().and_then(|t| {
-            let s = t.suggestions.first()?.clone();
+            let s = *t.suggestions.first()?;
             let inn = t.players.iter().find(|p| p.id == s.inn)?;
             Some((s, inn.name.clone(), inn.pos.clone()))
         });
