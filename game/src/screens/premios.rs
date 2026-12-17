@@ -92,11 +92,7 @@ fn campo(p: P, f: &Fonts, selecao: &[&PremioView]) {
                     .with_children(|p| {
                         let pos = x.posicao.map(|q| format!("{q:?}").to_uppercase());
                         // goleiro na cor neutra do campo (decisao de 16/12)
-                        let cor = if *vaga == 0 {
-                            ui::KEEPER
-                        } else {
-                            ui::ON_PITCH
-                        };
+                        let cor = if *vaga == 0 { ui::KEEPER } else { ui::ON_PITCH };
                         txt(p, &f.bold, 12.0, cor, pos.unwrap_or_default());
                         txt(p, &f.regular, 12.0, ui::ON_PITCH, x.vencedor.clone());
                     });

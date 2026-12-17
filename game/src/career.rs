@@ -2072,6 +2072,30 @@ impl Career {
         pre_match_dto(Some(&self.session)).map_err(err)
     }
 
+    /// Tela 30: a demissao pendente do tecnico do usuario.
+    pub fn dismissal(&self) -> uaifoot_engine::views::career::DismissalView {
+        uaifoot_engine::views::career::dismissal_view(Some(self.session.sim_state()))
+    }
+
+    /// Tela 25 (G7): forca por setor, banco e chance pelo motor do pre-jogo
+    /// aberto; `None` fora dele ou se o motor falhar.
+    pub fn pre_match_extras(
+        &self,
+    ) -> Option<uaifoot_engine::views::partida_extras::PreJogoExtrasView> {
+        uaifoot_engine::views::partida_extras::pre_jogo_extras_view(Some(&self.session))
+            .ok()
+            .flatten()
+    }
+
+    /// Tela 28 (G10): o cartao "Efeitos" do pos-jogo; `None` fora dele.
+    pub fn match_effects(
+        &self,
+    ) -> Option<uaifoot_engine::views::partida_extras::EfeitosPartidaView> {
+        uaifoot_engine::views::partida_extras::efeitos_da_partida_view(Some(&self.session))
+            .ok()
+            .flatten()
+    }
+
     /// `None` sem partida ao vivo.
     pub fn live(&self) -> Res<Option<MatchLiveDto>> {
         match_live_dto(Some(&self.session)).map_err(err)

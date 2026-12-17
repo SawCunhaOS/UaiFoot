@@ -25,6 +25,7 @@ mod browse;
 mod caixa;
 mod chave;
 mod confirmar;
+mod dia_de_jogo;
 mod editor;
 mod elenco;
 mod fim_temporada;
@@ -126,7 +127,8 @@ pub fn build(p: P, g: &Game, f: &Fonts) {
         Screen::SeasonEnd => shell(p, g, f, fim_temporada::season_end),
         Screen::Live => live(p, g, f),
         Screen::PostMatch => post_match(p, g, f),
-        Screen::Dismissal => dismissal(p, g, f),
+        // tela 30: a demissao e uma modal sobre o Inicio
+        Screen::Dismissal => shell(p, g, f, inicio::hub),
         Screen::Saves if g.career.is_some() => shell(p, g, f, browse::saves),
         Screen::Saves => browse::saves_standalone(p, g, f),
         Screen::Clubs => shell(p, g, f, browse::clubs),
@@ -166,6 +168,9 @@ pub fn build(p: P, g: &Game, f: &Fonts) {
         help_overlay(p, f);
     }
     confirmar::confirmacao(p, g, f);
+    if g.screen == Screen::Dismissal {
+        dia_de_jogo::demissao(p, g, f);
+    }
     if let Some(a) = &g.advancing {
         advancing_overlay(p, g, f, a);
     }
@@ -5454,37 +5459,65 @@ fn pre_match(p: P, g: &Game, f: &Fonts) {
             Action::SwapLineup(s.out, s.inn, s.moved)
         });
     }
-    p.spawn(Node {
-        align_items: AlignItems::Start,
-        ..row(18)
-    })
-    .with_children(|p| {
-        for side in [&m.home, &m.away] {
-            sized_card(p, grow()).with_children(|p| {
-                p.spawn(row(12)).with_children(|p| {
-                    ui::crest_n(
-                        p,
-                        f,
-                        &side.club.name,
-                        Some(side.club.id),
-                        &c.club_colors(side.club.id),
-                        46.0,
-                        ui::letters_for(&m.home.club.name, &m.away.club.name),
-                    );
-                    p.spawn(col(2)).with_children(|p| {
-                        p.spawn(row(8)).with_children(|p| {
-                            strong(p, f, side.club.name.clone());
-                            if side.is_user {
-                                pill(p, f, tr!("Você"), ui::ACCENT());
-                            }
-                        });
-                        let info = trf!(
-                            "{} · força média {}",
-                            side.formation_id,
-                            side.average_strength
+    // tela 25 (G7): o meio com a forca por setor e a chance, o banco e a
+    // camisa de cada lado
+    let extras = c.pre_match_extras();
+    // o DTO do pre-jogo nao traz a camisa da partida: a primaria de cada um
+    let kits = ["", ""];
+    let cores = [0, 1].map(|i| {
+        let club = [m.home.club.id, m.away.club.id][i];
+        let mine = [m.home.is_user, m.away.is_user][i];
+        match (&g.up.camisa, mine) {
+            (Some(k), true) => ui::hex(k),
+            _ if kits[i].is_empty() => c.shirt_on_grass(club),
+            _ => ui::hex(kits[i]),
+        }
+    });
+    dia_de_jogo::tres_colunas(p, extras.as_ref(), f, cores, |p, i| {
+        let side = [&m.home, &m.away][i];
+        {
+            sized_card(
+                p,
+                Node {
+                    width: Val::Percent(100.0),
+                    ..card_node()
+                },
+            )
+            .with_children(|p| {
+                p.spawn(Node {
+                    justify_content: JustifyContent::SpaceBetween,
+                    width: Val::Percent(100.0),
+                    ..row(12)
+                })
+                .with_children(|p| {
+                    p.spawn(row(12)).with_children(|p| {
+                        ui::crest_n(
+                            p,
+                            f,
+                            &side.club.name,
+                            Some(side.club.id),
+                            &c.club_colors(side.club.id),
+                            46.0,
+                            ui::letters_for(&m.home.club.name, &m.away.club.name),
                         );
-                        label(p, f, info);
+                        p.spawn(col(2)).with_children(|p| {
+                            p.spawn(row(8)).with_children(|p| {
+                                strong(p, f, side.club.name.clone());
+                                if side.is_user {
+                                    pill(p, f, tr!("Você"), ui::ACCENT());
+                                }
+                            });
+                            let info = trf!(
+                                "{} · força média {}",
+                                side.formation_id,
+                                side.average_strength
+                            );
+                            label(p, f, info);
+                        });
                     });
+                    if side.is_user {
+                        dia_de_jogo::camisas(p, g, f, side.club.id, kits[i]);
+                    }
                 });
                 p.spawn(row(6)).with_children(|p| {
                     label(p, f, tr!("Forma:"));
@@ -5516,6 +5549,9 @@ fn pre_match(p: P, g: &Game, f: &Fonts) {
                             badge(p, f, pl.overall);
                         });
                     });
+                }
+                if let Some(x) = &extras {
+                    dia_de_jogo::banco(p, g, f, &x.lados[i], i);
                 }
             });
         }
@@ -5813,7 +5849,9 @@ fn live_kits(g: &Game, m: &MatchLiveDto) -> [Color; 2] {
     let first = usize::from(!m.user_match.home.is_user);
     let opts = |i: usize| c.shirt_options(club[i], Some(kit[i].as_str()).filter(|k| !k.is_empty()));
     let (a, b) = (opts(first), opts(1 - first));
-    let mine = ui::pick_shirt(&a, Some(kit[1 - first]));
+    // tela 25: a camisa escolhida no pre-jogo manda; o rival se ajusta
+    let escolhida = g.up.camisa.as_ref().filter(|k| a.contains(k));
+    let mine = escolhida.or_else(|| ui::pick_shirt(&a, Some(kit[1 - first])));
     let theirs = ui::pick_shirt(&b, mine.map(String::as_str));
     let mut out = [mine, theirs].map(|k| k.map_or(ui::MUTED(), |k| ui::hex(k)));
     if first == 1 {
@@ -7125,6 +7163,7 @@ fn post_match(p: P, g: &Game, f: &Fonts) {
                     });
                 });
                 stats(p, f, &m);
+                dia_de_jogo::efeitos(p, g, f);
                 post_table(p, g, c, f);
                 round_scores(p, c, f, &m, 8);
             });
@@ -7300,20 +7339,6 @@ fn comment(k: &str) -> &str {
         "baseRevelada" => tr!("A base revelou jogadores para o elenco."),
         _ => k,
     }
-}
-
-fn dismissal(p: P, _g: &Game, f: &Fonts) {
-    centered(p).with_children(|p| {
-        overline(p, f, tr!("Fim da linha"));
-        txt(p, &f.mono, 48.0, ui::DANGER(), tr!("Você foi demitido"));
-        body(
-            p,
-            f,
-            tr!("A diretoria perdeu a paciência. O mercado não esquece, mas sempre há um clube precisando de alguém."),
-        );
-        let space = Some((KeyCode::Space, tr!("Espaço")));
-        button(p, f, Kind::Primary, tr!("Procurar emprego"), Action::AfterSeason, space);
-    });
 }
 
 // ================================================================ partidas, tecnicos, selecao, configuracoes
