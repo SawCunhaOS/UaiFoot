@@ -1736,6 +1736,23 @@ fn centros_dos_textos(world: &mut World) -> Vec<(String, f32)> {
         .collect()
 }
 
+/// 14D: no titulo a 360x640 o "1.0" fica na linha do "UaiFoot", nao por
+/// cima do subtitulo.
+#[test]
+fn titulo_no_celular_tem_o_nome_numa_linha() {
+    let mut g = Game::new();
+    g.go(Screen::Title);
+    let textos = com_layout(&mut g, 360, 640, centros_dos_textos);
+    let y = |s: &str| textos.iter().find(|(t, _)| t == s).map(|x| x.1);
+    let (Some(nome), Some(versao)) = (y("UaiFoot"), y("1.0")) else {
+        panic!("sem o nome: {textos:?}");
+    };
+    assert!(
+        (nome - versao).abs() < 4.0,
+        "UaiFoot em {nome}, 1.0 em {versao}"
+    );
+}
+
 /// 14D: no pre-jogo a 360x640 a posicao e o nome do titular ficam na mesma
 /// linha; a linha quebrava e um nome comprido descia, deixando o "LE" sozinho.
 #[test]
