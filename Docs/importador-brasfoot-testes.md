@@ -280,8 +280,32 @@ O pico do fim varia de uma rodada para outra (o alocador não devolve a memória
 - **artilheiro do fim de temporada:** o prêmio vai ao clube, com o jogador no vínculo, e a tela mostrava só o clube ("Timon - MA (7)"). Agora "jogador · clube (gols)", como na tela de Prêmios. Conferido no `uj5_fecha_a_temporada_salva_e_continua_pelo_save`.
 
 **O que fica aberto:**
-- a web com os packs reais no navegador (só estimada acima);
+- ~~a web com os packs reais no navegador (só estimada acima);~~ (medida na frente PQ, abaixo)
 - o "Importar .uaipack" abre o diálogo nativo (`rfd`), que o roteiro de captura não aperta: essa rota tem teste, mas não captura;
-- "7º na Campeonato Maranhense" e "Artilheiro da Campeonato…": o artigo sai sempre no feminino (`trf!("… na {}")`);
-- meta "passar 0 fase(s)" (cumprida no 1º dia) em campeonato de fase única do pack do Brasfoot;
+- ~~"7º na Campeonato Maranhense" e "Artilheiro da Campeonato…": o artigo sai sempre no feminino (`trf!("… na {}")`);~~ (frente PQ: `i18n::comp`)
+- ~~meta "passar 0 fase(s)" (cumprida no 1º dia) em campeonato de fase única do pack do Brasfoot;~~ (frente PQ: sem meta quando não há fase a passar)
 - o `data-builder` da base com todos os países chega a 1,6 GB (processo à parte, só no desktop).
+
+## A web no navegador com os packs reais (frente PQ, 17/12/2026)
+
+Build web de release (`scripts/build-web.sh`, wasm de 43 MB, 11 MB com gzip) servido em `127.0.0.1`, no Chrome 159 headless (WebGL pelo SwiftShader), com perfil próprio na pasta de rascunho (nada em `~/.local/share/uaifoot` nem em `uaipacks/`). O roteiro de playtest pela URL (`#script=`) faz o caminho do jogador: "Importar .uaipack" (o Playwright escolhe o arquivo no seletor do navegador), Novo jogo com o pack importado, cria a carreira, aceita a 1ª proposta, simula até a virada e salva. Script: `scripts/medir-web.mjs` (passos novos `importar`, `pack:<n>`, `comecar` e `virada` no `playtest.rs`).
+
+Pico de cada etapa, em MB. "wasm" é a memória linear do jogo (o que conta para o teto de 2 GB), "aba" é o RSS do processo da aba, "GPU" o do processo da GPU.
+
+| Pack | Etapa | wasm | aba | GPU |
+|---|---|---|---|---|
+| `brasfoot-bra` (38 MB) | abrir o jogo | 39 | 313 | 243 |
+| | importar | 124 | 446 | 255 |
+| | escolher o pack | 124 | 412 | 264 |
+| | criar a carreira | 129 | 430 | 268 |
+| | até a virada (1 temporada, 23 s) | 203 | 703 | 271 |
+| | salvar | 203 | 510 | 273 |
+| `brasfoot-full` (173 MB) | abrir o jogo | 41 | 335 | 243 |
+| | importar | 527 | 937 | 244 |
+| | escolher o pack | 527 | 790 | 262 |
+| | criar a carreira | 527 | 806 | 269 |
+| | até a virada (1 temporada, 25 s) | 559 | 890 | 276 |
+| | salvar | 559 | 898 | 277 |
+
+Os dois chegam à virada e salvam; o pico do `brasfoot-full` fica em 559 MB de wasm e 937 MB na aba, abaixo do teto de 2 GB. A memória linear do wasm não encolhe: o pico da importação fica até o fim. Os tempos de importar e escolher não foram medidos (o roteiro espera um tempo fixo, 90 s no `bra` e 240 s no `full`). O `brasfoot-full-assets` (371 MB) não foi medido: o seletor da web tem o teto do pack e o arquivo cabe, mas ficou para a próxima rodada.
+

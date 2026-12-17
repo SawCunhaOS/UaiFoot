@@ -718,6 +718,28 @@ fn potes_seguem_a_ordem_da_entrada_sem_sorteio() -> R {
     Ok(())
 }
 
+/// Frente PQ: com os clubes da lista do pack, os potes seguem a lista (a 1a
+/// temporada e os grupos padrao do Paulista); com outro clube (acesso), saem
+/// pela forca do elenco, do mais forte ao mais fraco, e nao pela entrada.
+#[test]
+fn potes_seguem_o_pack_e_depois_a_forca() -> R {
+    let mut w = mundo()?;
+    let def = w.competicoes.get(CompetitionId(0))?.def.clone();
+    assert_eq!(
+        super::ordem_dos_potes(&w, &def, &ids(&[3, 2, 1, 0])),
+        ids(&[0, 1, 2, 3])
+    );
+    // c4 subiu no lugar de c3; sem elenco, c0 a c2 sao os mais fracos
+    for n in 0..3 {
+        w.clubes.get_mut(ClubId(n))?.profissionais.clear();
+    }
+    assert_eq!(
+        super::ordem_dos_potes(&w, &def, &ids(&[0, 1, 2, 4])),
+        ids(&[4, 0, 1, 2])
+    );
+    Ok(())
+}
+
 /// A `base` com a liga e mais duas que herdam, a segunda das `origens` dadas.
 fn mundo_que_herda(origens: EntrySource) -> Result<World, Box<dyn std::error::Error>> {
     let herda = |entrada| {

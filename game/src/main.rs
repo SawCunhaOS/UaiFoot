@@ -156,6 +156,8 @@ pub enum Action {
     Shirt(u32, u8),
     /// Story 8.9: novos filtros (e página) do feed.
     Feed(FeedFiltro),
+    /// Frente PQ (F10): abre ou recolhe o grupo do feed `(data, etiqueta)`.
+    FeedGrupo(String, String),
     /// Fecha dialogo ou aviso de erro.
     Dismiss,
     /// Fecha so o toast (F6): sem fechar dialogo nem parar o avanco.
@@ -824,6 +826,8 @@ pub struct Game {
     pub saves_filtro: u8,
     /// Story 8.9: os filtros da tela Feed.
     pub feed: FeedFiltro,
+    /// Frente PQ (F10): os grupos `(data, etiqueta)` do feed abertos.
+    pub feed_abertos: std::collections::BTreeSet<(String, String)>,
     /// Story 8.7: a convocação em montagem (`None` = a sugestão do auxiliar).
     pub callup: Option<Vec<u32>>,
     /// Clube da ficha aberta e o filtro de divisao da lista.

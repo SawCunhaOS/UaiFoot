@@ -188,6 +188,19 @@ fn liga_nacional_sem_jogos_no_grupo_enfrenta_os_outros_grupos() {
     assert!(out.is_empty(), "{out:?}");
 }
 
+/// Frente PQ: os grupos das ligas nacionais saem por potes, como no `f.s.j`
+/// do Brasfoot, e nao sorteados.
+#[test]
+fn liga_nacional_com_grupos_usa_potes() {
+    let mut out = Simplified::new();
+    let c = BfLeagueConfig {
+        n_grupos: 2,
+        ..cfg(16)
+    };
+    let d = national("x-1", 16, &c, 0, 2, &mut out);
+    assert!(matches!(&d.fases[0], StageDef::Groups(g) if g.restricao.potes));
+}
+
 #[test]
 fn nomes_reais_dos_estaduais() {
     assert_eq!(nome_estadual("MG", 1), "Campeonato Mineiro");

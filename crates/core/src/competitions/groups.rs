@@ -248,7 +248,7 @@ pub(super) fn sortear_grupos(
     fase: FaseId,
 ) -> Result<Vec<Vec<ClubId>>, CoreError> {
     if def.restricao.potes {
-        return grupos_pela_ordem(def, clubes);
+        return grupos_pela_ordem(def, &ordem_dos_potes(world, competicao, clubes));
     }
     let continental = def
         .liga
@@ -292,6 +292,37 @@ pub(super) fn sortear_grupos(
         })
         .collect::<Result<Vec<_>, CoreError>>()?;
     formar_grupos(def, &candidatos, seed, fase, data)
+}
+
+/// A ordem dos potes de [`grupos_pela_ordem`] (frente PQ). Com os mesmos
+/// clubes da lista do pack, a ordem dela: a 1a temporada e os grupos padrao
+/// do Paulista, que o Brasfoot usa enquanto os 16 estao na divisao. Com
+/// outros clubes (acesso e rebaixamento), do mais forte ao mais fraco pela
+/// forca do elenco, como o `f.s.j` do Brasfoot, que remonta os grupos todo
+/// ano; o empate fica na ordem da entrada.
+fn ordem_dos_potes(world: &World, competicao: &CompetitionDef, clubes: &[ClubId]) -> Vec<ClubId> {
+    let origens = por_origem(world);
+    let da_lista: Option<Vec<ClubId>> = competicao
+        .participantes
+        .iter()
+        .map(|o| {
+            origens
+                .get(o.as_str())
+                .copied()
+                .filter(|k| clubes.contains(k))
+        })
+        .collect();
+    match da_lista {
+        Some(lista) if lista.len() == clubes.len() => lista,
+        _ => {
+            let mut ordem: Vec<(i64, ClubId)> = clubes
+                .iter()
+                .map(|&k| (crate::career::confidence::forca_do_clube(world, k), k))
+                .collect();
+            ordem.sort_by_key(|&(f, _)| std::cmp::Reverse(f));
+            ordem.into_iter().map(|(_, k)| k).collect()
+        }
+    }
 }
 
 /// Frente LB (regulamento da Conmebol de 2026, art. 2.3): os potes da fase

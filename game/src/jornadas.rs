@@ -974,7 +974,8 @@ fn uj5_fecha_a_temporada_salva_e_continua_pelo_save() {
     // frente VI: o artilheiro sai com o nome do jogador, não só o do clube
     let i = t
         .iter()
-        .position(|s| s.starts_with("ARTILHEIRO DA"))
+        // frente PQ: "do"/"da" pelo gênero do nome da competição
+        .position(|s| s.starts_with("ARTILHEIRO D"))
         .expect("sem artilheiro no fim de temporada");
     assert!(t[i + 1].contains(" · "), "{}", t[i + 1]);
     assert!(
@@ -2616,6 +2617,45 @@ fn dialogo_de_arquivos_nao_segura_o_quadro() {
     );
 }
 
+/// Frente PQ: o "Importar tática" e o PNG do editor de packs abrem o diálogo
+/// nativo numa thread, como o de saves. Falha se um deles voltar a rodar no
+/// thread do quadro. Na thread, o PNG e a tática "escolhidos" dos testes (por
+/// thread) ficam vazios: o diálogo volta cancelado, sem erro.
+#[test]
+fn dialogo_de_tatica_e_de_png_nao_segura_o_quadro() {
+    use crate::editor::Ed;
+    use uaifoot_engine::ImagemPack;
+    let espera = |ui: &mut Ui| {
+        while ui.g.dialogo.is_some() {
+            std::thread::sleep(Duration::from_millis(5));
+            ui.g.dialogo_poll();
+        }
+        assert!(!ui.g.toast_erro, "{:?}", ui.g.toast);
+    };
+    let mut ui = Ui::new();
+    ui.new_career(24, "DialogoPQ");
+    ui.g.em_thread = true;
+    ui.g.handle(Action::ImportTactic);
+    assert!(ui.g.dialogo.is_some(), "a tática abriu no thread do quadro");
+    espera(&mut ui);
+
+    let mut ui = Ui::new();
+    click!(ui, Action::Ed(Ed::Start));
+    let clube = ui
+        .actions()
+        .into_iter()
+        .find_map(|a| match a {
+            Action::Ed(Ed::Pick(0, id)) => Some(id),
+            _ => None,
+        })
+        .expect("sem clube na lista");
+    click!(ui, Action::Ed(Ed::Pick(0, id)) if *id == clube);
+    ui.g.em_thread = true;
+    ui.g.handle(Action::Ed(Ed::Imagem(clube, ImagemPack::Escudo, true)));
+    assert!(ui.g.dialogo.is_some(), "o PNG abriu no thread do quadro");
+    espera(&mut ui);
+}
+
 /// Frente J: o "+1 dia" e o avanco automatico pela thread terminam no mesmo
 /// estado do caminho sincrono; enquanto a carreira esta na thread, o que
 /// mexe nela (navegar, salvar, outro dia) e ignorado.
@@ -2912,3 +2952,45 @@ mod fe;
 
 #[path = "jornadas_vi.rs"]
 mod vi;
+
+/// Frente PQ (F10, desenho `pq-01-feed-agrupado`): o Feed põe um cabeçalho
+/// por dia e junta os eventos do mesmo tipo do dia num grupo ("N notícias
+/// de …", "Ver N ›") que abre no lugar e recolhe. Falha se o Feed voltar a
+/// listar uma linha por evento.
+#[test]
+fn feed_agrupa_por_dia_e_tipo() {
+    let mut ui = Ui::new();
+    ui.new_career(25, "FeedPQ");
+    let ofertas = ui.wait_offers();
+    ui.sign(ofertas[0]);
+    let grupo = |a: &Action| matches!(a, Action::FeedGrupo(..));
+    // um dia de rodada tem varios gols: o primeiro jogo ja agrupa
+    for _ in 0..3 {
+        ui.g.handle(Action::Go(Screen::Feed));
+        if ui.has(grupo) {
+            break;
+        }
+        click!(ui, Action::Go(Screen::Hub));
+        assert!(ui.ate_o_jogo(), "a temporada fechou sem jogo");
+        ui.skip_match();
+    }
+    ui.g.handle(Action::Go(Screen::Feed));
+    assert!(ui.has(grupo), "nenhum grupo no feed: {:?}", ui.texts());
+    let texts = ui.texts();
+    assert!(
+        texts.iter().any(|t| t.contains(" notícias de ")),
+        "{texts:?}"
+    );
+    assert!(
+        texts
+            .iter()
+            .any(|t| t.starts_with("HOJE · ") || t.starts_with("ONTEM · ") || t.len() == 5),
+        "sem cabeçalho de dia: {texts:?}"
+    );
+    let antes = texts.len();
+    click!(ui, Action::FeedGrupo(..));
+    assert!(ui.shows("Recolher ‹"), "o grupo não abriu");
+    assert!(ui.texts().len() > antes, "o grupo abriu sem as notícias");
+    click!(ui, Action::FeedGrupo(..));
+    assert!(!ui.shows("Recolher ‹"), "o grupo não recolheu");
+}

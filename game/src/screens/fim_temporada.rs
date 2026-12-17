@@ -103,30 +103,42 @@ pub fn season_end(p: P, g: &Game, f: &Fonts) {
                 let nome = c.home().club.map(|k| k.name).unwrap_or_default();
                 let (manchete, linha) = match liga {
                     Some(k) if k.campeao => (
-                        trf!("Campeão da {}!", k.nome),
+                        trf!(
+                            "Campeão {}!",
+                            crate::i18n::comp(crate::i18n::Prep::De, &k.nome)
+                        ),
                         trf!("O {} levou a taça.", nome),
                     ),
                     Some(k) if subiu(k.competicao.0) => (
                         tr!("Acesso!").to_owned(),
                         trf!(
-                            "O {} terminou a {} em {} e subiu.",
+                            "O {} terminou {} em {} e subiu.",
                             nome,
-                            k.nome,
+                            crate::i18n::comp(crate::i18n::Prep::Art, &k.nome),
                             resultado(k).0
                         ),
                     ),
                     Some(k) if caiu(k.competicao.0) => (
                         tr!("Rebaixado").to_owned(),
                         trf!(
-                            "O {} terminou a {} em {} e caiu.",
+                            "O {} terminou {} em {} e caiu.",
                             nome,
-                            k.nome,
+                            crate::i18n::comp(crate::i18n::Prep::Art, &k.nome),
                             resultado(k).0
                         ),
                     ),
                     Some(k) => (
-                        trf!("{} na {}", resultado(k).0, k.nome),
-                        trf!("O {} terminou a {} em {}.", nome, k.nome, resultado(k).0),
+                        trf!(
+                            "{} {}§colocação na competição",
+                            resultado(k).0,
+                            crate::i18n::comp(crate::i18n::Prep::Em, &k.nome)
+                        ),
+                        trf!(
+                            "O {} terminou {} em {}.",
+                            nome,
+                            crate::i18n::comp(crate::i18n::Prep::Art, &k.nome),
+                            resultado(k).0
+                        ),
                     ),
                     None => (
                         tr!("Temporada encerrada").to_owned(),
@@ -456,12 +468,18 @@ fn mundo(p: P, g: &Game, f: &Fonts, ano: u16, campanhas: &[CampanhaView]) {
                 let de = |t: &str| da.iter().find(|x| x.tipo == t);
                 linha(
                     p,
-                    trf!("Craque da {}", k.nome),
+                    trf!(
+                        "Craque {}",
+                        crate::i18n::comp(crate::i18n::Prep::De, &k.nome)
+                    ),
                     de("craqueDoCampeonato").map(|x| x.vencedor.clone()),
                 );
                 linha(
                     p,
-                    trf!("Artilheiro da {}", k.nome),
+                    trf!(
+                        "Artilheiro {}",
+                        crate::i18n::comp(crate::i18n::Prep::De, &k.nome)
+                    ),
                     // o premio vai ao clube, com o artilheiro no vinculo
                     // (frente VI: so o clube aparecia, como se fosse o jogador)
                     de("artilheiro").map(|x| match &x.vinculo {

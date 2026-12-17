@@ -59,6 +59,7 @@ impl Game {
             confirm_delete: None,
             callup: None,
             feed: FeedFiltro::default(),
+            feed_abertos: Default::default(),
             club: None,
             club_division: Some(1),
             saves_filtro: 0,
@@ -337,7 +338,7 @@ impl Game {
     /// no thread principal segurava o quadro e, no Linux com o portal XDG, a
     /// janela ficava "sem resposta". Sem `em_thread` (testes) roda aqui.
     #[cfg(not(target_arch = "wasm32"))]
-    fn abrir_dialogo(&mut self, f: impl FnOnce() -> career::Escolha + Send + 'static) {
+    pub(crate) fn abrir_dialogo(&mut self, f: impl FnOnce() -> career::Escolha + Send + 'static) {
         // um diálogo por vez: o segundo clique enquanto o primeiro está
         // aberto não abre outro
         if self.dialogo.is_some() {
@@ -382,6 +383,28 @@ impl Game {
                 }
                 r => (r.map(|_| None), Action::ImportSaves),
             },
+            career::Escolha::Tatica(path) => {
+                let Some(c) = self.career.as_mut() else {
+                    return;
+                };
+                match c.import_tactic(path) {
+                    Ok(Some(name)) => self.ok(trf!(
+                        "Tática importada de {}; quem não está no elenco virou escolha automática.",
+                        name
+                    )),
+                    Ok(None) => {}
+                    Err(e) => self.fail(e),
+                }
+                return;
+            }
+            career::Escolha::Png(clube, tipo, png) => {
+                match png {
+                    None => {}
+                    Some(Ok(png)) => self.png_chegou(clube, tipo, png),
+                    Some(Err(e)) => self.fail(e),
+                }
+                return;
+            }
         };
         match r {
             Ok(Some(msg)) => self.ok(msg),
@@ -1083,6 +1106,12 @@ impl Game {
                 self.feed = filtro;
                 self.scroll = 0.0;
             }
+            Action::FeedGrupo(data, tipo) => {
+                let k = (data, tipo);
+                if !self.feed_abertos.remove(&k) {
+                    self.feed_abertos.insert(k);
+                }
+            }
             Action::ToggleAdvance => {
                 self.auto = !self.auto;
                 if self.auto {
@@ -1587,13 +1616,7 @@ impl Game {
             }
             #[cfg(not(target_arch = "wasm32"))]
             Action::ImportTactic => {
-                if let Some(r) = self.career.as_mut().map(Career::import_tactic) {
-                    match r {
-                        Ok(Some(name)) => self.ok(trf!("Tática importada de {}; quem não está no elenco virou escolha automática.", name)),
-                        Ok(None) => {}
-                        Err(e) => self.fail(e),
-                    }
-                }
+                self.abrir_dialogo(|| career::Escolha::Tatica(career::escolher_tatica()))
             }
             Action::SwapLineup(a, b, moved) => self.swap_lineup(a, b, moved),
             Action::Shirt(player_id, numero) => self.cmd(

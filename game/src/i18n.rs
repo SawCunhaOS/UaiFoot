@@ -170,6 +170,69 @@ fn fill(text: &str, args: &[&dyn std::fmt::Display]) -> String {
     out
 }
 
+/// A preposição que vai antes do nome de uma competição em [`comp`].
+#[derive(Clone, Copy, Debug)]
+pub enum Prep {
+    /// Só o artigo: "terminou **o** Campeonato…".
+    Art,
+    /// "de" + artigo: "Artilheiro **do** Campeonato…".
+    De,
+    /// "em" + artigo: "7º **no** Campeonato…".
+    Em,
+}
+
+/// O nome da competição com o artigo certo no idioma atual (frente PQ): "do
+/// Campeonato Maranhense", "da Copa do Brasil", "nas Eliminatórias"; em inglês
+/// só o nome (o texto do catálogo já traz o "of"/"in").
+///
+/// O pack não guarda o gênero do nome, então ele sai da primeira palavra:
+/// masculino nas palavras da lista e nas que terminam em "o" ou "ão" (menos
+/// "ção"), plural nas da lista; o resto é feminino, como "a Premier League" ou
+/// "a Serie A" (a "liga" subentendida).
+pub fn comp(prep: Prep, nome: &str) -> String {
+    let w = nome
+        .split_whitespace()
+        .next()
+        .unwrap_or_default()
+        .to_lowercase();
+    let plural = [
+        "eliminatórias",
+        "ilhas",
+        "olimpíadas",
+        "jogos",
+        "emirados",
+        "estados",
+        "países",
+    ]
+    .contains(&w.as_str());
+    let masc = if plural {
+        ["jogos", "emirados", "estados", "países"].contains(&w.as_str())
+    } else {
+        [
+            "torneio",
+            "troféu",
+            "mundial",
+            "estadual",
+            "championship",
+            "brasileirão",
+        ]
+        .contains(&w.as_str())
+            || ((w.ends_with('o') || w.ends_with("ão")) && !w.ends_with("ção"))
+    };
+    // indice: masculino singular, feminino singular, masculino plural, feminino plural
+    let i = usize::from(!masc) + 2 * usize::from(plural);
+    let art = match (lang(), prep) {
+        (Lang::En, _) => return nome.to_owned(),
+        (Lang::Pt, Prep::Art) => ["o", "a", "os", "as"][i],
+        (Lang::Pt, Prep::De) => ["do", "da", "dos", "das"][i],
+        (Lang::Pt, Prep::Em) => ["no", "na", "nos", "nas"][i],
+        (Lang::Es, Prep::Art) => ["el", "la", "los", "las"][i],
+        (Lang::Es, Prep::De) => ["del", "de la", "de los", "de las"][i],
+        (Lang::Es, Prep::Em) => ["en el", "en la", "en los", "en las"][i],
+    };
+    format!("{art} {nome}")
+}
+
 /// Texto do catálogo no idioma atual: `tr!("Elenco")`.
 macro_rules! tr {
     ($k:literal) => {
@@ -274,6 +337,59 @@ mod tests {
         assert!(missing.is_empty(), "chaves fora do catálogo: {missing:#?}");
         let unused: Vec<_> = seen.keys().filter(|k| !used.contains(k)).collect();
         assert!(unused.is_empty(), "linhas do catálogo sem uso: {unused:#?}");
+    }
+
+    #[test]
+    fn artigo_da_competicao_segue_o_genero_do_nome() {
+        let casos = [
+            (
+                Lang::Pt,
+                Prep::Em,
+                "Campeonato Maranhense",
+                "no Campeonato Maranhense",
+            ),
+            (
+                Lang::Pt,
+                Prep::De,
+                "Campeonato Maranhense",
+                "do Campeonato Maranhense",
+            ),
+            (Lang::Pt, Prep::De, "Copa do Brasil", "da Copa do Brasil"),
+            (
+                Lang::Pt,
+                Prep::Art,
+                "Brasileiro Série A",
+                "o Brasileiro Série A",
+            ),
+            (
+                Lang::Pt,
+                Prep::Em,
+                "Eliminatórias Sul-Americanas",
+                "nas Eliminatórias Sul-Americanas",
+            ),
+            (Lang::Pt, Prep::De, "Premier League", "da Premier League"),
+            (Lang::Pt, Prep::De, "Seleção X", "da Seleção X"),
+            (
+                Lang::Es,
+                Prep::De,
+                "Campeonato Maranhense",
+                "del Campeonato Maranhense",
+            ),
+            (Lang::Es, Prep::Em, "Copa do Brasil", "en la Copa do Brasil"),
+            (Lang::En, Prep::De, "Copa do Brasil", "Copa do Brasil"),
+        ];
+        for (l, p, nome, esperado) in casos {
+            set_lang(l);
+            assert_eq!(comp(p, nome), esperado, "{l:?} {p:?}");
+        }
+        set_lang(Lang::Pt);
+        assert_eq!(
+            tf(
+                "{} {}§colocação na competição",
+                &[&"7º", &comp(Prep::Em, "Campeonato Maranhense")]
+            ),
+            "7º no Campeonato Maranhense"
+        );
     }
 
     #[test]
