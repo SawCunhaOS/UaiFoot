@@ -117,6 +117,10 @@ dbg_macro = "deny"
 print_stdout = "deny"
 print_stderr = "deny"
 unimplemented = "deny"
+# `#[expect]` com motivo no lugar de `#[allow]`: avisa quando o lint some
+# (achado 14 de 16/12 e N10 da 14D)
+allow_attributes = "deny"
+allow_attributes_without_reason = "deny"
 
 # O build web baixa o wasm inteiro: LTO e uma unidade de codigo encolhem o
 # download. Sem `strip`: o `strip = true` apaga a secao `target_features` e o

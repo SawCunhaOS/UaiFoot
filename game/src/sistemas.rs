@@ -443,7 +443,10 @@ pub(super) fn hotkeys(
 // Com uma camada modal aberta o foco fica preso na de cima (C12, 14B), e a
 // area que rola leva o item com o foco para dentro da vista (14B).
 // sistema do Bevy: cada parametro e um acesso declarado
-#[allow(clippy::too_many_arguments)]
+#[expect(
+    clippy::too_many_arguments,
+    reason = "sistema do Bevy: cada parametro e um acesso declarado"
+)]
 pub(super) fn focus_nav(
     mut commands: Commands,
     keys: Res<ButtonInput<KeyCode>>,
@@ -719,7 +722,10 @@ const PRESS_HOLD_MAX: f32 = 1.0;
 /// Refaz a arvore da UI quando `Game::dirty`; espera enquanto um botao do
 /// mouse ou um dedo esta apertado (ate [`PRESS_HOLD_MAX`]).
 // sistema do Bevy: cada parametro e um acesso declarado
-#[allow(clippy::too_many_arguments)]
+#[expect(
+    clippy::too_many_arguments,
+    reason = "sistema do Bevy: cada parametro e um acesso declarado"
+)]
 pub(super) fn rebuild(
     mut commands: Commands,
     mut game: ResMut<Game>,
@@ -795,7 +801,10 @@ pub(super) fn decode_png(bytes: &[u8]) -> Option<Image> {
 }
 
 // um sistema Bevy: cada parametro e uma consulta disjunta do mundo
-#[allow(clippy::too_many_arguments)]
+#[expect(
+    clippy::too_many_arguments,
+    reason = "sistema do Bevy: cada parametro e uma consulta disjunta do mundo"
+)]
 pub(super) fn animate(
     time: Res<Time>,
     real: Res<Time<Real>>,
@@ -1086,6 +1095,10 @@ pub(super) fn quadros(
         || game.ocupado()
         || game.editor.bf_job.is_some()
         || game.toast.is_some();
+    // o diálogo nativo (N11) volta numa thread: sem quadro pedido, a escolha
+    // só apareceria no próximo evento da janela
+    #[cfg(not(target_arch = "wasm32"))]
+    let andando = andando || game.dialogo.is_some();
     if andando {
         redraw.write(bevy::window::RequestRedraw);
     }

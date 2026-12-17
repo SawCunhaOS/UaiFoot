@@ -69,6 +69,9 @@ print_stderr = "deny"
 unimplemented = "deny"
 disallowed_types = "deny"
 disallowed_methods = "deny"
+# `#[expect]` no lugar de `#[allow]`: avisa quando o lint some e o atributo
+# sobra (achado 14 de 16/12, N10 da 14D)
+allow_attributes = "deny"
 
 # Debuginfo enxuto: backtraces com arquivo e linha, binarios de teste bem menores.
 [profile.dev]

@@ -36,7 +36,7 @@ pub struct BfPlayer {
 }
 
 #[derive(Clone, Debug)]
-#[allow(dead_code)]
+#[expect(dead_code)]
 pub struct BfTeam {
     pub id: i32,
     pub file_ref: String,
@@ -115,7 +115,6 @@ pub struct BfState {
 }
 
 #[derive(Clone, Debug)]
-#[allow(dead_code)]
 pub struct BfCountry {
     pub id: i32,
     pub code: String,

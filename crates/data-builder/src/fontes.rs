@@ -520,7 +520,7 @@ pub fn arquivo_openfootball(liga: &str) -> String {
 }
 
 /// A data de hoje `AAAA-MM-DD` (UTC), so para nomear a pasta do cache.
-#[allow(clippy::disallowed_methods, clippy::disallowed_types)]
+#[expect(clippy::disallowed_methods, clippy::disallowed_types)]
 pub fn hoje() -> String {
     let segs = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)

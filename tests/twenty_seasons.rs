@@ -2,12 +2,8 @@
 //! com o historico compactado, cabe em 50 MB. O nome do arquivo vem do plano da
 //! Story 3.8.
 
-// o teste grava o save em disco, o que o motor nao faz, e imprime a medida
-#![allow(
-    clippy::disallowed_types,
-    clippy::disallowed_methods,
-    clippy::print_stdout
-)]
+// o teste imprime a medida
+#![expect(clippy::print_stdout)]
 
 use std::error::Error;
 use std::fs;

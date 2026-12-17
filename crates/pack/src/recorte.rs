@@ -464,22 +464,23 @@ fn gerar_os_que_faltam(
 /// Tira os clubes `fora`, com elencos e tecnicos, e numera o resto de novo na
 /// mesma ordem: os IDs continuam densos e na ordem do `id` textual.
 fn renumerar(mut pack: Pack, fora: &BTreeSet<String>) -> Result<Pack, PackError> {
-    let mut jogadores_novos = BTreeMap::new();
-    let mut tecnicos_novos = BTreeMap::new();
+    // so as chaves importam: o conjunto da a ordem dos novos IDs
+    let mut jogadores_novos = BTreeSet::new();
+    let mut tecnicos_novos = BTreeSet::new();
     let mut clubes_novos = BTreeMap::new();
     for (id, c) in pack.clubes.iter().filter(|(_, c)| !fora.contains(&c.id)) {
         clubes_novos.insert(id, ClubId(u32::try_from(clubes_novos.len()).unwrap_or(0)));
-        tecnicos_novos.insert(c.tecnico, ());
+        tecnicos_novos.insert(c.tecnico);
         for &j in c.profissionais.iter().chain(&c.juniores) {
-            jogadores_novos.insert(j, ());
+            jogadores_novos.insert(j);
         }
     }
     let jogadores: BTreeMap<PlayerId, PlayerId> = jogadores_novos
-        .into_keys()
+        .into_iter()
         .zip((0..).map(PlayerId))
         .collect();
     let tecnicos: BTreeMap<CoachId, CoachId> =
-        tecnicos_novos.into_keys().zip((0..).map(CoachId)).collect();
+        tecnicos_novos.into_iter().zip((0..).map(CoachId)).collect();
     let falta = |motivo: &str| PackError::InvalidRecord {
         caminho: "novo jogo".to_owned(),
         registro: "paises_ativos".to_owned(),

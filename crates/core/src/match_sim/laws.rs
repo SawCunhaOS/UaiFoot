@@ -444,7 +444,7 @@ impl MatchState {
     }
 
     /// Depois da vantagem: se saiu o gol, nao ha cartao.
-    #[allow(clippy::too_many_arguments)]
+    #[expect(clippy::too_many_arguments)]
     pub(super) fn encerrar_vantagem(
         &mut self,
         world: &World,
@@ -519,7 +519,7 @@ impl MatchState {
     }
 
     /// Sorteia a lesao de um atleta em campo e aplica as consequencias.
-    #[allow(clippy::too_many_arguments)]
+    #[expect(clippy::too_many_arguments)]
     pub(super) fn talvez_lesionar(
         &mut self,
         world: &World,

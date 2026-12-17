@@ -30,7 +30,7 @@ use crate::brasfoot::BrasfootDataset;
 use crate::build::{ANO_PADRAO, SEED_PADRAO, SampleConfig, generate_sample_pack};
 use crate::convert::{ConvertOptions, convert_to_pack, write_files_dir};
 
-#[allow(clippy::print_stderr)]
+#[expect(clippy::print_stderr)]
 fn main() -> ExitCode {
     if let Err(err) = run() {
         eprintln!("erro: {err:#}");
@@ -39,7 +39,6 @@ fn main() -> ExitCode {
     ExitCode::SUCCESS
 }
 
-#[allow(clippy::print_stdout)]
 fn run() -> Result<()> {
     let args: Vec<String> = env::args().skip(1).collect();
     let Some(cmd) = args.first().map(String::as_str) else {
@@ -65,7 +64,7 @@ fn run() -> Result<()> {
     }
 }
 
-#[allow(clippy::print_stdout)]
+#[expect(clippy::print_stdout)]
 fn print_usage() {
     println!(
         "Uso:\n  \
@@ -95,7 +94,7 @@ fn print_usage() {
     );
 }
 
-#[allow(clippy::print_stdout)]
+#[expect(clippy::print_stdout)]
 fn run_sample(args: &[String]) -> Result<()> {
     let mut cfg = SampleConfig {
         seed: SEED_PADRAO,
@@ -129,7 +128,7 @@ fn run_sample(args: &[String]) -> Result<()> {
     Ok(())
 }
 
-#[allow(clippy::print_stdout)]
+#[expect(clippy::print_stdout)]
 fn run_inspect(args: &[String]) -> Result<()> {
     let mut input: Option<PathBuf> = None;
     let mut i = 0;
@@ -173,7 +172,7 @@ fn run_inspect(args: &[String]) -> Result<()> {
     Ok(())
 }
 
-#[allow(clippy::print_stdout)]
+#[expect(clippy::print_stdout)]
 fn run_brasfoot(args: &[String]) -> Result<()> {
     let mut input: Option<PathBuf> = None;
     let mut output: Option<PathBuf> = None;
@@ -297,7 +296,7 @@ fn run_brasfoot(args: &[String]) -> Result<()> {
     Ok(())
 }
 
-#[allow(clippy::print_stdout)]
+#[expect(clippy::print_stdout)]
 fn run_export_csv(args: &[String]) -> Result<()> {
     let [pack, dir] = args else {
         bail!("uso: data-builder export-csv <ARQUIVO.uaipack> <DIR>");
@@ -307,7 +306,7 @@ fn run_export_csv(args: &[String]) -> Result<()> {
     Ok(())
 }
 
-#[allow(clippy::print_stdout)]
+#[expect(clippy::print_stdout)]
 fn run_import_csv(args: &[String]) -> Result<()> {
     let (completar, args) = match args {
         [dir, out, flag] if flag == "--completar-cotas" => (true, [dir, out]),
@@ -327,7 +326,7 @@ fn run_import_csv(args: &[String]) -> Result<()> {
     Ok(())
 }
 
-#[allow(clippy::print_stdout)]
+#[expect(clippy::print_stdout)]
 fn run_hash(args: &[String]) -> Result<()> {
     let [file] = args else {
         bail!("uso: data-builder hash <ARQUIVO.uaipack>");
@@ -341,7 +340,7 @@ fn run_hash(args: &[String]) -> Result<()> {
 
 /// `patch`: aplica os patches em cadeia e grava o pack e o `report.json`.
 /// So le a base e grava um `.uaipack` novo: nunca toca em saves (FR-21).
-#[allow(clippy::print_stdout)]
+#[expect(clippy::print_stdout)]
 fn run_patch(args: &[String]) -> Result<()> {
     let (mut base, mut output, mut report) = (None, None, None);
     let mut patches = Vec::new();
@@ -413,7 +412,7 @@ const DATA_REAIS: &str = "2027-01-01";
 const EXCLUSAO: &str = include_str!("../../../data/reais/exclusao.txt");
 
 /// `fetch`: baixa as fontes dos dados reais para o cache por data.
-#[allow(clippy::print_stdout)]
+#[expect(clippy::print_stdout)]
 fn run_fetch(args: &[String]) -> Result<()> {
     let (mut cache, mut data, mut paises, mut ano, mut forcar) =
         (None, fontes::hoje(), String::new(), 2027, false);
@@ -455,7 +454,7 @@ fn run_fetch(args: &[String]) -> Result<()> {
 
 /// `build`: o `.uaipack` de dados reais a partir do cache, mais o relatorio
 /// de cobertura.
-#[allow(clippy::print_stdout)]
+#[expect(clippy::print_stdout)]
 fn run_build(args: &[String]) -> Result<()> {
     let (mut cache, mut output, mut relatorio) = (None, None, None);
     let (mut paises, mut data, mut exclusao) =
@@ -538,7 +537,7 @@ fn run_build(args: &[String]) -> Result<()> {
 }
 
 /// Frente RV: os classicos casados e o aviso de cada par que ficou de fora.
-#[allow(clippy::print_stdout)]
+#[expect(clippy::print_stdout)]
 fn print_classicos(casados: usize, fora: &[String]) {
     println!(
         "  Classicos:          {casados} casados, {} de fora",
@@ -550,7 +549,7 @@ fn print_classicos(casados: usize, fora: &[String]) {
 }
 
 /// Arquivos ignorados e avisos, no `inspect` e no resumo da importacao.
-#[allow(clippy::print_stdout)]
+#[expect(clippy::print_stdout)]
 fn print_problems(dataset: &BrasfootDataset) {
     println!("  Arquivos ignorados: {}", dataset.skipped_files.len());
     for (file, why) in &dataset.skipped_files {

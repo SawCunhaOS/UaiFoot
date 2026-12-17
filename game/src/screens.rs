@@ -49,7 +49,7 @@ mod trofeu;
 
 pub use avanco::day_log;
 use avanco::*;
-pub use caixa::{InboxSel, cota_sel};
+pub use caixa::{InboxSel, cota_sel, resposta_enviada};
 use caixa::{action_name, inbox_text};
 use calendario::*;
 use carreira::{career, exclusivity_hint, exclusivity_reason};
@@ -99,7 +99,6 @@ thread_local! {
 pub static WIDE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 /// Ver [`WIDE`].
-#[allow(dead_code)]
 pub fn wide() -> bool {
     #[cfg(test)]
     if let Some((_, w)) = ARRANJO_TESTE.get() {

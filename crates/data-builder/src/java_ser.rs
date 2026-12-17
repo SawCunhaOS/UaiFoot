@@ -23,7 +23,7 @@ const TC_ENUM: u8 = 0x7E;
 const SC_WRITE_METHOD: u8 = 0x01;
 
 #[derive(Clone, Debug)]
-#[allow(dead_code)]
+#[expect(dead_code)]
 pub enum JValue {
     Null,
     Bool(bool),
@@ -38,7 +38,7 @@ pub enum JValue {
 }
 
 #[derive(Clone, Debug)]
-#[allow(dead_code)]
+#[expect(dead_code)]
 pub struct JObject {
     pub class_name: String,
     pub fields: BTreeMap<String, JValue>,

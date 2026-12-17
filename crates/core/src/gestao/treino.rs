@@ -316,7 +316,7 @@ impl System for Treinos {
 
 /// O treino de um atleta: o ajuste do dia vai para o lote do clube; a lesao
 /// no treino e o evento dela saem em `out`.
-#[allow(clippy::too_many_arguments)]
+#[expect(clippy::too_many_arguments)]
 fn treinar(
     world: &World,
     seed: u64,

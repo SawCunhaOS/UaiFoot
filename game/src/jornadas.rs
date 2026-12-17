@@ -660,6 +660,9 @@ fn uj2_uma_semana_com_jogo_ao_vivo() {
             // lesao: troca, ou segue no sacrificio sem trocas
             if ui.has(|a| matches!(a, Action::Sub(o, _) if *o == hurt)) {
                 click!(ui, Action::Sub(o, _) if *o == hurt);
+                // F9 de 16/12: o aviso nomeia quem saiu e quem entrou
+                let aviso = ui.g.toast.clone().map(|t| t.0).unwrap_or_default();
+                assert!(aviso.starts_with("Saiu "), "aviso genérico: {aviso:?}");
             } else {
                 // sem troca: "Ver todo o banco" e "Seguir no sacrificio"
                 click!(ui, Action::PickOut(p) if *p == hurt);
@@ -1463,6 +1466,44 @@ impl Ui {
     }
 }
 
+/// F9 de 16/12: a troca ao vivo avisa "Saiu X, entrou Y.", não só
+/// "Substituição feita.".
+#[test]
+fn substituicao_avisa_quem_saiu_e_quem_entrou() {
+    let mut ui = Ui::new();
+    ui.new_career(5, "Aviso Troca");
+    let id = ui.wait_offers()[0];
+    ui.sign(id);
+    assert!(ui.ate_o_jogo());
+    click!(ui, Action::StartMatch);
+    for _ in 0..3 {
+        ui.frame();
+    }
+    let time = ui
+        .career()
+        .live()
+        .ok()
+        .flatten()
+        .and_then(|m| m.user_team)
+        .expect("sem o time ao vivo");
+    let sai = time
+        .players
+        .iter()
+        .find(|x| x.player.slot.is_some())
+        .expect("sem titular");
+    let entra = time
+        .players
+        .iter()
+        .find(|x| x.player.slot.is_none() && x.player.block.is_none() && x.left.is_none())
+        .expect("sem reserva");
+    ui.g.handle(Action::Sub(sai.player.id, entra.player.id));
+    let aviso = ui.g.toast.clone().map(|t| t.0).unwrap_or_default();
+    assert_eq!(
+        aviso,
+        format!("Saiu {}, entrou {}.", sai.player.name, entra.player.name)
+    );
+}
+
 /// Bug 16/12: responder um item da Caixa deixa o jogador na Caixa, com o
 /// item marcado como respondido (antes, sem urgente sobrando, ia ao Início).
 #[test]
@@ -1474,6 +1515,12 @@ fn responder_a_caixa_mantem_a_tela() {
     click!(ui, Action::InboxPick(Some(crate::screens::InboxSel::Item(x))) if *x == item);
     click!(ui, Action::Respond(i, 0) if *i == item);
     assert_eq!(ui.g.screen, Screen::Inbox);
+    // F9 de 16/12: o aviso nomeia a decisão e o assunto
+    let aviso = ui.g.toast.clone().map(|t| t.0).unwrap_or_default();
+    assert!(
+        aviso.starts_with("Resposta enviada: ") && aviso.contains(" · "),
+        "aviso genérico: {aviso:?}"
+    );
     // nada urgente sobrou: era o caso que levava ao Início
     assert!(ui.career().blocking().is_empty());
     let status = ui
@@ -1738,6 +1785,123 @@ fn centros_dos_textos(world: &mut World) -> Vec<(String, f32)> {
         .collect()
 }
 
+/// N6 da 14D: no Início a 1900x1000 o "Próximo jogo" fica acima da dobra; as
+/// metas dos patrocínios (12 no pack de exemplo) viram uma linha com "Ver
+/// todas (N)" e não o empurram mais para baixo.
+#[test]
+fn inicio_largo_mostra_o_proximo_jogo_acima_da_dobra() {
+    let mut ui = Ui::new();
+    ui.new_career(1, "Dobra");
+    let id = ui.wait_offers()[0];
+    ui.sign(id);
+    let metas: usize =
+        uaifoot_engine::views::metas_de_patrocinio(&ui.career().session.sim_state().world)
+            .iter()
+            .map(|(_, m)| m.len())
+            .sum();
+    assert!(metas >= 8, "poucas metas para o teste valer: {metas}");
+    ui.g.go(Screen::Hub);
+    let textos = com_layout(&mut ui.g, 1900, 1000, centros_dos_textos);
+    let proximo = textos
+        .iter()
+        .find(|(t, _)| t.starts_with(&tr!("Próximo jogo").to_uppercase()))
+        .map(|x| x.1);
+    assert!(
+        proximo.is_some_and(|y| y < 1000.0),
+        "próximo jogo em {proximo:?}: {textos:?}"
+    );
+    let ver = trf!("Ver todas ({})", metas);
+    assert!(
+        textos.iter().any(|(t, _)| t.starts_with(&ver)),
+        "sem o resumo das metas: {textos:?}"
+    );
+}
+
+/// N7 da 14D: a 360x640 a faixa "Ordenar" que rola de lado (Contratações,
+/// Clubes) mostra o degradê na borda direita enquanto há mais
+/// colunas para lá, como a rolagem vertical.
+#[test]
+fn faixa_que_rola_de_lado_avisa_que_ha_mais() {
+    use bevy::ecs::system::RunSystemOnce;
+    let mut ui = Ui::new();
+    ui.new_career(1, "Faixa");
+    let id = ui.wait_offers()[0];
+    ui.sign(id);
+    // Técnicos saiu da lista: no cartão da tela 218 a faixa cabe inteira
+    for tela in [Screen::Contratacoes, Screen::Clubs] {
+        ui.g.go(tela);
+        let visiveis = com_layout(&mut ui.g, 360, 640, |world| {
+            // a primeira passada cria o degradê; a segunda o mostra pelo
+            // tamanho da faixa já medido
+            for _ in 0..2 {
+                world
+                    .run_system_once(crate::ui::scroll_x_fades)
+                    .expect("scroll_x_fades roda");
+            }
+            world
+                .query_filtered::<&Node, With<crate::ui::ScrollXFade>>()
+                .iter(world)
+                .filter(|n| n.display == Display::Flex)
+                .count()
+        });
+        assert!(visiveis >= 1, "{tela:?}: a faixa cortada não avisa");
+    }
+}
+
+/// N8 da 14D (tela 218): a 360x640 cada técnico do ranking é um cartão, com
+/// a posição, o nome e a reputação na mesma faixa; antes a linha virava
+/// quatro linhas soltas (posição, nome, clube e reputação, salário).
+#[test]
+fn tecnicos_no_celular_em_cartao_numa_faixa() {
+    let mut ui = Ui::new();
+    ui.new_career(1, "Tecnicos Celular");
+    let id = ui.wait_offers()[0];
+    ui.sign(id);
+    let primeiro = ui
+        .career()
+        .coaches()
+        .into_iter()
+        .find(|x| x.pos == 1 && x.rep > 0)
+        .expect("sem o primeiro do ranking");
+    ui.g.go(Screen::Coaches);
+    let textos = com_layout(&mut ui.g, 360, 640, centros_dos_textos);
+    let y = |s: &str| textos.iter().find(|(t, _)| t == s).map(|x| x.1);
+    let rep = crate::ui::decimal(primeiro.rep, 3, 1);
+    let (Some(nome), Some(r)) = (y(&primeiro.name), y(&rep)) else {
+        panic!("sem {} ou {rep}: {textos:?}", primeiro.name);
+    };
+    let pos = textos
+        .iter()
+        .filter(|(t, _)| t == "1")
+        .map(|x| x.1)
+        .find(|yy| (yy - r).abs() < 8.0);
+    assert!(
+        pos.is_some(),
+        "a posição longe da reputação ({r}): {textos:?}"
+    );
+    assert!((nome - r).abs() < 16.0, "nome em {nome}, reputação em {r}");
+}
+
+/// N8 da 14D: a dica do Calendário diz onde o detalhe do dia está; no
+/// celular ele fica abaixo da grade, não ao lado.
+#[test]
+fn dica_do_calendario_segue_o_arranjo() {
+    let mut ui = Ui::new();
+    ui.new_career(1, "Calendario Dica");
+    let id = ui.wait_offers()[0];
+    ui.sign(id);
+    ui.g.go(Screen::Calendar);
+    for (w, h, onde) in [(360, 640, "abaixo"), (1900, 1000, "ao lado")] {
+        let textos = com_layout(&mut ui.g, w, h, centros_dos_textos);
+        let dica = textos
+            .iter()
+            .find(|(t, _)| t.starts_with("Borda grossa"))
+            .map(|x| x.0.clone())
+            .unwrap_or_default();
+        assert!(dica.contains(onde), "{w}x{h}: {dica:?}");
+    }
+}
+
 /// 14D: no titulo a 360x640 o "1.0" fica na linha do "UaiFoot", nao por
 /// cima do subtitulo.
 #[test]
@@ -1801,7 +1965,7 @@ fn pre_jogo_no_celular_mantem_posicao_e_nome_na_linha() {
 }
 
 /// Item 22 (16/12/2026): cada tela principal cabe em 1440x900, 1366x768,
-/// 1000x620 e 360x640 (e 2560x1080 desde a 14D). Nada sai da janela, a nao
+/// 1000x620 e 360x640 (e 2560x1080 desde a 14D, 1900x1000 desde a AB). Nada sai da janela, a nao
 /// ser na vertical dentro de uma area que rola (com a barra visivel),
 /// nenhum texto fica espremido a uma letra por linha nem colado na borda.
 #[test]
@@ -1833,6 +1997,7 @@ fn telas_cabem_nos_tamanhos_padrao() {
     for s in telas {
         ui.g.go(s);
         for (w, h) in [
+            (1900, 1000),
             (1440, 900),
             (1366, 768),
             (1000, 620),
@@ -1841,6 +2006,35 @@ fn telas_cabem_nos_tamanhos_padrao() {
         ] {
             fora.extend(fora_da_janela(&mut ui.g, w, h).into_iter().take(3));
         }
+    }
+    assert!(fora.is_empty(), "fora da janela:\n{}", fora.join("\n"));
+}
+
+/// N12 da 14D: o "Mais" do celular e do compacto e um modal de confirmação
+/// também cabem (o FR-50 só via as telas).
+#[test]
+fn mais_e_confirmacao_cabem_nos_tamanhos_padrao() {
+    let mut ui = Ui::new();
+    ui.new_career(7, "Caber Modal");
+    let id = ui.wait_offers()[0];
+    ui.sign(id);
+    ui.g.go(Screen::Hub);
+    let mut fora = Vec::new();
+    ui.g.menu = true;
+    for (w, h) in [(1000, 620), (360, 640)] {
+        fora.extend(fora_da_janela(&mut ui.g, w, h).into_iter().take(3));
+    }
+    ui.g.menu = false;
+    ui.g.confirmar = Some(crate::screens::Confirmar::SairSemSalvar);
+    let modais = com_layout(&mut ui.g, 360, 640, |world| {
+        world
+            .query_filtered::<(), With<crate::screens::Modal>>()
+            .iter(world)
+            .count()
+    });
+    assert!(modais >= 1, "a confirmação não abriu");
+    for (w, h) in [(1900, 1000), (1000, 620), (360, 640), (2560, 1080)] {
+        fora.extend(fora_da_janela(&mut ui.g, w, h).into_iter().take(3));
     }
     assert!(fora.is_empty(), "fora da janela:\n{}", fora.join("\n"));
 }
@@ -2383,6 +2577,37 @@ impl Ui {
             self.g.carreira_poll();
         }
     }
+}
+
+/// N11 da 14D: o diálogo nativo de exportar e importar abre numa thread; o
+/// `handle` volta logo (o quadro segue) e a escolha chega pelo
+/// `dialogo_poll`. Falha se o diálogo voltar a rodar no thread do quadro.
+#[test]
+fn dialogo_de_arquivos_nao_segura_o_quadro() {
+    let mut ui = Ui::new();
+    ui.new_career(23, "Dialogo");
+    click!(ui, Action::Save);
+    let slot = ui.career().slot.clone();
+    let destino = crate::career::exchange_dir().join(format!("{slot}.uaifoot"));
+    let _ = std::fs::remove_file(&destino);
+    ui.g.em_thread = true;
+    ui.g.handle(Action::ExportSave(slot.clone()));
+    assert!(
+        ui.g.dialogo.is_some(),
+        "o diálogo rodou no thread do quadro"
+    );
+    while ui.g.dialogo.is_some() {
+        std::thread::sleep(Duration::from_millis(5));
+        ui.g.dialogo_poll();
+    }
+    assert!(!ui.g.toast_erro, "{:?}", ui.g.toast);
+    assert!(destino.exists(), "o save não foi exportado");
+    // e o importar, pelo mesmo caminho
+    ui.g.handle(Action::ImportSaves);
+    assert!(
+        ui.g.dialogo.is_some(),
+        "o diálogo rodou no thread do quadro"
+    );
 }
 
 /// Frente J: o "+1 dia" e o avanco automatico pela thread terminam no mesmo

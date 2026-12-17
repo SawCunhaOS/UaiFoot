@@ -1,8 +1,5 @@
 //! Eventos, prioridade e feed (Story 4.3).
 
-// o teste le os fontes do pack
-#![allow(clippy::disallowed_types, clippy::disallowed_methods)]
-
 use std::error::Error;
 use std::fs;
 use std::ops::ControlFlow;

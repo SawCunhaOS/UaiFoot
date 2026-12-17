@@ -1,9 +1,6 @@
 //! Grupos, fases encadeadas e entradas por origem ponta a ponta: pack ->
 //! `World` -> ciclo -> View.
 
-// o teste le os fontes do pack
-#![allow(clippy::disallowed_types, clippy::disallowed_methods)]
-
 use std::collections::{BTreeMap, BTreeSet};
 use std::error::Error;
 use std::fs;

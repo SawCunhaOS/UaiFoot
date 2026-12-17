@@ -1,12 +1,8 @@
 //! Suite `criterion` do NFR-1: novo jogo, carregar e um dia cheio (>= 100
 //! partidas) do pack nacional. Os tetos sao verificados por `uaifoot bench`.
 
-// o bench le o pack em disco
-#![allow(
-    clippy::disallowed_types,
-    clippy::disallowed_methods,
-    clippy::expect_used
-)]
+// o bench nao tem como seguir sem o pack: aborta com `expect`
+#![expect(clippy::expect_used)]
 
 use std::fs;
 use std::ops::ControlFlow;

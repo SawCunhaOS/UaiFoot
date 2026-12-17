@@ -1,8 +1,5 @@
 //! Mata-mata ponta a ponta: pack -> `World` -> ciclo -> View, e as recusas.
 
-// o teste le os fontes do pack
-#![allow(clippy::disallowed_types, clippy::disallowed_methods)]
-
 use std::collections::BTreeSet;
 use std::error::Error;
 use std::fs;

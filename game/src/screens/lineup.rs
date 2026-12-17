@@ -370,7 +370,10 @@ pub fn problems_card(p: P, f: &Fonts, problems: &[ProblemDto], name: &dyn Fn(u32
 /// nome numa etiqueta e as marcas; o lugar vem de [`pitch::TACTICS`]. `act`
 /// e o clique em cada um. `vagas` sao as celulas vazias da formacao (a do
 /// expulso, ao vivo) com o clique de cada uma.
-#[allow(clippy::too_many_arguments)]
+#[expect(
+    clippy::too_many_arguments,
+    reason = "o campo recebe a escalacao, as marcas, as vagas e os cliques de quem o usa (Tatica, ao vivo)"
+)]
 pub fn pitch(
     p: P,
     f: &Fonts,
@@ -491,7 +494,10 @@ const TOKEN_W: f32 = 92.0;
 
 /// Uma camisa do campo da Tatica (`player_token` de `comps.py`), centrada em
 /// `at` (% do campo).
-#[allow(clippy::too_many_arguments)]
+#[expect(
+    clippy::too_many_arguments,
+    reason = "a camisa leva nome, numero, marcas, lugar e clique; um struct so para isso nao paga"
+)]
 fn token(
     p: P,
     f: &Fonts,

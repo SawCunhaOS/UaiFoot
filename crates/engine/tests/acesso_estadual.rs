@@ -4,12 +4,8 @@
 //! (`crates/data-builder/tests/brasfoot_fixtures.rs`,
 //! `estadual_troca_quatro_entre_divisoes`); aqui a virada as aplica.
 
-// o teste le os fontes do pack e imprime o relatorio
-#![allow(
-    clippy::disallowed_types,
-    clippy::disallowed_methods,
-    clippy::print_stdout
-)]
+// o teste imprime o relatorio
+#![expect(clippy::print_stdout)]
 
 use std::collections::BTreeMap;
 use std::error::Error;

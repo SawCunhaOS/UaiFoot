@@ -805,20 +805,37 @@ Ficou de fora: o escudo real no cartão do save da tela inicial (os PNGs do pack
   - a posição separada do nome no pré-jogo do celular.
 
 **Achados da 14D para a próxima rodada** (relatório 14D, seção 1):
-1. **Início no arranjo largo (N6, M, pede decisão):** "Metas da temporada" lista todas as metas de patrocínio (16 linhas no pack de exemplo) e empurra o "Próximo jogo" para baixo da dobra em 1900×1000. Resumir as de patrocínio numa linha ("12 metas de patrocínio · 3 em risco", com a lista num "ver todas") ou recolher o cartão.
-2. **Faixas que rolam de lado no celular (N7, M):** Contratações, Clubes e Técnicos cortam a última coluna rente à borda, sem indicar que há mais. Pôr o degradê na borda direita da `ScrollX`, como o da rolagem vertical.
-3. **Técnicos no celular (N8, B):** a linha do ranking vira 4 linhas soltas. Usar o cartão de linha do Elenco no celular.
-4. **Calendário no celular (N8, B):** a dica "o dia aberto no detalhe ao lado" não vale, porque o detalhe fica abaixo. Precisa de um texto próprio do celular, nos três idiomas.
-5. **Toasts genéricos (F9 de 16/12, B):** "Resposta enviada." e "Substituição feita." devem nomear o objeto ("Saiu X, entrou Y").
+1. ~~**Início no arranjo largo (N6, M, pede decisão):** "Metas da temporada" lista todas as metas de patrocínio (16 linhas no pack de exemplo) e empurra o "Próximo jogo" para baixo da dobra em 1900×1000. Resumir as de patrocínio numa linha ("12 metas de patrocínio · 3 em risco", com a lista num "ver todas") ou recolher o cartão.~~ (feito, frente AB)
+2. ~~**Faixas que rolam de lado no celular (N7, M):** Contratações, Clubes e Técnicos cortam a última coluna rente à borda, sem indicar que há mais. Pôr o degradê na borda direita da `ScrollX`, como o da rolagem vertical.~~ (feito, frente AB)
+3. ~~**Técnicos no celular (N8, B):** a linha do ranking vira 4 linhas soltas. Usar o cartão de linha do Elenco no celular.~~ (feito, frente AB)
+4. ~~**Calendário no celular (N8, B):** a dica "o dia aberto no detalhe ao lado" não vale, porque o detalhe fica abaixo. Precisa de um texto próprio do celular, nos três idiomas.~~ (feito, frente AB)
+5. ~~**Toasts genéricos (F9 de 16/12, B):** "Resposta enviada." e "Substituição feita." devem nomear o objeto ("Saiu X, entrou Y").~~ (feito, frente AB)
 6. **Feed sem agrupar (F10 de 16/12, B):** o Início já agrupa no cartão "Ontem"; a tela Feed ainda mostra uma linha por evento.
-7. **Modal de avanço (R4 de 16/12, B):** falta a barra "faltam N dias para o jogo".
+7. **Modal de avanço (R4 de 16/12, B):** falta a barra "faltam N dias para o jogo". *(AB: a data grande e a barra "faltam N dias" já estão no modal desde a G6; falta só o dia novo entrando animado, ver abaixo.)*
 8. **Rust, sem urgência (B/C):**
-   - `injury_modal` com o parâmetro `g` sem uso (`let _ = g;`);
+   - ~~`injury_modal` com o parâmetro `g` sem uso (`let _ = g;`);~~ (AB)
    - `Res<T>` colide com o `bevy::prelude::Res`;
-   - 33 `#[allow]` no workspace e 16 no `game/` que poderiam ser `#[expect]`;
-   - `BTreeMap<_, ()>` em `pack/src/recorte.rs:467`;
-   - 16 `assert!(x.is_err())` que aceitam qualquer erro;
-   - o diálogo nativo síncrono (`rfd`) segura o quadro enquanto está aberto.
+   - ~~33 `#[allow]` no workspace e 16 no `game/` que poderiam ser `#[expect]`;~~ (AB)
+   - ~~`BTreeMap<_, ()>` em `pack/src/recorte.rs:467`;~~ (AB)
+   - 16 `assert!(x.is_err())` que aceitam qualquer erro; *(AB: os 6 de `painel_tests` feitos; restam 10)*
+   - ~~o diálogo nativo síncrono (`rfd`) segura o quadro enquanto está aberto.~~ (AB)
+
+**Frente AB feita (17/12/2026): os achados abertos da 14D.** Capturas em `Docs/capturas-ab-2026-12-17/`. Um commit por item, cada um com o teste que falha se ele voltar; nada muda o formato do save.
+- **N6, Início largo:** as metas de patrocínio viram uma linha ("12 metas de patrocínio · até R$ 479,9 mil em bônus") com "Ver todas (12) ›" para o Meu clube, que as lista. O "Próximo jogo" volta acima da dobra em 1900×1000. Desenho novo `Docs/prototipo-telas/ab-01-inicio-metas-resumidas.png` (`ab-desenhos.figcraft`). Teste `inicio_largo_mostra_o_proximo_jogo_acima_da_dobra`.
+- **N7:** `ui::scroll_x_fades` põe o degradê de 24 px na borda direita de toda faixa `ScrollX` enquanto há mais à direita, na cor do fundo de trás. Teste `faixa_que_rola_de_lado_avisa_que_ha_mais` (Contratações e Clubes a 360×640; em Técnicos, no cartão novo, a faixa já cabe inteira).
+- **N8:** Técnicos no celular em cartão, como a tela 218 (posição, iniciais, nome e clube, reputação; o cartão abre a ficha); a dica do Calendário diz "abaixo" no celular. Testes `tecnicos_no_celular_em_cartao_numa_faixa` e `dica_do_calendario_segue_o_arranjo`.
+- **F9:** "Resposta enviada: Aceitar · Proposta de clube." e "Saiu X, entrou Y.". Testes `substituicao_avisa_quem_saiu_e_quem_entrou` e a checagem nova em `responder_a_caixa_mantem_a_tela`.
+- **N11, diálogo nativo:** o `rfd` abre numa thread (`Game::dialogo`, um por vez) e o fluxo segue no quadro pelo `Game::dialogo_poll`; o wasm segue com o seletor da página. Teste `dialogo_de_arquivos_nao_segura_o_quadro`.
+- **N9, N10 e achados 12 e 3 (em parte) de boas práticas:** `injury_modal` sem o `g`; `allow_attributes = "deny"` no workspace e no `game/` (com `allow_attributes_without_reason` no `game/`), os `#[allow]` viraram `#[expect]` e os que nunca disparavam saíram; `BTreeSet` no recorte; os 6 `is_err()` de `painel_tests` conferem o motivo.
+- **N12:** o FR-50 mede também 1900×1000, a folha "Mais" e um modal de confirmação (`mais_e_confirmacao_cabem_nos_tamanhos_padrao`).
+- **Desvios para aprovar:** (1) N6: a meta de patrocínio não tem estado no motor (só alvo e bônus), então o resumo não mostra "as mais próximas de vencer" nem "N em risco": traz a contagem e a soma dos bônus; (2) no Início largo o "Ver todas (12)" quebra para a linha de baixo do resumo quando não cabe ao lado.
+- **Ficou aberto, com o motivo:**
+  - R4, o dia novo entrando animado no modal de avanço: a árvore da UI é refeita a cada mudança e o Bevy não tem opacidade de subárvore; a animação dispararia de novo a cada redesenho. Pede um componente de entrada que sobreviva ao redesenho.
+  - F10, o Feed agrupado: decisão de desenho (agrupar por dia e tipo, com expandir) sem prancha; o Início já agrupa no "Ontem".
+  - `Res<T>` que colide com o `bevy::prelude::Res`: renomear mexe em todo o `career.rs`, que a frente FE está mudando (16.1/16.2, 17.3); fica para depois da FE.
+  - os outros 10 `assert!(x.is_err())` (`gestao_tests`, `storage`, `session_live_tests`, `offers_tests`, `classicos`): pedem descobrir o erro de cada um; sem urgência.
+  - clones redundantes, passagem por valor, clamp + cast e o `unwrap_or(0)` do recorte (C), o autosave síncrono e as closures do `web.rs` (async, desprezíveis), o dourado até o 1.0: como estavam na 14D.
+  - o `CLAUDE.md` ainda diz "opt out with a narrow `#[allow]`" para os hosts; agora é `#[expect]` (o lint nega `#[allow]`). Não foi mudado nesta frente.
 
 Depois: seção 7 (Brasfoot local, só no PC do usuário) e o formato 1.0.0 de verdade ("Depois, em ordem", item 5).
 

@@ -80,7 +80,13 @@ pub(super) fn calendar(p: P, g: &Game, f: &Fonts) {
     })
     .with_children(|p| {
         sized_card(p, grow()).with_children(|p| {
-            label(p, f, tr!("Borda grossa: o dia aberto no detalhe ao lado."));
+            // N8 da 14D: no celular a linha quebra e o detalhe fica abaixo
+            let dica = if g.phone {
+                tr!("Borda grossa: o dia aberto no detalhe abaixo.")
+            } else {
+                tr!("Borda grossa: o dia aberto no detalhe ao lado.")
+            };
+            label(p, f, dica);
             p.spawn(row(6)).with_children(|p| {
                 for wd in weekdays() {
                     p.spawn(Node {

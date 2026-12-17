@@ -4,12 +4,8 @@
 //! todas as rodadas, que cada confronto tem vencedor e que o encerramento
 //! sai no dia da final, com o vencedor dela, ja na sala de trofeus.
 
-// o teste le os fontes do pack e imprime o relatorio
-#![allow(
-    clippy::disallowed_types,
-    clippy::disallowed_methods,
-    clippy::print_stdout
-)]
+// o teste imprime o relatorio
+#![expect(clippy::print_stdout)]
 
 use std::error::Error;
 use std::fs;

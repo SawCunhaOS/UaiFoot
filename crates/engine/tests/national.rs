@@ -1,9 +1,6 @@
 //! O calendario nacional ficticio (`data/sample`) jogado de ponta a ponta: o
 //! `pack validate` nao prova que as vagas se resolvem na virada.
 
-// o teste le os fontes do pack
-#![allow(clippy::disallowed_types, clippy::disallowed_methods)]
-
 use std::collections::{BTreeMap, BTreeSet};
 use std::error::Error;
 use std::fs;

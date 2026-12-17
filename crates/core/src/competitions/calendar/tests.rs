@@ -665,7 +665,6 @@ fn paulista_contra_os_outros_grupos_cabe_sem_buraco() -> TestResult {
 
 /// A varredura quadratica de antes do item G (Docs/plano-perf-pack-full.md): a
 /// referencia que o Kahn de [`super::ordenar`] tem que repetir.
-#[allow(clippy::type_complexity)]
 fn ordenar_antiga<'a>(
     calendario: &'a Calendario,
     vigentes: &BTreeMap<&'a str, &'a CompetitionDef>,
@@ -697,7 +696,6 @@ fn ordenar_antiga<'a>(
 }
 
 /// So os nos de uma ordenacao.
-#[allow(clippy::type_complexity)]
 fn nos<'a>(
     r: Result<Vec<(super::No<'a>, &CompetitionDef, &StageDef)>, super::No<'a>>,
 ) -> Result<Vec<super::No<'a>>, super::No<'a>> {

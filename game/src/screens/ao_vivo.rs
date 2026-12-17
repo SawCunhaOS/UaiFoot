@@ -243,7 +243,10 @@ fn modal_head(p: P, f: &Fonts, over: String, color: Color, title: String, sub: S
 /// Uma opcao numerada (teclas 1 2 3) com o radio, o titulo, a linha de baixo
 /// e, se for o caso, o selo "sugerido".
 // os textos e a acao de cada opcao variam; um struct so para isso nao paga
-#[allow(clippy::too_many_arguments)]
+#[expect(
+    clippy::too_many_arguments,
+    reason = "os textos e a acao de cada opcao variam; um struct so para isso nao paga"
+)]
 fn option_row(
     p: P,
     f: &Fonts,
@@ -307,7 +310,7 @@ fn option_row(
 
 /// Lesao que tira de campo (tela 34): pausa ate decidir, tres reservas para
 /// entrar, "Decidir depois (fica com 10)" e "Ver todo o banco".
-pub fn injury_modal(p: P, g: &Game, f: &Fonts, m: &MatchLiveDto, team: &LiveTeamDto, hurt: u32) {
+pub fn injury_modal(p: P, f: &Fonts, m: &MatchLiveDto, team: &LiveTeamDto, hurt: u32) {
     let s = &team.substitutions;
     let vaga = team
         .players
@@ -347,7 +350,6 @@ pub fn injury_modal(p: P, g: &Game, f: &Fonts, m: &MatchLiveDto, team: &LiveTeam
         )
     });
     let days = team.injury.as_ref().map_or(0, |i| i.days);
-    let _ = g;
     overlay(p).with_children(|p| {
         modal_card(p, ui::DANGER()).with_children(|p| {
             modal_head(
@@ -1575,7 +1577,10 @@ pub fn shootout_modal(p: P, g: &Game, c: &Career, f: &Fonts, m: &MatchLiveDto) {
 /// O cartao do meio: quem passou (no fim) ou quem bate agora e o peso da
 /// cobranca ("precisa marcar", "marca e classifica").
 // os fechos de contagem vem do modal; juntar num struct nao paga
-#[allow(clippy::too_many_arguments)]
+#[expect(
+    clippy::too_many_arguments,
+    reason = "os fechos de contagem vem do modal; juntar num struct nao paga"
+)]
 fn shootout_focus(
     p: P,
     g: &Game,
