@@ -214,7 +214,7 @@ pub(crate) fn iniciar_obra(
         // mudou desde o pedido (o caixa caiu): o pedido some
         return Ok(());
     }
-    let r = regras(world);
+    let r = regras(world).into_owned();
     let mut e = estadio(world, clube);
     let custo = custo_obra(&r, &e, tipo);
     super::financas::de(world, clube)?
@@ -306,13 +306,16 @@ impl Publico {
 }
 
 /// As regras do estádio do mundo (as do `RuleSet` de menor `id`).
-pub fn regras(world: &World) -> RegrasEstadio {
+pub fn regras(world: &World) -> std::borrow::Cow<'_, RegrasEstadio> {
+    // Emprestado do mundo (chamado em laços por clube e por atleta); o padrão
+    // só é montado quando o mundo não traz regras.
     world
         .regras
         .values()
         .next()
-        .map(|r| r.clubes.estadio.clone())
-        .unwrap_or_default()
+        .map_or_else(Default::default, |r| {
+            std::borrow::Cow::Borrowed(&r.clubes.estadio)
+        })
 }
 
 /// O estádio do clube: o registrado ou o derivado da capacidade do pack.

@@ -120,7 +120,7 @@ fn liga_nacional(world: &World, d: &uaifoot_rules::CompetitionDef) -> bool {
 /// Story 18.3 (AD-20): as regras de mercado da liga do clube (a primeira
 /// competição nacional do calendário que o tem); sem liga, as do mundo.
 /// Para muitos clubes no mesmo dia, use [`JanelasDoDia`].
-pub fn regras_do_clube(world: &World, clube: ClubId) -> RegrasMercado {
+pub fn regras_do_clube(world: &World, clube: ClubId) -> std::borrow::Cow<'_, RegrasMercado> {
     let Some(origem) = world.clubes.get(clube).ok().and_then(|c| c.origem.as_ref()) else {
         return regras(world);
     };
@@ -130,7 +130,7 @@ pub fn regras_do_clube(world: &World, clube: ClubId) -> RegrasMercado {
         .map(|(_, c)| &c.def)
         .find(|d| liga_nacional(world, d) && d.participantes.iter().any(|p| p == origem.as_str()))
         .and_then(|d| world.regras.get(&d.regras))
-        .map_or_else(|| regras(world), |r| r.mercado.clone())
+        .map_or_else(|| regras(world), |r| std::borrow::Cow::Borrowed(&r.mercado))
 }
 
 /// [`regras_do_clube`] de todos os clubes, montado uma vez por dia pelos
@@ -142,7 +142,7 @@ pub(crate) struct JanelasDoDia<'w> {
     /// a lista; `None` se o id de regras dela não existe (valem as do mundo,
     /// como em [`regras_do_clube`]).
     por_origem: BTreeMap<&'w str, Option<&'w RegrasMercado>>,
-    padrao: RegrasMercado,
+    padrao: std::borrow::Cow<'w, RegrasMercado>,
 }
 
 impl<'w> JanelasDoDia<'w> {
@@ -164,7 +164,7 @@ impl<'w> JanelasDoDia<'w> {
         }
     }
 
-    /// O mesmo que [`regras_do_clube`], sem clonar.
+    /// O mesmo que [`regras_do_clube`].
     fn regras(&self, clube: ClubId) -> &RegrasMercado {
         self.world
             .clubes
