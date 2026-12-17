@@ -505,23 +505,25 @@ pub fn novo_contrato(world: &World, clube: ClubId, salario: Money, fim: Date) ->
 
 /// Os contratos de todo atleta de clube na criação do mundo.
 pub fn contratos_iniciais(world: &World) -> BTreeMap<PlayerId, ContratoJogador> {
-    let mut out = BTreeMap::new();
-    for (clube, c) in world.clubes.iter() {
-        if c.selecao.is_some() {
-            continue;
-        }
+    // por clube e em paralelo, na ordem de `ClubId`; o `collect` insere na
+    // mesma ordem da antiga laçada em série (um atleta em dois elencos fica
+    // com o contrato do último clube, como antes)
+    let clubes: Vec<(ClubId, &crate::Club)> = world
+        .clubes
+        .iter()
+        .filter(|(_, c)| c.selecao.is_none())
+        .collect();
+    let por_clube = crate::par_map_sorted(&clubes, |&(clube, c)| {
         let elenco = c
             .profissionais
             .iter()
             .map(|&j| (j, false))
             .chain(c.juniores.iter().map(|&j| (j, true)));
-        for (j, junior) in elenco {
-            if let Some(k) = contrato_inicial(world, clube, j, junior) {
-                out.insert(j, k);
-            }
-        }
-    }
-    out
+        elenco
+            .filter_map(|(j, junior)| Some((j, contrato_inicial(world, clube, j, junior)?)))
+            .collect::<Vec<_>>()
+    });
+    por_clube.into_iter().flatten().collect()
 }
 
 /// A folha mensal dos atletas do clube: o salário de cada contrato.

@@ -134,10 +134,33 @@ impl EncerramentoDeCompeticoes {
         if fases.is_empty() {
             return Ok(Vec::new());
         }
-        let mut commands = Vec::new();
         let competicoes: BTreeSet<CompetitionId> = fases.iter().map(|f| f.competicao).collect();
-        for competicao in competicoes {
-            commands.extend(encerramento(world, self.seed, competicao)?);
+        // as que acabaram hoje, por temporada: o resumo sai de uma chamada so
+        // por temporada, nao de uma por competicao (cada chamada indexa os
+        // elencos do mundo inteiro: 1,1 s no dia em que dezenas de estaduais
+        // acabam juntos com o pack full)
+        let mut acabaram: BTreeMap<u16, BTreeSet<CompetitionId>> = BTreeMap::new();
+        for &competicao in &competicoes {
+            if let Some(temporada) = acabou_hoje(world, self.seed, competicao)? {
+                acabaram.entry(temporada).or_default().insert(competicao);
+            }
+        }
+        let mut resumos: BTreeMap<CompetitionId, (u16, CompetitionSummary)> = BTreeMap::new();
+        for (temporada, desta) in acabaram {
+            let arquivo =
+                encerrar_temporada_de(world, self.seed, temporada, |c| desta.contains(&c))?;
+            resumos.extend(
+                arquivo
+                    .summary
+                    .competitions
+                    .into_iter()
+                    .map(|(c, r)| (c, (temporada, r))),
+            );
+        }
+        // na ordem de `CompetitionId`, como antes
+        let mut commands = Vec::new();
+        for (competicao, (temporada, resumo)) in resumos {
+            commands.extend(encerramento(world, competicao, temporada, resumo));
         }
         commands.extend(lideres(world, self.seed, &fases)?);
         Ok(commands)
@@ -153,11 +176,13 @@ fn prioridade(world: &World, toca: impl Fn(ClubId) -> bool) -> EventPriority {
     }
 }
 
-fn encerramento(
+/// A temporada da `competicao` se ela acabou hoje e ainda nao foi
+/// encerrada nem arquivada; `None` se segue em curso.
+fn acabou_hoje(
     world: &World,
     seed: u64,
     competicao: CompetitionId,
-) -> Result<Vec<Command>, CoreError> {
+) -> Result<Option<u16>, CoreError> {
     let def = &world.competicoes.get(competicao)?.def;
     let temporada = super::temporada_em(def, world.data);
     let arquivada = world
@@ -166,19 +191,23 @@ fn encerramento(
         .get(&temporada)
         .is_some_and(|s| s.summary.competitions.contains_key(&competicao));
     if arquivada || world.historico.decidido.encerrada(temporada, competicao) {
-        return Ok(Vec::new());
+        return Ok(None);
     }
     // barato enquanto alguma fase nao terminou: para na primeira
-    if classificacao_da_competicao(world, seed, competicao, temporada)?.is_none() {
-        return Ok(Vec::new());
-    }
-    let mut arquivo = encerrar_temporada_de(world, seed, temporada, |c| c == competicao)?;
-    let Some(resumo) = arquivo.summary.competitions.remove(&competicao) else {
-        return Ok(Vec::new());
-    };
+    Ok(classificacao_da_competicao(world, seed, competicao, temporada)?.map(|_| temporada))
+}
+
+/// Os comandos do encerramento de uma competicao que acabou hoje, com o
+/// `resumo` da temporada dela.
+fn encerramento(
+    world: &World,
+    competicao: CompetitionId,
+    temporada: u16,
+    resumo: CompetitionSummary,
+) -> Vec<Command> {
     let Some(campeao) = resumo.campeao else {
         // sem um vencedor so (pack sem fase decisiva): a virada arquiva
-        return Ok(Vec::new());
+        return Vec::new();
     };
     let vice = resumo.classificacao.get(1).copied();
     let artilheiro = resumo.artilharia.first().map(|a| (a.jogador, a.gols));
@@ -219,7 +248,7 @@ fn encerramento(
         competicao,
         resumo: Box::new(resumo),
     });
-    Ok(commands)
+    commands
 }
 
 /// Os avisos de lider garantido das fases de pontos que jogaram hoje.

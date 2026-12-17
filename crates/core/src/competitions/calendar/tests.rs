@@ -680,11 +680,14 @@ fn ordenar_antiga<'a>(
         })
         .collect();
     let mut faltam: BTreeSet<super::No> = pendentes.iter().map(|p| p.0).collect();
+    let estaduais = super::Estaduais::de(vigentes);
     let mut ordem = Vec::with_capacity(pendentes.len());
     while let Some(&(primeiro, ..)) = pendentes.first() {
         let pronta = pendentes
             .iter()
-            .position(|p| !super::antes_de(vigentes, p.1, p.2).any(|o| faltam.contains(&o)))
+            .position(|p| {
+                !super::antes_de(vigentes, &estaduais, p.1, p.2).any(|o| faltam.contains(&o))
+            })
             .ok_or(primeiro)?;
         let fase = pendentes.remove(pronta);
         faltam.remove(&fase.0);

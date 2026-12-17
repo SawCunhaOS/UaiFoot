@@ -117,6 +117,7 @@ pub fn agendar<'a>(
     }
 
     let ordem = ordenar(calendario, &vigentes).map_err(|no| falta(no, 1))?;
+    let estaduais = Estaduais::de(&vigentes);
 
     // os clubes possiveis de cada fase; a ordem garante a origem antes
     let mut clubes: BTreeMap<No, BTreeSet<&str>> = BTreeMap::new();
@@ -237,7 +238,7 @@ pub fn agendar<'a>(
             return Err(falta(no, 1));
         };
         // depois do ultimo jogo de cada origem
-        let piso = antes_de(&vigentes, def, stage)
+        let piso = antes_de(&vigentes, &estaduais, def, stage)
             .filter_map(|origem| datas.get(&origem)?.last().copied())
             .max()
             .and_then(|ultima| ultima.add_days(1).ok());
@@ -294,7 +295,7 @@ pub fn agendar<'a>(
         let Some(&abertura) = datas.get(&no).and_then(|d| d.first()) else {
             continue;
         };
-        let tarde = antes_de(&vigentes, def, stage)
+        let tarde = antes_de(&vigentes, &estaduais, def, stage)
             .any(|o| datas.get(&o).and_then(|d| d.last()) >= Some(&abertura));
         if tarde {
             return Err(falta(no, 1));
@@ -470,18 +471,39 @@ fn dependencias<'a>(
         })
 }
 
-/// Regra do usuario (16/12/2026): o estadual vem sempre antes do Brasileiro.
-/// Uma divisao nacional (com `divisao` e sem `estado`) que divide clubes com
-/// algum estadual e do mesmo pais que eles: so abre depois de todos.
-fn brasileiro(vigentes: &BTreeMap<&str, &CompetitionDef>, def: &CompetitionDef) -> bool {
-    def.estado.is_none()
-        && def.divisao.is_some()
-        && vigentes.values().any(|e| {
-            estadual(e)
-                && e.participantes
-                    .iter()
-                    .any(|c| def.participantes.contains(c))
-        })
+/// Os estaduais vigentes, montados uma vez por agenda para o [`antes_de`]:
+/// antes, cada chamada varria todas as competicoes e os participantes de cada
+/// estadual (quadratico; ~16% da validacao do pack full).
+pub(super) struct Estaduais<'a> {
+    /// Todas as fases dos estaduais, na ordem de `vigentes`.
+    fases: Vec<No<'a>>,
+    /// Os clubes que jogam algum estadual.
+    clubes: BTreeSet<&'a str>,
+}
+
+impl<'a> Estaduais<'a> {
+    pub(super) fn de(vigentes: &BTreeMap<&'a str, &'a CompetitionDef>) -> Self {
+        let mut fases = Vec::new();
+        let mut clubes = BTreeSet::new();
+        for (&id, e) in vigentes.iter().filter(|(_, e)| estadual(e)) {
+            fases.extend((0..e.fases.len()).map(|f| (id, f)));
+            clubes.extend(e.participantes.iter().map(String::as_str));
+        }
+        Self { fases, clubes }
+    }
+
+    /// Regra do usuario (16/12/2026): o estadual vem sempre antes do
+    /// Brasileiro. Uma divisao nacional (com `divisao` e sem `estado`) que
+    /// divide clubes com algum estadual e do mesmo pais que eles: so abre
+    /// depois de todos.
+    fn brasileiro(&self, def: &CompetitionDef) -> bool {
+        def.estado.is_none()
+            && def.divisao.is_some()
+            && def
+                .participantes
+                .iter()
+                .any(|c| self.clubes.contains(c.as_str()))
+    }
 }
 
 /// O campeonato de uma UF. As copas regionais tambem tem `estado` (a regiao,
@@ -490,23 +512,20 @@ fn estadual(def: &CompetitionDef) -> bool {
     def.estado.as_ref().is_some_and(|uf| uf.len() == 2)
 }
 
-/// [`dependencias`] mais, numa divisao do [`brasileiro`], todas as fases dos
-/// estaduais.
+/// [`dependencias`] mais, numa divisao do [`Estaduais::brasileiro`], todas as
+/// fases dos estaduais.
 fn antes_de<'a>(
     vigentes: &BTreeMap<&'a str, &'a CompetitionDef>,
+    estaduais: &Estaduais<'a>,
     def: &'a CompetitionDef,
     stage: &'a StageDef,
 ) -> impl Iterator<Item = No<'a>> {
-    let estaduais: Vec<No<'a>> = if brasileiro(vigentes, def) {
-        vigentes
-            .iter()
-            .filter(|(_, e)| estadual(e))
-            .flat_map(|(&id, e)| (0..e.fases.len()).map(move |f| (id, f)))
-            .collect()
+    let deles: &[No<'a>] = if estaduais.brasileiro(def) {
+        &estaduais.fases
     } else {
-        Vec::new()
+        &[]
     };
-    dependencias(vigentes, stage).chain(estaduais)
+    dependencias(vigentes, stage).chain(deles.iter().copied())
 }
 
 /// As fases em ordem de prioridade, cada uma depois das suas origens; no erro, a
@@ -535,10 +554,11 @@ fn ordenar<'a>(
         posicao.entry(f.0).or_insert(i);
     }
     // quantas origens distintas faltam a cada fase e quem espera por cada uma
+    let estaduais = Estaduais::de(vigentes);
     let mut faltam = vec![0_usize; fases.len()];
     let mut esperam: Vec<Vec<usize>> = vec![Vec::new(); fases.len()];
     for (i, &(_, def, stage)) in fases.iter().enumerate() {
-        let origens: BTreeSet<usize> = antes_de(vigentes, def, stage)
+        let origens: BTreeSet<usize> = antes_de(vigentes, &estaduais, def, stage)
             .filter_map(|o| posicao.get(&o).copied())
             .collect();
         faltam[i] = origens.len();

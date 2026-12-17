@@ -324,16 +324,20 @@ pub fn folha(world: &World, regras: &RegrasFinancas, clube: ClubId) -> Money {
 /// O caixa inicial de cada clube (não seleção): meses de TV da divisão.
 pub fn caixas_iniciais(world: &World) -> BTreeMap<ClubId, FinancasClube> {
     let r = regras(world);
-    world
+    // por clube e em paralelo, na ordem de `ClubId`: a divisão de cada um
+    // custa uma consulta às competições (~0,2 s em série no pack full)
+    let clubes: Vec<ClubId> = world
         .clubes
         .iter()
         .filter(|(_, c)| c.selecao.is_none())
-        .map(|(id, _)| {
-            let tv = RegrasFinancas::por_divisao(&r.tv_mensal, divisao(world, id));
-            let caixa = Money(tv.saturating_mul(i64::from(r.meses_caixa_inicial)));
-            (id, FinancasClube::novo(caixa))
-        })
-        .collect()
+        .map(|(id, _)| id)
+        .collect();
+    let caixas = par_map_sorted(&clubes, |&id| {
+        let tv = RegrasFinancas::por_divisao(&r.tv_mensal, divisao(world, id));
+        let caixa = Money(tv.saturating_mul(i64::from(r.meses_caixa_inicial)));
+        (id, FinancasClube::novo(caixa))
+    });
+    caixas.into_iter().collect()
 }
 
 /// A receita anual de referência: a dos 12 meses fechados ou, se maior, 12
