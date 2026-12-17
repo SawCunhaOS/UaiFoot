@@ -1404,6 +1404,11 @@ impl Career {
             .collect()
     }
 
+    /// Item 23 de 16/12/2026: todas as competicoes do mundo na temporada.
+    pub fn world_competitions(&self) -> Vec<uaifoot_engine::views::WorldCompetitionView> {
+        uaifoot_engine::views::world_competitions_view(self.session.sim_state())
+    }
+
     pub fn competition_id(&self, name: &str) -> Option<u32> {
         let w = &self.session.sim_state().world;
         let open = |id| {

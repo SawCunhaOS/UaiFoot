@@ -807,3 +807,80 @@ pub fn continental_competitions_view(state: &SimState) -> Vec<(CompetitionId, St
         .map(|(id, c)| (id, c.def.nome.clone()))
         .collect()
 }
+
+/// Item 23 de 16/12/2026: uma competicao do mundo para a lista "Outras
+/// competicoes", com o pais e o continente para agrupar e filtrar.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct WorldCompetitionView {
+    pub id: CompetitionId,
+    pub nome: String,
+    /// A confederacao do pais (ou dos clubes, na continental).
+    pub continente: Option<uaifoot_core::rules::Confederation>,
+    /// O pais dos clubes; `None` na continental e nas de selecoes.
+    pub pais: Option<String>,
+    pub continental: bool,
+    /// Disputada por selecoes.
+    pub selecoes: bool,
+}
+
+/// Item 23: todas as competicoes do calendario vigentes na propria temporada,
+/// de todos os paises do mundo, na ordem do calendario. O pais e o continente
+/// saem dos clubes inscritos (os do pack e os das fases abertas).
+pub fn world_competitions_view(state: &SimState) -> Vec<WorldCompetitionView> {
+    let world = &state.world;
+    let por_slug: BTreeMap<&str, ClubId> = world
+        .clubes
+        .iter()
+        .filter_map(|(id, c)| Some((c.origem.as_ref()?.as_str(), id)))
+        .collect();
+    let mut vistos = std::collections::BTreeSet::new();
+    world
+        .calendario
+        .competicoes
+        .iter()
+        .filter(|id| vistos.insert(id.as_str()))
+        .filter_map(|id| {
+            world.competicoes.iter().find(|(_, c)| {
+                &c.def.id == id
+                    && c.def
+                        .vigente(uaifoot_core::competitions::temporada_em(&c.def, world.data))
+            })
+        })
+        .map(|(id, c)| {
+            let abertos = world
+                .ligas
+                .iter()
+                .filter(|(f, _)| f.competicao == id)
+                .flat_map(|(_, l)| l.clubes.iter().copied())
+                .chain(
+                    world
+                        .chaves
+                        .iter()
+                        .filter(|(f, _)| f.competicao == id)
+                        .flat_map(|(_, k)| k.clubes.iter().copied()),
+                );
+            let clube = c
+                .def
+                .participantes
+                .iter()
+                .filter_map(|p| por_slug.get(p.as_str()).copied())
+                .chain(abertos)
+                .find_map(|k| world.clubes.get(k).ok());
+            let selecoes = clube.is_some_and(|k| k.selecao.is_some());
+            let continental = c.def.continental();
+            let nacao = clube.and_then(|k| world.selecoes.get(k.pais).ok());
+            let pais = nacao
+                .filter(|_| !continental && !selecoes)
+                .and_then(|n| world.nomes.get(n.nome).ok())
+                .map(str::to_owned);
+            WorldCompetitionView {
+                id,
+                nome: c.def.nome.clone(),
+                continente: nacao.and_then(|n| n.confederacao),
+                pais,
+                continental,
+                selecoes,
+            }
+        })
+        .collect()
+}

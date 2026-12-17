@@ -52,6 +52,7 @@ pub use competitions::{
     history_seasons, league_table_view, live_table_view, season_history_view,
 };
 pub use competitions::{RoundStarView, RoundTeamView, round_team_view};
+pub use competitions::{WorldCompetitionView, world_competitions_view};
 pub use feed::{FeedRequest, FeedView, feed_view};
 pub use gestao::{
     AmistosoView, AmistososView, CotaView, FinancasView, MeuClubeView, ObraView, SetorView,

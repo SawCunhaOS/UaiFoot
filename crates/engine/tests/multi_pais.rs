@@ -658,3 +658,25 @@ fn oito_paises_um_dia_em_ate_150_ms() -> TestResult {
     );
     Ok(())
 }
+
+/// Item 23 de 16/12/2026: a lista "Outras competições" traz as de todos os
+/// países ativos, com o país, e as continentais à parte.
+#[test]
+fn todas_as_competicoes_do_mundo_aparecem_com_o_pais() -> TestResult {
+    let pack = pack_multi()?;
+    let s = jogo(&pack, &Recorte::default())?;
+    let lista = uaifoot_engine::views::world_competitions_view(s.sim_state());
+    let iberica = lista
+        .iter()
+        .find(|c| c.nome == "Liga Ibérica")
+        .ok_or("liga ibérica fora da lista")?;
+    assert_eq!(iberica.pais.as_deref(), Some("Iberia"));
+    assert!(!iberica.continental);
+    let serie_a = lista
+        .iter()
+        .find(|c| c.pais.as_deref() == Some("Brasil"))
+        .ok_or("nenhuma do Brasil")?;
+    assert!(!serie_a.continental);
+    assert!(lista.iter().any(|c| c.continental), "{lista:?}");
+    Ok(())
+}

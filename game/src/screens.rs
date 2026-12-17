@@ -5494,18 +5494,22 @@ fn table(p: P, g: &Game, f: &Fonts) {
         });
     }
     let tables = c.my_tables();
-    if tables.is_empty() {
-        label(p, f, tr!("Nenhuma tabela em andamento agora."));
-        return;
-    }
-    let tab = g.comp_tab.min(tables.len() - 1);
+    // item 23: "Outras competicoes" e a aba de indice `OUTRAS`, depois das
+    // tabelas do clube (como no prototipo, a direita das abas)
+    let outras = g.comp_tab == OUTRAS || tables.is_empty();
+    let tab = g.comp_tab.min(tables.len().saturating_sub(1));
     // D5: cada competicao e uma vista: abas sublinhadas
-    let items: Vec<_> = tables
+    let mut items: Vec<_> = tables
         .iter()
         .enumerate()
-        .map(|(i, (name, ..))| (name.as_str(), Action::CompTab(i), i == tab))
+        .map(|(i, (name, ..))| (name.as_str(), Action::CompTab(i), !outras && i == tab))
         .collect();
+    items.push((tr!("Outras competições ▾"), Action::CompTab(OUTRAS), outras));
     ui::tabs(p, f, &items);
+    if outras {
+        other_competitions(p, g, c, f);
+        return;
+    }
     let (name, rows, scorers, assists) = &tables[tab];
     p.spawn(row(10)).with_children(|p| {
         filter_box(p, g, f, tr!("Filtrar por clube"));
@@ -5548,6 +5552,71 @@ fn table(p: P, g: &Game, f: &Fonts) {
                 assists,
             );
         });
+    });
+}
+
+/// Item 23: a aba "Outras competições" de [`table`].
+const OUTRAS: usize = usize::MAX;
+
+/// Item 23 de 16/12/2026: todas as competições do mundo na temporada,
+/// agrupadas por continente e país, com filtro por nome, país ou continente.
+fn other_competitions(p: P, g: &Game, c: &Career, f: &Fonts) {
+    use uaifoot_core::rules::Confederation as K;
+    let continente = |k: Option<K>| match k {
+        Some(K::Conmebol) => tr!("América do Sul"),
+        Some(K::Uefa) => tr!("Europa"),
+        Some(K::Concacaf) => tr!("América do Norte e Central"),
+        Some(K::Caf) => tr!("África"),
+        Some(K::Afc) => tr!("Ásia"),
+        Some(K::Ofc) => tr!("Oceania"),
+        None => tr!("Outras"),
+    };
+    p.spawn(row(10)).with_children(|p| {
+        filter_box(p, g, f, tr!("Filtrar por nome, país ou continente"));
+    });
+    // grupos na ordem: continentais, seleções, depois continente e país
+    let mut grupos: std::collections::BTreeMap<(u8, String, String), Vec<(u32, String)>> =
+        Default::default();
+    for x in c.world_competitions() {
+        let cont = continente(x.continente);
+        let (ordem, titulo) = if x.continental {
+            (0, trf!("Continentais · {}", cont))
+        } else if x.selecoes {
+            (1, tr!("Seleções").to_owned())
+        } else {
+            (2, x.pais.clone().unwrap_or_else(|| tr!("Outras").into()))
+        };
+        if !passes(g, &[&x.nome, &titulo, cont]) {
+            continue;
+        }
+        grupos
+            .entry((ordem, cont.to_owned(), titulo))
+            .or_default()
+            .push((x.id.0, x.nome));
+    }
+    if grupos.is_empty() {
+        label(p, f, tr!("Nenhuma competição com esse filtro."));
+        return;
+    }
+    sized_card(p, card_node()).with_children(|p| {
+        for ((ordem, cont, titulo), lista) in grupos {
+            let t = if ordem == 2 {
+                format!("{titulo} · {cont}")
+            } else {
+                titulo
+            };
+            overline(p, f, t);
+            p.spawn(Node {
+                flex_wrap: FlexWrap::Wrap,
+                row_gap: px(8),
+                ..row(8)
+            })
+            .with_children(|p| {
+                for (id, nome) in lista {
+                    button(p, f, Kind::Chip, &nome, Action::OpenCompetition(id), None);
+                }
+            });
+        }
     });
 }
 
