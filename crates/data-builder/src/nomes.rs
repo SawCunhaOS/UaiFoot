@@ -118,6 +118,23 @@ fn lista(chave: &str) -> &'static Lista {
     &LISTAS[i].1
 }
 
+/// Nomes de cada lista na geracao da selecao: o `new_game` sorteia deles os
+/// atletas que faltam. Bastam para variar os ~25 do elenco e deixam o pack
+/// pequeno (224 selecoes no pack completo).
+const NOMES_DA_GERACAO: usize = 40;
+
+/// Prenomes e sobrenomes da nacionalidade `sigla` (como em [`gerar`]) para a
+/// geracao da selecao: ate [`NOMES_DA_GERACAO`] de cada lista, espalhados
+/// pela ordem alfabetica.
+pub fn da_selecao(sigla: &str, conf: Option<Confederation>) -> (Vec<String>, Vec<String>) {
+    let l = lista(chave(sigla, conf));
+    let amostra = |itens: &[&str]| -> Vec<String> {
+        let passo = itens.len().div_ceil(NOMES_DA_GERACAO).max(1);
+        itens.iter().step_by(passo).map(|&n| n.to_owned()).collect()
+    };
+    (amostra(&l.prenomes), amostra(&l.sobrenomes))
+}
+
 /// FNV-1a de 64 bits: semente estavel do clube, igual em toda plataforma.
 fn fnv(texto: &str) -> u64 {
     texto.bytes().fold(0xcbf2_9ce4_8422_2325, |h, b| {

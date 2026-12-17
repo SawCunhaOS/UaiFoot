@@ -11,8 +11,9 @@ use uaifoot_pack::rules::{
     LegMode, StageDef, ZoneKind,
 };
 use uaifoot_pack::schema::{
-    Attributes, Clube, Cores, Estadio, Estado, Familiarity, GoalkeeperAttrs, Jogador, MentalAttrs,
-    Pessoa, PhysicalAttrs, Position, Selecao, Setor, TechnicalAttrs, TraitId, Uniforme,
+    Attributes, Clube, Cores, Estadio, Estado, Familiarity, GeracaoSelecao, GoalkeeperAttrs,
+    Jogador, MentalAttrs, Pessoa, PhysicalAttrs, Position, Selecao, Setor, TechnicalAttrs, TraitId,
+    Uniforme,
 };
 use uaifoot_pack::{Files, Pack, PackManifest, SCHEMA_VERSION, build};
 
@@ -29,6 +30,7 @@ use crate::formulas::{
 };
 use crate::nomes;
 use crate::paises::nome_do_pais;
+use crate::selecoes::{self, Nacao};
 
 const DEFAULT_RULES_PADRAO: &[u8] = include_bytes!("../../../data/mini/regras/padrao.ron");
 const DEFAULT_RULES_JOGADORES: &[u8] = include_bytes!("../../../data/mini/regras/jogadores.ron");
@@ -186,9 +188,12 @@ pub fn convert_to_pack(
     );
     files.insert("arbitros.json".to_owned(), b"[]".to_vec());
 
-    // 2. Selecoes (paises)
+    // 2. Selecoes (paises), com a geracao: o `new_game` completa o elenco
+    // da selecao cujos atletas nao estao no mundo (pais fora do recorte)
     let mut country_slugs: BTreeMap<i32, String> = BTreeMap::new();
     let mut used_country_slugs = BTreeSet::new();
+    let forca_selecao = forca_das_selecoes(dataset);
+    let mut nacoes = Vec::new();
     for &pais_id in &needed_country_ids {
         let (code, nome) = match dataset.countries.get(&pais_id) {
             // o `nome` do `.cfg` e o da liga ("Brasileirão"), nao o do pais
@@ -200,12 +205,34 @@ pub fn convert_to_pack(
         };
         let base_slug = slugify(&code, &format!("p{pais_id}"), 24);
         let slug = unique_slug(&base_slug, &mut used_country_slugs);
+        let confederacao = confederacao_brasfoot(&code);
+        let geracao = confederacao.map(|c| {
+            let (nomes, sobrenomes) = nomes::da_selecao(&code, Some(c));
+            let forca = forca_selecao
+                .get(&pais_id)
+                .copied()
+                .unwrap_or(FORCA_SEM_ATLETAS);
+            nacoes.push(Nacao {
+                id: slug.clone(),
+                confederacao: c,
+                forca,
+            });
+            GeracaoSelecao {
+                forca,
+                confederacao: c,
+                nomes,
+                sobrenomes,
+                // os clubes das continentais saem das ligas (o recorte as
+                // encolhe), nunca gerados
+                clubes: 0,
+            }
+        });
         let selecao = Selecao {
             id: slug.clone(),
             nome,
             cores: country_colors(&code),
-            geracao: None,
-            confederacao: confederacao_brasfoot(&code),
+            geracao,
+            confederacao,
         };
         files.insert(
             format!("selecoes/{slug}.json"),
@@ -563,7 +590,7 @@ pub fn convert_to_pack(
 
     // 4a. Story 20.1 (frente M2): uma copa continental por confederacao com
     // ligas de elite no pack, do tamanho que as vagas delas enchem (16, 8, 4
-    // ou 2). A base nao gera clubes (as selecoes vem sem `geracao`), entao
+    // ou 2). A base nao gera clubes (a `geracao` das selecoes tem `clubes` 0), entao
     // todos vem das ligas. Antes das ligas no calendario, como no pack de
     // exemplo.
     let mut continentais = Vec::new();
@@ -761,6 +788,17 @@ pub fn convert_to_pack(
         comp_ids.push(comp.id);
         stats.competitions += 1;
     }
+    // 4d. As competicoes de selecoes (Copa do Mundo, torneios continentais,
+    // Liga das Nacoes e Finalissima)
+    for (comp, taca) in selecoes::competicoes(&nacoes, base_year) {
+        insert_competition(&mut files, &comp)?;
+        if options.with_assets && !comp.fases.is_empty() {
+            let chaves: Vec<String> = taca.iter().map(|&t| t.to_owned()).collect();
+            add_trofeu(&mut files, &mut stats, &dataset.assets, &comp.id, &chaves)?;
+        }
+        comp_ids.push(comp.id);
+        stats.competitions += 1;
+    }
     stats.simplified = simplified;
 
     // 5. Calendario
@@ -768,6 +806,8 @@ pub fn convert_to_pack(
         competicoes: comp_ids,
         virada: Some(DiaDoAno { mes: 12, dia: 31 }),
         ranking_cbf: Vec::new(),
+        fifa_windows: selecoes::janelas_fifa(),
+        world_cup_windows: selecoes::janelas_da_copa(base_year),
         ..Calendario::default()
     };
     let cal_ron = ron::ser::to_string_pretty(&calendario, ron::ser::PrettyConfig::default())
@@ -1054,6 +1094,50 @@ fn confederacao_brasfoot(code: &str) -> Option<Confederation> {
         .iter()
         .find(|(_, siglas)| siglas.split_whitespace().any(|s| s == code))
         .map(|&(c, _)| c)
+}
+
+/// Forca da geracao da selecao sem atletas na base (`1..=100`): a de um
+/// elenco de nivel 35, o piso de [`forca_das_selecoes`].
+const FORCA_SEM_ATLETAS: u8 = 29;
+/// Tamanho do elenco que da a forca da selecao.
+const ELENCO_DA_SELECAO: usize = 23;
+
+/// A forca da geracao de cada selecao (`pais` -> `1..=100`): a media da forca
+/// base dos [`ELENCO_DA_SELECAO`] melhores atletas do pais em toda a base
+/// (como se cada um jogasse na elite do seu pais; a vaga sem atleta vale 35),
+/// convertida pela formula do `new_game` (nivel = 15 + 70% da forca). Assim o
+/// elenco gerado da selecao fora do recorte fica perto do real.
+fn forca_das_selecoes(dataset: &BrasfootDataset) -> BTreeMap<i32, u8> {
+    const VAGA_VAZIA: i32 = 35;
+    let mut pais_do_clube: BTreeMap<i32, i32> = BTreeMap::new();
+    let mut por_pais: BTreeMap<i32, Vec<i32>> = BTreeMap::new();
+    for team in &dataset.teams {
+        let pais = *pais_do_clube
+            .entry(team.pais)
+            .or_insert_with(|| country_strength(dataset, team.pais));
+        let forca = ClubStrength {
+            nivel: team.nivel,
+            divisao: 1,
+            pais,
+        };
+        for p in &team.jogadores {
+            por_pais
+                .entry(p.pais)
+                .or_default()
+                .push(compute_base_overall(forca, p, false));
+        }
+    }
+    por_pais
+        .into_iter()
+        .map(|(pais, mut ovrs)| {
+            ovrs.sort_unstable_by(|a, b| b.cmp(a));
+            ovrs.resize(ELENCO_DA_SELECAO.max(ovrs.len()), VAGA_VAZIA);
+            let soma: i32 = ovrs[..ELENCO_DA_SELECAO].iter().sum();
+            let media = soma / ELENCO_DA_SELECAO as i32;
+            let forca = ((media - 15) * 100 / 70).clamp(1, 100);
+            (pais, u8::try_from(forca).unwrap_or(1))
+        })
+        .collect()
 }
 
 /// Forca do pais, `0..=10`, propria do UaiFoot: o tamanho da piramide na base

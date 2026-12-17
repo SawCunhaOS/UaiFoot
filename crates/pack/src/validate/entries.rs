@@ -200,7 +200,8 @@ fn arestas<'a>(
             }
             // sem pais ativo, as vagas sao todas dos gerados; o `new_game`
             // gera os que faltam alem dos `clubes` do pack (frente M2), entao
-            // basta uma selecao da confederacao que gere clubes
+            // basta uma selecao da confederacao que gere clubes (`clubes` > 0:
+            // a geracao so de atletas, do pack importado, nao gera clubes)
             EntrySource::ForeignDraw {
                 confederacao,
                 from_rank,
@@ -216,7 +217,7 @@ fn arestas<'a>(
                     .selecoes
                     .values()
                     .filter_map(|s| s.geracao.as_ref())
-                    .any(|g| g.confederacao == *confederacao);
+                    .any(|g| g.confederacao == *confederacao && g.clubes > 0);
                 // sem gerar clubes (o pack importado), as ligas enchem as vagas
                 let das_ligas = || match fonte {
                     EntrySource::ConfederationQualifiers {

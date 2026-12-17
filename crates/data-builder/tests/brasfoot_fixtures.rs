@@ -867,6 +867,88 @@ fn regionais_saem_dos_estaduais() -> Result<()> {
     Ok(())
 }
 
+/// Parte B: as selecoes ganham a geracao (o `new_game` completa o elenco da
+/// que fica sem atletas no recorte) e o pack traz as competicoes delas. Com
+/// 16 paises da Uefa e os 10 da Conmebol: Copa de 8 (13 vagas encolhem) com
+/// as eliminatorias no mesmo ano, Eurocopa de 16, Copa America de 8 (sem a
+/// Concacaf), Finalissima e Liga das Nacoes, com as tacas e as janelas FIFA.
+#[test]
+fn competicoes_de_selecoes_no_pack() -> Result<()> {
+    const UEFA: &str = "ALB ALE AND ARM AUT AZE BEL BIE BOS BUL CAZ CPR CRO DIN ESC ELQ";
+    const CONMEBOL: &str = "ARG BOL CHI COL EQU PAR PER URU VEN";
+    let dir = workdir("selecoes")?;
+    let base = write_base(&dir)?;
+    // um `.cfg` por pais (so para a sigla) e um atleta de cada no elenco de
+    // um clube do Brasil
+    let mut jogadores = squad(BRA, 7000);
+    let modelo = jogadores[1].clone();
+    for (k, code) in (400..).zip(UEFA.split_whitespace().chain(CONMEBOL.split_whitespace())) {
+        fs::write(
+            base.join("conf_ligas_nacionais")
+                .join(format!("{code}.cfg")),
+            cfg(vec![league(k, 1, code, 2, 0, 0)]),
+        )?;
+        jogadores.push(P {
+            nome: format!("Estrangeiro {code}"),
+            pais: k,
+            tid: 7100 + k,
+            ..modelo.clone()
+        });
+    }
+    let t = T {
+        file: "estrangeiros",
+        nome: "Estrangeiros FC",
+        pais: BRA,
+        estado: MG,
+        nivel: 2,
+        vid: 185,
+        jogadores,
+        juniores: juniors(BRA),
+    };
+    fs::write(
+        base.join("teams").join("estrangeiros.ban"),
+        serialize(&team(&t)),
+    )?;
+    fs::write(
+        base.join("trofeus").join("tr_copamundo.png"),
+        b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR",
+    )?;
+    let (_, pack) = importa(&dir, &base)?;
+    // toda selecao de confederacao conhecida gera atletas, nunca clubes
+    let geracoes: Vec<_> = pack
+        .selecoes
+        .iter()
+        .filter_map(|(_, s)| s.geracao.as_ref())
+        .collect();
+    ensure!(geracoes.len() == 26, "{}", geracoes.len());
+    ensure!(
+        geracoes
+            .iter()
+            .all(|g| g.clubes == 0 && !g.nomes.is_empty())
+    );
+    let def = |id: &str| pack.competicoes.get(id).with_context(|| id.to_owned());
+    ensure!(def("copa-do-mundo-2026")?.fases[0].clubes() == 8);
+    ensure!(def("eliminatorias-uefa-2026")?.participantes.len() == 16);
+    ensure!(def("eliminatorias-conmebol-2026")?.participantes.len() == 10);
+    ensure!(def("eurocopa-2028")?.participantes.len() == 16);
+    ensure!(def("copa-america-2028")?.participantes.len() == 8);
+    ensure!(def("liga-das-nacoes-2026")?.participantes.len() == 16);
+    ensure!(def("finalissima-2029")?.renovacao.is_some());
+    // as pausas entre as edicoes nao tem fases
+    ensure!(def("eurocopa-2026")?.fases.is_empty());
+    ensure!(pack.trofeu("copa-do-mundo-2026").is_some());
+    ensure!(!pack.calendario.fifa_windows.is_empty());
+    ensure!(
+        pack.calendario
+            .world_cup_windows
+            .iter()
+            .any(|j| j.year == 2026)
+    );
+    // sem clubes gerados, a Libertadores segue com as vagas da liga
+    ensure!(def("libertadores")?.fases.len() == 2);
+    Ok(())
+}
+
 #[test]
 fn i5_forca_do_pais_pesa() -> Result<()> {
     let (_, bytes, _) = import("i5")?;

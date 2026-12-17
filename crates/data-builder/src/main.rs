@@ -15,6 +15,7 @@ mod nomes;
 mod paises;
 mod patch;
 mod reais;
+mod selecoes;
 
 use std::collections::BTreeSet;
 use std::env;
