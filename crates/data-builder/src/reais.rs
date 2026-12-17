@@ -531,6 +531,10 @@ pub struct Cobertura {
     pub competicoes: BTreeMap<String, usize>,
     pub excluidos_pela_lista: usize,
     pub menores_de_idade: usize,
+    /// Frente RV: pares da tabela de classicos casados no pack.
+    pub classicos: usize,
+    /// Frente RV: pares nao casados, com o motivo.
+    pub classicos_fora: Vec<String>,
 }
 
 /// Monta o dataset dos `paises` a partir do cache em `dir`.
@@ -874,7 +878,9 @@ pub fn build_pack(dir: &Path, o: &OpcoesBuild<'_>) -> Result<(Vec<u8>, Cobertura
         with_mini_escudos: false,
         generate_missing_assets: true,
     };
-    let (mut files, _, _, _) = convert_to_pack(&ds, &opcoes)?;
+    let (mut files, _, _, stats) = convert_to_pack(&ds, &opcoes)?;
+    cob.classicos = stats.classicos;
+    cob.classicos_fora = stats.classicos_fora;
     files.insert(
         ATRIBUICAO_PATH.to_owned(),
         format!("{ATRIBUICAO}\nCache das fontes: {}\n", manifesto.data).into_bytes(),
@@ -1086,8 +1092,9 @@ mod tests {
             "Clube Gama",
             "Delta Futebol Clube",
             "Épsilon",
-            "Zeta",
-            "Eta",
+            // frente RV: os nomes completos do Wikidata do clássico mineiro
+            "Clube Atlético Mineiro",
+            "Cruzeiro Esporte Clube",
             "Teta",
         ];
         let qids: Vec<String> = (1..=8).map(|n| format!("Q{n}")).collect();
@@ -1190,5 +1197,27 @@ mod tests {
             .map(|c| c.nome.as_str())
             .collect();
         assert_eq!(nomes, ["Brasileiro Série Teste"]);
+        // frente RV: o clássico curado casa pelos nomes do Wikidata, nos dois
+        // sentidos, e os pares sem clube no pack vão para o relatório
+        assert_eq!(cob.classicos, 1);
+        assert!(
+            cob.classicos_fora
+                .iter()
+                .any(|f| f.contains("Flamengo x Fluminense"))
+        );
+        let clube = |nome: &str| {
+            pack.clubes
+                .iter()
+                .find(|(_, c)| c.nome == nome)
+                .map(|(_, c)| (c.id.clone(), c.rivais.clone()))
+        };
+        let cam = clube("Clube Atlético Mineiro").unwrap_or_default();
+        let cru = clube("Cruzeiro Esporte Clube").unwrap_or_default();
+        assert!(
+            !cam.0.is_empty() && !cru.0.is_empty(),
+            "clubes do clássico ausentes"
+        );
+        assert_eq!(cam.1, std::slice::from_ref(&cru.0));
+        assert_eq!(cru.1, [cam.0]);
     }
 }

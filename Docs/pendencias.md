@@ -1,6 +1,6 @@
 # UaiFoot — O que falta fazer
 
-Atualizado em 16/12/2026 (décima rodada, save v66). Este arquivo compara o estado atual com os PRDs, os SPINEs (AD-1..AD-29) e o protótipo `Docs/prototipo-final-uaifoot.html`.
+Atualizado em 17/12/2026 (décima rodada juntada, save v66; décima primeira rodada em andamento). **Plano atual:** seção 4.2, da décima primeira à décima quarta rodada; as tabelas mais antigas ficam como histórico. Este arquivo compara o estado atual com os PRDs, os SPINEs (AD-1..AD-29) e o protótipo `Docs/prototipo-final-uaifoot.html`.
 
 > **Auditoria de 15/12/2026** (`Docs/auditoria-2026-12-15.md`): cada story e cada FR conferidos no código, com `arquivo:linha`. Das 156 stories, 108 estão feitas, 23 parciais, 16 não feitas e 9 em andamento. O `sprint-status.yaml` foi corrigido pela auditoria: parcial e em andamento viram `in-progress`. Os itens novos que ela achou estão marcados com **(auditoria)** abaixo.
 
@@ -157,12 +157,12 @@ Esses épicos precisam do core antes da UI.
 | Épico | Conteúdo | Estado | Telas que libera |
 |---|---|---|---|
 | ~~15.1–15.5~~ | ~~editor de pack, exportar e jogar o pack editado, cadeia de migração em `crates/save/src/migration.rs`~~ | feito (frente G) | Editor |
-| 15.6 | fechamento do 1.0.0 (formato congelado, release estável, tela Sobre) | falta | — |
-| 17.1, 17.3, 17.5 | o pack já expõe os PNGs e o importador roda pela linha de comando; falta a UI mostrar os PNGs, o "Importar do Brasfoot" no `game/` desktop e o teste do editor e do jogo importado | parcial | — |
+| 15.6 | fechamento do 1.0.0 (formato congelado, release estável, tela Sobre) | feito, menos o release estável (Épico 9) | Sobre |
+| 17.1, 17.3, 17.5 | o pack já expõe os PNGs e o importador roda pela linha de comando; falta a UI mostrar os PNGs, o "Importar do Brasfoot" no `game/` desktop e o teste do editor e do jogo importado | feito (frente O) | — |
 | 18.x | ~~países ativos, virada por competição, carreira e mercado internacional, desempenho~~ (feito, frente F); falta a migração 1.0.0→1.1.0 (frente K), o `game/` mostrar o nome da liga estrangeira (hoje "Divisão N · País" em `division_of`; o pack já traz o nome e a `divisao` de cada liga) e filtro por país na busca de Contratações; ~~virada europeia por país nas ligas importadas, nomes das divisões no pack~~ (feito, frente X) | parcial | — |
-| 19.x | leilão, peneiras, fechamento da v1.1.0 | falta | aba Leilão em Contratações |
-| 20.1 | Champions e continentais de outras confederações (depende do épico 18) | falta | — |
-| 21.3, 21.4 | exportar e importar táticas; idioma (os textos do `game/` estão fixos no código, sem catálogo) | falta | — |
+| ~~19.x~~ | ~~leilão, peneiras, fechamento da v1.1.0~~ (frente I e 19.3; a peneira da IA e a reputação real na chance de estrangeiro também entraram) | feito | aba Leilão em Contratações |
+| ~~20.1~~ | ~~Champions e continentais de outras confederações~~ (frente J; no pack do Brasfoot, frente M2 do importador) | feito | — |
+| ~~21.3, 21.4~~ | ~~exportar e importar táticas; idioma~~ (frentes P e Q) | feito | — |
 | ~~10.10~~ | ~~fechamento do 0.2: nível médio de cada liga por temporada~~ (feito, frente R; seed 42 com folga zero, seeds 1 e 7 com a divisão 5 a +5) | feito | — |
 
 ### Campeonatos: 1.0 e PRD v1.1.0
@@ -173,16 +173,16 @@ Disputados hoje: estaduais, Séries A a D, Copa do Brasil, copas regionais, Supe
 |---|---|---|
 | Países ativos no Novo jogo, virada de temporada por país | FR-37, stories 18-1, 18-2 | Feito (frente F). |
 | Carreira e mercado entre países | FR-38, story 18-3 | Feito (frente F); o épico 11 já está pronto. |
-| Champions, Europa League e outras continentais | FR-41, story 20-1 | **Falta.** Depende do épico 18. |
+| Champions, Europa League e outras continentais | FR-41, story 20-1 | Feito (frente J). Falta: fase de grupos com mais clubes e ordem das ligas por coeficiente. |
 | Tabela ao vivo na janela compacta | FR-42, story 20-2 | Falta um acesso a ela nesse arranjo. |
-| Leilão, peneiras | stories 19-1, 19-2 | **Falta.** |
+| Leilão, peneiras | stories 19-1, 19-2 | Feito (frente I). |
 
 ### Bugs e sobras deixados pelos agentes
 
 | Pri | Item |
 |---|---|
 | P2 | ~~Mercado entre clubes da IA pouco movimentado~~: melhorou com a 11.7 e é conferido por `mercado_plausivel` (`tests/financas_vinte_temporadas.rs`). Sobra: a IA quase não contrata livres, porque o banco de livres fica fora da faixa de força dos elencos. |
-| P2 | **(auditoria)** Delegar o treino ao auxiliar (a renovação automática da FR-56 já existe; do treino só há o plano padrão). |
+| ~~P2~~ | ~~**(auditoria)** Delegar o treino ao auxiliar~~ (feito, frente L: `gestao.treino_delegado` e `plano_do_auxiliar`). |
 | P2 | Pack mini com folha ~13 vezes a cota de TV: com o teto de folha, a IA não contrataria ninguém nele. |
 | P3 | Tecla M usada por três ações: Meu clube na barra lateral, menu no celular e Comparar na ficha do jogador. |
 | ~~P3~~ | ~~IA não faz obras; clima, shows e negociação de patrocínio sorteiam com seed 0~~ (feito, frente G: a seed do save chega por parâmetro; a IA faz as obras de estádio que faltam para as exigências e amplia a arquibancada cheia, CT e base ficam com o usuário). ~~Sobra: a meta do patrocinador não dizia a competição~~ (feito, frente C2: uma meta por competição, com o nome no texto). |
@@ -259,7 +259,7 @@ Falta criar stories e implementar:
 | ~~P2~~ | ~~Candidatar-se a vagas abertas~~ (feito) | FR-53 | épico 14 |
 | ~~P2~~ | ~~Histórico de confrontos no pré-jogo e ranking de assistências (feito, frente H)~~ | FR-54 | UI + story 8.3 |
 | ~~P3~~ | ~~Áudio mínimo com volume e opção de desligar (feito, frente H)~~ | FR-55 | Configurações |
-| P3 | Treino delegado ao auxiliar (falta); ~~renovação automática de contratos~~ (feita) | FR-56 | épicos 10 e 11 |
+| ~~P3~~ | ~~Treino delegado ao auxiliar; renovação automática de contratos~~ (feitos) | FR-56 | épicos 10 e 11 |
 | ~~P1~~ | (feito) Campo 2D fiel à escalação: discos pela formação e postura da Tática, lance no lugar coerente com a função (lateral não chuta do centro da área), passes por setores vizinhos até o autor, regras visíveis | FR-64, FR-49 | `game/src/pitch.rs` (+ assistência no evento de gol, opcional, no `core`) |
 | ~~P2~~ | (feito) Patrimônio do técnico: salário e bônus creditados por mês; pagam cursos de licença (sempre o técnico), taxa anual da licença enquanto empregado e multa rescisória | FR-57 | épico 14 |
 | ~~P2~~ | ~~Ranking de seleções (potes dos sorteios) (feito, frente H)~~ | FR-59 | épico 5 |
@@ -435,8 +435,8 @@ Decisões de 16/12/2026: a licença C no começo é a experiência desejada; o t
 
 | Fase | Conteúdo |
 |---|---|
-| **1. Em andamento (Core)** | **T2** (correções da T, `--check-budgets` 3 vezes seguidas), **W** (erro de importação e fase 0d), **X** (packs e importador: virada europeia, divisões estrangeiras, `minima_por_divisao`, cotas, `unpack`, acentos), **Z** (`replay` migrando, `content_hash` na migração, motivo do "contra si mesmo") |
-| **2. Depois da T2 (Core; mudam os dourados, uma por vez)** | **R2**: evolução por jogo até a aposentadoria e o teste de 20 temporadas. **G**: seed 0 em clima, shows e patrocínio; IA faz obras; prêmio por torneio; orçamento na virada; torneios de pré-temporada. **M2**: peneira da IA, reputação real na chance de estrangeiro, IA contrata livres, fase de grupos e ordem por coeficiente, continentais no pack importado, folha do pack mini. Sem dono ainda: as 2 propostas da UJ-3, escudo por id do clube (não pelo nome), erros do motor e do IndexedDB e datas/moeda por idioma |
+| **1. Em andamento (Core)** | **T2** (correções da T, `--check-budgets` 3 vezes seguidas), **W** (erro de importação e fase 0d), **X** (packs e importador: virada europeia, divisões estrangeiras, `minima_por_divisao`, cotas, `unpack`, acentos), **Z** (~~`replay` migrando~~ feito, `content_hash` na migração, motivo do "contra si mesmo") |
+| **2. Depois da T2 (Core; mudam os dourados, uma por vez)** | **R2**: evolução por jogo até a aposentadoria e o teste de 20 temporadas. **G**: seed 0 em clima, shows e patrocínio; IA faz obras; prêmio por torneio; orçamento na virada; torneios de pré-temporada. **M2**: ~~peneira da IA, reputação real na chance de estrangeiro, continentais no pack importado~~ (feitos); IA contrata livres, fase de grupos e ordem por coeficiente, folha do pack mini (plano seguinte). Sem dono ainda: as 2 propostas da UJ-3, escudo por id do clube (não pelo nome), erros do motor e do IndexedDB e datas/moeda por idioma |
 | **3. Épico 9 (Core e build)** | dados reais (`fetch`/`build`, escudos com fallback, exclusão); pack embutido e `data-builder` ao lado do executável; conferir os instaladores do CI; CSP, `wasm-opt`, pack sob demanda e `[profile.web]` se o celular pesar; relatório de erro e `tracing` (o botão vai para a fase 4); ativar o GitHub Pages (ação do usuário) |
 | **4. Seção 5: UI/UX** (com a `/game-ui-ux`) | fases 1 a 7 da seção 5.2, mais: diálogo nativo para importar e exportar, Cancelar e progresso no Brasfoot, erro das views na tela, texto do dinheiro no feed, Ranking CBF, colunas e filtros salvos (8.1), regulamento e Estaduais (8.2/8.3), amistosos com data e mando, competições sem participação, comparar 3, táticas na web, partida ao vivo (força do reserva, gol contra, IA tática, linha do passe, tabela compacta), celular ao vivo, FR-50 restante, foco nos diálogos, tecla M, filtros de gols/lesões/cartões no feed, dividir o `screens.rs` |
 | **5. Seção 6: limpeza** (feito em 16/12/2026, frente A) | remover `app/`, `crates/web`, `bindings` e os jobs de web/E2E/Tauri; AD-27, AD-28 e o mapa do SPINE |
@@ -465,12 +465,109 @@ Capturas: `Docs/capturas-m-2026-12-16/`. Desvios da M registrados na seção 5.3
 **Abertos da décima rodada:**
 
 - **M2 (telas que faltaram na M; não disparar sem o usuário pedir):** G7 (pré-jogo com camisa), G10 (pós-jogo com Efeitos e fim de temporada), G11 (proposta de contratação), G12 (Carreira com "+"), G15 (salas de troféus 45 e 46); telas 48, 70 a 72b, 77, 79 e 80 a 85; Comparar até 3; selo de E25 e de vaga real nas propostas de emprego; gaveta ao vivo em 270×400 com MEI→MC; troca de atalhos (G8); jornadas das tarefas diárias; capturas do item 17 e do escudo ao vivo; trocar o troféu padrão do cartão da C1 por `ui::trophy`.
-- **Packs (frente de dados):** nenhum pack tem `rivais` (os clássicos da C3 não aparecem em jogo real); o `brasfoot-bra` não tem Sul-Americana, Copa do Brasil nem clubes estrangeiros; o `brasfoot-full` não tem Sul-Americana nem Copa do Brasil; clubes "Sem Contrato N" assumíveis no pack completo (conferir); os estaduais dos dois packs do Brasfoot usam o mesmo formato liga + semifinal.
-- **Paulista e Mineiro reais (Core, muda o save):** o pareamento "contra todos os outros grupos" da BF; aguarda decisão do usuário.
+- **Packs (frente de dados):** ~~Copa do Brasil, copa e supercopa de cada país, Sul-Americana e continentais secundárias, decisões entre campeões, copas regionais e seleções no pack do Brasfoot~~ (feito, `0ee94d8`, `dbcbe64`, `5d7bb26`, `116fdba`, `025e402`: o full passou de 1053 para 1383 competições e de 458 para 573 taças do Brasfoot). Em andamento: `rivais` em nenhum pack (frente RV). Sobra: clubes "Sem Contrato N" assumíveis no pack completo (conferir); clubes estrangeiros no `brasfoot-bra` (conferir).
+- **Paulista e Mineiro reais (Core, muda o save):** decidido em 17/12/2026: fazer (frente FC).
 - **Meta de média de público no patrocínio:** o jogo não guarda o público por partida.
 - **Valores calibrados de memória, a conferir:** premiação da CBF, cotas da Copa do Brasil e da Conmebol (C2); listas de nomes por país (N, montadas de rankings públicos, sem baixar as fontes).
 - **Pasta `~/Downloads/Brasfoot/uaipacks/`:** esvaziada às 21:15 de 16/12; packs gerados de novo, cópias `.antes` perdidas.
 - **Desvios da T:** sem cabeçalho fixo de tabela (o Bevy não tem `sticky`); a folha "Mais" mostra 14 telas, não 9; a fonte continua Noto Sans (decisão em aberto).
+
+### Décima primeira rodada (em andamento, 17/12/2026)
+
+Antes dela, entrou o importador completo do Brasfoot (`a1ba782`). Estas frentes são de core e dados e não mexem em tela. Cada uma roda numa worktree; a junção é uma por vez.
+
+| Frente | Escopo | Muda o save |
+|---|---|---|
+| **RV** (feita, `57883b2`) | 96 clássicos curados em `crates/data-builder/data/classicos.txt` (39 do Brasil, com UF obrigatória; 57 de fora), casados pelo nome no `convert_to_pack` (Brasfoot e reais), nos dois sentidos, com aviso no resumo e no `cobertura.json`. Brasfoot com todos os países: 95 de 96 (fora Dinamo×Hajduk, pois a base tem dois "Hajduk Split"). Reais BRA: 35 de 39 (dois "América" em MG no Wikidata; Sergipe e Gama fora do pack). Fora de propósito: Mixto×Operário, Botafogo-PB×Treze, clássicos do ES | não |
+| **FC** | pareamento "contra os outros grupos" (Paulista com 12 jogos, Mineiro com 3 grupos) e acesso pelo playoff (`vagasSobemPeloMataMata`, `duasVoltasMataMataSobe`, 13 ligas), no core e no importador | sim |
+| **E9b** | acesso e rebaixamento da última temporada no `build` dos reais; validar e instalar o pack por streaming (PC de 2 GB); escolher o pack e criar o jogo fora da thread da tela no desktop | não |
+
+**Ordem da junção:** RV → E9b → FC.
+
+**Achado na RV (bug do `a1ba782`, P1):** as eliminatórias de seleções com número ímpar de seleções dão `competitions.invalid_def: numero impar de clubes sem folga prevista` e o pack não fecha. Isso acontece em `data-builder brasfoot --countries BRA` (`eliminatorias-caf-2026`) e no `build` dos reais com países europeus ou vários países (`eliminatorias-afc/caf/conmebol-2030`). Só o Brasfoot com todos os países e os reais com BRA, ARG ou COL sozinhos geram o pack. A FC sobe o `FORMAT_VERSION` e regenera os dourados.
+
+### Plano seguinte: décima segunda rodada (core, em sequência)
+
+Ainda de core e dados, sem tela, numa ordem que evita conflito. As frentes de dados e de mercado rodam juntas; a de release fica por último.
+
+1. **Frente MK (mercado e finanças, muda o save):**
+   - a IA contrata livres: o banco de livres está fora da faixa de força dos elencos;
+   - a folha do pack mini é ~13 vezes a cota de TV;
+   - a verba mínima do contrato do técnico (FR-27);
+   - o público guardado por partida, para a meta de média de público do patrocínio;
+   - conferir se as só 2 propostas da UJ-3 depois da demissão são um bug do pool de clubes.
+2. **Frente CT (continentais):** fase de grupos com mais clubes e ordem das ligas por coeficiente. Junta depois da FC, porque mexe nos mesmos formatos.
+3. **Frente DP (dados do pack):**
+   - escudo por id do clube, não pelo nome (dois homônimos dividem o PNG);
+   - "Eliminatórias" com acento no pack de exemplo: muda o `pack_id` e os dourados, então vai na mesma junção de quem subir o formato;
+   - clubes "Sem Contrato N" no pack completo;
+   - clubes estrangeiros no `brasfoot-bra`;
+   - elencos brasileiros ralos no Wikidata;
+   - clubes que só estão no football.json.
+4. **Frente AV (ao vivo no core e no engine, muda o save só se a fila for gravada):**
+   - K1: fila de trocas ao vivo, aplicada na próxima bola parada, com desfazer enquanto estiver na fila (`core/match_sim/live.rs`);
+   - K2: sugestões de reorganização na expulsão e batedor escolhido no pênalti (`core/match_sim/live.rs`, `core/tactics.rs`);
+   - V1: os comandos de fila e de desfazer no `LiveCommandDto`;
+   - V2: avisos classificados no ao vivo (cansaço, pendurado, lesão leve, gol em outro campo);
+   - V7: prévia "O que muda" de uma mudança tática ao vivo;
+   - regra da tela 70: a renovação recusada só volta a ser negociada em 30 dias (V13, com campo no save).
+   
+   Ela destrava as G2 e G3 da décima terceira rodada. Não mexe em tela: deixa só o contrato pronto.
+5. **Frente PF (desempenho, só se a medida pedir):**
+   - `Box` nas variantes grandes do `Command` (~7%);
+   - medir o p95 do dia com o pack bra e fazer a T10 só se passar de 33 ms.
+6. **Frente RL (release do Épico 9, por último no core):**
+   - cada release em `/vX.Y.Z/`, com a raiz redirecionando (AD-13);
+   - corrigir o AD-13 sobre o `data-builder` ir na distribuição;
+   - gerar o pack real na release (`UAIFOOT_PACK`);
+   - conferir o `.zip` e o instalador do Windows no CI;
+   - ativar o GitHub Pages (ação do usuário).
+7. **Conferir com o usuário:** os valores calibrados de memória (premiação da CBF, cotas da Copa do Brasil e da Conmebol, listas de nomes da N).
+
+**Ordem:**
+- MK, DP e PF podem rodar juntas.
+- A CT vai depois da junção da FC.
+- A AV vai depois da MK, porque as duas sobem o formato; o `FORMAT_VERSION` sobe uma vez por junção.
+- A RL vai por último.
+
+### Décima terceira rodada: UI/UX final (seção 5, depois do release)
+
+Toda frente desta rodada carrega as skills `bevy-ecs` e `game-ui-ux`, segue o `Docs/prototipo-telas/` à risca e entrega screenshots em 1900×1000, 1000×620 e 360×640. As três frentes rodam em paralelo, cada uma em arquivos próprios do `game/src/screens/`.
+
+| Frente | Escopo | Depende de |
+|---|---|---|
+| **UA (ao vivo)** | G2 restante (faixa de avisos sob o placar, que some em 6 s e tem fila no Tab; lesão e expulsão com "Jogo pausado" e "Decidir depois"; pênalti a favor como pausa curta), G3 (gaveta "Editar time" com fila e Desfazer, sem Confirmar), goleiro da Tática, gaveta em 270×400 com MEI→MC, celular ao vivo, força do reserva, gol contra, linha do passe e tabela compacta | AV |
+| **UM (modais e fluxos)** | telas 48, 70 a 72b, 77, 79 e 80 a 85; G11 (proposta de contratação); G12 (Carreira com "+", Aplicar e Desfazer); Comparar até 3; selo de E25 e de vaga real nas propostas de emprego; diálogo nativo (`rfd`) para importar e exportar; Cancelar e progresso no Brasfoot; erro das views na tela | — |
+| **UP (pós-jogo e temporada)** | G7 (pré-jogo com camisa, força por setor, chance e banco); G10 (pós-jogo com "Efeitos", fim de temporada, demissão em modal); G15 (salas de troféus 45 e 46); taça na ficha da competição e no fim de temporada; trocar o troféu padrão do cartão da C1 por `ui::trophy`; texto do `ConviteTorneio` e Aceitar/Recusar; texto do dinheiro no feed; filtros de gols, lesões e cartões no Feed; Ranking CBF | — |
+
+**Antes de começar, decidir com o usuário:**
+- a fonte (Noto Sans ou outra);
+- o cabeçalho de tabela fixo, que exige o título fora da área que rola;
+- a folha "Mais" com 14 telas ou 9;
+- a gaveta ao vivo: corredores próprios em 270×400 ou fonte abaixo de 12 px;
+- trocar o atalho da tecla M, que hoje serve a três ações.
+
+**Depois, numa frente só:**
+- dividir o `screens.rs`;
+- colunas e filtros salvos (8.1);
+- regulamento e Estaduais (8.2 e 8.3);
+- amistosos com data e mando;
+- competições sem participação;
+- táticas na web (download e seletor de arquivo);
+- jornadas das tarefas diárias;
+- FR-50 restante.
+
+### Décima quarta rodada: ícones, sons e revalidação
+
+- **Fase 6 da seção 5.2:**
+  - ícone do jogo na janela, no favicon e no PWA;
+  - ícones de interface pelo `vectorcraft`/`figcraft`;
+  - 17 sons pelo `soundcraft`, tocados pelo `bevy_audio`.
+- **Fase 7:**
+  - rodar de novo os quatro agentes de revisão e comparar com os relatórios de 16/12/2026;
+  - refazer a contagem de cliques e a varredura `r:LxA` nos três tamanhos e em 2560×1080.
+
+Depois: seção 7 (Brasfoot local, só no PC do usuário) e o formato 1.0.0 de verdade ("Depois, em ordem", item 5).
 
 ### Fechamentos
 
@@ -895,7 +992,7 @@ Uso pessoal e local: nada daqui entra no repositório nem no GitHub Pages.
    - as taças de `trofeus/` no pack (`assets/trofeus/<competicao>.png`), e o troféu padrão por tipo quando não há taça.
 
    Falta:
-   - um pareamento "contra todos os outros grupos" no core, para o Paulista (12 jogos) e o Mineiro real (3 grupos);
-   - o acesso pelo playoff (`vagasSobemPeloMataMata`, 13 ligas);
-   - a Copa do Brasil e as copas nacionais no pack importado (no Brasfoot, elas estão no código, sem arquivo);
+   - um pareamento "contra todos os outros grupos" no core, para o Paulista (12 jogos) e o Mineiro real (3 grupos) (em andamento, frente FC);
+   - o acesso pelo playoff (`vagasSobemPeloMataMata`, 13 ligas) (em andamento, frente FC);
+   - ~~a Copa do Brasil e as copas nacionais no pack importado~~ (feito: copa e supercopa por país, regionais, continentais e seleções);
    - o desenho no protótipo da taça na ficha da competição e no fim de temporada (hoje é o círculo da tela 45).

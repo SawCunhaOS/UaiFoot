@@ -3,6 +3,7 @@
 
 mod brasfoot;
 mod build;
+mod classicos;
 mod competitions;
 mod convert;
 mod csv;
@@ -276,6 +277,7 @@ fn run_brasfoot(args: &[String]) -> Result<()> {
         "  Trofeus:            {} do Brasfoot, {} com o padrao do jogo ({} bytes)",
         stats.trofeus_brasfoot, stats.trofeus_padrao, stats.trofeus_bytes
     );
+    print_classicos(stats.classicos, &stats.classicos_fora);
     print_problems(&dataset);
     let total: BTreeSet<&String> = stats.simplified.values().flatten().collect();
     println!("  Competicoes em formato simplificado: {}", total.len());
@@ -517,8 +519,21 @@ fn run_build(args: &[String]) -> Result<()> {
         "  Excluidos pela lista: {}  Menores de idade fora: {}",
         cob.excluidos_pela_lista, cob.menores_de_idade
     );
+    print_classicos(cob.classicos, &cob.classicos_fora);
     println!("  Relatorio: {}", relatorio.display());
     Ok(())
+}
+
+/// Frente RV: os classicos casados e o aviso de cada par que ficou de fora.
+#[allow(clippy::print_stdout)]
+fn print_classicos(casados: usize, fora: &[String]) {
+    println!(
+        "  Classicos:          {casados} casados, {} de fora",
+        fora.len()
+    );
+    for f in fora {
+        println!("    {f}");
+    }
 }
 
 /// Arquivos ignorados e avisos, no `inspect` e no resumo da importacao.

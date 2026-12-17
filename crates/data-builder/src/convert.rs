@@ -19,6 +19,7 @@ use uaifoot_pack::{Files, Pack, PackManifest, SCHEMA_VERSION, build};
 
 use crate::brasfoot::{BfAssetIndex, BfLeagueConfig, BfPlayer, BfTeam, BrasfootDataset};
 use crate::build::copa_continental_das_posicoes;
+use crate::classicos::{self, ClubeRef};
 use crate::competitions::{
     REGIONAIS, Simplified, VIRADA_EUROPEIA, copa_nacional, definicao, janela_estadual,
     janela_europeia, janela_nacional, regional, supercopa,
@@ -73,6 +74,10 @@ pub struct ConvertStats {
     pub pack_id: String,
     /// Regulamentos do Brasfoot sem equivalente: motivo -> competicoes.
     pub simplified: Simplified,
+    /// Frente RV: pares da tabela de classicos casados no pack.
+    pub classicos: usize,
+    /// Frente RV: pares nao casados, com o motivo (aviso, nunca erro).
+    pub classicos_fora: Vec<String>,
 }
 
 /// Insumos da forca dos jogadores de um clube (I5).
@@ -250,6 +255,8 @@ pub fn convert_to_pack(
     let mut used_stadium_slugs = BTreeSet::new();
     let mut stadiums_by_key: BTreeMap<(String, String), Estadio> = BTreeMap::new();
     let mut club_ids: Vec<String> = Vec::with_capacity(selected_teams.len());
+    // `(id, nome, pais, UF)` de cada clube, para casar os classicos curados
+    let mut fichas: Vec<(String, String, String, Option<String>)> = Vec::new();
     let mut player_seq: u32 = 0;
     // `tid` da base vira id estavel (`bf<tid>`); repetido ou zero usa a sequencia
     let mut used_tids: BTreeSet<i32> = BTreeSet::new();
@@ -396,6 +403,12 @@ pub fn convert_to_pack(
             fundacao: team.fundacao,
             titulos: Vec::new(),
         };
+        fichas.push((
+            clube.id.clone(),
+            clube.nome.clone(),
+            clube.pais.clone(),
+            clube.estado.clone(),
+        ));
         files.insert(
             format!("clubes/{club_id}.json"),
             serde_json::to_vec(&clube)?,
@@ -416,6 +429,28 @@ pub fn convert_to_pack(
         club_ids.push(club_id);
         stats.clubs += 1;
     }
+
+    // 3b. Frente RV: os classicos curados viram `rivais`. O `build` dos dados
+    // reais tambem passa por aqui, entao os dois packs saem com a mesma regra.
+    let refs: Vec<ClubeRef<'_>> = fichas
+        .iter()
+        .map(|(id, nome, pais, uf)| ClubeRef {
+            id,
+            nome,
+            pais,
+            estado: uf.as_deref(),
+        })
+        .collect();
+    let rv = classicos::casar(&classicos::ler(classicos::TABELA)?, &refs);
+    for (id, rivais) in &rv.rivais {
+        let path = format!("clubes/{id}.json");
+        let raw = files.get(&path).with_context(|| format!("{path} sumiu"))?;
+        let mut clube: Clube = serde_json::from_slice(raw)?;
+        clube.rivais = rivais.iter().cloned().collect();
+        files.insert(path, serde_json::to_vec(&clube)?);
+    }
+    stats.classicos = rv.casados;
+    stats.classicos_fora = rv.fora;
 
     // Grava estadios deduplicados
     for estadio in stadiums_by_key.values() {

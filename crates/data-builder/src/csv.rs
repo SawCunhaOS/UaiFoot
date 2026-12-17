@@ -188,6 +188,9 @@ fn set_path(obj: &mut Map<String, Value>, path: &str, texto: &str) -> Result<()>
         return set_path(filho, resto, texto);
     }
     let novo = match obj.get(cabeca) {
+        // celula vazia de campo que o registro nao tem (a coluna veio de outro
+        // clube, como `rivais`): fica ausente, e o `serde(default)` vale
+        None if texto.is_empty() => return Ok(()),
         Some(Value::String(_)) => Value::String(texto.to_owned()),
         _ if texto.is_empty() => Value::Null,
         Some(Value::Number(_)) => serde_json::from_str(texto)
