@@ -540,17 +540,22 @@ Ainda de core e dados, sem tela, numa ordem que evita conflito. As frentes de da
    - ~~clubes estrangeiros no `brasfoot-bra`~~ (feito: a Libertadores e a Sul-Americana eram um mata-mata de 4 brasileiros; com `--countries`, cada continental tem o tamanho do pack completo e as vagas que sobram vão a clubes gerados pelos outros países da confederação. `brasfoot-bra`: 16 em cada, 28 gerados em 9 países; 2 temporadas no `uaifoot sim`, 50 s, 372 MB);
    - ~~elencos brasileiros ralos no Wikidata~~ (conferido: todo clube do Brasil fecha 23 + 7 com gerados de nome realista; mais atletas reais pedem outra consulta no `fetch`, sem a data de início do vínculo, e um cache novo);
    - ~~clubes que só estão no football.json~~ (feito em parte: já entravam no pack; o Estoril Praia, descartado como "time de praia", e o Toulouse, empatado com o clube extinto de 1937, agora casam com o Wikidata. Sobram 22, que não estão na consulta de clubes do cache (Boca Juniors, San Lorenzo, Fortuna Düsseldorf...): pedem um `fetch` novo).
-4. **Frente AV (ao vivo no core e no engine, muda o save só se a fila for gravada):**
-   - K1: fila de trocas ao vivo, aplicada na próxima bola parada, com desfazer enquanto estiver na fila (`core/match_sim/live.rs`);
-   - K2: sugestões de reorganização na expulsão e batedor escolhido no pênalti (`core/match_sim/live.rs`, `core/tactics.rs`);
-   - V1: os comandos de fila e de desfazer no `LiveCommandDto`;
-   - V2: avisos classificados no ao vivo (cansaço, pendurado, lesão leve, gol em outro campo);
-   - V7: prévia "O que muda" de uma mudança tática ao vivo;
-   - regra da tela 70: a renovação recusada só volta a ser negociada em 30 dias (V13, com campo no save);
-   - no `LiveMatchView`, a fase do mata-mata, ida ou volta e o placar agregado (4.3, item 4);
-   - a disputa de pênaltis cobrança a cobrança, com evento e narração de cada uma (batedor, goleiro, gol, defesa ou erro), e a ordem dos batedores escolhida pelo usuário, junto com o K2 (4.3, item 5);
-   - a partida e a disputa de pênaltis só começam com um comando do usuário (4.3, item 6).
-   
+4. **Frente AV (ao vivo no core e no engine)** (feita em 17/12/2026, save v70; dourados `save-v70` e `virada-session.hash` regenerados pelo campo novo do mercado; nenhum jogo sem o usuário muda de resultado):
+   - ~~K1: fila de trocas ao vivo, aplicada na próxima bola parada, com desfazer enquanto estiver na fila (`core/match_sim/live.rs`);~~ (já feito na frente L: `EnfileirarTroca`/`DesfazerTroca`)
+   - ~~K2: sugestões de reorganização na expulsão e batedor escolhido no pênalti (`core/match_sim/live.rs`, `core/tactics.rs`);~~ (já feito na frente L: `reorganizar_na_expulsao`, `MatchPause::Penalti` e `Batedor`)
+   - ~~V1: os comandos de fila e de desfazer no `LiveCommandDto`;~~ (já feito na frente L)
+   - ~~V2: avisos classificados no ao vivo (cansaço, pendurado, lesão leve, gol em outro campo);~~ (já feito na frente L: `MatchLiveDto.alerts`)
+   - ~~V7: prévia "O que muda" de uma mudança tática ao vivo;~~ (já feito na frente L: `views::tactics::live_tactic_preview`)
+   - ~~regra da tela 70: a renovação recusada só volta a ser negociada em 30 dias (V13, com campo no save);~~ (feito: `Mercado::renovacao_recusada` grava o dia da recusa do atleta; `PedidoMercado::Renovar` é recusado por 30 dias com "o atleta recusou a renovação há menos de 30 dias"; `mercado::renovacao_liberada_em` e `RenovacaoView::liberada_em` dão o dia em que volta)
+   - ~~no `LiveMatchView`, a fase do mata-mata, ida ou volta e o placar agregado (4.3, item 4);~~ (feito: `MatchLiveDto::knockout` com `round`, `rounds_total`, `leg` (único, ida, volta), `first_leg`, `aggregate` e `decisive`)
+   - ~~a disputa de pênaltis cobrança a cobrança, com evento e narração de cada uma (batedor, goleiro, gol, defesa ou erro), e a ordem dos batedores escolhida pelo usuário, junto com o K2 (4.3, item 5);~~ (feito: cada passo do motor é uma cobrança; `MatchLiveDto::shootout` traz placar, série, cobranças com batedor, goleiro e desfecho, a ordem do usuário, o próximo a cobrar e o vencedor; o lance da cobrança traz o goleiro em `other_id`/`other_name` e `shootout_outcome`; a ordem inteira por `LiveCommandDto::OrdemDosBatedores`, antes da 1ª cobrança do usuário)
+   - ~~a partida e a disputa de pênaltis só começam com um comando do usuário (4.3, item 6).~~ (feito no motor: o apito já esperava no pré-jogo (`IniciarPartida` ou o 1º `match_step`); agora a entrada nos pênaltis devolve `MatchStepOutcomeDto::Shootout` sem nenhuma cobrança, e a disputa só anda no passo seguinte. O `End` (pular) segue sem esperar, como a IA e a CLI. O `game/` liga o `Shootout` a `Played` até a UA desenhar a tela)
+
+   Sobras (abertas):
+   - no `game/`, o ao vivo começa a correr assim que a tela abre e a disputa não para: a espera é da tela (UA), com o botão de começar e o de cobrar;
+   - quem cobra primeiro só é sorteado na 1ª cobrança (`LiveShootoutDto::next_home` é `None` antes dela); sortear na entrada exige abrir a disputa no passo que encerra o jogo;
+   - a renovação só fica bloqueada quando o atleta recusa; a contraproposta do atleta que o usuário deixa vencer não conta como recusa.
+
    Ela destrava as G2 e G3 da décima terceira rodada. Não mexe em tela: deixa só o contrato pronto.
 5. **Frente TC (técnico, auxiliar, entrosamento e prêmios; muda o save):** os itens 10 a 17 da seção 4.3. Tudo desta frente é pago com o dinheiro do técnico, nunca com o do clube.
    - cursos novos: para treinar seleções e clubes no exterior, e cursos que dão pontos de atributo do técnico com efeito no time; mais de um curso por técnico;
@@ -649,9 +654,9 @@ Anotados pelo usuário numa partida de teste. Distribuídos nas rodadas da seç�
 1. A tela do campeonato não mostra direito a fase de mata-mata (chaves, confrontos, quem passou). [UP]
 2. ~~A classificação para o mata-mata de qualquer campeonato dá um bônus em dinheiro ao clube. [MK]~~ (feito, frente MK: `premio_mata_mata` na abertura da chave ou final que vem do topo da fase de pontos da própria competição; playoff e entrada fixa não contam)
 3. ~~A diretoria manda uma notificação agradecendo a classificação para o mata-mata, em qualquer campeonato. [MK]~~ (feito, frente MK: evento `ClassificadoMataMata`, só para o clube do usuário)
-4. O jogo ao vivo não deixa claro que a partida é de mata-mata (fase, ida/volta, placar agregado). [AV no contrato, UA na tela]
-5. O jogo ao vivo não mostra a disputa de pênaltis (cobrança a cobrança, quem converteu ou errou, quem passou) nem deixa escolher a ordem dos batedores. Quer uma tela própria da disputa, mostrando cada cobrança uma a uma com narração (batedor, goleiro, gol, defesa ou erro), no ritmo de quem acompanha, para dar emoção. [AV no contrato, UA na tela]
-6. A partida só começa quando o usuário mandar; os pênaltis também. [AV no contrato, UA na tela]
+4. O jogo ao vivo não deixa claro que a partida é de mata-mata (fase, ida/volta, placar agregado). [AV no contrato, UA na tela] (contrato feito na frente AV: `MatchLiveDto::knockout`)
+5. O jogo ao vivo não mostra a disputa de pênaltis (cobrança a cobrança, quem converteu ou errou, quem passou) nem deixa escolher a ordem dos batedores. Quer uma tela própria da disputa, mostrando cada cobrança uma a uma com narração (batedor, goleiro, gol, defesa ou erro), no ritmo de quem acompanha, para dar emoção. [AV no contrato, UA na tela] (contrato feito na frente AV: `MatchLiveDto::shootout`, `shootout_outcome` no lance e `LiveCommandDto::OrdemDosBatedores`)
+6. A partida só começa quando o usuário mandar; os pênaltis também. [AV no contrato, UA na tela] (contrato feito na frente AV: pré-jogo e `MatchStepOutcomeDto::Shootout`, a disputa espera o passo seguinte)
 
 ### Troféus
 
@@ -1020,7 +1025,7 @@ Impacto B:
 - **Bugs do teste de 16/12, corrigidos:** nomes no minicampo da gaveta; recusa de troca com o motivo real (trocas ou paradas esgotadas) e a fila liberada depois da lesão respondida e com o pênalti a cobrar; quem saiu (expulso, lesionado, substituído) fica na lista e toda expulsão vai para a faixa; com 10, a formação muda pela gaveta (aba Tática) ou pelo "Abrir tática" da expulsão. O pack não tem formações de 10: o motor usa as de 11 com a vaga do expulso vazia. Titulares trocam de vaga ao vivo (`TrocarPosicoes`, sem gastar troca) e o clique no campo estreito acerta a camisa certa.
 - **Fica para depois:**
   - aba "Funções" (76): o motor ao vivo não tem comando de capitão nem de cobradores; a aba aparece desabilitada com o motivo;
-  - disputa de pênaltis (74): o motor tem os batedores, mas a disputa corre dentro do passo, sem pausa por cobrança;
+  - ~~disputa de pênaltis (74): o motor tem os batedores, mas a disputa corre dentro do passo, sem pausa por cobrança;~~ (contrato feito na frente AV: pausa na entrada, uma cobrança por passo e a ordem do usuário; falta a tela, na UA)
   - revisão do VAR (75): o motor só dá a decisão (`decisaoRevisada`), sem pausa antes dela; a decisão vai para a faixa;
   - "Desgaste" na prévia tática (38): o motor não liga a tática ao cansaço;
   - aproveitamento do batedor e do goleiro no pênalti ("4 de 5", "defendeu 3 de 11"): sem o dado;
