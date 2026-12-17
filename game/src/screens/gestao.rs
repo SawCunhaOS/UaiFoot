@@ -1165,12 +1165,7 @@ pub(super) fn oferta(
     });
 }
 
-fn patrocinios(
-    p: P,
-    f: &Fonts,
-    w: &uaifoot_core::World,
-    v: &uaifoot_engine::views::MeuClubeView,
-) {
+fn patrocinios(p: P, f: &Fonts, w: &uaifoot_core::World, v: &uaifoot_engine::views::MeuClubeView) {
     sized_card(p, card_node()).with_children(|p| {
         overline(p, f, tr!("Patrocínios"));
         if v.cotas.iter().all(|k| k.contrato.is_none()) {

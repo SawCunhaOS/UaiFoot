@@ -703,7 +703,7 @@ Impacto A:
   - Trilho de 60 px com "Mais" (C3). Barra inferior do celular com Tática e Mais, e o botão principal fixo (C4).
   - "+1 dia" desabilitado com dica (C7). Saldo na barra de cima (C6, C10).
   - Arquivo: `screens.rs` (`shell`, `sidebar`, `topbar`, `bottom_bar`).
-- **G5 (A).** Início: faixa "Ontem" (já sai de `day_digest_view`), "Competições em disputa" e "Decisões pendentes" com "Aceitar a melhor" (E1 a E3). Arquivo: `screens.rs` (`hub`). Depende de V3, menos a faixa "Ontem".
+- ~~**G5 (A).** Início: faixa "Ontem" (já sai de `day_digest_view`), "Competições em disputa" e "Decisões pendentes" com "Aceitar a melhor" (E1 a E3). Arquivo: `screens.rs` (`hub`). Depende de V3, menos a faixa "Ontem".~~ Feito na frente M (`screens/inicio.rs`).
 - **G6 (A).** Avanço: um dia por vez com ritmo, "falta N dias" e "Ir para o jogo", fechando só ao confirmar (E8). Entra também a preferência "Ritmo do avanço". Arquivos: `main.rs` (`advance_frame`, `ADV_LINGER`) e `screens.rs` (`advancing_overlay`).
 
 Impacto M:
@@ -717,7 +717,7 @@ Impacto M:
 - **G10 (M).** Pós-jogo com "Efeitos" e escudos nas estatísticas (E11, depende de V5). Fim de temporada com destaques e "Antes da próxima temporada" (E12). Demissão como modal com os números (E13).
 - **G11 (M).** Proposta de contratação no modal da tela 41 (E15). Depende de V6.
 - **G12 (M).** Carreira: "+" por atributo, Aplicar e Desfazer (E14). Depende de V9.
-- **G13 (M).** Caixa em mestre-detalhe com termos e comparação (E7). Contagem de pendentes de uma fonte só (C11).
+- ~~**G13 (M).** Caixa em mestre-detalhe com termos e comparação (E7). Contagem de pendentes de uma fonte só (C11).~~ Feito na frente M (`screens/caixa.rs`, `Career::pending_count`), com as confirmações 73 e 73b.
 - **G14 (M).** Fichas com rastro e sem o segundo Voltar (C9).
 
 Impacto B:
@@ -806,6 +806,14 @@ Impacto B:
   - `game/`: um cartão por cota (prancha 04b) na Caixa e no Meu clube. Cada oferta tem o selo "melhor da cota", meses e bônus, o valor mensal e o total, e Recusar, Contrapropor (+10% no fixo) e Aceitar. Responder mantém a tela, com "Na fila". Os botões "Pedir N meses" saíram, porque o protótipo só tem Contrapropor.
   - Fica de fora: a lista de duas colunas da 04b (linha por cota à esquerda e detalhe à direita), que é o leiaute da Caixa inteira (G1/G5), e a confirmação 73 antes de recusar.
   - Save: o pedido na fila e em `gestao.pedidos` ganhou o campo `marca`.
+
+**Feito na frente M (16/12, telas do protótipo):**
+
+- **G5, Início (05/105/205).** `screens/inicio.rs`: "Ontem" com o resumo do dia, Diretoria e Torcida com a tendência da semana, metas da temporada, próximo jogo com "Escalação válida", competições em disputa, "Decisões pendentes" com "Aceitar a melhor" e a mini-tabela. Desvios: o "Ontem" conta por etiqueta ("4 patrocínio"), não pela frase do desenho; "Aceitar a melhor" é contornado em âmbar, não cheio.
+- **G13, Caixa (04/04b, 104/204).** `screens/caixa.rs`: lista à esquerda (cota primeiro, depois os itens) e detalhe à direita; no celular, a lista e o detalhe com "‹ Caixa". Abas Pendentes, Urgentes e Todas; a contagem vem de `Career::pending_count`. Recusar e rescindir patrocínio abrem as confirmações 73 e 73b (`screens/confirmar.rs`). `ui::Kind::Danger` novo para o botão de perigo.
+- **Item 1 e 11, Tática (08, 53, 63, gaveta 38).** `screens/tatica.rs`: formação em segmentado com 4 à vista (3 no compacto) e as outras no "···", "Escalar melhores", postura e estilos, funções-chave numa linha com os pênaltis numerados, tabelas de titulares e de reservas (POS, nome, força, cond.); no compacto as abas Titulares, Reservas e Funções; no celular a folha "Trocar X (MC)" com "Entrar". A gaveta ao vivo usa os mesmos `formation_bar`, `posture_bar` e `styles_bar`. Desvio: os estilos não aparecem na 08 e ficam num cartão próprio.
+- **Item 20, Elenco (06, 52, 62).** `screens/elenco.rs`: uma linha por jogador, sem quebra. Os quatro números do topo (força média, folha com o teto da diretoria, condição, contratos que acabam), "Comparar (N) X" e a tabela; compacto com menos colunas, celular com um cartão por jogador. Desvio: a ficha abre na gaveta de sempre, não no painel lateral da 52.
+- **Novo jogo, países e clube (01, 78).** `screens/novo_jogo.rs`: os países agrupados por continente (a confederação da seleção, `PaisDoPack::confederacao`, dado novo do motor), com caixa de marcar no continente e no país, "Selecionar todos", "Limpar", "Só o meu país" (o maior país do pack), busca, "N países · M clubes selecionados" e o peso estimado (memória e tempo de um dia cheio, reta medida com `uaifoot bench`). Sem país marcado, o "Próximo" fica desligado. A tabela do modo livre lê `novo_jogo::clubes_para_escolha` (com `ClubeParaEscolha::pais`, dado novo), calculada uma vez por carreira: filtro por país e divisão, busca por nome ou UF, ordenação pelas colunas, 50 linhas por página e o detalhe com estádio, folha, teto, 1º jogo, metas da diretoria e "Assumir". Desvios: as divisões não têm caixa própria (o `Recorte` só recorta por país); o filtro de UF é a busca, como no desenho; a escolha do clube segue depois do assistente (o mundo precisa existir para a força e as metas).
 
 **Desenhos que faltam no protótipo** (criar pelo MCP antes de implementar):
 

@@ -221,6 +221,12 @@ fn run(
         "o" => game.handle(Action::Sort(arg.parse().unwrap_or(0))),
         // `L`: liga o modo livre no assistente
         "L" => game.handle(Action::WizLivre(true)),
+        // `N`: abre o Novo jogo (o Enter do título muda com packs instalados)
+        "N" => game.handle(Action::NewGame),
+        // `P:<i>`: escolhe o i-esimo pack instalado no assistente (0 = exemplo)
+        "P" => game.handle(Action::WizPack(arg.parse().unwrap_or(0))),
+        // `W:<n>`: paises em lote no assistente (0 todos, 1 limpar, 2 o meu)
+        "W" => game.handle(Action::WizPaises(arg.parse().unwrap_or(0))),
         // `K:<id>`: modo livre, assume o primeiro clube da lista
         "K" => {
             let id = game

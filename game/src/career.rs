@@ -117,6 +117,10 @@ pub struct Career {
     /// As views que um redesenho pede mais de uma vez; vale so dentro de
     /// [`Career::redesenho`].
     memo: std::sync::Mutex<Memo>,
+    /// Tela 78: os clubes para assumir no modo livre, calculados uma vez (o
+    /// mundo do dia 0 não muda até a escolha; com o pack completo são
+    /// milhares de clubes, caros demais para cada redesenho).
+    escolha: std::sync::OnceLock<Vec<uaifoot_engine::novo_jogo::ClubeParaEscolha>>,
 }
 
 /// Cache de um redesenho: `home_view`, os itens que barram e os resumos do
@@ -515,6 +519,7 @@ pub fn import_files(files: Vec<(String, Vec<u8>)>) -> (Vec<String>, Vec<String>)
                 autosave_err: None,
                 from_bak: false,
                 memo: Default::default(),
+                escolha: Default::default(),
             };
             c.save().map(|()| c.slot)
         }) {
@@ -919,6 +924,7 @@ impl Career {
             autosave_err: None,
             from_bak: false,
             memo: Default::default(),
+            escolha: Default::default(),
         })
     }
 
@@ -971,6 +977,7 @@ impl Career {
             autosave_err: None,
             from_bak: false,
             memo: Default::default(),
+            escolha: Default::default(),
         };
         for o in opts {
             c.set_option(o.clone())?;
@@ -992,6 +999,7 @@ impl Career {
             autosave_err: None,
             from_bak,
             memo: Default::default(),
+            escolha: Default::default(),
         })
     }
 
@@ -1168,6 +1176,32 @@ impl Career {
             *campo(&mut m) = Some(v.clone());
         }
         v
+    }
+
+    /// Tela 78: os clubes que o modo livre deixa assumir; vazio fora da
+    /// escolha aberta (ver [`OffersView::free_clubs`]).
+    pub fn clubes_para_escolha(&self) -> &[uaifoot_engine::novo_jogo::ClubeParaEscolha] {
+        self.escolha.get_or_init(|| {
+            let w = &self.session.sim_state().world;
+            let mut v = uaifoot_engine::novo_jogo::clubes_para_escolha(w)
+                .map_err(|e| bevy::log::warn!("clubes para escolha: {e}"))
+                .unwrap_or_default();
+            // os de fora (só para as continentais) não se assumem, como em
+            // `OffersView::free_clubs`
+            v.retain(|c| !w.clubes_estrangeiros.contains(&c.clube));
+            v
+        })
+    }
+
+    /// O nome do país `id` no mundo (vazio quando não há).
+    pub fn nome_do_pais(&self, id: uaifoot_engine::NationId) -> String {
+        let w = &self.session.sim_state().world;
+        w.selecoes
+            .get(id)
+            .ok()
+            .and_then(|n| w.nomes.get(n.nome).ok())
+            .map(str::to_owned)
+            .unwrap_or_default()
     }
 
     pub fn offers(&self) -> OffersView {

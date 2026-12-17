@@ -1828,3 +1828,90 @@ fn elenco_segue_o_prototipo() {
     click!(ui, Action::SquadFilter(0));
     assert!(!ui.shows("SALÁRIO"), "o compacto não tem salário");
 }
+
+/// Novo jogo redesenhado: os países agrupados por continente com as ações
+/// em lote, a busca e o contador; depois, no modo livre, a tabela de clubes
+/// com filtro, busca, detalhe e "Assumir".
+#[test]
+fn novo_jogo_paises_agrupados_e_tabela_de_clubes() {
+    use uaifoot_engine::Confederation;
+    use uaifoot_engine::novo_jogo::PaisDoPack;
+    let mut ui = Ui::new();
+    click!(ui, Action::NewGame);
+    // dois países de mentira na Europa, ao lado dos do pack: a tela só lê a
+    // lista, e o recorte volta ao pack antes de começar
+    let reais = ui.g.wizard.paises.clone();
+    for (i, nome) in [(900, "Iberia"), (901, "Franconia")] {
+        ui.g.wizard.paises.push(PaisDoPack {
+            id: uaifoot_engine::NationId(i),
+            nome: nome.into(),
+            confederacao: Some(Confederation::Uefa),
+            clubes: 20,
+            competicoes: 2,
+        });
+    }
+    ui.g.dirty = true;
+    let total: usize = ui.g.wizard.paises.iter().map(|p| p.clubes).sum();
+    let n = ui.g.wizard.paises.len();
+    click!(ui, Action::WizPaises(0));
+    assert_eq!(ui.g.wizard.ativos.len(), n, "Selecionar todos");
+    assert!(ui.shows(&format!("{n} países · {total} clubes selecionados")));
+    click!(ui, Action::WizPaises(1));
+    assert!(ui.g.wizard.ativos.is_empty(), "Limpar");
+    assert!(ui.shows("0 países · 0 clubes selecionados"));
+    assert!(
+        !ui.has(|a| matches!(a, Action::WizStep(1))),
+        "sem país, o Próximo fica desligado"
+    );
+    // o continente marca os seus países de uma vez
+    click!(ui, Action::WizContinente(Some(Confederation::Uefa)));
+    assert_eq!(ui.g.wizard.ativos.len(), 2);
+    // a lista da Europa abre; a busca encolhe a lista
+    click!(ui, Action::WizAbrir(Some(Confederation::Uefa)));
+    let linhas = |ui: &mut Ui| {
+        ui.actions()
+            .iter()
+            .filter(|a| matches!(a, Action::WizPais(_)))
+            .count()
+    };
+    let antes = linhas(&mut ui);
+    click!(ui, Action::WizFocus(Field::Filter));
+    ui.g.filter = "franc".into();
+    ui.g.wizard.focus = None;
+    ui.g.dirty = true;
+    let depois = linhas(&mut ui);
+    assert!(depois < antes, "a busca não encolheu: {antes} -> {depois}");
+    assert!(ui.shows("Franconia") && !ui.shows("Iberia"));
+    // de volta aos países do pack, no modo livre
+    ui.g.filter.clear();
+    ui.g.wizard.paises = reais;
+    click!(ui, Action::WizPaises(2));
+    // o modo livre fica noutro passo; o roteiro liga do mesmo jeito (`L`)
+    ui.g.handle(Action::WizLivre(true));
+    ui.fill_wizard(31, "Livre");
+    let todos = ui.career().clubes_para_escolha().to_vec();
+    assert!(!todos.is_empty());
+    assert!(ui.shows("CLUBE") && ui.shows("DIFICULDADE"));
+    let picks = |ui: &mut Ui| {
+        ui.actions()
+            .iter()
+            .filter(|a| matches!(a, Action::EscolhaPick(_)))
+            .count()
+    };
+    click!(ui, Action::ClubDivision(None));
+    let tudo = picks(&mut ui);
+    assert_eq!(tudo, todos.len().min(crate::ESCOLHA_PAGINA));
+    let d = todos[0].divisao;
+    click!(ui, Action::ClubDivision(Some(x)) if *x == d);
+    let filtrado = picks(&mut ui);
+    let esperado = todos.iter().filter(|c| c.divisao == d).count();
+    assert_eq!(filtrado, esperado.min(crate::ESCOLHA_PAGINA));
+    // a busca acha o clube pelo nome, em qualquer divisão
+    let alvo = todos.last().expect("clube").clone();
+    click!(ui, Action::ClubDivision(None));
+    ui.g.filter = alvo.nome.clone();
+    ui.g.dirty = true;
+    click!(ui, Action::EscolhaPick(x) if *x == alvo.clube.0);
+    assert!(ui.shows(&format!("Assumir {}", alvo.nome)));
+    click!(ui, Action::ChooseClub(x) if *x == alvo.clube.0);
+}

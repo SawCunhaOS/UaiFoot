@@ -30,6 +30,7 @@ mod gestao;
 mod inicio;
 mod lineup;
 mod mercado;
+mod novo_jogo;
 mod tatica;
 mod trofeu;
 
@@ -2509,7 +2510,7 @@ fn new_game(p: P, g: &Game, f: &Fonts) {
                 }
             });
             match w.step {
-                0 => wiz_world(p, w, f),
+                0 => wiz_world(p, g, f),
                 1 => wiz_coach(p, w, f),
                 2 => wiz_options(p, w, f),
                 _ => wiz_summary(p, w, f),
@@ -2528,7 +2529,13 @@ fn new_game(p: P, g: &Game, f: &Fonts) {
                 };
                 button(p, f, Kind::Ghost, tr!("Voltar"), back, esc);
                 let enter = Some((KeyCode::Enter, tr!("Enter")));
-                if w.step < 3 {
+                if w.step == 0 && w.ativos.is_empty() {
+                    let why = tr!("Marque ao menos um país");
+                    let step = wiz_steps()[1];
+                    let step = step.split_once(". ").map_or(step, |(_, t)| t);
+                    let t = trf!("Próximo: {}", step);
+                    ui::button_off(p, f, Kind::Primary, &t, None, why, why);
+                } else if w.step < 3 {
                     // tira o "N. " do passo; uma traducao sem ele sai inteira
                     let step = wiz_steps()[usize::from(w.step) + 1];
                     let step = step.split_once(". ").map_or(step, |(_, t)| t);
@@ -2558,7 +2565,8 @@ fn new_game(p: P, g: &Game, f: &Fonts) {
     });
 }
 
-fn wiz_world(p: P, w: &crate::Wizard, f: &Fonts) {
+fn wiz_world(p: P, g: &Game, f: &Fonts) {
+    let w = &g.wizard;
     title_mono(p, f, tr!("Mundo e seed"));
     label(
         p,
@@ -2609,38 +2617,7 @@ fn wiz_world(p: P, w: &crate::Wizard, f: &Fonts) {
         });
         button(p, f, Kind::Chip, tr!("Sortear"), Action::WizSeed, None);
     });
-    overline(p, f, tr!("Países ativos (ligas simuladas)"));
-    let nomes: Vec<String> = w
-        .paises
-        .iter()
-        .map(|c| trf!("{} · {} clubes", c.nome, c.clubes))
-        .collect();
-    let items: Vec<_> = w
-        .paises
-        .iter()
-        .zip(&nomes)
-        .map(|(c, n)| (c.id, n.as_str(), w.ativos.contains(&c.id)))
-        .collect();
-    toggles(p, f, &items, |v, _| Action::WizPais(v));
-    let limite = crate::Wizard::limite_paises();
-    if w.ativos.len() > limite {
-        txt(
-            p,
-            &f.bold,
-            14.0,
-            ui::WARN(),
-            trf!(
-                "Mais de {} países ativos: os dias ficam mais lentos e o save maior.",
-                limite
-            ),
-        );
-    } else {
-        label(
-            p,
-            f,
-            tr!("Os outros países seguem como seleções e adversários continentais, sem liga."),
-        );
-    }
+    novo_jogo::paises(p, g, f);
     if w.grupos.is_empty() {
         return;
     }
@@ -3039,71 +3016,12 @@ fn kv(p: P, f: &Fonts, k: &str, v: String) {
 }
 
 /// Modo livre: o catalogo de clubes por divisao; um clique assume o clube.
-fn free_clubs(p: P, g: &Game, f: &Fonts, o: &uaifoot_engine::views::OffersView) {
-    let Some(c) = &g.career else { return };
-    label(
-        p,
-        f,
-        tr!("Modo livre: escolha qualquer clube para começar. Sem propostas nem disputa."),
-    );
-    let div = g
-        .club_division
-        .unwrap_or(o.divisions.first().copied().unwrap_or(1));
-    let names: Vec<_> = o.divisions.iter().map(|&d| (d, division_name(d))).collect();
-    let items: Vec<_> = names
-        .iter()
-        .map(|(d, n)| (*d, n.as_str(), *d == div))
-        .collect();
-    chips(p, f, &items, |d, _| Action::ClubDivision(Some(d)));
-    p.spawn(Node {
-        flex_wrap: FlexWrap::Wrap,
-        row_gap: px(10),
-        ..row(10)
-    })
-    .with_children(|p| {
-        for fc in o.free_clubs.iter().filter(|x| x.division == div) {
-            sized_card(
-                p,
-                Node {
-                    width: px(250),
-                    ..card_node()
-                },
-            )
-            .with_children(|p| {
-                p.spawn(row(10)).with_children(|p| {
-                    crest(
-                        p,
-                        f,
-                        &fc.club.name,
-                        Some(fc.club.id),
-                        &c.club_colors(fc.club.id),
-                        36.0,
-                    );
-                    p.spawn(col(0)).with_children(|p| {
-                        txt(p, &f.bold, 15.0, ui::TEXT(), fc.club.name.clone());
-                        let uf = fc.state.clone().unwrap_or_default();
-                        label(p, f, format!("{} {uf}", division_name(fc.division)));
-                    });
-                });
-                button(
-                    p,
-                    f,
-                    Kind::Primary,
-                    tr!("Assumir"),
-                    Action::ChooseClub(fc.club.id),
-                    None,
-                );
-            });
-        }
-    });
-}
-
 fn offers(p: P, g: &Game, f: &Fonts) {
     let Some(c) = &g.career else { return };
     let o = c.offers();
     title_mono(p, f, tr!("Mercado de técnicos"));
     if !o.free_clubs.is_empty() {
-        return free_clubs(p, g, f, &o);
+        return novo_jogo::escolha(p, g, f);
     }
     if o.pending_response {
         body(
@@ -7006,24 +6924,59 @@ fn post_match(p: P, g: &Game, f: &Fonts) {
             .with_children(|p| {
                 sized_card(p, card_node()).with_children(|p| {
                     overline(p, f, tr!("Gols"));
-                    let mut any = false;
-                    let mut gols: Vec<_> = [&u.home, &u.away]
-                        .into_iter()
-                        .flat_map(|s| s.scorers.iter().map(move |g| (s, g)))
-                        .collect();
-                    gols.sort_by_key(|(_, g)| g.minute);
-                    for (s, gl) in gols {
-                        any = true;
-                        let og = if gl.own_goal { tr!(" (contra)") } else { "" };
-                        p.spawn(row(6)).with_children(|p| {
-                            txt(p, &f.mono, 14.0, ui::ACCENT(), format!("{}'", gl.minute));
-                            player_link(p, f, gl.player_id, &gl.player_name);
-                            label(p, f, format!("{og} — {}", s.club.name));
-                        });
-                    }
-                    if !any {
+                    if u.home.scorers.is_empty() && u.away.scorers.is_empty() {
                         label(p, f, tr!("Ninguém balançou a rede."));
+                        return;
                     }
+                    // item 17: os gols do mandante à esquerda e os do
+                    // visitante à direita, como no placar
+                    p.spawn(Node {
+                        width: Val::Percent(100.0),
+                        justify_content: JustifyContent::SpaceBetween,
+                        align_items: AlignItems::Start,
+                        flex_wrap: FlexWrap::NoWrap,
+                        ..row(16)
+                    })
+                    .with_children(|p| {
+                        for (side, right) in [(&u.home, false), (&u.away, true)] {
+                            let mut gols: Vec<_> = side.scorers.iter().collect();
+                            gols.sort_by_key(|g| g.minute);
+                            p.spawn(Node {
+                                flex_grow: 1.0,
+                                flex_basis: px(0),
+                                min_width: px(0),
+                                align_items: if right {
+                                    AlignItems::End
+                                } else {
+                                    AlignItems::Start
+                                },
+                                ..col(6)
+                            })
+                            .with_children(|p| {
+                                txt(p, &f.bold, 12.0, ui::MUTED(), side.club.name.clone());
+                                for gl in gols {
+                                    let og = if gl.own_goal { tr!(" (contra)") } else { "" };
+                                    p.spawn(Node {
+                                        flex_direction: if right {
+                                            FlexDirection::RowReverse
+                                        } else {
+                                            FlexDirection::Row
+                                        },
+                                        flex_wrap: FlexWrap::NoWrap,
+                                        ..row(6)
+                                    })
+                                    .with_children(|p| {
+                                        let min = format!("{}'", gl.minute);
+                                        txt(p, &f.mono, 14.0, ui::ACCENT(), min);
+                                        player_link(p, f, gl.player_id, &gl.player_name);
+                                        if !og.is_empty() {
+                                            label(p, f, og.trim());
+                                        }
+                                    });
+                                }
+                            });
+                        }
+                    });
                 });
                 stats(p, f, &m);
                 post_table(p, g, c, f);
@@ -7632,16 +7585,29 @@ fn national(p: P, g: &Game, f: &Fonts) {
         Err(_) => {
             sized_card(p, card_node()).with_children(|p| {
                 body(p, f, tr!("Você ainda não tem uma seleção-alvo."));
-                label(
-                    p,
-                    f,
-                    tr!("Os convites de seleção chegam pela Caixa de entrada quando a sua reputação cresce. \
-                     Aceitar exige contrato sem exclusividade com o clube."),
-                );
             });
         }
     }
+    convite_ajuda(p, f);
     national_ranking(p, c, f);
+}
+
+/// Item 9: como chega o convite de uma seleção e quem pode aceitá-lo (as
+/// regras de `core::national::appointment::convidar`).
+fn convite_ajuda(p: P, f: &Fonts) {
+    sized_card(p, card_node()).with_children(|p| {
+        overline(p, f, tr!("Como chega o convite"));
+        label(
+            p,
+            f,
+            tr!("Quando uma seleção fica sem técnico (demissão, saída ou fim do ciclo da Copa), ela convida um técnico cuja reputação passa da exigida por ela. O convite chega na Caixa de entrada."),
+        );
+        label(
+            p,
+            f,
+            tr!("Técnico de clube também pode aceitar e dirigir os dois, com os salários somados, desde que o contrato com o clube não tenha exclusividade. Quando clube e seleção jogam no mesmo dia, você escolhe qual dirige; o outro fica com o auxiliar."),
+        );
+    });
 }
 
 /// Story 8.7: clube e selecao no mesmo dia: o tecnico escolhe qual dirige ao
