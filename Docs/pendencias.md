@@ -760,6 +760,13 @@ Ficou de fora: o escudo real no cartão do save da tela inicial (os PNGs do pack
 
 ### Décima quarta rodada: ícones, sons e revalidação
 
+**Plano aprovado pelo usuário (17/12/2026):** A, B e C em paralelo; D no fim.
+- **A (achados de tela):** itens 1 a 6 dos "Achados do usuário (17/12/2026)" acima.
+- **B (sobras de tela):** tela 83 (atalhos remapeáveis); classificação no ao vivo compacto e a última linha da narração cortada (P2 do FR-50); fim de temporada no teste de encaixe do FR-50; foco do teclado com diálogo aberto (seção 1); os termos do G11 mantidos numa contraproposta do clube.
+- **C (fase 6):** abaixo.
+- **D (fase 7):** abaixo, depois de A, B e C.
+- **Desvios das frentes UA, UP, UM, FU2 e FU3 ainda abertos:** aceitos como estão (decisão de 17/12/2026), menos os termos do G11 na contraproposta, que vão na B.
+
 - **Fase 6 da seção 5.2:**
   - ícone do jogo na janela, no favicon e no PWA;
   - ícones de interface pelo `vectorcraft`/`figcraft`;
