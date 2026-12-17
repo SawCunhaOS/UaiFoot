@@ -207,7 +207,13 @@ pub fn banco(p: P, f: &Fonts, l: &LadoExtrasView) {
     });
     for r in &l.banco {
         p.spawn(spaced(8)).with_children(|p| {
-            p.spawn(row(8)).with_children(|p| {
+            // como os titulares: a posição e o nome na mesma linha (14D)
+            p.spawn(Node {
+                flex_shrink: 1.0,
+                min_width: px(0),
+                ..ui::line(8)
+            })
+            .with_children(|p| {
                 p.spawn(cell(44.0))
                     .with_children(|p| super::pill(p, f, crate::i18n::td(&r.pos), ui::MUTED()));
                 super::player_link(p, f, r.jogador.0, &r.nome);
@@ -720,7 +726,15 @@ pub(super) fn pre_match(p: P, g: &Game, f: &Fonts) {
                             .flatten();
                         perdas |= fit.is_some();
                         p.spawn(spaced(8)).with_children(|p| {
-                            p.spawn(row(8)).with_children(|p| {
+                            // 14D: `line`, não `row`: no celular a linha quebrava
+                            // e o nome comprido descia, longe da posição; assim
+                            // o nome quebra dentro da própria coluna
+                            p.spawn(Node {
+                                flex_shrink: 1.0,
+                                min_width: px(0),
+                                ..ui::line(8)
+                            })
+                            .with_children(|p| {
                                 p.spawn(cell(44.0)).with_children(|p| {
                                     pill(p, f, crate::i18n::td(&pl.player.pos), ui::MUTED())
                                 });
