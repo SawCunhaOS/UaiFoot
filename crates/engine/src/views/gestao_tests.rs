@@ -248,7 +248,7 @@ fn the_board_reads_the_cash_on_the_first_of_the_month() -> TestResult {
     let s = jogo()?;
     let mut w = s.sim_state().world.clone();
     let clube = uaifoot_core::clube_do_usuario(&w).ok_or("sem clube")?;
-    let r = regras(&w);
+    let r = regras(&w).into_owned();
     let f = w.gestao.financas.get_mut(&clube).ok_or("sem finanças")?;
     f.caixa = Money(-1);
     assert_eq!(delta_confianca(&w, clube), r.confianca_vermelho);

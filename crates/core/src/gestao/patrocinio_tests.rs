@@ -175,7 +175,7 @@ fn a_vacant_quota_gets_several_offers_led_by_the_quota_value() -> Result<(), Cor
     w.gestao
         .financas
         .insert(ClubId(0), financas::FinancasClube::novo(Money::ZERO));
-    let r = regras(&w);
+    let r = regras(&w).into_owned();
     let leva = abrir_leva(&mut w, Cota::Master, 15)?;
     assert!((usize::from(r.ofertas.0)..=usize::from(r.ofertas.1)).contains(&leva.len()));
     // a líder tem o valor da cota; as outras ficam até `variacao_bps` abaixo
@@ -285,7 +285,7 @@ fn leva_de_3(w: &mut World) -> Result<Vec<Termos>, CoreError> {
     w.gestao
         .financas
         .insert(ClubId(0), financas::FinancasClube::novo(Money::ZERO));
-    let mut r = regras(w);
+    let mut r = regras(w).into_owned();
     r.ofertas = (3, 3);
     for regras in w.regras.values_mut() {
         regras.clubes.patrocinio = r.clone();

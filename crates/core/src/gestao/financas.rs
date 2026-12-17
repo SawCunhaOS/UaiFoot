@@ -229,13 +229,16 @@ impl FinancasClube {
 
 /// As regras de finanças do mundo: as do [`RuleSet`](uaifoot_rules::RuleSet)
 /// de menor `id` (o pack sem a seção usa [`RegrasFinancas::default`]).
-pub fn regras(world: &World) -> RegrasFinancas {
+pub fn regras(world: &World) -> std::borrow::Cow<'_, RegrasFinancas> {
+    // Emprestado do mundo (chamado em laços por clube e por atleta); o padrão
+    // só é montado quando o mundo não traz regras.
     world
         .regras
         .values()
         .next()
-        .map(|r| r.financas.clone())
-        .unwrap_or_default()
+        .map_or_else(Default::default, |r| {
+            std::borrow::Cow::Borrowed(&r.financas)
+        })
 }
 
 /// A divisão do clube nas regras de carreira (`1..=5`); a do clube

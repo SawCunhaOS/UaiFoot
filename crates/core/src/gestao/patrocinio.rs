@@ -260,13 +260,17 @@ pub enum AcaoPatrocinio {
     },
 }
 
-pub fn regras(world: &World) -> RegrasPatrocinio {
+/// As regras de patrocínio do mundo (as do `RuleSet` de menor `id`).
+pub fn regras(world: &World) -> std::borrow::Cow<'_, RegrasPatrocinio> {
+    // Emprestado do mundo (chamado em laços por clube e por atleta); o padrão
+    // só é montado quando o mundo não traz regras.
     world
         .regras
         .values()
         .next()
-        .map(|r| r.clubes.patrocinio.clone())
-        .unwrap_or_default()
+        .map_or_else(Default::default, |r| {
+            std::borrow::Cow::Borrowed(&r.clubes.patrocinio)
+        })
 }
 
 pub fn do_clube(world: &World, clube: ClubId) -> Patrocinios {

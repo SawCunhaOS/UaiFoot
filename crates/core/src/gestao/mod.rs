@@ -659,7 +659,7 @@ pub(crate) fn aplicar(world: &mut World, comando: ComandoGestao) -> Result<(), C
             fila.push((hoje, clube, valor));
         }
         ComandoGestao::ContratarEmprestimo { clube, valor } => {
-            let r = financas::regras(world);
+            let r = financas::regras(world).into_owned();
             financas::de(world, clube)?.contratar(&r, valor)?;
         }
         ComandoGestao::Amortizar { clube, valor } => {

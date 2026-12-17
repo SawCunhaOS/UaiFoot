@@ -108,7 +108,7 @@ fn a_work_costs_cash_closes_seats_and_then_adds_them() -> Result<(), CoreError> 
         ClubId(0),
         super::financas::FinancasClube::novo(Money(2_000_000_000)),
     );
-    let r = regras(&w);
+    let r = regras(&w).into_owned();
     let tipo = TipoObra::AmpliacaoArquibancada;
     let custo = custo_obra(&r, &estadio(&w, ClubId(0)), tipo);
     iniciar_obra(&mut w, ClubId(0), tipo)?;
