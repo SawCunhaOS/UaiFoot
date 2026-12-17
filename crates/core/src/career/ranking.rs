@@ -7,9 +7,10 @@
 //!   `vitoria_pontos / 3`, vezes a forca do adversario, o tipo do jogo e o
 //!   nivel da competicao ([`peso_competicao`]);
 //! - titulos: `titulo_pontos` vezes o nivel da competicao ganha;
-//! - acessos e superacoes da meta;
-//! e cada temporada pesa `decaimento_bps` da seguinte. Desempatam os titulos
-//! e os resultados das duas ultimas temporadas. [`detalhar`] mostra a conta.
+//! - acessos e superacoes da meta.
+//!
+//! Cada temporada pesa `decaimento_bps` da seguinte. Desempatam os titulos e
+//! os resultados das duas ultimas temporadas. [`detalhar`] mostra a conta.
 
 use std::collections::BTreeMap;
 

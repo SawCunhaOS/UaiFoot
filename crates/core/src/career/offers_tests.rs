@@ -1591,7 +1591,7 @@ fn proposta_elite() -> Proposta {
 }
 
 #[test]
-fn contraproposta_sem_exclusividade_aceita_com_desconto() {
+fn contraproposta_sem_exclusividade_aceita_com_desconto() -> TestResult {
     let r = OfertasRules::default();
     let p = proposta_elite();
     assert!(p.termos.exclusividade);
@@ -1602,14 +1602,15 @@ fn contraproposta_sem_exclusividade_aceita_com_desconto() {
         sem_exclusividade: true,
     };
     let Contraoferta::Contra(t) = contraproposta(&r, &p, &pedido, 8_000) else {
-        panic!("retirada");
+        return Err(CoreError::InvalidRange);
     };
     assert!(!t.exclusividade);
     assert_eq!(t.salario, Money(90_000_000), "10% de desconto");
+    Ok(())
 }
 
 #[test]
-fn contraproposta_sem_exclusividade_recusada_mantem_a_clausula() {
+fn contraproposta_sem_exclusividade_recusada_mantem_a_clausula() -> TestResult {
     let r = OfertasRules::default();
     let p = proposta_elite();
     let pedido = Negociacao {
@@ -1619,7 +1620,7 @@ fn contraproposta_sem_exclusividade_recusada_mantem_a_clausula() {
         sem_exclusividade: true,
     };
     let Contraoferta::Contra(t) = contraproposta(&r, &p, &pedido, 7_999) else {
-        panic!("retirada");
+        return Err(CoreError::InvalidRange);
     };
     assert!(t.exclusividade);
     assert_eq!(t.salario, Money(100_000_000));
@@ -1630,6 +1631,7 @@ fn contraproposta_sem_exclusividade_recusada_mantem_a_clausula() {
             minima: 8_000
         })
     );
+    Ok(())
 }
 
 fn pedir_liberacao(w: &mut World) -> Result<(), CoreError> {
