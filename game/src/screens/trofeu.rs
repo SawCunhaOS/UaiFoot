@@ -10,29 +10,6 @@ use super::{Modal, P, card_node, modal_shadow, sized_card, spaced};
 use crate::ui::{self, Fonts, Kind, button, txt};
 use crate::{Action, Game};
 
-/// O trofeu padrao: o icone de competicoes num circulo dourado, como a sala
-/// de trofeus (tela 45).
-// ponytail: depois da frente BF entrar, trocar por `ui::trophy` (a taca do
-// pack, lida sob demanda, com este mesmo padrao quando falta)
-fn taca(p: P, f: &Fonts, size: f32) {
-    let cor = ui::WARN();
-    p.spawn((
-        Node {
-            width: px(size),
-            height: px(size),
-            flex_shrink: 0.0,
-            border: UiRect::all(px(2)),
-            border_radius: BorderRadius::all(px(size / 2.0)),
-            justify_content: JustifyContent::Center,
-            align_items: AlignItems::Center,
-            ..default()
-        },
-        BackgroundColor(cor.with_alpha(0.16)),
-        BorderColor::all(cor.with_alpha(0.6)),
-    ))
-    .with_children(|c| ui::icon(c, f, "competicoes", cor, size * 0.5));
-}
-
 /// Um quadro da linha de baixo: rotulo, valor e a linha de detalhe.
 /// No celular os quadros vao de dois em dois.
 fn quadro(p: P, f: &Fonts, rotulo: &str, valor: String, detalhe: String, cor: Color) {
@@ -105,8 +82,12 @@ pub fn competition_end_overlay(p: P, g: &Game, f: &Fonts, v: &CompetitionEndView
                     let tamanho = if g.phone { 20.0 } else { 26.0 };
                     txt(p, &f.display, tamanho, ui::TEXT(), titulo);
                 });
-                if !g.phone {
-                    taca(p, f, 64.0);
+                // a taca do pack, com o padrao do tipo quando falta (tela 45)
+                if !g.phone
+                    && let Some(c) = &g.career
+                {
+                    let id = v.competition.0;
+                    ui::trophy(p, f, id, c.trophy_kind(id), 64.0);
                 }
             });
             p.spawn(Node {
