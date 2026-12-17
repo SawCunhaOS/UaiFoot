@@ -200,13 +200,13 @@ pub fn atividade_em(plano: &PlanoTreino, data: Date) -> Atividade {
     plano.semana[data.weekday() as usize]
 }
 
-/// Os clubes com partida na `data`.
-fn clubes_com_jogo(world: &World, data: Date) -> BTreeSet<ClubId> {
+/// Os pares `(clube, data)` com partida de `inicio` a `fim`.
+fn jogos_entre(world: &World, inicio: Date, fim: Date) -> BTreeSet<(ClubId, Date)> {
     world
         .partidas
         .iter()
-        .filter(|(_, f)| f.data == data)
-        .flat_map(|(_, f)| [f.mandante, f.visitante])
+        .filter(|(_, f)| (inicio..=fim).contains(&f.data))
+        .flat_map(|(_, f)| [(f.mandante, f.data), (f.visitante, f.data)])
         .collect()
 }
 
@@ -227,14 +227,15 @@ impl System for Treinos {
     }
 
     fn run(&self, world: &World) -> Vec<Command> {
-        let jogam = clubes_com_jogo(world, world.data);
-        let Ok(desde) = world.data.add_days(1) else {
+        let (Ok(desde), Ok(semana)) = (world.data.add_days(1), world.data.add_days(-6)) else {
             return Vec::new();
         };
+        let jogos = jogos_entre(world, semana, world.data);
+        // item L: o clube não visto treina só no seu dia da semana
         let clubes: Vec<ClubId> = world
             .clubes
             .iter()
-            .filter(|(id, c)| c.selecao.is_none() && !jogam.contains(id))
+            .filter(|&(id, c)| c.selecao.is_none() && crate::indices::roda_hoje(world, id))
             .map(|(id, _)| id)
             .collect();
         // um clube por vez em paralelo (AD-10), em ordem de ID: a saida
@@ -245,12 +246,42 @@ impl System for Treinos {
                 return out;
             };
             let plano = plano_do_clube(world, clube_id);
-            let mut base = efeito(atividade_em(&plano, world.data), plano.intensidade);
             // story 12.2: o CT soma pontos em cada grupo treinado
             let ct = super::estadio::estadio(world, clube_id).ct;
             let extra = u16::from(ct) * super::estadio::regras(world).ct_pontos;
-            for p in base.pontos.iter_mut().filter(|p| **p > 0) {
-                *p = p.saturating_add(extra);
+            // item L: o visto treina o dia; o não visto, de uma vez, os 7 dias
+            // até hoje, somando pontos e moral de cada dia sem jogo (o que
+            // daria treinando dia a dia). O risco de lesão também soma: a
+            // chance de 7 dias com `p` pequeno (no máximo 25 bps) é ~`7p`. A
+            // condição não soma: a recuperação diária (até 100) devolve o
+            // gasto de cada dia, então só o treino de hoje pesa nela.
+            let dias = if crate::indices::visto(world, clube_id) {
+                0
+            } else {
+                6
+            };
+            let mut base = EfeitoDia::default();
+            let mut treinados = 0u16;
+            for d in (0..=dias).filter_map(|k| world.data.add_days(-k).ok()) {
+                if jogos.contains(&(clube_id, d)) {
+                    continue;
+                }
+                let mut e = efeito(atividade_em(&plano, d), plano.intensidade);
+                for p in e.pontos.iter_mut().filter(|p| **p > 0) {
+                    *p = p.saturating_add(extra);
+                }
+                if d == world.data {
+                    base.condicao = e.condicao;
+                }
+                base.moral += e.moral;
+                for (b, p) in base.pontos.iter_mut().zip(e.pontos) {
+                    *b = b.saturating_add(p);
+                }
+                base.risco_bps += e.risco_bps;
+                treinados += 1;
+            }
+            if treinados == 0 {
+                return out;
             }
             for &id in clube.profissionais.iter().chain(&clube.juniores) {
                 let Ok(p) = world.jogadores.get(id) else {
@@ -261,7 +292,7 @@ impl System for Treinos {
                 }
                 let mut e = base;
                 if let Some(g) = plano.individuais.get(&id) {
-                    e.pontos[g.indice()] = e.pontos[g.indice()].saturating_add(1);
+                    e.pontos[g.indice()] = e.pontos[g.indice()].saturating_add(treinados);
                 }
                 treinar(world, self.seed, clube_id, id, p, e, desde, &mut out);
             }
@@ -516,7 +547,8 @@ mod tests {
 
     #[test]
     fn the_default_plan_is_balanced_and_trains_everyone_without_a_match() -> TestResult {
-        let w = sem_jogos()?;
+        let mut w = sem_jogos()?;
+        crate::indices::ver_todos(&mut w);
         let padrao = PlanoTreino::default();
         assert!(padrao.semana.contains(&Atividade::Tatico));
         assert!(padrao.semana.contains(&Atividade::Folga));
@@ -529,7 +561,9 @@ mod tests {
         assert_eq!(w.data.weekday(), crate::Weekday::Sabado);
         assert_eq!(treinaram, 88);
         // quem joga hoje não treina
-        assert!(Treinos { seed: 1 }.run(&world()?).is_empty());
+        let mut w = world()?;
+        crate::indices::ver_todos(&mut w);
+        assert!(Treinos { seed: 1 }.run(&w).is_empty());
         Ok(())
     }
 

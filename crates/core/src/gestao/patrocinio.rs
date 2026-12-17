@@ -761,10 +761,22 @@ pub(crate) fn diario(world: &World, seed: u64, out: &mut Vec<Command>) {
     // perf item K: cada clube só lê o mundo, e os sorteios usam a stream do
     // próprio clube (`SeedTree` com o `ClubId`): o resultado não depende da
     // ordem, e os comandos voltam na ordem de id dos clubes
-    let clubes: Vec<ClubId> = world.gestao.financas.keys().copied().collect();
+    // item L: fora do dia 1 (pagamento e ofertas do mês, para todos), o
+    // clube não visto só confere prazos e metas no seu dia da semana; o que
+    // ele confere não vence de um dia para o outro (prazo vencido e meta da
+    // temporada passada continuam lá), então sai só alguns dias depois
+    let mensal = world.data.day() == 1;
+    let clubes: Vec<ClubId> = world
+        .gestao
+        .financas
+        .keys()
+        .copied()
+        .filter(|&c| mensal || crate::indices::roda_hoje(world, c))
+        .collect();
     let por_clube = par_map_sorted(&clubes, |&clube| {
         let mut out = Vec::new();
         let p = do_clube(world, clube);
+        let roda = !mensal || crate::indices::roda_hoje(world, clube);
         // o mesmo que `prioridade_do_clube`, sem varrer tecnicos e contratos por clube
         let prioridade = if usuario == Some(clube) {
             crate::EventPriority::Feed
@@ -772,7 +784,7 @@ pub(crate) fn diario(world: &World, seed: u64, out: &mut Vec<Command>) {
             crate::EventPriority::Silencioso
         };
         // prazo vencido sem resposta: a diretoria aceita a melhor da cota
-        for cota in Cota::ALL {
+        for cota in Cota::ALL.into_iter().filter(|_| roda) {
             let vencidas = p.ofertas_da_cota(cota).filter(|o| o.prazo < world.data);
             if let Some(o) = melhor(vencidas)
                 && !respondidas.contains(&(clube, cota))
@@ -781,7 +793,11 @@ pub(crate) fn diario(world: &World, seed: u64, out: &mut Vec<Command>) {
             }
         }
         // a meta da temporada que terminou
-        for c in p.contratos.iter().filter(|c| c.temporada < world.season) {
+        for c in p
+            .contratos
+            .iter()
+            .filter(|c| roda && c.temporada < world.season)
+        {
             let bonus = bonus_da_temporada(world, clube, c);
             let cota = c.termos.cota;
             out.push(cmd(clube, AcaoPatrocinio::Meta { cota, bonus }));
@@ -792,7 +808,7 @@ pub(crate) fn diario(world: &World, seed: u64, out: &mut Vec<Command>) {
                 });
             }
         }
-        if world.data.day() != 1 {
+        if !mensal {
             return out;
         }
         // os níveis só servem às cotas vagas (a maioria dos clubes não tem)

@@ -212,6 +212,8 @@ fn the_board_signs_the_best_offer_when_the_deadline_passes() -> Result<(), CoreE
         })
     )));
     w.data = w.data.add_days(1)?;
+    // as ofertas são do clube do usuário, que é visto: roda todo dia
+    crate::indices::ver_todos(&mut w);
     let out = dia(&w);
     aplicar_tudo(&mut w, out)?;
     let p = do_clube(&w, ClubId(0));
