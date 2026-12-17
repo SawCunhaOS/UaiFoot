@@ -11,7 +11,7 @@
 //! varredura de antes. O custo é uma passada linear pelo mundo por etapa, em
 //! vez de uma varredura por clube.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 
 use crate::{ClubId, CoachId, Competition, CompetitionId, Controle, EmployerKind, NationId, World};
 
@@ -20,9 +20,12 @@ use crate::{ClubId, CoachId, Competition, CompetitionId, Controle, EmployerKind,
 pub struct IndicesDoMundo {
     tecnico_do_usuario: Option<CoachId>,
     clube_do_usuario: Option<ClubId>,
-    /// `id` de origem do clube (como em `CompetitionDef::participantes`) ->
-    /// competições vigentes na temporada que o listam, em ordem de id.
-    vigentes: BTreeMap<String, Vec<CompetitionId>>,
+    /// As competições vigentes na temporada e, de cada uma, o índice de um
+    /// participante (`id` de origem, como em `CompetitionDef::participantes`),
+    /// em ordem de `(participante, competição)` e sem par repetido. Fase 4,
+    /// item 6: guardar o índice, e não a `String`, evita clonar cada
+    /// participante a cada etapa; a busca compara pelo texto no próprio mundo.
+    vigentes: Vec<(CompetitionId, u32)>,
     /// Item L: os clubes do mundo "visto" (ver [`roda_hoje`]).
     vistos: BTreeSet<ClubId>,
 }
@@ -32,19 +35,21 @@ impl IndicesDoMundo {
     pub fn de(world: &World) -> Self {
         let tecnico_do_usuario = tecnico_por_varredura(world);
         let clube_do_usuario = tecnico_do_usuario.and_then(|t| clube_por_varredura(world, t));
-        let mut vigentes: BTreeMap<String, Vec<CompetitionId>> = BTreeMap::new();
-        for (id, c) in world.competicoes.iter() {
-            if !vigente(world, c) {
-                continue;
-            }
-            for p in &c.def.participantes {
-                let lista = vigentes.entry(p.clone()).or_default();
-                // participante repetido na mesma competição conta uma vez só
-                if lista.last() != Some(&id) {
-                    lista.push(id);
-                }
-            }
-        }
+        let mut pares: Vec<(&str, CompetitionId, u32)> = world
+            .competicoes
+            .iter()
+            .filter(|(_, c)| vigente(world, c))
+            .flat_map(|(id, c)| {
+                (0..)
+                    .zip(&c.def.participantes)
+                    .map(move |(i, p)| (p.as_str(), id, i))
+            })
+            .collect();
+        // o mesmo participante, nas competições em ordem de id; repetido na
+        // mesma competição conta uma vez só
+        pares.sort_unstable();
+        pares.dedup_by_key(|&mut (p, id, _)| (p, id));
+        let vigentes = pares.into_iter().map(|(_, id, i)| (id, i)).collect();
         let vistos = vistos_por_varredura(world, tecnico_do_usuario);
         Self {
             tecnico_do_usuario,
@@ -129,9 +134,22 @@ pub(crate) fn para_cada_vigente(
 ) {
     match world.indices.get() {
         Some(i) => {
-            for &id in i.vigentes.get(origem).map_or(&[][..], Vec::as_slice) {
-                if let Ok(c) = world.competicoes.get(id) {
-                    f(id, c);
+            // o participante de um par, lido no mundo (vazio se sumiu)
+            let nome = |&(id, p): &(CompetitionId, u32)| {
+                world.competicoes.get(id).ok().and_then(|c| {
+                    let p = usize::try_from(p).ok()?;
+                    c.def.participantes.get(p).map(String::as_str)
+                })
+            };
+            let inicio = i
+                .vigentes
+                .partition_point(|par| nome(par).is_some_and(|n| n < origem));
+            for par in &i.vigentes[inicio..] {
+                if nome(par) != Some(origem) {
+                    break;
+                }
+                if let Ok(c) = world.competicoes.get(par.0) {
+                    f(par.0, c);
                 }
             }
         }
@@ -336,6 +354,34 @@ mod tests {
         montar(&mut w);
         let vistos: Vec<u32> = (0..8).filter(|&c| visto(&w, ClubId(c))).collect();
         assert_eq!(vistos, [5, 6]);
+        Ok(())
+    }
+
+    /// Fase 4, item 6: o índice e a varredura dão as mesmas competições, na
+    /// mesma ordem, para cada origem (com participante repetido e uma
+    /// competição encerrada no meio).
+    #[test]
+    fn the_index_lists_the_same_competitions_as_the_scan() -> TestResult {
+        let mut w = world()?;
+        w.season = 2027;
+        crate::career::offers::tests::com_competicoes(&mut w)?;
+        w.competicoes
+            .get_mut(CompetitionId(1))?
+            .def
+            .participantes
+            .push("a".to_owned());
+        let lista = |w: &World, o: &str| {
+            let mut v = Vec::new();
+            para_cada_vigente(w, o, |id, _| v.push(id));
+            v
+        };
+        for o in ["a", "b", "c", "d", "e", "", "zz"] {
+            let varredura = lista(&w, o);
+            montar(&mut w);
+            assert_eq!(lista(&w, o), varredura, "origem {o:?}");
+            apagar(&mut w);
+        }
+        assert_eq!(lista(&w, "a"), [CompetitionId(0), CompetitionId(1)]);
         Ok(())
     }
 }

@@ -1114,4 +1114,4 @@ pub fn data_fim(inicio: Date, termos: &Termos) -> Result<Date, CoreError> {
 
 #[cfg(test)]
 #[path = "offers_tests.rs"]
-mod tests;
+pub(crate) mod tests;
