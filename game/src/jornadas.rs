@@ -2455,7 +2455,7 @@ fn gol_contra_conta_para_o_adversario_na_narracao_e_no_placar() {
         favor.club.name
     );
     assert!(
-        texts(&ui.g).iter().any(|t| *t == narrado),
+        texts(&ui.g).contains(&narrado),
         "a narração não diz para quem o gol conta: {narrado}"
     );
 }
