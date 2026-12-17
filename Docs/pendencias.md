@@ -1276,11 +1276,11 @@ Feita em 16/12/2026 (frente A), adiantada por decisão do usuário: o CI ainda r
 
 Uso pessoal e local: nada daqui entra no repositório nem no GitHub Pages.
 
-1. **Importar a base** de `~/Downloads/Brasfoot/AP` com `data-builder brasfoot`, gerando os packs fora do repositório (por exemplo, em `~/Downloads/Brasfoot/uaipacks/`): um só com o Brasil e outro com todos os países. Conferir o resumo da importação (arquivos ignorados, avisos, competições em formato simplificado).
-2. **Validar jogando:** criar um jogo novo com cada pack e simular pelo menos 2 temporadas (`uaifoot new` e `uaifoot sim`). Conferir estaduais, Séries, copas, continentais, o calendário a cada 2 dias nas ligas grandes e a força por país e divisão.
-3. **Montar o patch** com `data-builder patch` sobre o pack importado (transferências e ajustes da temporada), verificando o hash da base, a aplicação em cadeia e o `report.json`.
-4. **Atualizador da comunidade:** `Brasfoot-Mega-Patch-2026.6.40-linux-x64` só depois de ler o que ele faz (binário de terceiros que busca dados no 365Scores). Os dados dele são só para uso local.
-5. Registrar em `Docs/importador-brasfoot-testes.md` o resultado e o que precisou ser ajustado no importador.
+1. ~~**Importar a base**~~ (feito em 17/12/2026): os packs `brasfoot-bra`, `brasfoot-full`, `brasfoot-full-assets` e `reais-bra-rv` estão em `~/Downloads/Brasfoot/uaipacks/`.
+2. ~~**Validar jogando**~~ (feito em 17/12/2026): 2 temporadas no `uaifoot sim` sem erro.
+3. ~~**Montar o patch**~~ (frente S7, 17/12/2026): `data-builder patch` sobre o `brasfoot-bra`, um a um e em cadeia (a cadeia dá os mesmos bytes), com o hash da base conferido e o `report.json` completo. Ajustes: `completar_cotas` no `patch.ron` (uma saída de goleiro recusava o patch inteiro), a transferência de juniores e a lista de quem sai com `elencos_completos`. Detalhes em `Docs/importador-brasfoot-testes.md`.
+4. **Atualizador da comunidade:** `Brasfoot-Mega-Patch-2026.6.40-linux-x64` analisado sem executar (frente S7). É um atualizador em Go que baixa o pacote da release do GitHub `yzPeedro/brassfoot-patch` e pode trocar código do jogo (`java.jar`). A análise e a recomendação (rodar numa cópia, com `--bundle` e sem rede) estão em `Docs/importador-brasfoot-testes.md`. **A decisão de rodar é do usuário.**
+5. ~~Registrar em `Docs/importador-brasfoot-testes.md`~~ (frente S7): o resultado e os ajustes do importador.
 6. **Fórmulas do Brasfoot no formato real (frente BF, 16/12/2026).** A tabela fica em `Docs/brasfoot-formulas.md`. Feito:
    - as fórmulas 0 a 10 do `.ces`, lidas do jogo, com o Paulista real;
    - turnos, grupos e classificados das ligas nacionais pelas regras do Brasfoot;
@@ -1291,9 +1291,11 @@ Uso pessoal e local: nada daqui entra no repositório nem no GitHub Pages.
 
    - (frente FC, 17/12/2026) o pareamento contra todos os outros grupos (`Pairing::OtherGroups`) no core, com o Paulista (12 jogos) e o Mineiro real (3 grupos); as ligas nacionais com `jogosDentroGrupo = false` também o usam;
    - (frente FC) o acesso pelo playoff (`vagasSobemPeloMataMata`, 13 ligas), com as fases eliminatórias que já existiam.
-
-   Falta:
    - ~~a Copa do Brasil e as copas nacionais no pack importado~~ (feito: copa e supercopa por país, regionais, continentais e seleções);
-   - os grupos do Paulista e do Mineiro como no Brasfoot (hoje são sorteados);
-   - no playoff de acesso com grupos, a ordem dos clubes (hoje os primeiros de cada grupo, depois os segundos);
-   - o desenho no protótipo da taça na ficha da competição e no fim de temporada (hoje é o círculo da tela 45).
+   - ~~os grupos do Paulista e do Mineiro como no Brasfoot~~ (frente S7): por potes, sem sorteio (`GroupConstraint::potes`), e o Paulista com os grupos padrão do Brasfoot quando os 16 clubes estão em SP;
+   - ~~no playoff de acesso com grupos, a ordem dos clubes~~ (frente S7): a tabela geral (`GroupsDef::classificacao_geral`), em `esp-div-3`, `esp-div-4` e `ing-div-4`;
+   - ~~o desenho da taça na ficha da competição e no fim de temporada~~ (frente S7): desenhos 17c e 29c (`Docs/prototipo-telas/s7-taca-17.figcraft` e `s7-taca-29.figcraft`) e a tela, com a taça em 64 px na ficha e em 96 px na manchete do título.
+
+   Falta (fora do escopo da S7):
+   - com acesso e rebaixamento, os grupos padrão do Paulista só valem no primeiro ano; depois, saem por potes pela campanha (o Brasfoot remonta as divisões pela força todo ano);
+   - as ligas nacionais com grupos seguem sorteadas (o Brasfoot também usa potes nelas, pela ordem do `.cfg`).

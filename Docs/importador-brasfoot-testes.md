@@ -92,7 +92,7 @@ A tradução fica em `crates/data-builder/src/competitions.rs`. A semântica exa
 | `classificaPeloGeral` | Nota: a classificação é por grupo |
 | `rebaixadosDireto`, `nRebaixados`, `rebaixadoPeloGrupo` | Zonas de rebaixamento e acesso e a `renovacao` entre divisões (quem cai, quem fica, quem sobe); se as contas não fecham, sem troca, com nota |
 | `playoffRebaixamento`, `duasVoltasplayoffReb` | Nota: não suportado |
-| `vagasSobemPeloMataMata`, `duasVoltasMataMataSobe` | Nota: não suportado |
+| `vagasSobemPeloMataMata`, `duasVoltasMataMataSobe` | Playoff de acesso (frente FC); com grupos, pela tabela geral (frente S7) |
 | `doisTurnos` | Nota: campeão por turno não existe; a tabela é única |
 | `valido`, `versaoArquivo` | Metadados do editor do Brasfoot: ignorados |
 
@@ -173,9 +173,36 @@ O `jogadores.csv` é a fonte completa dos elencos: uma linha apagada é um atlet
 | I9: 224 países e 8.396 clubes | Confirmado na base da comunidade desta máquina. A base original tem só `BRA.cfg` e `ESP.cfg` | execução real acima |
 | I10: escudos e camisas de reserva | Validado: sem PNG, gera escudo e camisa padrão | `importa_valida_e_aplica_patch` |
 | 17.2: novo `pack_id`, base intacta, saída determinística | Validado no patch feito à mão do teste | idem |
-| 17.2: `data-builder patch`, hash da base, cadeia e `report.json` | Validado | `patch_pelo_data_builder` |
+| 17.2: `data-builder patch`, hash da base, cadeia e `report.json` | Validado, também na base real (frente S7) | `patch_pelo_data_builder`, `patch_completa_cotas_e_transfere_junior` |
 | 17.2: `export-csv`, `import-csv` e `uaifoot pack unpack` | Validado, com o preenchimento opcional de cotas (`--completar-cotas`) | `csv_ida_e_volta`; `unpack_and_build_round_trip` (`crates/cli/tests/pack_cli.rs`): unpack e `pack build` dão os mesmos bytes |
 | 17.2: aplicar patch pelo editor de packs | **Falta**. Só existe o caminho pelo `data-builder` | — |
+
+## Patch na base real (frente S7, 17/12/2026)
+
+Base: `brasfoot-bra` importado de `~/Downloads/Brasfoot/AP` (890 clubes, 29.382 atletas, 302 competições). Os packs de teste ficam fora do repositório, na pasta de rascunho da sessão; os de `~/Downloads/Brasfoot/uaipacks/` não foram trocados.
+
+| Teste | Resultado |
+|---|---|
+| `p1`: 6 transferências (uma de juniores, uma de atleta inexistente, uma para clube inexistente), fonte parcial do Palmeiras (técnico, um atleta atualizado e um novo), remoção de 2 caminhos (um inexistente), nome e data novos | 4 transferências, 3 excluídos com o motivo, 3 padrões, 8 origens no `report.json`; o pack passa no `pack validate` e joga 2 temporadas no `uaifoot sim` |
+| `p2` sobre a saída do `p1`: `elencos_completos` do Vasco (sai um atleta, chega um do Botafogo-SP) e uma transferência | o atleta que chega sai do clube de origem; o que não veio na fonte sai do pack e aparece em `padroes` |
+| `--patch p1 --patch p2` contra `p1` e depois `p2` | os mesmos bytes (SHA-256 igual) |
+| `p2` sobre a base original | recusado: "base recusada" com os dois `pack_id` e SHA-256 |
+| 300 transferências de uma vez | cerca de 5 s em release, com 255 atletas gerados para as cotas |
+
+Ajustes no `data-builder patch`, com teste em `patch_completa_cotas_e_transfere_junior`:
+- **cotas:** a saída de um dos 3 goleiros do Flamengo recusava o patch inteiro ("GOL: 2 de 3"). Agora a mensagem sugere `completar_cotas: true`, e com ele o elenco ganha atletas gerados, contados em `jogadores_gerados`;
+- **juniores:** a transferência só procurava no profissional; o junior era excluído como "não está em outro clube";
+- **fonte completa:** quem saía do pack por não estar em `elencos_completos` não aparecia no relatório.
+
+Limites que ficam:
+- os atletas sem `tid` único e os gerados (95% dos ids do `brasfoot-bra`) têm id da sequência da importação (`j<n>`). Um patch vale só para a base do hash dele; reimportar outra base (ou outra lista de países) muda os ids;
+- a data nova precisa vir antes do início da primeira competição (o validador recusa `2026-02-01` porque a Supercopa começa em 25/01).
+
+## Estaduais e playoff (frente S7)
+
+- **Grupos:** o Brasfoot não sorteia; os grupos saem por potes, pela força (`f.s.j`), e o Paulista usa os grupos padrão (`best.aq.sO`). Na base real, os 16 clubes estão em SP, e o `estadual-sp` sai com os grupos A (Corinthians, Santo André, Inter de Limeira, Botafogo-SP), B (São Paulo, Ferroviária, Ponte Preta, São Bento), C (Bragantino, Palmeiras, Ituano, Novorizontino) e D (Mirassol, Santos, Guarani, São Caetano). O Mineiro sai por potes. Veja `Docs/brasfoot-formulas.md`.
+- **Playoff de acesso com grupos:** a tabela geral, em `esp-div-3`, `esp-div-4` e `ing-div-4` (nota no resumo da importação).
+- **Packs e simulação:** `brasfoot-bra` e `brasfoot-full` regenerados passam no `pack validate`; o `brasfoot-bra` e o `brasfoot-bra` com o `p1` jogam 2 temporadas no `uaifoot sim` sem erro (cerca de 17 s em release).
 
 ## Brasfoot Mega Patch (análise estática, 17/12/2026)
 
