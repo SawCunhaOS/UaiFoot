@@ -1674,7 +1674,21 @@ impl Career {
         } else {
             None
         };
-        uaifoot_engine::views::premios_view(w, quem, None)
+        // os do tecnico vem filtrados por ele; sem `quem`, so os gerais (item
+        // 20 da 4.3: nunca a lista de todas as competicoes de uma vez)
+        let escopo = if quem.is_some() {
+            uaifoot_engine::views::EscopoPremios::Todos
+        } else {
+            uaifoot_engine::views::EscopoPremios::Gerais
+        };
+        uaifoot_engine::views::premios_view(
+            w,
+            &uaifoot_engine::views::FiltroPremios {
+                quem,
+                temporada: None,
+                escopo,
+            },
+        )
     }
 
     /// O historico de carreira por decadas e os recordes (Story 14.4).

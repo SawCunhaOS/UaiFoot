@@ -346,8 +346,11 @@ pub fn coach_trophy_room_view(
         clubs,
         awards: crate::views::career::premios_view(
             world,
-            Some(uaifoot_core::Premiado::Tecnico(coach)),
-            None,
+            &crate::views::career::FiltroPremios {
+                quem: Some(uaifoot_core::Premiado::Tecnico(coach)),
+                temporada: None,
+                escopo: crate::views::career::EscopoPremios::Todos,
+            },
         ),
     })
 }

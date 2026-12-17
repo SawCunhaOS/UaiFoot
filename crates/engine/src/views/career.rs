@@ -158,11 +158,15 @@ pub struct PremioView {
     /// `1..=12` no tecnico do mes; `0` nos anuais.
     pub mes: u8,
     /// `tecnicoDoMes`, `tecnicoDoAno`, `tecnicoRevelacao`, `melhorClube`,
-    /// `melhorPais`, `melhorDaPosicao`, `bolaDeOuro` ou `artilheiro`.
+    /// `melhorPais`, `melhorDaPosicao`, `bolaDeOuro`, `artilheiro`,
+    /// `craqueDoCampeonato` ou `selecaoDoAno`.
     pub tipo: &'static str,
-    /// A posicao do `melhorDaPosicao`.
+    /// A posicao do `melhorDaPosicao` e a da vaga na `selecaoDoAno`.
     pub posicao: Option<uaifoot_core::rules::Position>,
-    /// A competicao do `artilheiro`.
+    /// Item 17 da 4.3: a vaga (`0..11`) na formacao da `selecaoDoAno`.
+    pub vaga: Option<u8>,
+    /// A competicao do `artilheiro`, do `craqueDoCampeonato` e da
+    /// `selecaoDoAno` de um campeonato.
     pub competicao: Option<String>,
     pub vencedor: String,
     pub vinculo: Option<String>,
@@ -171,40 +175,157 @@ pub struct PremioView {
     pub do_usuario: bool,
 }
 
-/// Os premios, do mais recente; `quem` filtra por entidade (vencedor ou
-/// vinculo) e `temporada` por ano.
-pub fn premios_view(
+/// Item 20 da 4.3 (17/12/2026): de que premios a tela precisa. A tela de
+/// premios escolhe o pais e depois a competicao e so entao pede os dela;
+/// nunca monta a lista de todas de uma vez.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum EscopoPremios {
+    /// Todos: so para listas ja curtas pelo `quem` (a galeria de um tecnico).
+    Todos,
+    /// Os que nao sao de uma competicao: tecnicos, clubes, Bola de Ouro,
+    /// melhores por posicao e a selecao do ano geral.
+    Gerais,
+    /// Os das competicoes nacionais do pais (artilheiro, craque e selecao).
+    Pais(uaifoot_core::NationId),
+    /// Os de uma competicao.
+    Competicao(uaifoot_core::CompetitionId),
+}
+
+/// Item 20: o filtro de [`premios_view`].
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct FiltroPremios {
+    /// Por entidade, vencedor ou vinculo.
+    pub quem: Option<uaifoot_core::Premiado>,
+    pub temporada: Option<u16>,
+    pub escopo: EscopoPremios,
+}
+
+/// Item 20: o pais de uma competicao nacional, pelo primeiro inscrito do pack;
+/// `None` nas continentais e nas de selecoes.
+pub fn pais_da_competicao(
     world: &World,
-    quem: Option<uaifoot_core::Premiado>,
-    temporada: Option<u16>,
-) -> Vec<PremioView> {
+    comp: uaifoot_core::CompetitionId,
+) -> Option<uaifoot_core::NationId> {
+    let def = &world.competicoes.get(comp).ok()?.def;
+    if def.continental() {
+        return None;
+    }
+    let primeiro = def.participantes.first()?;
+    world
+        .clubes
+        .iter()
+        .find(|(_, c)| c.origem.as_ref().is_some_and(|s| s.as_str() == primeiro))
+        .filter(|(_, c)| c.selecao.is_none())
+        .map(|(_, c)| c.pais)
+}
+
+/// Item 20: as competicoes do `pais` com premio na `temporada`, em ordem de id,
+/// para o seletor da tela (o nome vem junto).
+pub fn competicoes_premiadas_view(
+    world: &World,
+    temporada: u16,
+    pais: uaifoot_core::NationId,
+) -> Vec<(uaifoot_core::CompetitionId, String)> {
+    let comps: BTreeSet<uaifoot_core::CompetitionId> = world
+        .premiacoes
+        .do_ano(temporada)
+        .filter_map(|p| p.tipo.competicao())
+        .collect();
+    comps
+        .into_iter()
+        .filter(|&c| pais_da_competicao(world, c) == Some(pais))
+        .map(|c| {
+            let nome = world
+                .competicoes
+                .get(c)
+                .map_or_else(|_| format!("#{}", c.0), |k| k.def.nome.clone());
+            (c, nome)
+        })
+        .collect()
+}
+
+/// Os premios, do mais recente, pelo [`FiltroPremios`].
+pub fn premios_view(world: &World, filtro: &FiltroPremios) -> Vec<PremioView> {
     use uaifoot_core::{Premiado, TipoPremio};
     let usuario = world.tecnico_do_usuario().map(Premiado::Tecnico);
+    // o pais de cada competicao, calculado uma vez por competicao
+    let mut paises: BTreeMap<uaifoot_core::CompetitionId, Option<uaifoot_core::NationId>> =
+        BTreeMap::new();
+    let mut no_escopo = |t: TipoPremio| match (filtro.escopo, t.competicao()) {
+        (EscopoPremios::Todos, _) => true,
+        (EscopoPremios::Gerais, c) => c.is_none(),
+        (EscopoPremios::Competicao(alvo), c) => c == Some(alvo),
+        (EscopoPremios::Pais(_), None) => false,
+        (EscopoPremios::Pais(n), Some(c)) => {
+            *paises
+                .entry(c)
+                .or_insert_with(|| pais_da_competicao(world, c))
+                == Some(n)
+        }
+    };
     world
         .premiacoes
         .historico
         .iter()
         .rev()
-        .filter(|p| quem.is_none_or(|q| p.vencedor == q || p.vinculo == Some(q)))
-        .filter(|p| temporada.is_none_or(|t| p.temporada == t))
-        .map(|p| PremioView {
-            temporada: p.temporada,
-            mes: p.mes,
-            tipo: chave_premio(p.tipo),
-            posicao: match p.tipo {
-                TipoPremio::MelhorDaPosicao(pos) => Some(pos),
+        .filter(|p| filtro.temporada.is_none_or(|t| p.temporada == t))
+        .filter(|p| {
+            filtro
+                .quem
+                .is_none_or(|q| p.vencedor == q || p.vinculo == Some(q))
+        })
+        .filter(|p| no_escopo(p.tipo))
+        .map(|p| {
+            let vaga = match p.tipo {
+                TipoPremio::SelecaoDoAno { vaga, .. } => Some(vaga),
                 _ => None,
-            },
-            competicao: match p.tipo {
-                TipoPremio::Artilheiro(c) => {
-                    world.competicoes.get(c).ok().map(|x| x.def.nome.clone())
-                }
-                _ => None,
-            },
-            vencedor: nome_premiado(world, p.vencedor),
-            vinculo: p.vinculo.map(|v| nome_premiado(world, v)),
-            metrica: p.metrica,
-            do_usuario: Some(p.vencedor) == usuario,
+            };
+            PremioView {
+                temporada: p.temporada,
+                mes: p.mes,
+                tipo: chave_premio(p.tipo),
+                posicao: match p.tipo {
+                    TipoPremio::MelhorDaPosicao(pos) => Some(pos),
+                    TipoPremio::SelecaoDoAno { vaga, .. } => uaifoot_core::FORMACAO_SELECAO
+                        .get(usize::from(vaga))
+                        .copied(),
+                    _ => None,
+                },
+                vaga,
+                competicao: p
+                    .tipo
+                    .competicao()
+                    .and_then(|c| world.competicoes.get(c).ok().map(|x| x.def.nome.clone())),
+                vencedor: nome_premiado(world, p.vencedor),
+                vinculo: p.vinculo.map(|v| nome_premiado(world, v)),
+                metrica: p.metrica,
+                do_usuario: Some(p.vencedor) == usuario,
+            }
+        })
+        .collect()
+}
+
+/// Item 15 da 4.3: os titulos de um jogador, do mais recente: `(temporada,
+/// competicao, clube)`.
+pub fn titulos_do_jogador_view(
+    world: &World,
+    jogador: uaifoot_core::PlayerId,
+) -> Vec<(u16, String, String)> {
+    world
+        .premiacoes
+        .titulos_do_jogador(jogador)
+        .iter()
+        .rev()
+        .map(|t| {
+            let comp = world
+                .competicoes
+                .get(t.competicao)
+                .map_or_else(|_| format!("#{}", t.competicao.0), |k| k.def.nome.clone());
+            (
+                t.temporada,
+                comp,
+                nome_premiado(world, uaifoot_core::Premiado::Clube(t.clube)),
+            )
         })
         .collect()
 }
@@ -260,7 +381,14 @@ pub fn historico_carreira_view(world: &World) -> HistoricoCarreiraView {
     let Some(coach) = world.tecnico_do_usuario() else {
         return HistoricoCarreiraView::default();
     };
-    let premios = premios_view(world, Some(uaifoot_core::Premiado::Tecnico(coach)), None);
+    let premios = premios_view(
+        world,
+        &FiltroPremios {
+            quem: Some(uaifoot_core::Premiado::Tecnico(coach)),
+            temporada: None,
+            escopo: EscopoPremios::Todos,
+        },
+    );
     let temporadas: Vec<TemporadaCarreiraView> = world
         .historico_carreira
         .iter()
@@ -1350,6 +1478,60 @@ mod tests {
 
     use super::*;
     use crate::tests::sample_game;
+
+    /// Item 20 da 4.3: o pais filtra so as competicoes dele; os gerais ficam
+    /// de fora do filtro por competicao, e vice-versa.
+    #[test]
+    fn premios_por_pais_e_competicao_nao_trazem_os_outros() -> Result<(), Box<dyn std::error::Error>>
+    {
+        use uaifoot_core::{Premiado, Premio, TipoPremio};
+        let mut w = sample_game()?.sim_state().world.clone();
+        // a nacional `a` e `b`, sem pais (o pack de teste so tem um)
+        let (a, pais_a) = w
+            .competicoes
+            .iter()
+            .find_map(|(c, _)| pais_da_competicao(&w, c).map(|n| (c, n)))
+            .ok_or("sem competicao nacional")?;
+        let b = uaifoot_core::CompetitionId(u32::MAX);
+        let outro_pais = uaifoot_core::NationId(pais_a.0 + 1);
+        let premio = |tipo| Premio {
+            temporada: w.season,
+            mes: 0,
+            tipo,
+            vencedor: Premiado::Clube(ClubId(0)),
+            vinculo: None,
+            metrica: 1,
+        };
+        let historico = vec![
+            premio(TipoPremio::MelhorClube),
+            premio(TipoPremio::CraqueDoCampeonato(a)),
+            premio(TipoPremio::Artilheiro(b)),
+        ];
+        w.premiacoes.historico = historico;
+        let tipos = |escopo| {
+            premios_view(
+                &w,
+                &FiltroPremios {
+                    quem: None,
+                    temporada: Some(w.season),
+                    escopo,
+                },
+            )
+            .into_iter()
+            .map(|p| p.tipo)
+            .collect::<Vec<_>>()
+        };
+        assert_eq!(tipos(EscopoPremios::Gerais), vec!["melhorClube"]);
+        assert_eq!(
+            tipos(EscopoPremios::Pais(pais_a)),
+            vec!["craqueDoCampeonato"]
+        );
+        assert_eq!(tipos(EscopoPremios::Competicao(b)), vec!["artilheiro"]);
+        assert_eq!(tipos(EscopoPremios::Todos).len(), 3);
+        let seletor = competicoes_premiadas_view(&w, w.season, pais_a);
+        assert_eq!(seletor.iter().map(|(c, _)| *c).collect::<Vec<_>>(), vec![a]);
+        Ok(())
+    }
 
     fn contrato(id: u32, coach: CoachId, clube: u32, inicio: Date, fim: Date) -> Contract {
         Contract {
