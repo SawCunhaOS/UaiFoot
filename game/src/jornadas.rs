@@ -1589,9 +1589,8 @@ fn aceitar_oferta_de_patrocinio_que_nao_e_a_melhor() {
 // ---------------------------------------------------------------- item 22
 
 /// Monta `g` numa janela de `w` x `h` com o layout de verdade do Bevy (sem
-/// placa de video: `backends: None`) e devolve os nos que saem da janela sem
-/// estar numa area que rola, como "Tela: no de L x A em (x, y)".
-fn fora_da_janela(g: &mut Game, w: u32, h: u32) -> Vec<String> {
+/// placa de video: `backends: None`) e entrega o mundo montado a `ver`.
+fn com_layout<T>(g: &mut Game, w: u32, h: u32, ver: impl FnOnce(&mut World) -> T) -> T {
     use bevy::render::{RenderPlugin, settings::WgpuSettings};
     use bevy::window::{ExitCondition, WindowResolution};
     // uma varredura por vez: o `App` do Bevy de cada uma pesa, e o arranjo
@@ -1664,7 +1663,20 @@ fn fora_da_janela(g: &mut Game, w: u32, h: u32) -> Vec<String> {
     for _ in 0..3 {
         app.update();
     }
-    let world = app.world_mut();
+    let out = ver(app.world_mut());
+    // devolve o arranjo global para os outros testes que montam telas
+    crate::screens::ARRANJO_TESTE.set(antes);
+    out
+}
+
+/// Os nos de `g` que saem da janela de `w` x `h` sem estar numa area que
+/// rola, como "Tela: no de L x A em (x, y)" ([`com_layout`]).
+fn fora_da_janela(g: &mut Game, w: u32, h: u32) -> Vec<String> {
+    let tela = g.screen;
+    com_layout(g, w, h, |world| nos_fora(world, tela, w, h))
+}
+
+fn nos_fora(world: &mut World, tela: Screen, w: u32, h: u32) -> Vec<String> {
     let mut areas = world.query_filtered::<(), With<screens::Scrollable>>();
     let mut faixas = world.query_filtered::<(), With<screens::ScrollX>>();
     let mut q = world.query::<(
@@ -1699,22 +1711,97 @@ fn fora_da_janela(g: &mut Game, w: u32, h: u32) -> Vec<String> {
         }
         let fora_x = !rola_x && (min.x < -1.0 || max.x > fw + 1.0);
         let fora_y = min.y < -1.0 || max.y > fh + 1.0;
-        if fora_x || (fora_y && !rola) {
+        // 14D: texto espremido a uma letra por linha (a coluna encolheu a
+        // zero, como o valor do cartão "Sobre"): bem mais alto que largo
+        let espremido = text.is_some_and(|t| t.0.chars().count() > 3 && s.y > 3.0 * s.x);
+        // 14D: texto colado na borda da janela, sem margem (o título no celular)
+        let rente = text.is_some() && !rola_x && (min.x < 4.0 || max.x > fw - 4.0);
+        if fora_x || (fora_y && !rola) || espremido || rente {
             let quem = text.map_or(String::from("no"), |t| format!("{:?}", t.0));
             out.push(format!(
-                "{:?} {w}x{h}: {quem} de {:.0}x{:.0} em ({:.0}, {:.0})",
-                g.screen, s.x, s.y, min.x, min.y
+                "{tela:?} {w}x{h}: {quem} de {:.0}x{:.0} em ({:.0}, {:.0})",
+                s.x, s.y, min.x, min.y
             ));
         }
     }
-    // devolve o arranjo global para os outros testes que montam telas
-    crate::screens::ARRANJO_TESTE.set(antes);
     out
 }
 
+/// O centro vertical de cada texto montado, pelo conteudo.
+fn centros_dos_textos(world: &mut World) -> Vec<(String, f32)> {
+    let mut q = world.query::<(&Text, &bevy::ui::UiGlobalTransform, &InheritedVisibility)>();
+    q.iter(world)
+        .filter(|(_, _, v)| v.get())
+        .map(|(t, tr, _)| (t.0.clone(), tr.translation.y))
+        .collect()
+}
+
+/// 14D: no titulo a 360x640 o "1.0" fica na linha do "UaiFoot", nao por
+/// cima do subtitulo.
+#[test]
+fn titulo_no_celular_tem_o_nome_numa_linha() {
+    let mut g = Game::new();
+    g.go(Screen::Title);
+    let textos = com_layout(&mut g, 360, 640, centros_dos_textos);
+    let y = |s: &str| textos.iter().find(|(t, _)| t == s).map(|x| x.1);
+    let (Some(nome), Some(versao)) = (y("UaiFoot"), y("1.0")) else {
+        panic!("sem o nome: {textos:?}");
+    };
+    assert!(
+        (nome - versao).abs() < 4.0,
+        "UaiFoot em {nome}, 1.0 em {versao}"
+    );
+}
+
+/// 14D: no pre-jogo a 360x640 a posicao e o nome do titular ficam na mesma
+/// linha; a linha quebrava e um nome comprido descia, deixando o "LE" sozinho.
+#[test]
+fn pre_jogo_no_celular_mantem_posicao_e_nome_na_linha() {
+    let mut ui = Ui::new();
+    ui.new_career(1, "Pre Celular");
+    let id = ui.wait_offers()[0];
+    ui.sign(id);
+    assert!(ui.ate_o_jogo(), "sem pre-jogo");
+    let titulares: Vec<(String, String)> = ui
+        .career()
+        .pre_match()
+        .shown()
+        .flatten()
+        .map(|m| {
+            [&m.home, &m.away]
+                .iter()
+                .flat_map(|s| &s.lineup)
+                .map(|p| {
+                    (
+                        crate::i18n::td(&p.player.pos).to_owned(),
+                        p.player.name.clone(),
+                    )
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    assert!(!titulares.is_empty());
+    let textos = com_layout(&mut ui.g, 360, 640, centros_dos_textos);
+    let mut vistos = 0;
+    for (pos, nome) in titulares {
+        let Some(y) = textos.iter().find(|(t, _)| *t == nome).map(|x| x.1) else {
+            continue;
+        };
+        vistos += 1;
+        assert!(
+            textos
+                .iter()
+                .any(|(t, yy)| *t == pos && (yy - y).abs() < 8.0),
+            "{pos} longe de {nome} (y {y})"
+        );
+    }
+    assert!(vistos >= 11, "so {vistos} titulares montados: {textos:?}");
+}
+
 /// Item 22 (16/12/2026): cada tela principal cabe em 1440x900, 1366x768,
-/// 1000x620 e 360x640. Nada sai da janela, a nao ser na vertical dentro de
-/// uma area que rola (com a barra visivel).
+/// 1000x620 e 360x640 (e 2560x1080 desde a 14D). Nada sai da janela, a nao
+/// ser na vertical dentro de uma area que rola (com a barra visivel),
+/// nenhum texto fica espremido a uma letra por linha nem colado na borda.
 #[test]
 fn telas_cabem_nos_tamanhos_padrao() {
     let mut ui = Ui::new();
@@ -1722,6 +1809,7 @@ fn telas_cabem_nos_tamanhos_padrao() {
     let id = ui.wait_offers()[0];
     ui.sign(id);
     let telas = [
+        Screen::Title,
         Screen::Hub,
         Screen::Inbox,
         Screen::Calendar,
@@ -1742,7 +1830,13 @@ fn telas_cabem_nos_tamanhos_padrao() {
     let mut fora = Vec::new();
     for s in telas {
         ui.g.go(s);
-        for (w, h) in [(1440, 900), (1366, 768), (1000, 620), (360, 640)] {
+        for (w, h) in [
+            (1440, 900),
+            (1366, 768),
+            (1000, 620),
+            (360, 640),
+            (2560, 1080),
+        ] {
             fora.extend(fora_da_janela(&mut ui.g, w, h).into_iter().take(3));
         }
     }

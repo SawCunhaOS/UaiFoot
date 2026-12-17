@@ -326,13 +326,19 @@ fn tarefas_do_dia_a_dia_pelos_botoes() {
 }
 
 /// FR-50 (o que faltava): a aba Propostas, o ao vivo, o pós-jogo e o fim de
-/// temporada cabem em 1440x900, 1366x768, 1000x620 e 360x640 (nada sai da
+/// temporada cabem em 1440x900, 1366x768, 1000x620, 360x640 e 2560x1080 (nada sai da
 /// janela fora de uma área que rola).
 #[test]
 fn fr50_propostas_ao_vivo_pos_jogo_e_fim_de_temporada_cabem() {
     let mut ui = Ui::com_mercado(32, "FR50");
     ui.proposta_recebida();
-    let tamanhos = [(1440, 900), (1366, 768), (1000, 620), (360, 640)];
+    let tamanhos = [
+        (1440, 900),
+        (1366, 768),
+        (1000, 620),
+        (360, 640),
+        (2560, 1080),
+    ];
     let mut fora = Vec::new();
     let mut varre = |ui: &mut Ui| {
         for (w, h) in tamanhos {

@@ -252,6 +252,22 @@ pub fn contrast(a: Color, b: Color) -> f32 {
     (la.max(lb) + 0.05) / (la.min(lb) + 0.05)
 }
 
+/// Contraste minimo de texto grande (24 px ou mais) contra o fundo (WCAG 2.x,
+/// 1.4.3): o titulo do alerta de gol na cor do clube.
+pub const MIN_LARGE_TEXT_CONTRAST: f32 = 3.0;
+
+/// A cor do clube (`cores`: primaria e secundaria em `#rrggbb`) legivel como
+/// texto grande sobre `fundo`: a primaria, senao a secundaria, senao o
+/// [`TEXT`]. Um clube de azul-marinho deixava o "GOL do ..." quase invisivel
+/// no cartao escuro (14D).
+pub fn club_ink(cores: &(String, String), fundo: Color) -> Color {
+    [&cores.0, &cores.1]
+        .into_iter()
+        .map(|c| hex(c))
+        .find(|&c| contrast(c, fundo) >= MIN_LARGE_TEXT_CONTRAST)
+        .unwrap_or_else(TEXT)
+}
+
 /// O [`PITCH`] em `#rrggbb`, para a regra de cores do motor.
 pub const PITCH_HEX: &str = "#2a6338";
 
@@ -1505,6 +1521,17 @@ mod tests {
             hex(PITCH_HEX).to_srgba().to_hex(),
             PITCH.to_srgba().to_hex()
         );
+    }
+
+    #[test]
+    fn club_ink_skips_a_color_lost_on_the_card() {
+        let fundo = SURFACE();
+        let navy = ("#0b1f3a".to_owned(), "#ffffff".to_owned());
+        assert_eq!(club_ink(&navy, fundo), hex("#ffffff"));
+        let escuro = ("#0b1f3a".to_owned(), "#111111".to_owned());
+        assert_eq!(club_ink(&escuro, fundo), TEXT());
+        let vivo = ("#ffcc00".to_owned(), "#0b1f3a".to_owned());
+        assert_eq!(club_ink(&vivo, fundo), hex("#ffcc00"));
     }
 
     #[test]

@@ -80,6 +80,13 @@ impl Look {
         self.shirt < 40.0
     }
 
+    /// Letras do nome que cabem na etiqueta ([`Self::tag_width`], negrito de
+    /// 11 px a ~6 px por letra). ponytail: conta letras, nao mede o texto; um
+    /// nome so de "M" e "W" ainda pode perder a ponta.
+    const fn name_chars(self) -> usize {
+        if self.compact() { 7 } else { 12 }
+    }
+
     /// Largura maxima da etiqueta do nome e da linha de condicao e forca.
     const fn tag_width(self) -> f32 {
         if self.compact() { 46.0 } else { TOKEN_W - 12.0 }
@@ -455,9 +462,16 @@ fn vaga(p: P, f: &Fonts, at: (f32, f32), look: Look, pos: &str, act: Action) {
 }
 
 /// O nome na camisa: o primeiro nome do pack (o "apelido" curto), nunca so
-/// o numero.
-pub fn short_name(name: &str) -> String {
-    name.split_whitespace().next().unwrap_or(name).to_owned()
+/// o numero. Acima de `max` letras termina em "…": a etiqueta corta o que
+/// passa da largura, e cortado ao centro "Velgorda" virava "/elgorda" (14D).
+pub fn short_name(name: &str, max: usize) -> String {
+    let first = name.split_whitespace().next().unwrap_or(name);
+    if first.chars().count() <= max {
+        return first.to_owned();
+    }
+    let mut out: String = first.chars().take(max.saturating_sub(1)).collect();
+    out.push('…');
+    out
 }
 
 /// A linha sob o nome: a condicao (`"92%"`, na cor da classe) e a forca na
@@ -611,7 +625,13 @@ fn token(
                     BackgroundColor(bg),
                 ))
                 .with_children(|p| {
-                    txt(p, &f.bold, 11.0, color, short_name(&pl.name));
+                    txt(
+                        p,
+                        &f.bold,
+                        11.0,
+                        color,
+                        short_name(&pl.name, look.name_chars()),
+                    );
                 });
             });
         }
@@ -837,6 +857,14 @@ mod tests {
         assert_eq!(condition_tone(66), ui::WARN());
         assert_eq!(condition_tone(65), ui::DANGER());
         assert_eq!(condition_tone(0), ui::DANGER());
+    }
+
+    /// 14D: nome comprido termina em "…" em vez de perder as duas pontas.
+    #[test]
+    fn nome_comprido_na_camisa_termina_em_reticencias() {
+        assert_eq!(short_name("Velgorda Nane", 7), "Velgor…");
+        assert_eq!(short_name("Dranvel Sara", 7), "Dranvel");
+        assert_eq!(short_name("Ãéíõúçàb", 7), "Ãéíõúç…");
     }
 
     /// Pedido de 16/12/2026: em todo campo de Tatica (Tatica, gaveta ao vivo,
