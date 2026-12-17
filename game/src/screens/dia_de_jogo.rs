@@ -351,7 +351,7 @@ pub fn demissao(p: P, g: &Game, f: &Fonts) {
                 ..row(10)
             })
             .with_children(|p| {
-                let caixa = |p: P, rotulo: &str, valor: String, cor: Color| {
+                let caixa = |p: P, rotulo: &str, valor: String, cor: Color, sub: Option<String>| {
                     p.spawn((
                         Node {
                             flex_direction: FlexDirection::Column,
@@ -368,13 +368,25 @@ pub fn demissao(p: P, g: &Game, f: &Fonts) {
                     .with_children(|p| {
                         txt(p, &f.bold, 12.0, ui::MUTED(), rotulo.to_uppercase());
                         txt(p, &f.bold, 22.0, cor, valor);
+                        if let Some(s) = sub {
+                            txt(p, &f.regular, 13.0, ui::MUTED(), s);
+                        }
                     });
                 };
+                // tela 30: os jogos do contrato, com V/E/D
+                caixa(
+                    p,
+                    tr!("Jogos"),
+                    v.games.to_string(),
+                    ui::TEXT(),
+                    Some(trf!("{}V {}E {}D", v.wins, v.draws, v.losses)),
+                );
                 caixa(
                     p,
                     tr!("Multa recebida"),
                     ui::money(v.severance_cents.0),
                     ui::TEXT(),
+                    None,
                 );
                 let rep = |r: u8| ui::decimal(u16::from(r) / 2, 1, 1);
                 let seta = format!("{} › {}", rep(v.reputation_before), rep(v.reputation_after));
@@ -383,7 +395,7 @@ pub fn demissao(p: P, g: &Game, f: &Fonts) {
                 } else {
                     ui::TEXT()
                 };
-                caixa(p, tr!("Reputação"), seta, cor);
+                caixa(p, tr!("Reputação"), seta, cor, None);
             });
             p.spawn(spaced(10)).with_children(|p| {
                 let k = Action::Go(crate::Screen::Career);

@@ -1071,6 +1071,16 @@ pub struct DismissalView {
     pub reason_key: String,
     /// Semente deterministica para variacao coloquial em `textRng.ts`.
     pub seed: u32,
+    /// Os jogos do tecnico no contrato demitido (tela 30: "24 · 8V 4E 12D"),
+    /// so com as partidas que a virada ainda nao podou.
+    #[serde(default)]
+    pub games: u16,
+    #[serde(default)]
+    pub wins: u16,
+    #[serde(default)]
+    pub draws: u16,
+    #[serde(default)]
+    pub losses: u16,
 }
 
 fn board_comment_key(code: BoardCommentCode) -> String {
@@ -1365,6 +1375,10 @@ pub fn dismissal_view(state: Option<&SimState>) -> DismissalView {
         reputation_delta: 0,
         reason_key: String::new(),
         seed: 0,
+        games: 0,
+        wins: 0,
+        draws: 0,
+        losses: 0,
     };
     let Some(sim) = state else {
         return empty;
@@ -1455,6 +1469,13 @@ pub fn dismissal_view(state: Option<&SimState>) -> DismissalView {
     // Reporta a reputacao real do `World` sem fabricar penalidade inexistente no core.
     let reputation = ((u32::from(coach.reputacao) + 50) / 100).min(100) as u8;
 
+    // os jogos do contrato demitido (sem o inicio dele, o do ano da demissao)
+    let desde =
+        dismissed_contract_start.unwrap_or_else(|| Date::new(date.year(), 1, 1).unwrap_or(date));
+    let campanha = uaifoot_core::career::campanhas(world, |d| desde <= d && d <= date)
+        .remove(&coach_id)
+        .unwrap_or_default();
+
     DismissalView {
         active: true,
         club_id: Some(clube.0),
@@ -1466,6 +1487,10 @@ pub fn dismissal_view(state: Option<&SimState>) -> DismissalView {
         reputation_delta: 0,
         reason_key,
         seed: seq.wrapping_mul(31).wrapping_add(clube.0),
+        games: campanha.jogos,
+        wins: campanha.vitorias,
+        draws: campanha.empates,
+        losses: campanha.derrotas,
     }
 }
 
@@ -2425,6 +2450,38 @@ mod career_views {
         let v_ult = dismissal_view(Some(&st));
         assert!(v_ult.active);
         assert_eq!(v_ult.reason_key, "ultimatoFalhou");
+
+        // Tela 30: os jogos do contrato demitido, com V/E/D pelo lado do clube.
+        let mut st_jogos = st.clone();
+        let jogos: Vec<_> = st_jogos
+            .world
+            .partidas
+            .iter()
+            .filter(|(_, f)| f.mandante == clube || f.visitante == clube)
+            .map(|(id, _)| id)
+            .take(3)
+            .collect();
+        assert_eq!(jogos.len(), 3, "o clube precisa de três jogos no sample");
+        // vitória, empate e derrota, e um quarto jogo fora do contrato
+        for (i, id) in jogos.iter().enumerate() {
+            let f = st_jogos.world.partidas.get_mut(*id)?;
+            f.data = Date::new(2026, 7, 1 + i as u8)?;
+            let (pro, contra) = [(2, 0), (1, 1), (0, 3)][i];
+            let (m, v) = if f.mandante == clube {
+                (pro, contra)
+            } else {
+                (contra, pro)
+            };
+            f.resultado = Some(uaifoot_core::MatchResult {
+                gols_mandante: m,
+                gols_visitante: v,
+                acrescimos: [0; 2],
+                penaltis: None,
+                vencedor_desempate: None,
+            });
+        }
+        let v = dismissal_view(Some(&st_jogos));
+        assert_eq!((v.games, v.wins, v.draws, v.losses), (3, 1, 1, 1));
 
         // Contrato posterior (mesmo ja encerrado) suprime a demissao antiga.
         let mut st_newer = st.clone();
