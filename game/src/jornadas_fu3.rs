@@ -1,7 +1,7 @@
 //! Jornadas da frente FU3 (desvios da UA e o resto da frente única de UI),
 //! pelos botões da tela como as do PRD.
 
-use super::{Ui, ate_o_ao_vivo, render};
+use super::{Ui, ate_o_ao_vivo, live_now, render};
 use crate::ao_vivo::Edit;
 use crate::career::Shown;
 use crate::{Action, Screen};
@@ -264,4 +264,60 @@ fn tatica_do_seletor_de_arquivos_e_aplicada() {
         .expect("painel")
         .formation_id;
     assert_eq!(depois, antes);
+}
+
+/// FU3: as tarefas de todo dia numa carreira só, pelos botões: responder a
+/// Caixa, contratar, renovar, escalar, avançar até o jogo, trocar no ao vivo
+/// e ver a tabela.
+#[test]
+fn tarefas_do_dia_a_dia_pelos_botoes() {
+    use uaifoot_core::mercado::PedidoMercado as Pm;
+    let mut ui = Ui::com_mercado(31, "DiaADia");
+    // Caixa: a proposta recebida respondida pelo padrão
+    let (item, vendido) = ui.proposta_recebida();
+    click!(ui, Action::Go(Screen::Inbox));
+    click!(ui, Action::InboxPick(Some(crate::screens::InboxSel::Item(x))) if *x == item);
+    click!(ui, Action::Respond(i, 0) if *i == item);
+    assert!(
+        ui.career().blocking().is_empty(),
+        "a Caixa ainda pede resposta"
+    );
+    // contratar: Propor na Contratações, pelo modal
+    click!(ui, Action::Go(Screen::Contratacoes));
+    click!(ui, Action::Um(crate::um::Acao::PropostaAbrir(_)));
+    click!(ui, Action::Um(crate::um::Acao::PropostaEnviar));
+    // renovar no Elenco (outro atleta: o da proposta está em negociação)
+    click!(ui, Action::Go(Screen::Squad));
+    click!(ui, Action::Mercado(Pm::Renovar { jogador, .. }) if jogador.0 != vendido);
+    // escalar pelo auxiliar na Tática
+    click!(ui, Action::Go(Screen::Tactics));
+    click!(ui, Action::AutoLineup);
+    // avançar até o jogo e trocar com a bola rolando
+    click!(ui, Action::Go(Screen::Hub));
+    assert!(ui.ate_o_jogo(), "a temporada fechou antes do jogo");
+    click!(ui, Action::StartMatch);
+    ui.until(60, "bola rolando", |g| {
+        g.career
+            .as_ref()
+            .and_then(|c| c.live().shown().flatten())
+            .and_then(|m| m.user_team)
+            .is_some_and(|t| t.can_queue)
+    });
+    click!(ui, Action::OpenSubs);
+    click!(ui, Action::PickOut(_));
+    click!(ui, Action::Ao(crate::ao_vivo::Edit::Enqueue(..)));
+    assert_eq!(live_now(&ui).user_team.map_or(0, |t| t.queue.len()), 1);
+    // pula para o fim, sai do pós-jogo e abre a tabela pelo menu
+    click!(ui, Action::SkipMatch);
+    ui.until(200, "pós-jogo", |g| g.screen == Screen::PostMatch);
+    click!(ui, Action::AfterMatch);
+    click!(ui, Action::Go(Screen::Table));
+    let me = ui.career().my_club().expect("sem clube");
+    assert!(
+        ui.career()
+            .my_tables()
+            .iter()
+            .any(|(_, t, ..)| t.iter().any(|r| r.clube == me && r.jogos >= 1)),
+        "a tabela sem o jogo do usuário"
+    );
 }
