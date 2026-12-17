@@ -374,7 +374,7 @@ pub fn act(g: &mut Game, a: Acao) {
             let pedido = crate::screens::pedido_da_proposta(&c.session.sim_state().world, &r);
             g.handle(crate::Action::Mercado(pedido));
             // a recusa deixa o modal aberto para ajustar
-            if g.toast.as_ref().is_some_and(|t| t.1.is_finite()) {
+            if g.sucesso_na_tela() {
                 g.um.proposta = None;
             }
         }

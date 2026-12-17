@@ -644,6 +644,9 @@ pub(super) fn decode_png(bytes: &[u8]) -> Option<Image> {
 #[allow(clippy::too_many_arguments)]
 pub(super) fn animate(
     time: Res<Time>,
+    real: Res<Time<Real>>,
+    mut mexeu: MessageReader<bevy::window::CursorMoved>,
+    mut armado: Local<bool>,
     mut game: ResMut<Game>,
     mut ball: Query<&mut Node, (With<Ball>, Without<GoalFlash>)>,
     mut flash: Query<(&mut Node, &mut BackgroundColor), (With<GoalFlash>, Without<Ball>)>,
@@ -741,12 +744,18 @@ pub(super) fn animate(
         };
         bg.0 = bg.0.with_alpha(a * 0.85);
     }
-    // o toast nao some enquanto o mouse estiver em cima (prancha 40)
-    let held = toast.iter().any(|(_, h)| h.get());
+    // o toast nao some enquanto o mouse estiver em cima (prancha 40), mas so
+    // depois de o mouse se mexer: o ponteiro parado onde o toast nasce (o
+    // botao que o disparou fica ali embaixo) prendia o aviso para sempre
+    let moveu = mexeu.read().count() > 0;
+    *armado = g.toast.is_some() && (*armado || moveu);
+    let held = *armado && toast.iter().any(|(_, h)| h.get());
     if let Some((_, left)) = &mut g.toast
         && !held
     {
-        *left -= dt;
+        // o relogio real: o virtual corta o quadro longo (o avanco de dias
+        // trava quadros) em 0,25 s e o aviso durava mais que os 2 s
+        *left -= real.delta_secs();
         if *left <= 0.0 {
             g.toast = None;
             g.toast_action = None;
@@ -913,7 +922,7 @@ pub(super) fn quadros(
         || game.auto
         || game.ocupado()
         || game.editor.bf_job.is_some()
-        || game.toast.as_ref().is_some_and(|t| t.1.is_finite());
+        || game.toast.is_some();
     if andando {
         redraw.write(bevy::window::RequestRedraw);
     }

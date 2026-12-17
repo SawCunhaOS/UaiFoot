@@ -727,13 +727,14 @@ pub struct Advancing {
 }
 
 const ADV_DAYS: usize = 30;
-/// Quanto o toast de sucesso fica na tela: 2 s (pedido de 16/12; a prancha
-/// 40 dizia 5 s). Fica enquanto o mouse estiver em cima.
+/// Quanto todo aviso de sucesso fica na tela: 2 s (pedido de 16/12, e de
+/// 17/12 para os avisos que antes ficavam 6 s; a prancha 40 dizia 5 s). Fica
+/// enquanto o mouse, movido para cima dele, estiver ali.
 pub const TOAST_SECS: f32 = 2.0;
-/// O aviso que o jogador precisa ler para agir (a pasta do arquivo
-/// exportado, onde por os arquivos para importar): 6 s. O erro nao tem prazo:
-/// fica ate a proxima acao ou o clique nele ([`Game::fail`]).
-const TOAST_INFO_SECS: f32 = 6.0;
+/// Quanto o erro fica na tela (decisao da frente 14A, 17/12/2026): 4 s, o
+/// dobro do sucesso, para dar tempo de ler o motivo e achar o "Tentar de
+/// novo". Sai antes na proxima acao ou no clique nele ([`Game::fail`]).
+pub const TOAST_ERRO_SECS: f32 = 4.0;
 /// Linhas por página nas tabelas de clubes (tela 78 do modo livre e Clubes).
 pub const ESCOLHA_PAGINA: usize = 50;
 
@@ -755,7 +756,10 @@ pub struct Game {
     /// Avanco automatico de dias ligado.
     pub auto: bool,
     pub live: LiveState,
+    /// O aviso do canto e os segundos que faltam para ele sair.
     pub toast: Option<(String, f32)>,
+    /// O aviso na tela e um erro (icone "!", sai na proxima acao).
+    pub toast_erro: bool,
     /// A acao do toast (D4): "Desfazer" depois de um sucesso que tem volta,
     /// "Tentar de novo" depois de um erro de disco, "Recarregar" na versao
     /// nova do site. Some com o toast.
@@ -1124,6 +1128,16 @@ mod cliques {
 
     /// Titulo redesenhado a cada quadro, como no avanco e no ao vivo.
     fn app() -> App {
+        let mut app = app_parado();
+        app.add_systems(
+            Update,
+            (|mut g: ResMut<Game>| g.dirty = true).before(rebuild),
+        );
+        app
+    }
+
+    /// Titulo redesenhado so quando algo muda (o caso comum fora do avanco).
+    fn app_parado() -> App {
         let mut app = App::new();
         app.add_plugins((MinimalPlugins, PickingPlugin, InteractionPlugin))
             .insert_resource(Game::new())
@@ -1133,10 +1147,7 @@ mod cliques {
             .init_resource::<Mira>()
             .init_resource::<Cliques>()
             .add_systems(PreUpdate, mira.in_set(PickingSystems::Backend))
-            .add_systems(
-                Update,
-                ((|mut g: ResMut<Game>| g.dirty = true), rebuild).chain(),
-            )
+            .add_systems(Update, rebuild)
             .add_observer(espia);
         app.world_mut().spawn(PointerId::Mouse);
         app.update();
@@ -1172,21 +1183,70 @@ mod cliques {
         }
         assert_eq!(app.world().resource::<Cliques>().0, esperado);
     }
+    /// Frente 14A, item 4: o aviso some em 2 s mesmo com o ponteiro parado
+    /// em cima dele (onde estava o botao que o disparou); so o mouse que se
+    /// mexe ate ele o segura. O relogio e o real, com quadros de 0,1 s.
+    #[test]
+    fn toast_some_em_2_s_com_o_ponteiro_parado_em_cima() {
+        use bevy::time::TimeUpdateStrategy;
+        use std::time::Duration;
+        let mut app = app_parado();
+        app.insert_resource(TimeUpdateStrategy::ManualDuration(Duration::from_millis(
+            100,
+        )))
+        .add_message::<bevy::window::CursorMoved>()
+        .add_systems(Update, animate.after(rebuild));
+        app.world_mut().resource_mut::<Mira>().0 = Some(chave(&Action::CloseToast));
+        app.world_mut().resource_mut::<Game>().ok("Carreira salva.");
+        // 2 s e um pouco: o primeiro quadro tem delta zero
+        for _ in 0..22 {
+            app.update();
+        }
+        assert!(
+            app.world().resource::<Game>().toast.is_none(),
+            "o aviso ficou preso sob o ponteiro parado"
+        );
+        // o mesmo aviso, com o mouse movido ate ele: fica enquanto estiver ali
+        app.world_mut().resource_mut::<Game>().ok("Carreira salva.");
+        app.update();
+        app.world_mut().write_message(bevy::window::CursorMoved {
+            window: Entity::PLACEHOLDER,
+            position: Vec2::ZERO,
+            delta: None,
+        });
+        for _ in 0..40 {
+            app.update();
+        }
+        assert!(app.world().resource::<Game>().toast.is_some());
+        // o erro tambem tem prazo (curto), sem o mouse em cima
+        app.world_mut().resource_mut::<Mira>().0 = None;
+        app.world_mut()
+            .resource_mut::<Game>()
+            .fail("Sem espaço no disco.".into());
+        for _ in 0..42 {
+            app.update();
+        }
+        assert!(
+            app.world().resource::<Game>().toast.is_none(),
+            "o erro não saiu"
+        );
+    }
 }
 
 #[cfg(test)]
 mod avisos {
     use super::*;
 
-    /// Pedido de 16/12: o toast de sucesso dura 2 s; o erro fica ate a
-    /// proxima acao.
+    /// Pedido de 16/12: o toast de sucesso dura 2 s; o erro tem prazo curto
+    /// e sai antes na proxima acao.
     #[test]
     fn sucesso_dura_2_s_e_erro_fica_ate_a_proxima_acao() {
         let mut g = Game::new();
         g.ok("feito");
         assert_eq!(g.toast.as_ref().map(|t| t.1), Some(2.0));
         g.fail("deu errado".into());
-        assert!(g.toast.as_ref().is_some_and(|t| t.1.is_infinite()));
+        assert!(g.erro_na_tela());
+        assert_eq!(g.toast.as_ref().map(|t| t.1), Some(TOAST_ERRO_SECS));
         g.handle(Action::Help);
         assert!(g.toast.is_none(), "o erro sai na proxima acao");
     }

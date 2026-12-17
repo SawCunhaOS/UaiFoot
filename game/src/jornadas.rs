@@ -115,8 +115,8 @@ impl Ui {
         while self.g.abrindo.is_some() {
             self.g.abrir_passo();
         }
-        if let Some((msg, t)) = &self.g.toast {
-            assert!(t.is_finite(), "{what} falhou: {msg}");
+        if let Some((msg, _)) = &self.g.toast {
+            assert!(!self.g.toast_erro, "{what} falhou: {msg}");
         }
     }
 
@@ -222,8 +222,8 @@ impl Ui {
             std::thread::sleep(Duration::from_millis(10));
             self.g.wiz_poll();
         }
-        if let Some((msg, t)) = &self.g.toast {
-            assert!(t.is_finite(), "a tarefa do assistente falhou: {msg}");
+        if let Some((msg, _)) = &self.g.toast {
+            assert!(!self.g.toast_erro, "a tarefa do assistente falhou: {msg}");
         }
     }
 
@@ -1329,10 +1329,10 @@ fn importacao_real_pelos_botoes() {
         ui.g.bf_poll();
     }
     let toast = ui.g.toast.clone().expect("sem aviso");
-    assert!(toast.1.is_finite(), "importação falhou: {}", toast.0);
+    assert!(!ui.g.toast_erro, "importação falhou: {}", toast.0);
     let i = ui.g.editor.packs.len() - 1;
     click!(ui, Action::Ed(Ed::Open(x)) if *x == i);
-    assert!(ui.g.toast.as_ref().is_some_and(|t| t.1.is_finite()));
+    assert!(ui.g.sucesso_na_tela());
     click!(ui, Action::Go(Screen::Title));
     click!(ui, Action::NewGame);
     ui.wait_job();
@@ -2336,7 +2336,7 @@ fn dia_na_thread_da_o_mesmo_estado_e_bloqueia_o_resto() {
     assert!(fio.g.trabalho.is_some());
     fio.wait_carreira();
     let toast = fio.g.toast.clone().expect("sem aviso do save");
-    assert!(toast.1.is_finite(), "o save falhou: {}", toast.0);
+    assert!(!fio.g.toast_erro, "o save falhou: {}", toast.0);
     // o avanco automatico, um dia por tarefa, ate a mesma parada
     let parada = sinc.advance();
     click!(fio, Action::ToggleAdvance);
