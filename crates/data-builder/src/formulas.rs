@@ -322,7 +322,21 @@ pub fn estadual(
     }
     // com grupos, a fase 0 lista os primeiros de cada grupo, depois os
     // segundos...: os ultimos da lista sao os piores de cada grupo
-    Divisao::tabela(fases, 0, n)
+    if fases.len() == 1 {
+        return Divisao::tabela(fases, 0, n);
+    }
+    // frente SC (decisao do usuario, 17/12/2026): a ordem final, que decide o
+    // acesso, poe a chave das finais a frente (o campeao primeiro) e depois o
+    // resto da fase 0; era so a fase 0, e o campeao das finais podia nao subir
+    let mut ordem = ordem_da_chave(&fases, 1);
+    if total < n {
+        ordem.push(Peca {
+            fase: 0,
+            de: total + 1,
+            ate: n,
+        });
+    }
+    Divisao { fases, ordem }
 }
 
 /// A ordem final de uma chave que vai da fase `primeira` a ultima de
