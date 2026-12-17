@@ -5,7 +5,7 @@
 //! escolhas do usuário em [`ConfigEstadio`] (etapa `ComandosDoUsuario`). Clube
 //! sem registro usa o derivado da capacidade do pack.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
 pub use uaifoot_rules::TipoObra;
@@ -565,26 +565,34 @@ pub fn fase_bps(world: &World, r: &RegrasEstadio, clube: ClubId, f: &Fixture) ->
 /// partidas (o [`fase_bps`] por jogo do dia varria tudo a cada jogo). Clube
 /// sem jogo fica de fora: a fase dele e a neutra, [`FASE_NEUTRA_BPS`].
 pub(crate) fn fases_antes(world: &World, r: &RegrasEstadio, data: Date) -> BTreeMap<ClubId, i64> {
+    jogos_antes(world, data)
+        .into_iter()
+        .map(|(c, v)| (c, fase_dos_jogos(r, v)))
+        .collect()
+}
+
+/// Os jogos `(data, em casa, resultado)` oficiais e com resultado de cada
+/// clube antes de `data`, numa passada pelas partidas, em ordem de `MatchId`
+/// (o desempate da ordenacao de [`fase_dos_jogos`]), como os de [`fase_bps`].
+fn jogos_antes(world: &World, data: Date) -> BTreeMap<ClubId, Vec<(Date, bool, MatchResult)>> {
     let mut jogos: BTreeMap<ClubId, Vec<(Date, bool, MatchResult)>> = BTreeMap::new();
     for (_, p) in world.partidas.iter() {
         let Some(res) = p.resultado else { continue };
         if p.data >= data || p.tipo == TipoPartida::Amistoso {
             continue;
         }
-        // na mesma ordem de `MatchId` de `fase_bps`: o desempate da ordenacao
         jogos
             .entry(p.mandante)
             .or_default()
             .push((p.data, true, res));
-        jogos
-            .entry(p.visitante)
-            .or_default()
-            .push((p.data, false, res));
+        if p.visitante != p.mandante {
+            jogos
+                .entry(p.visitante)
+                .or_default()
+                .push((p.data, false, res));
+        }
     }
     jogos
-        .into_iter()
-        .map(|(c, v)| (c, fase_dos_jogos(r, v)))
-        .collect()
 }
 
 /// A fase de quem nao jogou: sem desvio da media.
@@ -782,14 +790,19 @@ fn obras_da_ia(world: &World, seed: u64, out: &mut Vec<Command>) {
             }
         }
     }
-    for (&clube, fin) in &world.gestao.financas {
+    // os jogos de cada clube numa passada: o `publico` por clube varria todas
+    // as partidas para achar a fase
+    let jogos = jogos_antes(world, world.data);
+    // por clube e sem estado entre clubes (o clima e um stream por jogo)
+    let clubes: Vec<_> = world.gestao.financas.iter().collect();
+    let obras = crate::par_map_sorted(&clubes, |&(&clube, fin)| {
         let e = estadio(world, clube);
         if Some(clube) == usuario
             || fin.emprestimo.is_some()
             || !e.obras.is_empty()
             || e.capacidade() == 0
         {
-            continue;
+            return None;
         }
         let d = financas::divisao(world, clube);
         let mut candidatas = Vec::new();
@@ -799,23 +812,26 @@ fn obras_da_ia(world: &World, seed: u64, out: &mut Vec<Command>) {
             }
             candidatas.push(TipoObra::AmpliacaoArquibancada);
         } else if ultimo.get(&clube).is_some_and(|f| {
-            publico(world, seed, f).lotacao_bps() >= u32::from(r.ia_obra_lotacao_bps)
+            // a [`fase_bps`] do mandante antes de `f`
+            let antes = jogos.get(&f.mandante).map_or_else(Vec::new, |v| {
+                v.iter().filter(|j| j.0 < f.data).copied().collect()
+            });
+            publico_com_fase(world, seed, f, fase_dos_jogos(&r, antes)).lotacao_bps()
+                >= u32::from(r.ia_obra_lotacao_bps)
         }) {
             candidatas.push(TipoObra::AmpliacaoArquibancada);
         }
         let folha = financas::folha(world, &rf, clube);
         let reserva = folha.0.saturating_mul(i64::from(r.ia_obra_reserva_meses));
-        let obra = candidatas.into_iter().find(|&tipo| {
-            pode_obra(world, clube, tipo).is_ok()
-                && fin.caixa.0 - custo_obra(&r, &e, tipo).0 >= reserva
-        });
-        if let Some(tipo) = obra {
-            out.push(Command::Gestao(super::ComandoGestao::IniciarObra {
-                clube,
-                tipo,
-            }));
-        }
-    }
+        candidatas
+            .into_iter()
+            .find(|&tipo| {
+                pode_obra(world, clube, tipo).is_ok()
+                    && fin.caixa.0 - custo_obra(&r, &e, tipo).0 >= reserva
+            })
+            .map(|tipo| Command::Gestao(super::ComandoGestao::IniciarObra { clube, tipo }))
+    });
+    out.extend(obras.into_iter().flatten());
 }
 
 /// Story 12.3: o gramado do dia (desgaste dos jogos em casa, recuperação pela
@@ -827,8 +843,8 @@ fn gramado_e_shows(world: &World, seed: u64, out: &mut Vec<Command>) {
     let seq = i32::from(r.sequencia_dias);
     // uma passada: o jogo em casa de hoje, os mandos recentes e quem joga perto
     let mut em_casa: BTreeMap<ClubId, Fixture> = BTreeMap::new();
-    let mut recente: Vec<ClubId> = Vec::new();
-    let mut ocupados: Vec<ClubId> = Vec::new();
+    let mut recente: BTreeSet<ClubId> = BTreeSet::new();
+    let mut ocupados: BTreeSet<ClubId> = BTreeSet::new();
     for (_, f) in world.partidas.iter() {
         let dias = f.data.days_since(hoje);
         if dias.abs() <= folga {
@@ -837,10 +853,14 @@ fn gramado_e_shows(world: &World, seed: u64, out: &mut Vec<Command>) {
         if dias == 0 && f.resultado.is_some() {
             em_casa.insert(f.mandante, f.clone());
         } else if (-seq..0).contains(&dias) {
-            recente.push(f.mandante);
+            recente.insert(f.mandante);
         }
     }
-    for &clube in world.gestao.financas.keys() {
+    // por clube: o show sorteia num stream de (clube, dia), sem estado entre
+    // clubes; a saida segue a ordem de `ClubId`
+    let clubes: Vec<ClubId> = world.gestao.financas.keys().copied().collect();
+    let por_clube = crate::par_map_sorted(&clubes, |&clube| {
+        let mut out = Vec::new();
         let e = estadio(world, clube);
         let cfg = config(world, clube);
         let mut g = i32::from(e.gramado);
@@ -897,7 +917,9 @@ fn gramado_e_shows(world: &World, seed: u64, out: &mut Vec<Command>) {
                 valor: g,
             }));
         }
-    }
+        out
+    });
+    out.extend(por_clube.into_iter().flatten());
 }
 
 #[cfg(test)]
