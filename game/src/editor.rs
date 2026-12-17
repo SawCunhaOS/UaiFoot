@@ -174,14 +174,11 @@ impl Game {
         }
     }
 
-    /// Story 17.1: pede o PNG no diálogo nativo e o aplica.
+    /// Story 17.1: pede o PNG no diálogo nativo, numa thread (frente PQ); a
+    /// escolha volta pelo `dialogo_poll` e vai ao [`Game::png_chegou`].
     #[cfg(not(target_arch = "wasm32"))]
     fn png_pedir(&mut self, clube: String, tipo: ImagemPack) {
-        match career::escolher_png() {
-            None => {}
-            Some(Ok(png)) => self.png_chegou(clube, tipo, png),
-            Some(Err(e)) => self.fail(e),
-        }
+        self.abrir_dialogo(move || career::Escolha::Png(clube, tipo, career::escolher_png()));
     }
 
     /// Story 17.1 (web): o seletor de arquivos; o PNG chega pelo

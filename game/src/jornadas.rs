@@ -2617,6 +2617,45 @@ fn dialogo_de_arquivos_nao_segura_o_quadro() {
     );
 }
 
+/// Frente PQ: o "Importar tática" e o PNG do editor de packs abrem o diálogo
+/// nativo numa thread, como o de saves. Falha se um deles voltar a rodar no
+/// thread do quadro. Na thread, o PNG e a tática "escolhidos" dos testes (por
+/// thread) ficam vazios: o diálogo volta cancelado, sem erro.
+#[test]
+fn dialogo_de_tatica_e_de_png_nao_segura_o_quadro() {
+    use crate::editor::Ed;
+    use uaifoot_engine::ImagemPack;
+    let espera = |ui: &mut Ui| {
+        while ui.g.dialogo.is_some() {
+            std::thread::sleep(Duration::from_millis(5));
+            ui.g.dialogo_poll();
+        }
+        assert!(!ui.g.toast_erro, "{:?}", ui.g.toast);
+    };
+    let mut ui = Ui::new();
+    ui.new_career(24, "DialogoPQ");
+    ui.g.em_thread = true;
+    ui.g.handle(Action::ImportTactic);
+    assert!(ui.g.dialogo.is_some(), "a tática abriu no thread do quadro");
+    espera(&mut ui);
+
+    let mut ui = Ui::new();
+    click!(ui, Action::Ed(Ed::Start));
+    let clube = ui
+        .actions()
+        .into_iter()
+        .find_map(|a| match a {
+            Action::Ed(Ed::Pick(0, id)) => Some(id),
+            _ => None,
+        })
+        .expect("sem clube na lista");
+    click!(ui, Action::Ed(Ed::Pick(0, id)) if *id == clube);
+    ui.g.em_thread = true;
+    ui.g.handle(Action::Ed(Ed::Imagem(clube, ImagemPack::Escudo, true)));
+    assert!(ui.g.dialogo.is_some(), "o PNG abriu no thread do quadro");
+    espera(&mut ui);
+}
+
 /// Frente J: o "+1 dia" e o avanco automatico pela thread terminam no mesmo
 /// estado do caminho sincrono; enquanto a carreira esta na thread, o que
 /// mexe nela (navegar, salvar, outro dia) e ignorado.

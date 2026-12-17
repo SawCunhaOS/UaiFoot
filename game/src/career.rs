@@ -884,7 +884,7 @@ pub(crate) fn escolher_para_importar() -> Option<Vec<std::path::PathBuf>> {
 /// Story 21.3: a tática escolhida no diálogo nativo, aberto em `troca/`
 /// (onde o Exportar grava), entre todas as que houver; `None` se cancelou.
 #[cfg(all(not(test), not(target_arch = "wasm32")))]
-fn escolher_tatica() -> Option<std::path::PathBuf> {
+pub(crate) fn escolher_tatica() -> Option<std::path::PathBuf> {
     let _ = std::fs::create_dir_all(exchange_dir());
     rfd::FileDialog::new()
         .set_title(tr!("Importar tática"))
@@ -901,7 +901,7 @@ thread_local! {
 }
 
 #[cfg(all(test, not(target_arch = "wasm32")))]
-fn escolher_tatica() -> Option<std::path::PathBuf> {
+pub(crate) fn escolher_tatica() -> Option<std::path::PathBuf> {
     TATICA_ESCOLHIDA.with(|t| t.borrow().clone())
 }
 
@@ -951,6 +951,11 @@ pub enum Escolha {
     Exportar(String, Option<std::path::PathBuf>),
     /// "Importar": os arquivos escolhidos (`None` = cancelou).
     Importar(Option<Vec<std::path::PathBuf>>),
+    /// "Importar tática" (frente PQ): o arquivo escolhido (`None` = cancelou).
+    Tatica(Option<std::path::PathBuf>),
+    /// Editor de packs (frente PQ): o clube, a imagem e o PNG lido (`None` =
+    /// cancelou).
+    Png(String, uaifoot_engine::ImagemPack, Option<Res<Vec<u8>>>),
 }
 
 /// Copia o save para `destino` (o que o diálogo nativo deu) sem mexer no
@@ -2078,14 +2083,15 @@ impl Career {
         Ok(name.to_owned())
     }
 
-    /// Story 21.3: aplica a tatica do arquivo que o jogador escolher no
-    /// dialogo nativo (aberto em `troca/`, onde o Exportar grava); diz o nome
-    /// do arquivo, ou `None` se cancelou. O motor recusa o arquivo grande ou
-    /// malformado sem mudar a tatica.
+    /// Story 21.3: aplica a tatica do arquivo que o jogador escolheu no
+    /// dialogo nativo ([`escolher_tatica`], aberto em `troca/`, onde o
+    /// Exportar grava; frente PQ: numa thread, pelo [`Escolha::Tatica`]); diz
+    /// o nome do arquivo, ou `None` se cancelou. O motor recusa o arquivo
+    /// grande ou malformado sem mudar a tatica.
     #[cfg(not(target_arch = "wasm32"))]
-    pub fn import_tactic(&mut self) -> Res<Option<String>> {
+    pub fn import_tactic(&mut self, path: Option<std::path::PathBuf>) -> Res<Option<String>> {
         use std::io::Read;
-        let Some(path) = escolher_tatica() else {
+        let Some(path) = path else {
             return Ok(None);
         };
         // le no maximo um byte alem do teto: o motor recusa pelo tamanho
@@ -3752,12 +3758,12 @@ pub(crate) mod side_tests {
         };
         let antes = c.session.content_hash().map_err(err)?;
         escolhe(estragada.to_str());
-        assert!(c.import_tactic().is_err());
+        assert!(c.import_tactic(escolher_tatica()).is_err());
         assert_eq!(c.session.content_hash().map_err(err)?, antes);
         escolhe(None);
-        assert_eq!(c.import_tactic()?, None);
+        assert_eq!(c.import_tactic(escolher_tatica())?, None);
         escolhe(Some(&caminho));
-        let nome = c.import_tactic()?.ok_or("cancelou")?;
+        let nome = c.import_tactic(escolher_tatica())?.ok_or("cancelou")?;
         assert!(caminho.ends_with(&nome), "{caminho} x {nome}");
         escolhe(None);
         let _ = std::fs::remove_file(caminho);
