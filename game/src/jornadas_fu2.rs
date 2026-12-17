@@ -334,3 +334,25 @@ fn autosave_que_falha_avisa_no_canto() {
     assert!(ui.g.autosave_falhou.is_none());
     assert!(!mostra(&ui, "O autosave falhou"));
 }
+
+/// Tela 25 (desvio da UP): a camisa trocada no pré-jogo vai ao motor e vale
+/// para a partida inteira; o ao vivo mostra a mesma.
+#[test]
+fn camisa_do_pre_jogo_vale_na_partida() {
+    use crate::career::Shown;
+    use crate::up::Up;
+    let mut ui = assinada(69, "Camisa25");
+    assert!(ui.ate_o_jogo(), "sem jogo");
+    click!(ui, Action::Up(Up::Camisa(2)));
+    let m = ui.career().pre_match().shown().flatten().expect("pré-jogo");
+    let meu = if m.home.is_user { &m.home } else { &m.away };
+    assert_eq!(meu.kit.number, 2, "o motor não guardou a camisa");
+    click!(ui, Action::StartMatch);
+    let live = ui.career().live().shown().flatten().expect("ao vivo");
+    let kit = if live.user_match.home.is_user {
+        &live.home_kit
+    } else {
+        &live.away_kit
+    };
+    assert_eq!(kit.number, 2, "o ao vivo voltou à camisa 1");
+}

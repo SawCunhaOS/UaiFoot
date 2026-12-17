@@ -253,8 +253,10 @@ pub(super) fn live_kits(g: &Game, m: &MatchLiveDto) -> [Color; 2] {
     let first = usize::from(!m.user_match.home.is_user);
     let opts = |i: usize| c.shirt_options(club[i], Some(kit[i].as_str()).filter(|k| !k.is_empty()));
     let (a, b) = (opts(first), opts(1 - first));
-    // tela 25: a camisa escolhida no pre-jogo manda; o rival se ajusta
-    let escolhida = g.up.camisa.as_ref().filter(|k| a.contains(k));
+    // tela 25: a camisa trocada no pré-jogo (a do motor) manda; o rival se
+    // ajusta
+    let meu_kit = [&m.home_kit, &m.away_kit][first];
+    let escolhida = (meu_kit.number != 1).then_some(&meu_kit.shirt);
     let mine = escolhida.or_else(|| ui::pick_shirt(&a, Some(kit[1 - first])));
     let theirs = ui::pick_shirt(&b, mine.map(String::as_str));
     let mut out = [mine, theirs].map(|k| k.map_or(ui::MUTED(), |k| ui::hex(k)));

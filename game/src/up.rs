@@ -20,9 +20,6 @@ pub struct Estado {
     pub ranking: u8,
     /// Celular (tela 282): a rodada da chave mostrada; `None` = a ultima aberta.
     pub rodada: Option<usize>,
-    /// Tela 25: a camisa escolhida no pre-jogo (`#RRGGBB`); vale no gramado
-    /// ao vivo e volta ao padrao depois da partida.
-    pub camisa: Option<String>,
     /// Tela 25: o banco aberto no pre-jogo (0 mandante, 1 visitante).
     pub banco: Option<usize>,
 }
@@ -37,8 +34,9 @@ pub enum Up {
     Comp(u32),
     Ranking(u8),
     Rodada(usize),
-    /// Tela 25: escolhe a camisa da partida.
-    Camisa(String),
+    /// Tela 25: escolhe a camisa da partida (`1..=3`); vai ao motor, que a
+    /// guarda no dia aberto e a usa no ao vivo, no pós-jogo e no replay.
+    Camisa(u8),
     /// Tela 25: abre ou fecha o banco de um lado.
     Banco(usize),
     /// Abre a tela de premios na temporada dada (fim de temporada).
@@ -46,7 +44,8 @@ pub enum Up {
 }
 
 impl Game {
-    /// Aplica uma acao da UP; so muda o estado da tela (nada no motor).
+    /// Aplica uma acao da UP; só muda o estado da tela, menos a camisa, que
+    /// vai ao motor.
     pub fn up_act(&mut self, a: Up) {
         match a {
             Up::Ano(ano) => {
@@ -60,7 +59,14 @@ impl Game {
             Up::Comp(c) => self.up.comp = Some(c),
             Up::Ranking(r) => self.up.ranking = r,
             Up::Rodada(r) => self.up.rodada = Some(r),
-            Up::Camisa(k) => self.up.camisa = Some(k),
+            Up::Camisa(number) => {
+                let cmd = uaifoot_engine::dto::UserCommandDto::AoVivo {
+                    command: uaifoot_engine::dto::LiveCommandDto::Camisa { number },
+                };
+                if let Some(Err(e)) = self.career.as_mut().map(|c| c.command(cmd)) {
+                    self.fail(e);
+                }
+            }
             Up::Banco(l) => {
                 self.up.banco = (self.up.banco != Some(l)).then_some(l);
             }

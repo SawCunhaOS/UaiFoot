@@ -2406,6 +2406,18 @@ impl Career {
         v
     }
 
+    /// A cor (`#rrggbb`) da camisa `numero` do clube, a mesma regra do motor
+    /// (`cor_da_camisa`): o seletor do pré-jogo (tela 25).
+    pub fn kit_color(&self, club: u32, numero: u8) -> String {
+        self.session
+            .sim_state()
+            .world
+            .clubes
+            .get(ClubId(club))
+            .map(|c| uaifoot_core::cor_da_camisa(c, numero).to_owned())
+            .unwrap_or_default()
+    }
+
     /// A camisa do clube no campo da Tatica e da substituicao: a primaria, ou
     /// a alternativa quando ela se perde no gramado.
     pub fn shirt_on_grass(&self, club: u32) -> bevy::color::Color {

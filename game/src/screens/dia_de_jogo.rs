@@ -35,15 +35,10 @@ fn camisa(p: P, f: &Fonts, cor: Color, lado: f32) {
 }
 
 /// Tela 25: as camisas do clube do usuario, a escolhida com contorno verde.
-/// A escolha vale para o gramado ao vivo (`live_kits`); o rival se ajusta.
-pub fn camisas(p: P, g: &Game, f: &Fonts, clube: u32, kit: &str) {
+/// A escolha vai ao motor e vale para a partida inteira (ao vivo, pós-jogo e
+/// replay); o rival se ajusta.
+pub fn camisas(p: P, g: &Game, f: &Fonts, clube: u32, kit: &uaifoot_engine::dto::MatchKitDto) {
     let Some(c) = &g.career else { return };
-    let opcoes = c.shirt_options(clube, Some(kit).filter(|k| !k.is_empty()));
-    let atual =
-        g.up.camisa
-            .clone()
-            .or_else(|| opcoes.first().cloned())
-            .unwrap_or_default();
     p.spawn(Node {
         flex_direction: FlexDirection::Column,
         align_items: AlignItems::End,
@@ -53,13 +48,8 @@ pub fn camisas(p: P, g: &Game, f: &Fonts, clube: u32, kit: &str) {
     .with_children(|p| {
         label(p, f, tr!("Camisa"));
         p.spawn(row(4)).with_children(|p| {
-            let mut vistas: Vec<&String> = Vec::new();
-            for o in &opcoes {
-                if vistas.contains(&o) {
-                    continue;
-                }
-                vistas.push(o);
-                let marcada = o.eq_ignore_ascii_case(&atual);
+            for n in 1..=kit.available.max(1) {
+                let marcada = n == kit.number;
                 p.spawn((
                     Node {
                         padding: UiRect::all(px(3)),
@@ -74,9 +64,9 @@ pub fn camisas(p: P, g: &Game, f: &Fonts, clube: u32, kit: &str) {
                         hover: ui::SUBTLE(),
                     },
                     bevy::picking::hover::Hovered::default(),
-                    Action::Up(Up::Camisa(o.clone())),
+                    Action::Up(Up::Camisa(n)),
                 ))
-                .with_children(|p| camisa(p, f, ui::hex(o), 22.0));
+                .with_children(|p| camisa(p, f, ui::hex(&c.kit_color(clube, n)), 22.0));
             }
         });
     });
@@ -651,15 +641,16 @@ pub(super) fn pre_match(p: P, g: &Game, f: &Fonts) {
     // tela 25 (G7): o meio com a forca por setor e a chance, o banco e a
     // camisa de cada lado
     let extras = c.pre_match_extras();
-    // o DTO do pre-jogo nao traz a camisa da partida: a primaria de cada um
-    let kits = ["", ""];
+    // as camisas da partida, as do motor; a 1 do usuário, se não foi trocada,
+    // foge do gramado como no campo da Tática
+    let kits = [&m.home.kit, &m.away.kit];
     let cores = [0, 1].map(|i| {
         let club = [m.home.club.id, m.away.club.id][i];
         let mine = [m.home.is_user, m.away.is_user][i];
-        match (&g.up.camisa, mine) {
-            (Some(k), true) => ui::hex(k),
-            _ if kits[i].is_empty() => c.shirt_on_grass(club),
-            _ => ui::hex(kits[i]),
+        match kits[i] {
+            k if mine && k.number == 1 => c.shirt_on_grass(club),
+            k if k.shirt.is_empty() => c.shirt_on_grass(club),
+            k => ui::hex(&k.shirt),
         }
     });
     dia_de_jogo::tres_colunas(

@@ -1679,8 +1679,6 @@ impl Game {
                 }
             }
             Action::AfterMatch => {
-                // tela 25: a camisa escolhida vale so para esta partida
-                self.up.camisa = None;
                 self.up.banco = None;
                 if let Some(Err(e)) = self.career.as_mut().map(Career::save) {
                     self.autosave_falhou = Some(e);
