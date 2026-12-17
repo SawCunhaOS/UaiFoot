@@ -289,6 +289,12 @@ pub struct Mercado {
     /// etapa `ComandosDoUsuario`.
     #[serde(default)]
     pub ultima_multa: BTreeMap<PlayerId, Date>,
+    /// V13 (tela 70): o dia em que o atleta recusou a renovação do usuário;
+    /// a renovação só volta a ser negociada [`DIAS_APOS_RECUSA`] dias depois.
+    /// Sai do mapa na recusa seguinte de qualquer atleta, já vencida. Dono:
+    /// etapa `Market`.
+    #[serde(default)]
+    pub renovacao_recusada: BTreeMap<PlayerId, Date>,
     /// Story 19.1: os leilões abertos. Dono: etapa `Market` (o lance do
     /// usuário, na `ComandosDoUsuario`).
     #[serde(default)]
@@ -306,6 +312,19 @@ pub struct Mercado {
 pub enum Listagem {
     AVenda,
     Emprestimo,
+}
+
+/// V13 (tela 70): dias que a renovação recusada pelo atleta fica sem
+/// negociação.
+pub const DIAS_APOS_RECUSA: i32 = 30;
+
+/// V13: a partir de que dia a renovação recusada de `jogador` volta a ser
+/// negociada; `None` se não há recusa em vigor hoje.
+pub fn renovacao_liberada_em(world: &World, jogador: PlayerId) -> Option<Date> {
+    let recusa = *world.mercado.renovacao_recusada.get(&jogador)?;
+    (world.data.days_since(recusa) < DIAS_APOS_RECUSA)
+        .then(|| recusa.add_days(DIAS_APOS_RECUSA).ok())
+        .flatten()
 }
 
 /// Story 11.9: a satisfação do atleta, se ele é acompanhado.
@@ -389,6 +408,8 @@ pub enum ComandoMercado {
     AbrirPeneira(Box<crate::living_world::peneira::Peneira>),
     /// A peneira acabou (os aprovados saem em `CriarRegen`).
     FecharPeneira,
+    /// V13: o atleta recusou hoje a renovação; as recusas já vencidas saem.
+    RenovacaoRecusada { jogador: PlayerId },
 }
 
 impl ComandoMercado {
@@ -416,7 +437,7 @@ impl ComandoMercado {
             | Self::CumprirPromessas(_)
             | Self::Estrelas(_)
             | Self::RenovacaoAutomatica(_) => 0,
-            Self::Multar { jogador, .. } => jogador.0,
+            Self::Multar { jogador, .. } | Self::RenovacaoRecusada { jogador } => jogador.0,
             Self::Satisfacao(v) => v.first().map_or(0, |(id, _)| id.0),
             Self::Prometer(p) => p.jogador.0,
             Self::AbrirLeilao(l) => l.jogador.0,
@@ -688,6 +709,12 @@ pub(crate) fn aplicar(world: &mut World, comando: ComandoMercado) -> Result<(), 
         }
         ComandoMercado::Estrelas(v) => world.mercado.estrelas = v,
         ComandoMercado::RenovacaoAutomatica(teto) => world.mercado.renovacao_automatica = teto,
+        ComandoMercado::RenovacaoRecusada { jogador } => {
+            let hoje = world.data;
+            let recusas = &mut world.mercado.renovacao_recusada;
+            recusas.retain(|_, &mut d| hoje.days_since(d) < DIAS_APOS_RECUSA);
+            recusas.insert(jogador, hoje);
+        }
         ComandoMercado::Multar { jogador, valor } => {
             let clube = world
                 .mercado

@@ -950,3 +950,60 @@ fn rescission_only_after_months_unhappy_and_never_early_in_the_contract() -> Tes
     assert!(de_antigo.contains(&TipoPedido::Rescisao));
     Ok(())
 }
+
+/// V13 (tela 70): a renovação recusada pelo atleta só volta a ser negociada
+/// em 30 dias; a tela de renovação mostra o bloqueio.
+#[test]
+fn renovacao_recusada_so_volta_em_30_dias() -> TestResult {
+    let mut s = mercado_aberto()?;
+    let w = &s.sim_state().world;
+    let alvo: PlayerId = w.clubes.get(ClubId(0))?.profissionais[0];
+    let pedido = ofertas::exigencia(w, alvo, ClubId(0));
+    // abaixo de 75% do pedido o atleta recusa sem contraproposta
+    let termos = ofertas::TermosJogador {
+        salario: Money(pedido.salario.0 / 2),
+        ..pedido
+    };
+    let renovar = || {
+        UserCommand::Mercado(PedidoMercado::Renovar {
+            jogador: alvo,
+            termos,
+        })
+    };
+    s.send(renovar())?;
+    let mut recusou = None;
+    for _ in 0..10 {
+        dia(&mut s)?;
+        recusou = uaifoot_core::mercado::renovacao_liberada_em(&s.sim_state().world, alvo);
+        if recusou.is_some() {
+            break;
+        }
+    }
+    let liberada = recusou.ok_or("o atleta nao recusou")?;
+    let motivo = |s: &mut GameSession| match s.send(renovar()) {
+        Err(crate::EngineError::Core(uaifoot_core::CoreError::AcaoInvalida { motivo })) => {
+            Some(motivo)
+        }
+        _ => None,
+    };
+    assert_eq!(
+        motivo(&mut s),
+        Some("o atleta recusou a renovação há menos de 30 dias")
+    );
+    let tela = crate::views::confirmacoes::renovacao_view(&s.sim_state().world, alvo, None)?
+        .ok_or("sem tela")?;
+    assert_eq!(
+        tela.bloqueio,
+        Some("o atleta recusou a renovação há menos de 30 dias")
+    );
+    assert_eq!(tela.liberada_em, Some(liberada));
+    while s.sim_state().world.data < liberada {
+        dia(&mut s)?;
+    }
+    assert_eq!(
+        uaifoot_core::mercado::renovacao_liberada_em(&s.sim_state().world, alvo),
+        None
+    );
+    s.send(renovar())?;
+    Ok(())
+}

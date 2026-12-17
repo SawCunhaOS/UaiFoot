@@ -497,6 +497,11 @@ fn ofertas(world: &World, out: &mut Vec<Command>) {
                     None => {
                         encerrar(out, id);
                         aviso(out, o.jogador, outro(o, usuario), Aviso::RecusaJogador);
+                        if renovacao {
+                            out.push(cmd(ComandoMercado::RenovacaoRecusada {
+                                jogador: o.jogador,
+                            }));
+                        }
                     }
                 }
             }

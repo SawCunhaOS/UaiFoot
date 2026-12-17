@@ -52,6 +52,9 @@ pub struct RenovacaoView {
     /// Por que o pedido seria recusado hoje (ja ha negociacao...); `None`
     /// libera o botao.
     pub bloqueio: Option<&'static str>,
+    /// V13: o atleta recusou a renovacao ha menos de 30 dias; ela volta a
+    /// ser negociada neste dia.
+    pub liberada_em: Option<uaifoot_core::Date>,
 }
 
 /// A renovacao de `jogador` com `oferta` (ou o proprio pedido dele);
@@ -105,6 +108,7 @@ pub fn renovacao_view(
         teto_folha,
         cabe: folha_nova <= teto_folha,
         bloqueio,
+        liberada_em: uaifoot_core::mercado::renovacao_liberada_em(world, jogador),
     }))
 }
 

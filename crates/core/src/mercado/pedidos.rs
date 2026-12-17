@@ -213,6 +213,9 @@ pub fn validar(world: &World, pedido: &PedidoMercado) -> Result<(), CoreError> {
             if negociando(&world.mercado, *jogador) {
                 return invalido("já há negociação por este atleta");
             }
+            if super::renovacao_liberada_em(world, *jogador).is_some() {
+                return invalido("o atleta recusou a renovação há menos de 30 dias");
+            }
             Ok(())
         }
         PedidoMercado::Listar { jogador, .. } => do_usuario(world, *jogador).map(|_| ()),
