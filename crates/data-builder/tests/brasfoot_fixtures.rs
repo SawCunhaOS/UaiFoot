@@ -311,6 +311,11 @@ fn cfg(ligas: Vec<Obj>) -> Vec<u8> {
 }
 
 fn ces(id: i32) -> Vec<u8> {
+    ces_formula(id, 1)
+}
+
+/// Um `.ces` de uma divisao so, com a `formula` dada.
+fn ces_formula(id: i32, formula: i32) -> Vec<u8> {
     serialize(&Obj {
         class: "est.ArrayLigaEType",
         fields: vec![(
@@ -320,7 +325,7 @@ fn ces(id: i32) -> Vec<u8> {
                 fields: vec![
                     ("desempate", J::I(0)),
                     ("divisao", J::I(1)),
-                    ("formula", J::I(1)),
+                    ("formula", J::I(formula)),
                     ("id", J::I(id)),
                     ("nRebaixados", J::I(2)),
                     ("finaisIdaVolta", J::Ints(vec![1, 1])),
@@ -785,6 +790,56 @@ fn i2_ces_gera_estaduais() -> Result<()> {
         pack.competicoes.values().any(|c| c.estado.is_some()),
         "nenhuma competicao estadual a partir de MG.ces/SP.ces"
     );
+    Ok(())
+}
+
+/// Nenhum clube do estado fica sem jogo (17/12/2026). O `RJ.ces` tem uma
+/// divisao de 8 (formula 1) e o estado tem 17 clubes: a 1a leva 8, a sobra
+/// ganha uma divisao extra, que absorve o clube que nao fecharia outra. A
+/// divisao inferior vale a divisao estadual (5), nao o padrao (4).
+#[test]
+fn estadual_sem_clube_de_fora() -> Result<()> {
+    const RJ: i32 = 19;
+    let dir = workdir("estadual-sobra")?;
+    let base = write_base(&dir)?;
+    fs::write(base.join("conf_estadual").join("RJ.ces"), ces(RJ))?;
+    mais_clubes(&base, "rj", RJ, 17)?;
+    let (_, pack) = importa(&dir, &base)?;
+    let d1 = pack.competicoes.get("estadual-rj").context("estadual-rj")?;
+    let d2 = pack
+        .competicoes
+        .get("estadual-rj-2")
+        .context("estadual-rj-2")?;
+    ensure!(!pack.competicoes.contains_key("estadual-rj-3"));
+    ensure!(d1.participantes.len() == 8, "{:?}", d1.participantes);
+    ensure!(d2.participantes.len() == 9, "{:?}", d2.participantes);
+    ensure!(d1.estado.as_deref() == Some("RJ") && d1.divisao.is_none());
+    ensure!(d2.estado.is_none() && d2.divisao == Some(5));
+    ensure!(d1.renovacao.is_some() && d2.renovacao.is_some());
+    Ok(())
+}
+
+/// A divisao de grupos nao absorve a sobra: com a formula 7 (16 clubes em 4
+/// grupos) e 18 clubes, os 2 ultimos jogam um campeonato avulso, sem acesso.
+#[test]
+fn sobra_depois_de_grupos_vira_avulsa() -> Result<()> {
+    const RJ: i32 = 19;
+    let dir = workdir("estadual-avulsa")?;
+    let base = write_base(&dir)?;
+    fs::write(
+        base.join("conf_estadual").join("RJ.ces"),
+        ces_formula(RJ, 7),
+    )?;
+    mais_clubes(&base, "rj", RJ, 18)?;
+    let (_, pack) = importa(&dir, &base)?;
+    let d1 = pack.competicoes.get("estadual-rj").context("estadual-rj")?;
+    let d2 = pack
+        .competicoes
+        .get("estadual-rj-2")
+        .context("estadual-rj-2")?;
+    ensure!(d1.participantes.len() == 16, "{:?}", d1.participantes);
+    ensure!(d2.participantes.len() == 2, "{:?}", d2.participantes);
+    ensure!(d2.divisao == Some(5) && d2.renovacao.is_none());
     Ok(())
 }
 

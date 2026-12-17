@@ -63,7 +63,7 @@ Arquivos corrompidos:
 Nunca copie arquivos do Brasfoot para o repositório: são dados de terceiros.
 
 ```bash
-UAIFOOT_BRASFOOT_DIR=~/Downloads/AP cargo test -p data-builder --test brasfoot_fixtures -- --ignored base_real
+UAIFOOT_BRASFOOT_DIR=~/.wine-brasfoot/drive_c/Brasfoot22-23 cargo test -p data-builder --test brasfoot_fixtures -- --ignored base_real
 # outros países: UAIFOOT_BRASFOOT_PAISES=BRA,ARG
 # ou direto:
 cargo run --release -p data-builder -- inspect --input ~/Downloads/AP
@@ -98,7 +98,9 @@ A tradução fica em `crates/data-builder/src/competitions.rs`. A semântica exa
 
 Competições com até 80 datas jogam com 3 dias entre rodadas (no máximo 36 datas, só nos fins de semana). Acima disso, a janela passa a ter 2 dias entre rodadas, no padrão segunda, quarta e sexta, e cabe até 125 datas de abril a dezembro (36 nos estaduais). Só quando nem assim cabe, a 1ª fase passa a turno único e, se ainda faltar espaço, o mata-mata sai; as duas coisas aparecem como nota.
 
-Cada `.ces` (`id`, e por divisão `formula`, `desempate`, `nRebaixados` e `finaisIdaVolta`) gera os estaduais do Brasil: os clubes do estado, do mais forte ao mais fraco, em divisões de até 12 (mínimo de 4). Cada divisão tem turno único e mata-mata dos 4 primeiros (ou final dos 2), com ida e volta quando `finaisIdaVolta` vale 2, de janeiro a março. A 1ª divisão recebe `estado` = UF, e os clubes do Brasil recebem a UF no `estado`. A `formula` do `.ces` sempre gera nota: o formato é o padrão.
+Cada `.ces` (`id`, e por divisão `formula`, `desempate`, `nRebaixados` e `finaisIdaVolta`) gera os estaduais do Brasil: os clubes do estado, do mais forte ao mais fraco, em divisões de até 12 (mínimo de 4). Cada divisão tem turno único e mata-mata dos 4 primeiros (ou final dos 2), com ida e volta quando `finaisIdaVolta` vale 2, de janeiro a março. A 1ª divisão recebe `estado` = UF, e os clubes do Brasil recebem a UF no `estado`. As inferiores recebem `divisao: Some(5)` (a `divisao_estadual`): sem isso, os clubes delas caíam no `divisao_padrao` (4) e contavam como Série D na TV, nas ofertas e nas metas.
+
+Nenhum clube do estado fica sem jogo (17/12/2026). Uma sobra menor que 6 entra na última divisão montada, se a fórmula dela for de tabela única. A sobra depois das divisões do `.ces` ganha divisões extras com a fórmula da última. Uma sobra de 2 a 5 clubes depois de uma divisão de grupos, que não cresce, joga um campeonato avulso, fora do acesso. Exemplo: o RJ tem 62 clubes = 12 + 12 + 16 + 20 + 2. Tudo isso aparece como nota no resumo. Na base real, eram 52 clubes do Brasil sem competição. Hoje nenhum fica de fora. A `formula` do `.ces` sempre gera nota: o formato é o padrão.
 
 ## Calendário e nomes das ligas
 

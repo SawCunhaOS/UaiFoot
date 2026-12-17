@@ -8,7 +8,7 @@ use std::path::Path;
 use anyhow::{Context, Result, bail};
 use uaifoot_pack::rules::{
     Calendario, Confederation, DiaDoAno, DrawConstraint, EliminationDef, EntrySource, HomeRule,
-    LegMode, StageDef, ZoneKind,
+    LegMode, OfertasRules, StageDef, ZoneKind,
 };
 use uaifoot_pack::schema::{
     Attributes, Clube, Cores, Estadio, Estado, Familiarity, GeracaoSelecao, GoalkeeperAttrs,
@@ -17,7 +17,9 @@ use uaifoot_pack::schema::{
 };
 use uaifoot_pack::{Files, Pack, PackManifest, SCHEMA_VERSION, build};
 
-use crate::brasfoot::{BfAssetIndex, BfLeagueConfig, BfPlayer, BfTeam, BrasfootDataset};
+use crate::brasfoot::{
+    BfAssetIndex, BfLeagueConfig, BfPlayer, BfStateDivision, BfTeam, BrasfootDataset,
+};
 use crate::build::copa_continental_das_posicoes;
 use crate::classicos::{self, ClubeRef};
 use crate::competitions::{
@@ -26,8 +28,8 @@ use crate::competitions::{
 };
 use crate::fallback_png::{generate_jersey_png, generate_shield_png};
 use crate::formulas::{
-    MIN_ESTADUAL, Peca, clubes_do_estadual, estadual, formula_real, national, nome_estadual,
-    renovacoes,
+    MIN_ESTADUAL, Peca, clubes_do_estadual, estadual, formula_estadual, formula_real, national,
+    nome_estadual, renovacoes,
 };
 use crate::nomes;
 use crate::paises::nome_do_pais;
@@ -730,6 +732,11 @@ pub fn convert_to_pack(
     // estado, do mais forte ao mais fraco, enchem as divisoes na ordem, cada
     // uma com os clubes da sua formula; o Brasfoot so monta a divisao com ao
     // menos 6 clubes sobrando. Acesso e rebaixamento entre as divisoes.
+    // Decisao do usuario (17/12/2026): nenhum clube do estado fica sem jogo.
+    // A sobra menor que `MIN_ESTADUAL` entra na ultima divisao montada (se a
+    // formula dela for de tabela unica), e a sobra depois das divisoes do
+    // `.ces` ganha divisoes extras com a formula da ultima (na base da
+    // comunidade eram 52 clubes do Brasil sem competicao, 39 deles de SP).
     // UF -> clubes da primeira divisao do estadual, para as regionais
     let mut estaduais_d1: BTreeMap<String, Vec<String>> = BTreeMap::new();
     if let Some(bra) = bra_id {
@@ -740,14 +747,53 @@ pub fn convert_to_pack(
             let uf = st.uf.to_lowercase();
             let mut cursor = 0;
             let mut divs = Vec::new();
-            for div in &st.divisoes {
+            let mut do_ces = st.divisoes.iter();
+            let mut ultimo_d = 0;
+            // ponytail: um clube sozinho que sobra depois de uma divisao de
+            // grupos continua sem jogo (nao ha campeonato de 1)
+            loop {
                 let sobram = idxs.len() - cursor;
-                if sobram < MIN_ESTADUAL {
+                // A sobra de 2 a 5 que nenhuma divisao absorve (a de grupos
+                // nao cresce: 62 clubes no RJ = 12 + 12 + 16 + 20 + 2) joga um
+                // campeonato avulso, fora do acesso: na cadeia, as contas de
+                // `renovacoes` nao fechariam e o estado perderia o acesso
+                let avulsa = sobram < MIN_ESTADUAL;
+                if sobram < 2 || (avulsa && divs.is_empty()) {
                     break;
                 }
-                let d = div.divisao.max(1);
-                let div = &formula_real(&st.uf, div);
-                let take = sobram.min(clubes_do_estadual(div.formula));
+                let (d, div) = match (do_ces.next(), st.divisoes.last()) {
+                    (Some(div), _) => (div.divisao.max(1), div.clone()),
+                    (None, Some(ultima)) => {
+                        let d = ultimo_d + 1;
+                        simplified
+                            .entry("clubes alem das divisoes do .ces: divisao extra".to_owned())
+                            .or_default()
+                            .push(format!("estadual-{uf}-{d}"));
+                        (
+                            d,
+                            BfStateDivision {
+                                divisao: d,
+                                ..ultima.clone()
+                            },
+                        )
+                    }
+                    (None, None) => break,
+                };
+                if avulsa {
+                    simplified
+                        .entry("sobra do estado fora do acesso: campeonato avulso".to_owned())
+                        .or_default()
+                        .push(format!("estadual-{uf}-{d}"));
+                }
+                ultimo_d = d;
+                let div = &formula_real(&st.uf, &div);
+                let cabe = clubes_do_estadual(div.formula);
+                let tabela_unica = formula_estadual(div.formula).is_none_or(|f| f.grupos == 0);
+                let take = if sobram.saturating_sub(cabe) < MIN_ESTADUAL && tabela_unica {
+                    sobram
+                } else {
+                    sobram.min(cabe)
+                };
                 let base_id = if d == 1 {
                     format!("estadual-{uf}")
                 } else {
@@ -761,11 +807,12 @@ pub fn convert_to_pack(
                 cursor += take;
                 let n = u16::try_from(take).unwrap_or(0);
                 let divisao = estadual(&comp_id, n, div.formula, div, &mut simplified);
-                divs.push((comp_id, d, participantes, divisao));
+                divs.push((comp_id, d, participantes, divisao, avulsa));
             }
             let pecas: Vec<_> = divs
                 .iter()
-                .map(|(id, _, p, dv)| {
+                .filter(|(.., avulsa)| !avulsa)
+                .map(|(id, _, p, dv, _)| {
                     let n = u16::try_from(p.len()).unwrap_or(0);
                     let descem = dv
                         .fases
@@ -797,14 +844,21 @@ pub fn convert_to_pack(
             } else {
                 None
             };
-            for (k, (comp_id, d, participantes, divisao)) in divs.into_iter().enumerate() {
+            for (k, (comp_id, d, participantes, divisao, _)) in divs.into_iter().enumerate() {
                 let nome = nome_estadual(&st.uf, d);
                 let mut comp = definicao(&comp_id, nome, base_year, participantes, divisao.fases);
                 if d == 1 {
                     comp.estado = Some(st.uf.clone());
                     estaduais_d1.insert(st.uf.clone(), comp.participantes.clone());
+                } else {
+                    // Sem `estado` (as buscas de "o estadual da UF" pegam a
+                    // 1a divisao), a divisao inferior caia no `divisao_padrao`
+                    // (4) e seus clubes contavam como Serie D na TV, nas
+                    // ofertas e nas metas, acima da elite estadual (5)
+                    comp.divisao = Some(OfertasRules::default().divisao_estadual);
                 }
-                comp.renovacao = renovacao.as_ref().map(|r| r[k].clone());
+                // a avulsa vem por ultimo e fica sem renovacao
+                comp.renovacao = renovacao.as_ref().and_then(|r| r.get(k)).cloned();
                 comp.window = Some(janela_estadual(&comp.fases));
                 insert_competition(&mut files, &comp)?;
                 if options.with_assets {
