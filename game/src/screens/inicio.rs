@@ -840,11 +840,20 @@ fn next_match(p: P, c: &Career, home: &HomeView, f: &Fonts, small: bool) {
                 ..row(10)
             })
             .with_children(|p| {
-                let ok = c.tactics().shown().is_some_and(|t| t.problems.is_empty());
+                // so a trava invalida (a mesma regra do apito no pre-jogo);
+                // aviso de posicao e comum no pack do Brasfoot (frente VI)
+                let problemas = c.tactics().shown().map(|t| t.problems);
+                let trava = problemas.as_ref().is_none_or(|v| {
+                    v.iter()
+                        .any(|x| x.severity == uaifoot_engine::dto::SeverityDto::Block)
+                });
+                let ok = problemas.is_some_and(|v| v.is_empty());
                 let tag = if ok {
                     tr!("Escalação válida")
-                } else {
+                } else if trava {
                     tr!("Escalação inválida")
+                } else {
+                    tr!("Escalação com avisos")
                 };
                 lineup_button(p, f, ok, tag);
                 let tac = Action::Go(Screen::Tactics);

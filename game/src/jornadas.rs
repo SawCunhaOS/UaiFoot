@@ -971,6 +971,12 @@ fn uj5_fecha_a_temporada_salva_e_continua_pelo_save() {
         metas.iter().any(|s| *s == "cumprida" || *s == "falhou"),
         "{metas:?}"
     );
+    // frente VI: o artilheiro sai com o nome do jogador, não só o do clube
+    let i = t
+        .iter()
+        .position(|s| s.starts_with("ARTILHEIRO DA"))
+        .expect("sem artilheiro no fim de temporada");
+    assert!(t[i + 1].contains(" · "), "{}", t[i + 1]);
     assert!(
         ui.career().season_end().has_season_end,
         "tela {:?}",
@@ -2901,3 +2907,8 @@ mod b14;
 
 #[path = "jornadas_fe.rs"]
 mod fe;
+
+// ---------------------------------------------------------------- frente VI
+
+#[path = "jornadas_vi.rs"]
+mod vi;

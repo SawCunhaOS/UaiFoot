@@ -235,3 +235,53 @@ Não há referência ao 365Scores no binário. Os dados vêm prontos no zip da r
 1. baixar à mão o zip da release e conferir o conteúdo (só dados em `teams/` e `.bcf`? há `.jar` ou `.exe`?);
 2. aplicar com `--bundle <zip> --game <cópia da instalação> --state-dir <pasta descartável>`, numa cópia e nunca na instalação em uso, de preferência num sandbox sem rede (`bwrap` ou `firejail --net=none`);
 3. importar a `teams/` resultante com `data-builder brasfoot` e gerar packs à parte (por exemplo, `brasfoot-bra-megapatch`). Como os ids dos atletas sem `tid` vêm da sequência da importação (`j<n>`), um patch do UaiFoot feito sobre a base antiga não vale para a nova: o hash da base já recusa.
+
+## As duas importações no `game/` (frente VI, 17/12/2026)
+
+Pedido de 16/12/2026 (`Docs/pendencias.md`): da UI até um jogo novo jogável, com a base `~/Downloads/Brasfoot/AP` e os packs de `~/Downloads/Brasfoot/uaipacks/` (gerados de novo às 18:39 de 17/12, já com os grupos por potes). Nada foi gravado em `uaipacks/`; os packs instalados nos testes ficam na pasta de dados temporária de cada processo (`/tmp/uaifoot-testes-<pid>`) e as capturas usaram um `XDG_DATA_HOME` próprio na pasta de rascunho.
+
+**Como rodar.** Teste ignorado `jornadas::vi::vi_importacao_real_ate_a_virada` (`game/src/jornadas_vi.rs`), pelos botões: importa, escolhe o pack no Novo jogo, cria a carreira, aceita a 1ª proposta, joga a 1ª partida ao vivo (com preleção no intervalo), monta Elenco, Tática, Tabela, Clubes, Contratações, Finanças e Início, simula até a virada, passa a virada e salva. Cada etapa imprime `[medida] <etapa>: <ms>, pico <MB>`.
+
+```bash
+cargo build --release -p data-builder          # o "Importar do Brasfoot" chama o binário
+UAIFOOT_VI_ORIGEM=~/Downloads/Brasfoot/AP \
+UAIFOOT_VI_ROTA=brasfoot \                     # ou novo (Importar .uaipack do Novo jogo) ou saves
+UAIFOOT_VI_PAISES= UAIFOOT_VI_SEM_IMAGENS=1 \  # opcionais: vazio = todos os países; sem escudos
+cargo test --release --manifest-path game/Cargo.toml -- --ignored --exact \
+  jornadas::vi::vi_importacao_real_ate_a_virada --test-threads=1 --nocapture
+```
+
+As rotas `novo` e `saves` pegam o `.uaipack` de `troca/`, como o diálogo nativo dos testes (`escolher_para_importar`). As capturas são do `playtest.rs`, com o passo novo `bf:<caminho>[;<países>[;sem]]` ("Importar do Brasfoot" no Editor); ficam em `Docs/capturas-vi-2026-12-17/`. As que mostram o jogo são das importações sem escudos, para não levar a arte do Brasfoot ao repositório.
+
+**Resultado** (release, desktop Linux, 24 threads; o teste usa a pool inteira do rayon, o jogo usa 18). "Importar" é o pico do jogo na etapa (o `data-builder` é outro processo); "pico do jogo" é o maior das etapas. Todos chegaram à virada e salvaram.
+
+| Caminho | Origem | Importar | Escolher o pack | Até a virada | Pico do jogo |
+|---|---|---|---|---|---|
+| Importar do Brasfoot | base AP, BRA, com escudos | 1,7 s, 104 MB | 0,15 s | 17 jogos, 8,0 s | 298 MB |
+| Importar do Brasfoot | base AP, BRA, sem escudos | 1,5 s, 99 MB | 0,13 s | 17 jogos, 8,2 s | 283 MB |
+| Importar do Brasfoot | base AP, todos os países, com escudos | 10,3 s, 662 MB (data-builder: 1,6 GB) | 2,2 s | 28 jogos, 9,1 s | 889 MB |
+| Importar do Brasfoot | base AP, todos os países, sem escudos | 8,9 s, 666 MB | 2,1 s | 28 jogos, 10,9 s | 904 MB |
+| Importar do Brasfoot | `brasfoot-bra.uaipack` (38 MB) | 0,2 s, 106 MB | 0,14 s | 17 jogos, 8,0 s | 281 MB |
+| Importar do Brasfoot | `brasfoot-full.uaipack` (173 MB) | 2,2 s, 661 MB | 2,0 s | 28 jogos, 10,9 s | 787 MB |
+| Importar do Brasfoot | `brasfoot-full-assets.uaipack` (371 MB) | 2,4 s, 667 MB | 2,1 s | 28 jogos, 9,1 s | 800 MB |
+| Importar .uaipack (Novo jogo) | `brasfoot-bra` | 0,16 s, 90 MB | 0,14 s | 17 jogos, 8,0 s | 278 MB |
+| Importar .uaipack (Novo jogo) | `brasfoot-full` | 2,2 s, 645 MB | 2,1 s | 28 jogos, 10,8 s | 983 MB |
+| Importar .uaipack (Novo jogo) | `brasfoot-full-assets` | 2,4 s, 651 MB | 2,2 s | 28 jogos, 9,3 s | 930 MB |
+| Importar .uaipack (Saves) | `brasfoot-bra` | 0,16 s, 76 MB | 0,15 s | 17 jogos, 8,1 s | 285 MB |
+| Importar .uaipack (Saves) | `brasfoot-full` | 2,2 s, 632 MB | 2,1 s | 28 jogos, 10,9 s | 1.103 MB |
+| Importar .uaipack (Saves) | `brasfoot-full-assets` | 2,4 s, 637 MB | 2,2 s | 28 jogos, 9,3 s | 1.117 MB |
+
+O pico do fim varia de uma rodada para outra (o alocador não devolve a memória das etapas anteriores). Com uma thread, o caminho do wasm (sem threads), instalar e escolher o `brasfoot-full` ficam em 332 MB, em 4,9 s cada; na web o pack ainda fica inteiro no cache do IndexedDB (+173 a 371 MB). A web não foi medida no navegador nesta frente.
+
+**Defeitos achados e corrigidos:**
+- **validar o pack grande passava de 2 GB:** o `check_capacity` do validador (`crates/pack/src/validate/calendar.rs`) agendava as ~60 temporadas com a pool inteira do rayon, e cada `agendar` do pack full segura ~100 MB. Instalar ou escolher o `brasfoot-full` subia a 2,0 GB com 18 threads (2,6 GB com 24), e o processo ficava com isso até o fim (2,7 a 2,9 GB na jornada). Agora são no máximo 4 lotes ao mesmo tempo: ~650 MB, 2,2 s contra 1,9 s (a 1,25 s do "escolher" virou 2,0 s). O teste de 1 e 8 threads do `check_capacity` (`crates/pack/tests/pack.rs`) segue valendo para a ordem do erro;
+- **`career::pack_file` (achado da frente FE):** o nome do pack instalado cortava o slug do `pack_id` em 60 caracteres. Com nome longo, o corte comia o hash, e dois packs editados do mesmo pack no mesmo dia caíam no mesmo arquivo. Agora o nome antigo só vale quando o corte guarda ao menos 16 hex do hash (os packs do Brasfoot e os já instalados seguem com o mesmo nome); acima disso, 43 caracteres e um FNV-1a de 64 bits do `pack_id`. O save de um pack de nome longo instalado antes acha o arquivo pelo nome antigo (`pack_instalado`). Testes `pack_file_separa_nomes_longos_e_mantem_os_instalados` e `pack_instalado_acha_o_nome_antigo`;
+- **Início dizia "Escalação inválida" com aviso:** no modo livre, o clube assumido do Brasfoot (sem centroavante de ofício) tinha só aviso de posição, e o pré-jogo deixava apitar. Agora "inválida" só com trava, como no apito; só com aviso, "Escalação com avisos". Teste `inicio_separa_aviso_de_trava`;
+- **artilheiro do fim de temporada:** o prêmio vai ao clube, com o jogador no vínculo, e a tela mostrava só o clube ("Timon - MA (7)"). Agora "jogador · clube (gols)", como na tela de Prêmios. Conferido no `uj5_fecha_a_temporada_salva_e_continua_pelo_save`.
+
+**O que fica aberto:**
+- a web com os packs reais no navegador (só estimada acima);
+- o "Importar .uaipack" abre o diálogo nativo (`rfd`), que o roteiro de captura não aperta: essa rota tem teste, mas não captura;
+- "7º na Campeonato Maranhense" e "Artilheiro da Campeonato…": o artigo sai sempre no feminino (`trf!("… na {}")`);
+- meta "passar 0 fase(s)" (cumprida no 1º dia) em campeonato de fase única do pack do Brasfoot;
+- o `data-builder` da base com todos os países chega a 1,6 GB (processo à parte, só no desktop).

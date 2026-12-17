@@ -1105,9 +1105,49 @@ pub fn open_pack(name: &str) -> Res<uaifoot_engine::Pack> {
     pack.map_err(err)
 }
 
-/// Nome do arquivo de um pack instalado, pelo `pack_id`.
+/// Nome do arquivo de um pack instalado, pelo `pack_id`
+/// (`<nome>@<data>+<blake3 em 64 hex>`).
+///
+/// Frente VI: antes o slug era so cortado em 60 caracteres. Com nome longo,
+/// o corte comia o hash, e dois packs editados do mesmo pack no mesmo dia
+/// caiam no mesmo arquivo. Agora o nome de antes so vale quando o corte
+/// guarda ao menos 16 hex do hash (64 bits; os packs ja instalados, como os
+/// do Brasfoot, seguem com o mesmo nome); senao, 43 caracteres do slug e um
+/// FNV-1a de 64 bits do `pack_id` inteiro.
 pub(crate) fn pack_file(id: &str) -> String {
+    let s = slug(id);
+    let n = s.chars().count();
+    let com_hash = id
+        .rsplit_once('+')
+        .is_some_and(|(_, h)| h.len() == 64 && h.bytes().all(|b| b.is_ascii_hexdigit()));
+    if n <= 60 || (com_hash && n <= 60 + 48) {
+        return pack_file_legado(id);
+    }
+    let h = id.bytes().fold(0xcbf2_9ce4_8422_2325_u64, |h, b| {
+        (h ^ u64::from(b)).wrapping_mul(0x0100_0000_01b3)
+    });
+    format!(
+        "{}-{h:016x}.uaipack",
+        s.chars().take(43).collect::<String>()
+    )
+}
+
+/// O nome de antes da frente VI: o slug cortado em 60 caracteres.
+fn pack_file_legado(id: &str) -> String {
     format!("{}.uaipack", slug(id).chars().take(60).collect::<String>())
+}
+
+/// O arquivo instalado do pack `id`: o de [`pack_file`] ou, se so ele
+/// existir, o nome de antes da frente VI (pack de nome longo instalado por
+/// uma versao anterior, cujos saves ainda apontam para ele).
+pub(crate) fn pack_instalado(id: &str) -> String {
+    let novo = pack_file(id);
+    let velho = pack_file_legado(id);
+    if store().len(&novo).is_err() && store().len(&velho).is_ok() {
+        velho
+    } else {
+        novo
+    }
 }
 
 /// Story 17.1: PNGs opcionais de um clube no pack (escudo e camisas 1 a 3).
@@ -1691,7 +1731,7 @@ impl Career {
     }
 
     pub fn pack_pngs(&self) -> Option<PackPngs> {
-        let pack = pack_file(&self.session.sim_state().opcoes_fixas.pack_id);
+        let pack = pack_instalado(&self.session.sim_state().opcoes_fixas.pack_id);
         let store = store();
         let len = store.len(&pack).ok()?;
         // le em janelas de 64 KB: cada leitura abre o arquivo, e os cabecalhos
@@ -2947,6 +2987,37 @@ pub(crate) fn semente_da_disputa() -> Option<u64> {
 mod tests {
     use super::*;
 
+    /// Frente VI: dois packs de nome longo editados no mesmo dia vao para
+    /// arquivos diferentes; o de nome comum (o Brasfoot) segue com o nome de
+    /// antes, que os packs ja instalados usam.
+    #[test]
+    fn pack_file_separa_nomes_longos_e_mantem_os_instalados() {
+        let hash = |c: char| c.to_string().repeat(64);
+        let longo = "Meu pack editado do Brasfoot com um nome bem comprido";
+        let a = pack_file(&format!("{longo}@2026-12-17+{}", hash('a')));
+        let b = pack_file(&format!("{longo}@2026-12-17+{}", hash('b')));
+        assert_ne!(a, b);
+        assert!(a.chars().count() <= 60 + ".uaipack".len(), "{a}");
+        let real = format!("brasfoot-full-assets@2026-01-01+{}", hash('c'));
+        assert_eq!(pack_file(&real), pack_file_legado(&real));
+        // sem o hash no fim, o corte em 60 nao separa: o FNV separa
+        let sem = |s: &str| pack_file(&format!("{}{s}", "x".repeat(70)));
+        assert_ne!(sem("1"), sem("2"));
+    }
+
+    /// Frente VI: o save de um pack de nome longo instalado antes acha o
+    /// arquivo pelo nome antigo.
+    #[test]
+    fn pack_instalado_acha_o_nome_antigo() {
+        let id = format!("{}@2026-12-17+{}", "y".repeat(55), "d".repeat(64));
+        let velho = pack_file_legado(&id);
+        assert_ne!(pack_file(&id), velho);
+        store().write(&velho, b"x").expect("grava");
+        assert_eq!(pack_instalado(&id), velho);
+        let _ = store().remove(&velho);
+        assert_eq!(pack_instalado(&id), pack_file(&id));
+    }
+
     fn slot(nome: &str, format: u32, auto: bool) -> SaveSlot {
         SaveSlot {
             slot: nome.into(),
@@ -3108,12 +3179,12 @@ mod tests {
 }
 
 #[cfg(test)]
-mod side_tests {
+pub(crate) mod side_tests {
     use super::*;
 
     /// Pico de RSS do processo em MB desde o ultimo [`zera_pico`] (Linux).
     #[cfg(not(target_arch = "wasm32"))]
-    fn pico_mb() -> u64 {
+    pub(crate) fn pico_mb() -> u64 {
         std::fs::read_to_string("/proc/self/status")
             .ok()
             .and_then(|s| {
@@ -3126,13 +3197,13 @@ mod side_tests {
 
     /// Zera o pico de RSS (`clear_refs` = 5), para medir cada etapa.
     #[cfg(not(target_arch = "wasm32"))]
-    fn zera_pico() {
+    pub(crate) fn zera_pico() {
         let _ = std::fs::write("/proc/self/clear_refs", "5");
     }
 
     /// Roda `f`, imprime o tempo e o pico de RSS da etapa.
     #[cfg(not(target_arch = "wasm32"))]
-    fn etapa<T>(nome: &str, f: impl FnOnce() -> T) -> T {
+    pub(crate) fn etapa<T>(nome: &str, f: impl FnOnce() -> T) -> T {
         zera_pico();
         let t = std::time::Instant::now();
         let r = f();
