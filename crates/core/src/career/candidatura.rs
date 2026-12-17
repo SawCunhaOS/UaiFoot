@@ -4,6 +4,8 @@
 //! convite) de sempre na Caixa de entrada; recusada, um aviso. Puro; so
 //! `apply` grava.
 
+use std::collections::BTreeMap;
+
 use crate::{
     ClubId, CoachId, Command, CoreError, Date, EmployerKind, InboxItem, InboxItemId, InboxKind,
     InboxOption, InboxStatus, Money, NewEntity, Premiado, Proposta, TmpRef, World,
@@ -27,26 +29,24 @@ pub struct VagaAberta {
 pub fn vagas_abertas(world: &World) -> Vec<VagaAberta> {
     let hoje = world.data;
     let usuario = world.tecnico_do_usuario();
+    // por clube empregador, uma passada so nos contratos: (algum vigente,
+    // maior fim); varrer os contratos por clube custava O(clubes x contratos)
+    let mut por_clube: BTreeMap<ClubId, (bool, Date)> = BTreeMap::new();
+    for (_, k) in world.contratos.iter() {
+        if let EmployerKind::Clube(id) = k.employer {
+            let e = por_clube.entry(id).or_insert((false, k.end_date));
+            e.0 |= k.end_date > hoje;
+            e.1 = e.1.max(k.end_date);
+        }
+    }
     let mut vagas = Vec::new();
     for (clube, c) in world.clubes.iter() {
         let (cargo, desde) = match c.selecao {
-            None => {
-                let cargo = EmployerKind::Clube(clube);
-                let do_cargo = || {
-                    world
-                        .contratos
-                        .iter()
-                        .filter(move |(_, k)| k.employer == cargo)
-                };
-                if do_cargo().any(|(_, k)| k.end_date > hoje) {
-                    continue;
-                }
+            None => match por_clube.get(&clube) {
                 // sem contrato nenhum: tecnico do pack, a IA o efetiva hoje
-                let Some(desde) = do_cargo().map(|(_, k)| k.end_date).max() else {
-                    continue;
-                };
-                (cargo, desde)
-            }
+                None | Some((true, _)) => continue,
+                Some(&(false, desde)) => (EmployerKind::Clube(clube), desde),
+            },
             Some(n) => match world.selecoes.get(n).ok().and_then(|s| s.vaga) {
                 Some(v) => (EmployerKind::Selecao(n), v.desde),
                 None => continue,

@@ -141,3 +141,63 @@ fn a_ia_espera_a_janela_de_candidatura() -> TestResult {
     assert!(contrata(&w)?);
     Ok(())
 }
+
+/// A versao antiga de [`vagas_abertas`], que varria os contratos por clube:
+/// referencia para a indexada dar o mesmo resultado.
+fn vagas_abertas_antiga(world: &World) -> Vec<VagaAberta> {
+    let hoje = world.data;
+    let usuario = world.tecnico_do_usuario();
+    let mut vagas = Vec::new();
+    for (clube, c) in world.clubes.iter() {
+        let (cargo, desde) = match c.selecao {
+            None => {
+                let cargo = EmployerKind::Clube(clube);
+                let do_cargo = || {
+                    world
+                        .contratos
+                        .iter()
+                        .filter(move |(_, k)| k.employer == cargo)
+                };
+                if do_cargo().any(|(_, k)| k.end_date > hoje) {
+                    continue;
+                }
+                let Some(desde) = do_cargo().map(|(_, k)| k.end_date).max() else {
+                    continue;
+                };
+                (cargo, desde)
+            }
+            Some(n) => match world.selecoes.get(n).ok().and_then(|s| s.vaga) {
+                Some(v) => (EmployerKind::Selecao(n), v.desde),
+                None => continue,
+            },
+        };
+        if Some(c.tecnico) == usuario
+            && world.contratos.iter().any(|(_, k)| {
+                k.employer == cargo && Some(k.coach_id) == usuario && k.end_date > hoje
+            })
+        {
+            continue;
+        }
+        vagas.push(VagaAberta {
+            cargo,
+            clube,
+            desde,
+        });
+    }
+    vagas.sort_by_key(|v| (matches!(v.cargo, EmployerKind::Selecao(_)), v.clube));
+    vagas
+}
+
+#[test]
+fn vagas_abertas_indexada_bate_com_a_varredura_antiga() -> TestResult {
+    let ocupado = mundo()?;
+    let uma_vaga = com_vaga()?;
+    // daqui a 20 anos todo contrato venceu: todos os clubes com contrato vagam
+    let mut todas = com_vaga()?;
+    todas.data = todas.data.add_days(20 * 365)?;
+    for w in [&ocupado, &uma_vaga, &todas] {
+        assert_eq!(vagas_abertas(w), vagas_abertas_antiga(w));
+    }
+    assert!(vagas_abertas(&todas).len() > 1);
+    Ok(())
+}
