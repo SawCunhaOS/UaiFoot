@@ -560,14 +560,15 @@ fn ua_fila_de_troca_com_desfazer() {
     assert_eq!(fila(&ui), 0);
 }
 
-/// 4.3, itens 5 e 6: a disputa (semente 6, `career::sonda_disputa`) espera o
+/// 4.3, itens 5 e 6: a disputa (semente de `career::semente_da_disputa`) espera o
 /// comando, aceita a ordem dos batedores antes da 1a cobranca e anda uma
 /// cobranca por vez, no ritmo de 2 s, ate "Ver pós-jogo".
 #[test]
 fn ua_disputa_com_ordem_escolhida_e_cobrancas_uma_a_uma() {
     use crate::ao_vivo::Edit;
     let mut ui = Ui::new();
-    let mut c = crate::career::Career::new(6, "UA3").expect("carreira");
+    let seed = crate::career::semente_da_disputa().expect("nenhuma semente vai aos penaltis");
+    let mut c = crate::career::Career::new(seed, "UA3").expect("carreira");
     assert!(c.ate_o_mata_mata().expect("avanco"), "sem mata-mata");
     ui.g.career = Some(c);
     ui.g.go(Screen::PreMatch);

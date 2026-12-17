@@ -2440,6 +2440,35 @@ impl Career {
     }
 }
 
+/// A primeira semente (1 a 40) em que o 1o mata-mata que decide do usuario
+/// vai aos penaltis, jogando so esse jogo minuto a minuto com a prelecao
+/// "Elogiar" no intervalo, como a jornada e o passo `J` do roteiro. Achada a
+/// cada rodada porque qualquer mudanca do motor muda a semente (a fixa
+/// quebrou duas vezes em 17/12/2026, depois da TC e da SB).
+#[cfg(test)]
+pub(crate) fn semente_da_disputa() -> Option<u64> {
+    (1..=40u64).find(|&seed| {
+        let Ok(mut c) = Career::new(seed, "semente_da_disputa") else {
+            return false;
+        };
+        if !c.ate_o_mata_mata().unwrap_or(false) {
+            return false;
+        }
+        loop {
+            match c.play_minute().map(|r| r.0) {
+                Ok(Live::Shootout) => return true,
+                Ok(Live::Finished | Live::Injury { .. }) | Err(_) => return false,
+                Ok(Live::HalfTime) => {
+                    if c.team_talk(Prelecao::Elogiar).is_err() {
+                        return false;
+                    }
+                }
+                Ok(_) => {}
+            }
+        }
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -3335,32 +3364,14 @@ mod side_tests {
         Ok(())
     }
 
-    /// O lado do usuario no ao vivo e o mesmo do pre-jogo.
-    /// Sonda (fora do CI): a primeira semente em que um mata-mata do
-    /// usuario vai aos penaltis, jogando so esse minuto a minuto. Da a
-    /// semente das capturas (`G:<semente>` do roteiro) e da jornada.
+    /// Sonda (fora do CI): imprime a semente de [`semente_da_disputa`], a das
+    /// capturas (`D:<semente>` do roteiro).
     #[test]
     #[ignore = "sonda: cargo test sonda_disputa -- --ignored --nocapture"]
     fn sonda_disputa() -> Res<()> {
-        for seed in 1..=40u64 {
-            let mut c = Career::new(seed, "sonda_disputa")?;
-            // so o 1o mata-mata que decide: e onde o passo `G` para
-            if c.ate_o_mata_mata()? {
-                loop {
-                    match c.play_minute()?.0 {
-                        Live::Finished | Live::Injury { .. } => break,
-                        Live::Shootout => {
-                            println!("disputa: semente {seed}, dia {}", c.date());
-                            return Ok(());
-                        }
-                        // a prelecao "Elogiar" e a tecla 1 do intervalo no roteiro
-                        Live::HalfTime => c.team_talk(Prelecao::Elogiar)?,
-                        _ => {}
-                    }
-                }
-            }
-        }
-        Err("nenhuma disputa".into())
+        let seed = semente_da_disputa().ok_or("nenhuma disputa")?;
+        println!("disputa: semente {seed}");
+        Ok(())
     }
 
     #[test]
