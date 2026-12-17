@@ -16,8 +16,8 @@ use super::{
     Modal, P, card_node, condition_tone, modal_shadow, overlay, pill, sized_card, spaced, tone,
 };
 use crate::ao_vivo::{ALERT_SECS, Edit, PENALTY_SECS, draft_changes, draft_now};
-use crate::ui::{self, Fonts, Kind, body, button, col, label, overline, row, tabs, txt};
 use crate::career::{Career, Shown};
+use crate::ui::{self, Fonts, Kind, body, button, col, label, overline, row, tabs, txt};
 use crate::{Action, Game};
 
 fn ao(e: Edit) -> Action {
@@ -1307,7 +1307,9 @@ pub fn shootout_line(k: &LiveShootoutKickDto) -> String {
             k.taker_name,
             k.keeper_name
         ),
-        ShootoutOutcomeDto::Saved => trf!("{} defende a cobrança de {}!", k.keeper_name, k.taker_name),
+        ShootoutOutcomeDto::Saved => {
+            trf!("{} defende a cobrança de {}!", k.keeper_name, k.taker_name)
+        }
         ShootoutOutcomeDto::Missed => trf!("{} manda para fora!", k.taker_name),
     }
 }
@@ -1375,7 +1377,10 @@ pub fn shootout_modal(p: P, g: &Game, c: &Career, f: &Fonts, m: &MatchLiveDto) {
                 ..card_node()
             },
         )
-        .insert((BorderColor::all(ui::ACCENT().with_alpha(0.6)), modal_shadow()))
+        .insert((
+            BorderColor::all(ui::ACCENT().with_alpha(0.6)),
+            modal_shadow(),
+        ))
         .with_children(|p| {
             p.spawn(spaced(8)).with_children(|p| {
                 let t = trf!(
@@ -1385,7 +1390,13 @@ pub fn shootout_modal(p: P, g: &Game, c: &Career, f: &Fonts, m: &MatchLiveDto) {
                 );
                 txt(p, &f.bold, 12.0, ui::ACCENT(), t);
                 if s.winner_home.is_none() {
-                    txt(p, &f.regular, 13.0, ui::MUTED(), trf!("{}ª cobrança", round));
+                    txt(
+                        p,
+                        &f.regular,
+                        13.0,
+                        ui::MUTED(),
+                        trf!("{}ª cobrança", round),
+                    );
                 }
             });
             // os dois lados: escudo, nome, as cobrancas e o placar
@@ -1514,7 +1525,11 @@ pub fn shootout_modal(p: P, g: &Game, c: &Career, f: &Fonts, m: &MatchLiveDto) {
                     let skip = Some((KeyCode::KeyS, "S"));
                     let a = ao(Edit::ShootoutSkip);
                     // celular: "Pular", para caber ao lado do "Cobrar"
-                    let t = if g.phone { tr!("Pular") } else { tr!("Pular para o fim") };
+                    let t = if g.phone {
+                        tr!("Pular")
+                    } else {
+                        tr!("Pular para o fim")
+                    };
                     button(p, f, Kind::Ghost, t, a, skip);
                     let t = if s.kicks.is_empty() {
                         tr!("Começar a disputa")
@@ -1569,7 +1584,8 @@ fn shootout_focus(
         // antes do sorteio de quem comeca, o cartao mostra o 1o da ordem
         let home = s.next_home.unwrap_or(user_home);
         let n = |h: bool| u8::try_from(taken(h)).unwrap_or(u8::MAX);
-        let stake = crate::ao_vivo::stake((n(home), goals(home)), (n(!home), goals(!home)), s.series);
+        let stake =
+            crate::ao_vivo::stake((n(home), goals(home)), (n(!home), goals(!home)), s.series);
         let ours = home == user_home;
         if ours {
             let next = s
@@ -1631,7 +1647,7 @@ fn shootout_focus(
             ))
             .with_children(|p| {
                 if n > 0 {
-                    txt(p, &f.bold, 15.0, Color::WHITE, n.to_string());
+                    txt(p, &f.bold, 15.0, ui::ON_PITCH, n.to_string());
                 }
             });
         }
@@ -1661,7 +1677,9 @@ fn shootout_order(p: P, f: &Fonts, s: &LiveShootoutDto, user_home: bool, done: u
     let rows = if s.can_reorder {
         s.user_order.len()
     } else {
-        s.user_order.len().min(usize::from(s.series).max(done + usize::from(next)))
+        s.user_order
+            .len()
+            .min(usize::from(s.series).max(done + usize::from(next)))
     };
     // a lista e o que encolhe (e rola) quando a janela e baixa: o placar, a
     // vez e o "Cobrar" ficam sempre a vista
@@ -1804,9 +1822,16 @@ fn sub_button(p: P, f: &Fonts, t: &LiveTeamDto, wide: bool) {
     let label = if wide {
         tr!("Substituir").to_owned()
     } else {
-        trf!("Substituir · {}", t.substitutions.max.saturating_sub(t.substitutions.used))
+        trf!(
+            "Substituir · {}",
+            t.substitutions.max.saturating_sub(t.substitutions.used)
+        )
     };
-    let key = if wide { None } else { Some((KeyCode::KeyT, "T")) };
+    let key = if wide {
+        None
+    } else {
+        Some((KeyCode::KeyT, "T"))
+    };
     let mut wrap = p.spawn(Node {
         flex_grow: if wide { 1.0 } else { 0.0 },
         ..col(0)
@@ -1837,7 +1862,8 @@ fn narrow_controls(p: P, g: &Game, f: &Fonts, t: &LiveTeamDto) {
             .iter()
             .map(|(posture, dto, name)| (*name, Action::Posture(*posture), t.posture == *dto))
             .collect();
-        p.spawn(row(0)).with_children(|p| ui::segmented(p, f, &items));
+        p.spawn(row(0))
+            .with_children(|p| ui::segmented(p, f, &items));
         for (k, (posture, ..)) in [
             KeyCode::KeyQ,
             KeyCode::KeyW,
@@ -1888,7 +1914,11 @@ fn narrow_panel(p: P, g: &Game, c: &Career, f: &Fonts, m: &MatchLiveDto) {
     let on = g.live.ext.panel;
     // (rotulo, aba): o celular junta os jogos agora a classificacao
     let abas: &[(&str, u8)] = if g.phone {
-        &[(tr!("Lances"), 0), (tr!("Estatísticas"), 3), (tr!("Tabela"), 2)]
+        &[
+            (tr!("Lances"), 0),
+            (tr!("Estatísticas"), 3),
+            (tr!("Tabela"), 2),
+        ]
     } else {
         &[
             (tr!("Lance a lance"), 0),
@@ -1922,8 +1952,7 @@ fn narrow_panel(p: P, g: &Game, c: &Career, f: &Fonts, m: &MatchLiveDto) {
             },
         )
     };
-    panel
-    .with_children(|p| {
+    panel.with_children(|p| {
         ui::tabs(p, f, &items);
         p.spawn((
             super::Scrollable,

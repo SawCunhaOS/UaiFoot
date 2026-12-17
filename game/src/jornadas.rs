@@ -586,7 +586,10 @@ fn ua_disputa_com_ordem_escolhida_e_cobrancas_uma_a_uma() {
         }
         ui.frame();
     }
-    assert!(ui.g.live.ext.shootout.is_some(), "o jogo nao foi aos penaltis");
+    assert!(
+        ui.g.live.ext.shootout.is_some(),
+        "o jogo nao foi aos penaltis"
+    );
     let sh = |ui: &Ui| live_now(ui).shootout.expect("sem disputa");
     // a entrada nunca cobra sozinha
     for _ in 0..5 {
@@ -613,7 +616,11 @@ fn ua_disputa_com_ordem_escolhida_e_cobrancas_uma_a_uma() {
     let s = sh(&ui);
     assert!(s.winner_home.is_some(), "a disputa nao acabou");
     let user_home = live_now(&ui).user_match.home.is_user;
-    let primeiro = s.kicks.iter().find(|k| k.home == user_home).expect("sem cobranca");
+    let primeiro = s
+        .kicks
+        .iter()
+        .find(|k| k.home == user_home)
+        .expect("sem cobranca");
     assert_eq!(primeiro.taker_id, second, "a ordem escolhida nao valeu");
     click!(ui, Action::Ao(Edit::ShootoutEnd));
     assert_eq!(ui.g.screen, Screen::PostMatch);

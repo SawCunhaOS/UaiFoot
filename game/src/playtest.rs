@@ -150,9 +150,12 @@ fn run(
     mut commands: Commands,
     time: Res<Time>,
     mut script: ResMut<Script>,
-    buttons: Query<(Entity, &Hotkey, &Action)>,
-    parents: Query<&ChildOf>,
-    modals: Query<(), With<crate::screens::Modal>>,
+    // os botoes com atalho e as camadas modais, para o `press`
+    (buttons, parents, modals): (
+        Query<(Entity, &Hotkey, &Action)>,
+        Query<&ChildOf>,
+        Query<(), With<crate::screens::Modal>>,
+    ),
     mut game: ResMut<Game>,
     mut windows: Query<&mut Window, With<bevy::window::PrimaryWindow>>,
 ) {

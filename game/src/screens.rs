@@ -6411,11 +6411,22 @@ fn live_topbar(p: P, g: &Game, c: &Career, f: &Fonts, m: &MatchLiveDto) {
                     }
                     // no compacto, so o ultimo nome do clube (tela 55)
                     let n = if g.compact {
-                        s.club.name.split_whitespace().last().unwrap_or_default().to_owned()
+                        s.club
+                            .name
+                            .split_whitespace()
+                            .last()
+                            .unwrap_or_default()
+                            .to_owned()
                     } else {
                         s.club.name.clone()
                     };
-                    txt(p, &f.bold, if g.compact { 15.0 } else { 18.0 }, ui::TEXT(), n);
+                    txt(
+                        p,
+                        &f.bold,
+                        if g.compact { 15.0 } else { 18.0 },
+                        ui::TEXT(),
+                        n,
+                    );
                     if s.is_user && i == 1 {
                         pill(p, f, tr!("Você"), ui::ACCENT());
                     }
@@ -6484,7 +6495,11 @@ fn live_topbar(p: P, g: &Game, c: &Career, f: &Fonts, m: &MatchLiveDto) {
                 let skip = Some((KeyCode::KeyS, "S"));
                 button(p, f, Kind::Chip, tr!("Pular"), Action::SkipMatch, skip);
             } else {
-                p.spawn((ui::Hotkey(KeyCode::KeyS), Action::SkipMatch, Node::default()));
+                p.spawn((
+                    ui::Hotkey(KeyCode::KeyS),
+                    Action::SkipMatch,
+                    Node::default(),
+                ));
             }
         });
     });

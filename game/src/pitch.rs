@@ -677,7 +677,8 @@ impl Pitch {
                 let spot = Vec2::new(depth(side, 7.0), 44.0 + self.roll(12) as f32);
                 if let Some(a) = self.nearest(rival, spot, |r| r != Role::Gk) {
                     let flank = if spot.y < 50.0 { 14.0 } else { 86.0 };
-                    self.plan.push_back((a, Vec2::new(depth(rival, 88.0), flank)));
+                    self.plan
+                        .push_back((a, Vec2::new(depth(rival, 88.0), flank)));
                 }
                 self.plan.push_back((s, spot));
                 self.step = 0.3;
@@ -1547,7 +1548,10 @@ mod tests {
         let (w, h, s) = (276.0, 400.0, 30.0);
         let rects = |v: Vec2| {
             let half = s * 48.0 / 44.0 / 2.0;
-            let (cx, top) = (v.x * w / 100.0, (100.0 - v.y) * h / 100.0 - (s + 24.0) / 2.0);
+            let (cx, top) = (
+                v.x * w / 100.0,
+                (100.0 - v.y) * h / 100.0 - (s + 24.0) / 2.0,
+            );
             [
                 (cx - half, top, cx + half, top + s),
                 (cx - 23.0, top + s + 1.0, cx + 23.0, top + s + 16.0),

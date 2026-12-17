@@ -2786,7 +2786,12 @@ fn wheel(
 /// logico. So escreve quando muda, para nao remontar o layout a toa.
 fn fixed_heads(
     mut heads: Query<
-        (Entity, &mut Node, &ComputedNode, &bevy::ui::UiGlobalTransform),
+        (
+            Entity,
+            &mut Node,
+            &ComputedNode,
+            &bevy::ui::UiGlobalTransform,
+        ),
         With<screens::FixedHead>,
     >,
     parents: Query<&ChildOf>,
@@ -3074,11 +3079,11 @@ fn live_minute(g: &mut Game) {
                 Live::Played => {}
                 // a disputa espera o "Cobrar" (ou a contagem) da tela 74
                 Live::Shootout => {
-                // a disputa toma a tela: a gaveta de trocas fecha (nao ha
-                // troca nos penaltis) e o modal fica por cima de tudo
-                g.live.subs = None;
-                g.live.ext.shootout = Some(ao_vivo::Disputa::default());
-            }
+                    // a disputa toma a tela: a gaveta de trocas fecha (nao ha
+                    // troca nos penaltis) e o modal fica por cima de tudo
+                    g.live.subs = None;
+                    g.live.ext.shootout = Some(ao_vivo::Disputa::default());
+                }
                 Live::HalfTime => g.live.halftime = true,
                 Live::Injury { player } => g.live.injury = Some(player),
                 Live::Penalty { player } => {

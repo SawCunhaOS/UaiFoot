@@ -558,7 +558,13 @@ pub fn act(g: &mut Game, e: Edit) {
         Edit::ShootoutSkip => {
             // ponytail: teto de 60 passos; a disputa real acaba bem antes
             for _ in 0..60 {
-                if g.live.ext.shootout.as_ref().is_none_or(|d| d.done.is_some()) || decided(g) {
+                if g.live
+                    .ext
+                    .shootout
+                    .as_ref()
+                    .is_none_or(|d| d.done.is_some())
+                    || decided(g)
+                {
                     break;
                 }
                 shootout_kick(g);
