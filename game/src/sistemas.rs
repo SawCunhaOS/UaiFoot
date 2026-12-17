@@ -261,7 +261,7 @@ pub(super) fn hotkeys(
     }
     // C2: "Sair ao título · Ctrl+Q" (salva antes, como o antigo "Salvar e sair")
     if ctrl && keys.just_pressed(KeyCode::KeyQ) && game.career.is_some() {
-        game.handle(Action::SaveAndExit);
+        game.handle(Action::AskExit);
         return;
     }
     if ctrl {

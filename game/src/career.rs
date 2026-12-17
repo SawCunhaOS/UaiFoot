@@ -117,6 +117,9 @@ pub struct Career {
     /// Aberto da copia `.bak` porque o principal nao decodificou: a proxima
     /// gravacao nao copia o principal estragado por cima do `.bak` bom.
     from_bak: bool,
+    /// O dia de jogo do último save (abrir conta como salvo); `None` antes
+    /// do primeiro. A 71d compara com o dia de hoje.
+    pub salvo_em: Option<uaifoot_engine::Date>,
     /// As views que um redesenho pede mais de uma vez; vale so dentro de
     /// [`Career::redesenho`].
     memo: std::sync::Mutex<Memo>,
@@ -522,6 +525,7 @@ pub fn import_files(files: Vec<(String, Vec<u8>)>) -> (Vec<String>, Vec<String>)
                 slot: free_slot(&name),
                 autosave_err: None,
                 from_bak: false,
+                salvo_em: None,
                 memo: Default::default(),
                 escolha: Default::default(),
             };
@@ -1108,6 +1112,7 @@ impl Career {
             slot: free_slot(coach),
             autosave_err: None,
             from_bak: false,
+            salvo_em: None,
             memo: Default::default(),
             escolha: Default::default(),
         })
@@ -1161,6 +1166,7 @@ impl Career {
             slot,
             autosave_err: None,
             from_bak: false,
+            salvo_em: None,
             memo: Default::default(),
             escolha: Default::default(),
         };
@@ -1178,11 +1184,13 @@ impl Career {
             Ok(s) => (s, false),
             Err(e) => (read_save(store, &bak_name(slot)).map_err(|_| e)?, true),
         };
+        let session_date = session.sim_state().world.data;
         Ok(Self {
             session,
             slot: slot.to_owned(),
             autosave_err: None,
             from_bak,
+            salvo_em: Some(session_date),
             memo: Default::default(),
             escolha: Default::default(),
         })
@@ -1218,6 +1226,7 @@ impl Career {
             .map_err(|e| e.0)?;
         // o principal agora e bom: volta a ser a copia da proxima gravacao
         self.from_bak = false;
+        self.salvo_em = Some(self.session.sim_state().world.data);
         self.write_meta(auto)
     }
 
@@ -1415,6 +1424,16 @@ impl Career {
     /// barata: nao monta a [`OffersView`] (centenas de ms no pack full).
     pub fn must_choose_offer(&self) -> bool {
         uaifoot_engine::views::career::tem_proposta_a_escolher(&self.session.sim_state().world)
+    }
+
+    /// De quantos em quantos dias o autosave grava (`0`: desligado).
+    pub fn autosave_days(&self) -> u16 {
+        self.session.sim_state().world.opcoes.autosave_dias
+    }
+
+    /// 71d: há dias jogados desde o último save (ou nunca salvou)?
+    pub fn unsaved(&self) -> bool {
+        self.salvo_em != Some(self.session.sim_state().world.data)
     }
 
     pub fn accept_offer(&mut self, item_id: u32) -> Res<()> {

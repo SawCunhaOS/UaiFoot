@@ -997,7 +997,7 @@ fn uj5_fecha_a_temporada_salva_e_continua_pelo_save() {
     let slot = ui.career().slot.clone();
     click!(ui, Action::Go(Screen::Saves));
     click!(ui, Action::ExportSave(s) if *s == slot);
-    click!(ui, Action::SaveAndExit);
+    click!(ui, Action::AskExit);
     assert_eq!(ui.g.screen, Screen::Title);
     // "outro aparelho": o save some daqui e volta pelo Importar
     click!(ui, Action::Go(Screen::Saves));
@@ -1158,9 +1158,20 @@ fn regra_dos_dois_cliques_renovar() {
     ui.sign(id);
     click!(ui, Action::Save);
     let slot = ui.career().slot.clone();
-    let pick = |a: &Action| matches!(a, Action::Mercado(Pm::Renovar { .. }));
+    // tela 70: o "Renovar" abre a confirmação com os termos (a abertura
+    // conta; o "Renovar · R$ X/mês" do modal é a confirmação, com Enter)
+    let pick = |a: &Action| {
+        matches!(
+            a,
+            Action::Confirmar(Some(crate::screens::Confirmar::Renovar { .. }))
+        )
+    };
     assert!(clicks(&slot, Screen::Hub, &pick).is_some());
     click!(ui, Action::Go(Screen::Squad));
+    click!(
+        ui,
+        Action::Confirmar(Some(crate::screens::Confirmar::Renovar { .. }))
+    );
     click!(ui, Action::Mercado(Pm::Renovar { .. }));
     let (msg, _) = ui.g.toast.as_ref().expect("renovar sem toast");
     assert!(msg.contains("Renovação"), "{msg}");
@@ -1763,7 +1774,10 @@ fn todo_clique_e_todo_dia_pedem_redesenho_com_dados_novos() {
         .save()
         .expect("save");
     for a in ui.actions() {
-        if matches!(a, Action::Quit | Action::SaveAndExit) {
+        if matches!(
+            a,
+            Action::Quit | Action::SaveAndExit | Action::AskExit | Action::ExitNoSave
+        ) {
             continue;
         }
         let mut g = opened_from(&ui);
@@ -2330,3 +2344,8 @@ fn up_chave_do_mata_mata_na_ficha_e_no_campeonato() {
 
 #[path = "jornadas_um.rs"]
 mod um;
+
+// ---------------------------------------------------------------- frente FU2
+
+#[path = "jornadas_fu2.rs"]
+mod fu2;

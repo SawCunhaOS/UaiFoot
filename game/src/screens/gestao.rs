@@ -475,7 +475,7 @@ fn categoria(c: financas::Categoria) -> &'static str {
     }
 }
 
-fn meses() -> [&'static str; 12] {
+pub(super) fn meses() -> [&'static str; 12] {
     [
         tr!("Jan"),
         tr!("Fev"),
@@ -607,8 +607,6 @@ pub fn finance(p: P, g: &Game, f: &Fonts) {
 
 // ================================================================ Meu clube (épico 12)
 
-/// IDs de `Game::expanded` das confirmações da tela.
-const CONFIRMA_OBRA: u32 = 9_000;
 /// Liga os botões de preço à competição do próximo jogo.
 const PRECO_DA_COMPETICAO: u32 = 9_200;
 
@@ -621,7 +619,7 @@ fn nome_setor(s: SetorEstadio) -> &'static str {
     }
 }
 
-fn nome_obra(t: TipoObra) -> &'static str {
+pub(super) fn nome_obra(t: TipoObra) -> &'static str {
     match t {
         TipoObra::AmpliacaoArquibancada => tr!("Ampliar arquibancada"),
         TipoObra::AmpliacaoCadeiras => tr!("Ampliar cadeiras"),
@@ -876,8 +874,7 @@ fn obras(p: P, g: &Game, f: &Fonts, v: &uaifoot_engine::views::MeuClubeView) {
     let world = &c.session.sim_state().world;
     sized_card(p, card_node()).with_children(|p| {
         overline(p, f, trf!("Obras · CT nível {}/{} · base nível {}/{}", v.ct, v.nivel_max, v.base, v.nivel_max));
-        for (i, o) in v.obras.iter().enumerate() {
-            let id = CONFIRMA_OBRA + i as u32;
+        for o in &v.obras {
             let pedida = world.comandos_do_usuario.iter().any(|x| {
                 matches!(x, uaifoot_engine::UserCommand::Clube(PedidoClube::IniciarObra { tipo, .. }) if *tipo == o.tipo)
             });
@@ -896,16 +893,10 @@ fn obras(p: P, g: &Game, f: &Fonts, v: &uaifoot_engine::views::MeuClubeView) {
                         ui::txt(p, &f.bold, 13.0, ui::ACCENT(), tr!("começa no próximo avanço"));
                     } else if let Some(m) = o.bloqueio {
                         ui::txt(p, &f.regular, 13.0, ui::MUTED(), m);
-                    } else if g.expanded == Some(id) {
-                        let act = Action::Clube(PedidoClube::IniciarObra {
-                            clube: v.clube,
-                            tipo: o.tipo,
-                        });
-                        let t = trf!("Confirmar: {} em {} dias", ui::money(o.custo.0), o.dias);
-                        button(p, f, Kind::Primary, &t, act, None);
-                        button(p, f, Kind::Ghost, tr!("Cancelar"), Action::Expand(id), None);
                     } else {
-                        button(p, f, Kind::Secondary, tr!("Iniciar"), Action::Expand(id), None);
+                        // 72b: o custo e o que a obra entrega, antes de começar
+                        let ask = Action::Confirmar(Some(super::Confirmar::Obra { tipo: o.tipo }));
+                        button(p, f, Kind::Secondary, tr!("Iniciar"), ask, None);
                     }
                 },
             );

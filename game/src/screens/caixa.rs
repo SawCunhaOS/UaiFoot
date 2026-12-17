@@ -624,14 +624,20 @@ fn item_detalhe(p: P, c: &Career, f: &Fonts, item: &InboxItemDto) {
             } else {
                 (Kind::Secondary, None)
             };
-            button(
-                p,
-                f,
-                kind,
-                t,
-                Action::Respond(item.item_id, a.action_id),
-                key,
-            );
+            // 71b: empregado, aceitar a proposta de outro clube passa pela
+            // confirmação da troca
+            let troca = item.kind == InboxKindDto::Proposta
+                && a.label_key == "accept"
+                && c.my_club().is_some();
+            let act = if troca {
+                Action::Confirmar(Some(super::Confirmar::AceitarEmprego {
+                    item: item.item_id,
+                    acao: a.action_id,
+                }))
+            } else {
+                Action::Respond(item.item_id, a.action_id)
+            };
+            button(p, f, kind, t, act, key);
         }
     });
 }

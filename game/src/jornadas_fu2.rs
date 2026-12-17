@@ -1,0 +1,199 @@
+//! Jornadas da frente FU2 (13ª rodada), pelos botões da tela: as
+//! confirmações 70, 70b, 70c, 71d e 72b, e as telas que faltaram na UM.
+
+use super::{Ui, texts};
+use crate::screens::Confirmar;
+use crate::{Action, Screen};
+use uaifoot_core::mercado::PedidoMercado as Pm;
+
+/// Uma carreira assinada, no Início.
+fn assinada(seed: u64, nome: &str) -> Ui {
+    let mut ui = Ui::new();
+    ui.new_career(seed, nome);
+    let id = ui.wait_offers()[0];
+    ui.sign(id);
+    ui
+}
+
+fn mostra(ui: &Ui, inicio: &str) -> bool {
+    texts(&ui.g).iter().any(|t| t.starts_with(inicio))
+}
+
+/// 70: Renovar abre a confirmação; o + sobe o salário, a duração troca e a
+/// renovação vai à fila com esses termos.
+#[test]
+fn renovar_com_termos_ajustados() {
+    let mut ui = assinada(61, "Renovar70");
+    click!(ui, Action::Go(Screen::Squad));
+    click!(ui, Action::Confirmar(Some(Confirmar::Renovar { .. })));
+    assert!(mostra(&ui, "Renovar com "), "{:?}", texts(&ui.g));
+    assert!(mostra(&ui, "Folha passa de "));
+    let Some(Confirmar::Renovar { salario, .. }) = ui.g.confirmar.clone() else {
+        panic!("sem a confirmação");
+    };
+    click!(ui, Action::Confirmar(Some(Confirmar::Renovar { salario: s, .. })) if *s > salario);
+    let Some(Confirmar::Renovar { salario: mais, .. }) = ui.g.confirmar.clone() else {
+        panic!("a confirmação fechou");
+    };
+    // o 3 da duração (o − e o + levam a duração atual, com outro salário)
+    click!(ui, Action::Confirmar(Some(Confirmar::Renovar { salario: s, anos: 3, .. })) if *s == mais);
+    let Some(Confirmar::Renovar {
+        salario: novo,
+        anos,
+        ..
+    }) = ui.g.confirmar.clone()
+    else {
+        panic!("a confirmação fechou");
+    };
+    assert!(novo > salario);
+    assert_eq!(anos, 3);
+    click!(ui, Action::Mercado(Pm::Renovar { .. }));
+    assert!(ui.g.confirmar.is_none());
+    let fila = uaifoot_core::mercado::pedidos::na_fila(&ui.career().session.sim_state().world).any(
+        |p| matches!(p, Pm::Renovar { termos, .. } if termos.salario.0 == novo && termos.anos == 3),
+    );
+    assert!(fila, "a renovação não entrou na fila com os termos");
+}
+
+/// 70b e 70c: as duas confirmações do Elenco abrem com os números e mandam
+/// o pedido certo (a venda direta, a aposentadoria com o sucessor).
+#[test]
+fn vender_agora_e_aposentar_passam_pela_confirmacao() {
+    let mut ui = assinada(62, "Vender70b");
+    // um veterano no elenco: o mais velho passa dos 33
+    let (velho, jovem) = {
+        let c = ui.career();
+        let s = c.squad().expect("elenco");
+        let velho = s
+            .professionals
+            .iter()
+            .max_by_key(|p| p.age)
+            .expect("elenco")
+            .id;
+        (
+            velho,
+            s.professionals
+                .iter()
+                .min_by_key(|p| p.age)
+                .expect("elenco")
+                .id,
+        )
+    };
+    {
+        let c = ui.g.career.as_mut().expect("carreira");
+        let mut st = c.session.sim_state().clone();
+        let hoje = st.world.data;
+        let p = st
+            .world
+            .jogadores
+            .get_mut(uaifoot_core::PlayerId(velho))
+            .expect("atleta");
+        p.nascimento = uaifoot_core::Date::new(hoje.year() - 35, 1, 1).expect("data");
+        c.session = uaifoot_engine::GameSession::from_sim_state(st);
+    }
+    ui.g.handle(Action::Confirmar(Some(Confirmar::Aposentar {
+        jogador: velho,
+        sucessor: None,
+    })));
+    assert!(mostra(&ui, "Encerrar a carreira de "), "{:?}", texts(&ui.g));
+    // "Trocar sucessor" passa ao primeiro jovem do setor
+    if ui.has(|a| {
+        matches!(
+            a,
+            Action::Confirmar(Some(Confirmar::Aposentar {
+                sucessor: Some(_),
+                ..
+            }))
+        )
+    }) {
+        click!(
+            ui,
+            Action::Confirmar(Some(Confirmar::Aposentar {
+                sucessor: Some(_),
+                ..
+            }))
+        );
+    }
+    click!(ui, Action::Mercado(Pm::Aposentar { .. }));
+    let w = &ui.career().session.sim_state().world;
+    assert!(
+        uaifoot_core::mercado::pedidos::na_fila(w)
+            .any(|p| matches!(p, Pm::Aposentar { jogador, .. } if jogador.0 == velho))
+    );
+    // 70b: a venda direta mostra o que entra e o que perde
+    ui.g.handle(Action::Confirmar(Some(Confirmar::VenderAgora {
+        jogador: jovem,
+    })));
+    if ui.g.confirmar.is_some() && mostra(&ui, "Vender ") {
+        assert!(mostra(&ui, "Ao clube da IA que mais paga"));
+        assert!(ui.has(|a| matches!(a, Action::Mercado(Pm::Listar { .. }))));
+    }
+}
+
+/// 71d: sair com dias sem salvar pergunta; "Sair sem salvar" vai ao título
+/// sem gravar. Salvo, "Sair ao título" sai direto.
+#[test]
+fn sair_sem_salvar_pergunta_so_com_dias_novos() {
+    let mut ui = assinada(63, "Sair71d");
+    click!(ui, Action::Save);
+    click!(ui, Action::AskExit);
+    assert_eq!(ui.g.screen, Screen::Title, "salvo, devia sair direto");
+    click!(ui, Action::Continue);
+    click!(ui, Action::StepDay);
+    ui.until(20, "o dia virar", |g| g.advancing.is_none() && !g.auto);
+    click!(ui, Action::AskExit);
+    assert_eq!(ui.g.confirmar, Some(Confirmar::SairSemSalvar));
+    assert!(mostra(&ui, "Sair sem salvar?"));
+    assert!(ui.has(|a| matches!(a, Action::SaveAndExit)));
+    click!(ui, Action::ExitNoSave);
+    assert_eq!(ui.g.screen, Screen::Title);
+    assert!(ui.g.career.is_none());
+}
+
+/// 72b: "Iniciar" na obra abre a confirmação com custo, saldo e o ganho; o
+/// botão da ação manda a obra à fila (ou vem desabilitado com o motivo).
+#[test]
+fn obra_passa_pela_confirmacao() {
+    let mut ui = assinada(64, "Obra72b");
+    // caixa folgado: as obras ficam liberadas
+    {
+        let c = ui.g.career.as_mut().expect("carreira");
+        let mut st = c.session.sim_state().clone();
+        for f in st.world.gestao.financas.values_mut() {
+            f.caixa = uaifoot_core::Money(10_000_000_000);
+        }
+        c.session = uaifoot_engine::GameSession::from_sim_state(st);
+    }
+    click!(ui, Action::Go(Screen::MeuClube));
+    click!(ui, Action::Confirmar(Some(Confirmar::Obra { .. })));
+    assert!(mostra(&ui, "Iniciar "), "{:?}", texts(&ui.g));
+    assert!(texts(&ui.g).iter().any(|t| t == "SALDO DEPOIS"));
+    if ui.has(|a| {
+        matches!(
+            a,
+            Action::Clube(uaifoot_core::PedidoClube::IniciarObra { .. })
+        )
+    }) {
+        click!(
+            ui,
+            Action::Clube(uaifoot_core::PedidoClube::IniciarObra { .. })
+        );
+        assert!(ui.g.confirmar.is_none());
+    }
+}
+
+/// 72: a tabela do mês corrente com a parcela, em duas colunas.
+#[test]
+fn emprestimo_mostra_a_tabela_do_mes() {
+    let mut ui = assinada(65, "Emprestimo72");
+    ui.g.handle(Action::Confirmar(Some(Confirmar::Emprestimo {
+        valor: 10_000_000,
+    })));
+    assert!(
+        texts(&ui.g)
+            .iter()
+            .any(|t| t == "MÊS CORRENTE COM A PARCELA")
+    );
+    assert!(mostra(&ui, "Resultado com a parcela ("));
+    assert!(mostra(&ui, "Saldo de "));
+}

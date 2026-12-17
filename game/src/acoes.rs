@@ -45,7 +45,6 @@ impl Game {
             confirm_delete: None,
             callup: None,
             feed: FeedFiltro::default(),
-            retire_ask: None,
             club: None,
             club_division: Some(1),
             escolha_pick: None,
@@ -652,7 +651,9 @@ impl Game {
             | Action::OpenSavesFolder
             | Action::Continue
             | Action::Quit
-            | Action::SaveAndExit => self.act_saves(a),
+            | Action::SaveAndExit
+            | Action::AskExit
+            | Action::ExitNoSave => self.act_saves(a),
             Action::ChooseClub(..)
             | Action::Accept(..)
             | Action::Negotiate(..)
@@ -861,7 +862,6 @@ impl Game {
                 }
             }
             Action::SearchPick(i) => self.search_pick(i),
-            Action::AskRetire(id) => self.retire_ask = id,
             Action::Feed(filtro) => {
                 self.feed = filtro;
                 self.scroll = 0.0;
@@ -1102,6 +1102,16 @@ impl Game {
                 Err(e) => self.fail(trf!("Não deu para abrir o save: {}", e)),
             },
             Action::Quit => self.quit = true,
+            Action::AskExit if self.career.as_ref().is_some_and(Career::unsaved) => {
+                self.confirmar = Some(screens::Confirmar::SairSemSalvar);
+            }
+            Action::AskExit => self.act_saves(Action::SaveAndExit),
+            Action::ExitNoSave => {
+                self.career = None;
+                self.auto = false;
+                self.has_save = career::has_save();
+                self.go(Screen::Title);
+            }
             Action::SaveAndExit => {
                 if let Some(c) = &mut self.career
                     && let Err(e) = c.save()
@@ -1433,7 +1443,6 @@ impl Game {
                 if matches!(pedido, Pm::Peneira { .. }) {
                     self.peneira.clear();
                 }
-                self.retire_ask = None;
                 if let Some(c) = &mut self.career {
                     let r = c
                         .session

@@ -320,7 +320,7 @@ fn dm(d: Date) -> String {
     format!("{:02}/{:02}", d.day(), d.month())
 }
 
-fn mercado(p: PedidoMercado) -> Action {
+pub(super) fn mercado(p: PedidoMercado) -> Action {
     Action::Mercado(p)
 }
 
@@ -368,9 +368,9 @@ fn do_pedido(p: &PedidoMercado) -> Option<PlayerId> {
     }
 }
 
-/// FR-62: aposentar o veterano do elenco, escolhendo o sucessor entre os
-/// jovens do mesmo setor. O primeiro clique só abre a escolha (confirmação).
-pub fn aposentar(p: P, g: &Game, c: &Career, f: &Fonts, id: u32) {
+/// FR-62: aposentar o veterano do elenco; o clique abre a confirmação 70c,
+/// onde se troca o sucessor entre os jovens do mesmo setor.
+pub fn aposentar(p: P, c: &Career, f: &Fonts, id: u32) {
     let w = &c.session.sim_state().world;
     let jogador = PlayerId(id);
     let Some(meu) = c.my_club() else { return };
@@ -384,66 +384,23 @@ pub fn aposentar(p: P, g: &Game, c: &Career, f: &Fonts, id: u32) {
     {
         return;
     }
-    if g.retire_ask != Some(id) {
-        let act = Action::AskRetire(Some(id));
-        button(p, f, Kind::Ghost, tr!("Aposentar…"), act, None);
-        return;
-    }
-    let Ok(clube) = w.clubes.get(meu) else { return };
-    let mut jovens: Vec<(PlayerId, u8)> = clube
-        .profissionais
-        .iter()
-        .chain(&clube.juniores)
-        .filter_map(|&j| Some((j, w.jogadores.get(j).ok()?)))
-        .filter(|(j, x)| {
-            *j != jogador
-                && x.setor() == atleta.setor()
-                && x.idade_em(w.data) <= pedidos::IDADE_SUCESSOR
-        })
-        .map(|(j, x)| (j, x.idade_em(w.data)))
-        .collect();
-    jovens.sort_by_key(|&(j, idade)| (idade, j));
-    label(
-        p,
-        f,
-        tr!(
-            "Encerrar a carreira? O sucessor ganha moral e evolui mais nesta temporada; o veterano pode virar técnico."
-        ),
-    );
-    p.spawn(Node {
-        flex_wrap: FlexWrap::Wrap,
-        row_gap: px(6),
-        ..row(6)
-    })
-    .with_children(|p| {
-        for &(s, idade) in jovens.iter().take(3) {
-            let nome = w
-                .jogadores
-                .get(s)
-                .ok()
-                .and_then(|x| w.nomes.get(x.nome).ok())
-                .unwrap_or_default();
-            let t = trf!("Sucessor: {} ({})", nome, idade);
-            let act = mercado(PedidoMercado::Aposentar {
-                jogador,
-                sucessor: Some(s),
-            });
-            button(p, f, Kind::Warn, &t, act, None);
-        }
-        let act = mercado(PedidoMercado::Aposentar {
-            jogador,
-            sucessor: None,
-        });
-        button(p, f, Kind::Warn, tr!("Sem sucessor"), act, None);
-        button(
-            p,
-            f,
-            Kind::Ghost,
-            tr!("Cancelar"),
-            Action::AskRetire(None),
-            None,
-        );
-    });
+    // 70c: o botão abre a confirmação com o sucessor mais jovem do setor
+    let sucessor = super::confirmar::sucessores(c, id).first().map(|x| x.id);
+    let act = Action::Confirmar(Some(super::Confirmar::Aposentar {
+        jogador: id,
+        sucessor,
+    }));
+    button(p, f, Kind::Ghost, tr!("Aposentar…"), act, None);
+}
+
+/// 70: o "Renovar" abre a confirmação com o que o atleta pede.
+fn renovar(id: u32, termos: ofertas::TermosJogador) -> Action {
+    let anos = termos.anos.clamp(1, 3);
+    Action::Confirmar(Some(super::Confirmar::Renovar {
+        jogador: id,
+        salario: termos.salario.0,
+        anos,
+    }))
 }
 
 /// Renovar na linha do Elenco (2 cliques do Início): o chip com o salário
@@ -461,8 +418,7 @@ pub fn renovar_chip(p: P, c: &Career, f: &Fonts, id: u32) {
         return;
     }
     let termos = ofertas::exigencia(w, jogador, meu);
-    let act = mercado(PedidoMercado::Renovar { jogador, termos });
-    button(p, f, Kind::Chip, tr!("Renovar"), act, None);
+    button(p, f, Kind::Chip, tr!("Renovar"), renovar(id, termos), None);
 }
 
 /// O menu de ações de mercado de um atleta: os botões que cabem à situação
@@ -513,8 +469,7 @@ pub fn acoes(p: P, c: &Career, f: &Fonts, id: u32, compacto: bool) {
             Some(k) if k.clube == meu => {
                 let termos = ofertas::exigencia(w, jogador, meu);
                 let t = trf!("Renovar ({}/mês)", ui::money(termos.salario.0));
-                let act = mercado(PedidoMercado::Renovar { jogador, termos });
-                button(p, f, kd(Kind::Secondary), &t, act, None);
+                button(p, f, kd(Kind::Secondary), &t, renovar(id, termos), None);
                 let listado = w.mercado.listados.get(&jogador).copied();
                 for (l, nome) in [
                     (Listagem::AVenda, tr!("À venda")),
@@ -530,7 +485,9 @@ pub fn acoes(p: P, c: &Career, f: &Fonts, id: u32, compacto: bool) {
                     && ofertas::janela_aberta(w, w.data)
                 {
                     let t = trf!("Vender já ({})", ui::money(valor.0));
-                    let act = mercado(PedidoMercado::VenderAgora { jogador });
+                    // 70b: a venda passa pela confirmação
+                    let act =
+                        Action::Confirmar(Some(super::Confirmar::VenderAgora { jogador: id }));
                     button(p, f, kd(Kind::Warn), &t, act, None);
                 }
                 if let Some(v) = pedidos::multa_possivel(w, jogador) {

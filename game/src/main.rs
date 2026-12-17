@@ -111,6 +111,10 @@ pub enum Action {
     Continue,
     Quit,
     SaveAndExit,
+    /// "Sair ao título": com dias sem salvar abre a 71d; senão sai salvando.
+    AskExit,
+    /// 71d: sai ao título sem gravar.
+    ExitNoSave,
     Accept(u32),
     /// Abre o dialogo que confirma a proposta.
     AskAccept(u32),
@@ -297,8 +301,6 @@ pub enum Action {
     Mercado(uaifoot_core::mercado::PedidoMercado),
     /// Story 19.2: marca ou desmarca um candidato da peneira.
     PeneiraMarcar(u8),
-    /// FR-62: abre (ou fecha, `None`) a escolha do sucessor de quem se aposenta.
-    AskRetire(Option<u32>),
     /// Aba de Contratações: 0 busca, 1 observados, 2 propostas, 3 contratos.
     MktTab(u8),
     /// Novos filtros da busca de Contratações.
@@ -775,8 +777,6 @@ pub struct Game {
     pub feed: FeedFiltro,
     /// Story 8.7: a convocação em montagem (`None` = a sugestão do auxiliar).
     pub callup: Option<Vec<u32>>,
-    /// FR-62: atleta esperando a escolha do sucessor para se aposentar.
-    pub retire_ask: Option<u32>,
     /// Clube da ficha aberta e o filtro de divisao da lista.
     pub club: Option<u32>,
     pub club_division: Option<u8>,
