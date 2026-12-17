@@ -204,6 +204,9 @@ pub enum Action {
     Rotation,
     /// E26: abre ou fecha o menu "···" da Tatica.
     TacticMenu,
+    /// Tela 53: aba do painel da Tatica no compacto (0 titulares, 1
+    /// reservas, 2 funcoes).
+    TacticTab(u8),
     ExportTactic,
     ImportTactic,
     SquadFilter(u8),
@@ -678,6 +681,8 @@ pub struct Game {
     pub tactic_pick: Option<u32>,
     /// E26: o menu "···" da Tatica aberto.
     pub tactic_menu: bool,
+    /// Tela 53: a aba do painel da Tatica no compacto.
+    pub tactic_tab: u8,
     /// Coluna da tabela ordenada e se e decrescente (FR-18).
     pub sort: Option<(u8, bool)>,
     /// Texto do filtro das tabelas.
@@ -782,6 +787,7 @@ impl Game {
             search: None,
             tactic_pick: None,
             tactic_menu: false,
+            tactic_tab: 0,
             sort: None,
             filter: String::new(),
             coach: None,
@@ -1223,6 +1229,7 @@ impl Game {
             }
             Action::Help => self.help = !self.help,
             Action::TacticMenu => self.tactic_menu = !self.tactic_menu,
+            Action::TacticTab(t) => self.tactic_tab = t,
             // 5.2 decisao 3: o "+1 dia" vira o dia sem o modal (o resumo e do Inicio)
             Action::StepDay => {
                 if self.career.is_none() {

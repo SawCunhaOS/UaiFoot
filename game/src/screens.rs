@@ -30,6 +30,7 @@ mod gestao;
 mod inicio;
 mod lineup;
 mod mercado;
+mod tatica;
 mod trofeu;
 
 pub use caixa::{InboxSel, cota_sel};
@@ -109,7 +110,7 @@ pub fn build(p: P, g: &Game, f: &Fonts) {
         Screen::Inbox => shell(p, g, f, caixa::inbox),
         Screen::Calendar => shell(p, g, f, calendar),
         Screen::Squad => shell(p, g, f, squad),
-        Screen::Tactics => shell(p, g, f, tactics),
+        Screen::Tactics => shell(p, g, f, tatica::tactics),
         Screen::Table => shell(p, g, f, table),
         Screen::Career => shell(p, g, f, career),
         Screen::Matches => shell(p, g, f, matches),
@@ -4643,312 +4644,6 @@ fn toggles<T: Clone>(p: P, f: &Fonts, items: &[(T, &str, bool)], act: impl Fn(T,
     });
 }
 
-fn tactics(p: P, g: &Game, f: &Fonts) {
-    let Some(c) = &g.career else { return };
-    let Some(t) = c.tactics().shown() else {
-        return crate::erros::view_falhou(p, f);
-    };
-    let Some(panel) = &t.panel else {
-        label(p, f, tr!("Sem clube, sem tática."));
-        return;
-    };
-    p.spawn(spaced(10)).with_children(|p| {
-        p.spawn(col(2)).with_children(|p| {
-            title_mono(p, f, trf!("Tática — {}", panel.formation_id));
-            let s = &panel.strength;
-            label(
-                p,
-                f,
-                trf!(
-                    "Força {} · defesa {} · meio {} · ataque {}",
-                    s.overall,
-                    s.defense,
-                    s.midfield,
-                    s.attack
-                ),
-            );
-            label(
-                p,
-                f,
-                tr!("Clique num jogador e depois em outro (titular ou reserva) para trocar."),
-            );
-        });
-        p.spawn(row(8)).with_children(|p| {
-            button(
-                p,
-                f,
-                Kind::Secondary,
-                tr!("Escalação automática"),
-                Action::AutoLineup,
-                None,
-            );
-            // E26 (tela 08): o que e raro fica no menu "···"
-            p.spawn(Node::default()).with_children(|p| {
-                let kind = if g.tactic_menu {
-                    Kind::ChipOn
-                } else {
-                    Kind::Secondary
-                };
-                button(p, f, kind, "⋯", Action::TacticMenu, None);
-                if g.tactic_menu {
-                    tactic_menu(p, f);
-                }
-            });
-        });
-    });
-    // camisa verde no gramado verde vira a alternativa do kit
-    let kit = c
-        .my_club()
-        .map_or(ui::ACCENT(), |id| c.shirt_on_grass(id.0));
-    let starters: Vec<_> = t.players.iter().filter(|p| p.slot.is_some()).collect();
-    // o motor decide as trocas (goleiro so por goleiro); a tela so desenha
-    let sugs = &t.suggestions;
-    p.spawn(Node {
-        align_items: AlignItems::Start,
-        ..row(18)
-    })
-    .with_children(|p| {
-        let look = if g.phone {
-            lineup::Look::phone(480.0)
-        } else if g.compact {
-            lineup::Look::for_height(470.0)
-        } else {
-            lineup::Look::for_height(680.0)
-        };
-        // as funcoes-chave na camisa, na ordem do prototipo (C F P E)
-        let roles = |id: u32| {
-            let mut r = Vec::new();
-            if panel.captain_id == id {
-                r.push("C");
-            }
-            if panel.free_kick_taker_id == Some(id) {
-                r.push("F");
-            }
-            if panel.penalty_order.first() == Some(&id) {
-                r.push("P");
-            }
-            if panel.corner_taker_id == Some(id) {
-                r.push("E");
-            }
-            r
-        };
-        let pad: u8 = if g.phone { 8 } else { 14 };
-        sized_card(
-            p,
-            Node {
-                padding: UiRect::all(px(pad)),
-                row_gap: px(8),
-                flex_shrink: 0.0,
-                // o cartao abraca o campo; a legenda quebra linha
-                width: px(look.height * 470.0 / 680.0 + 2.0 * f32::from(pad) + 2.0),
-                max_width: Val::Percent(100.0),
-                ..card_node()
-            },
-        )
-        .with_children(|p| {
-            lineup::pitch(
-                p,
-                f,
-                &starters,
-                &t.grid,
-                kit,
-                look,
-                g.tactic_pick,
-                &|id| Action::TacticPick(id),
-                &|pl| lineup::Mark {
-                    // o cartao ambar na camisa e o pendurado (`08-tatica`)
-                    yellow: pl.hanging,
-                    roles: roles(pl.id),
-                    fit: lineup::fit_of(pl, &t.problems),
-                    ..default()
-                },
-            );
-            // a legenda do prototipo, com o cartao ambar desenhado (a fonte
-            // nao tem o glifo do retangulo)
-            p.spawn(Node {
-                width: Val::Percent(100.0),
-                flex_wrap: FlexWrap::Wrap,
-                align_items: AlignItems::Center,
-                column_gap: px(5),
-                ..default()
-            })
-            .with_children(|p| {
-                label(
-                    p,
-                    f,
-                    tr!("-N% perda por jogar fora da posição · C F P E funções ·"),
-                );
-                lineup::card_mark(p);
-                label(p, f, tr!("pendurado · + lesionado"));
-                // a linha sob o nome (pedido de 16/12/2026)
-                label(p, f, tr!("· sob o nome: condição % e força na vaga"));
-            });
-        });
-        sized_card(
-            p,
-            Node {
-                width: px(380),
-                max_width: Val::Percent(100.0),
-                ..card_node()
-            },
-        )
-        .with_children(|p| {
-            overline(p, f, tr!("Formação"));
-            let fm: Vec<_> = panel
-                .formations
-                .iter()
-                .map(|x| (x.clone(), x.as_str(), *x == panel.formation_id))
-                .collect();
-            chips(p, f, &fm, |id, _| {
-                Action::Tactic(TacticChangeDto::Formacao { formation_id: id })
-            });
-            overline(p, f, tr!("Postura"));
-            let ps: Vec<_> = postures()
-                .iter()
-                .map(|(_, dto, name)| (*dto, *name, panel.posture == *dto))
-                .collect();
-            chips(p, f, &ps, |posture, _| {
-                Action::Tactic(TacticChangeDto::Postura { posture })
-            });
-            overline(p, f, tr!("Estilos"));
-            let st: Vec<_> = styles()
-                .iter()
-                .map(|(dto, name)| (*dto, *name, panel.styles.contains(dto)))
-                .collect();
-            toggles(p, f, &st, |style, on| {
-                Action::Tactic(TacticChangeDto::Estilo { style, active: !on })
-            });
-            overline(p, f, tr!("Funções-chave"));
-            let starters: Vec<u32> = panel.starters.iter().map(|s| s.player_id).collect();
-            let name = |id: u32| {
-                t.players
-                    .iter()
-                    .find(|p| p.id == id)
-                    .map_or("—".to_owned(), |p| {
-                        format!("{} ({})", p.name, crate::i18n::td(&p.pos))
-                    })
-            };
-            key_role(
-                p,
-                f,
-                tr!("Capitão"),
-                Some(panel.captain_id),
-                &starters,
-                &name,
-                &|id| Action::Tactic(TacticChangeDto::Capitao { player_id: id }),
-            );
-            key_role(
-                p,
-                f,
-                tr!("Faltas"),
-                panel.free_kick_taker_id,
-                &starters,
-                &name,
-                &|id| {
-                    Action::Tactic(TacticChangeDto::Falta {
-                        player_id: Some(id),
-                    })
-                },
-            );
-            key_role(
-                p,
-                f,
-                tr!("Escanteios"),
-                panel.corner_taker_id,
-                &starters,
-                &name,
-                &|id| {
-                    Action::Tactic(TacticChangeDto::Escanteio {
-                        player_id: Some(id),
-                    })
-                },
-            );
-            if let Some(id) = g.tactic_pick
-                && let Some(st) = panel.starters.iter().find(|s| s.player_id == id)
-            {
-                starter_orders(p, f, st, &name(id), &panel.mark_targets);
-            }
-            penalty_order(p, f, &panel.penalty_order, &name);
-            let short = |id: u32| {
-                t.players
-                    .iter()
-                    .find(|p| p.id == id)
-                    .map_or_else(String::new, |p| {
-                        format!("{} ({})", p.name, crate::i18n::td(&p.pos))
-                    })
-            };
-            lineup::problems_card(p, f, &t.problems, &short);
-            lineup::suggestion_card(p, f, sugs, &short, &|s| {
-                Action::SwapLineup(s.out, s.inn, s.moved)
-            });
-            // o titular escolhido no campo liga a lista: o clique troca com ele
-            // (`08-tatica`, "Reservas · clique para trocar com Dassu")
-            let picked_starter = g.tactic_pick.and_then(|id| {
-                t.players
-                    .iter()
-                    .find(|p| p.id == id && p.slot.is_some())
-                    .map(|p| p.name.split_whitespace().next().unwrap_or_default())
-            });
-            match picked_starter {
-                Some(n) => overline(p, f, trf!("Reservas · clique para trocar com {}", n)),
-                None => overline(p, f, tr!("Reservas")),
-            }
-            for pl in t.players.iter().filter(|p| p.slot.is_none()).take(12) {
-                let picked = g.tactic_pick == Some(pl.id);
-                let star = sugs.iter().find(|s| s.inn == pl.id);
-                let bg = if picked {
-                    ui::WARN().with_alpha(0.18)
-                } else if star.is_some() {
-                    ui::ACCENT().with_alpha(0.10)
-                } else {
-                    Color::NONE
-                };
-                p.spawn((
-                    Node {
-                        padding: UiRect::axes(px(6), px(3)),
-                        border_radius: BorderRadius::all(px(8)),
-                        flex_wrap: FlexWrap::Wrap,
-                        ..spaced(8)
-                    },
-                    BackgroundColor(bg),
-                    ui::BtnStyle {
-                        idle: bg,
-                        hover: ui::ELEVATED(),
-                    },
-                    bevy::picking::hover::Hovered::default(),
-                    Action::TacticPick(pl.id),
-                ))
-                .with_children(|p| {
-                    p.spawn(row(8)).with_children(|p| {
-                        p.spawn(cell(40.0))
-                            .with_children(|p| pill(p, f, crate::i18n::td(&pl.pos), ui::MUTED()));
-                        player_link(p, f, pl.id, &pl.name);
-                        if pl.hanging {
-                            lineup::card_mark(p);
-                        }
-                    });
-                    // condicao (cor da classe) e forca, como na camisa
-                    txt(
-                        p,
-                        &f.mono,
-                        12.0,
-                        condition_tone(pl.condition),
-                        format!("{}% · {}", pl.condition, pl.strength),
-                    );
-                    if let Some(s) = star {
-                        let t = trf!(
-                            "Auxiliar: no lugar de {}: {}",
-                            short(s.out),
-                            lineup::reason(s)
-                        );
-                        txt(p, &f.bold, 12.0, ui::ACCENT(), t);
-                    }
-                });
-            }
-        });
-    });
-}
-
 fn roles() -> [(RoleDto, &'static str); 4] {
     [
         (RoleDto::Padrao, tr!("Padrão")),
@@ -5016,7 +4711,8 @@ fn starter_orders(
             label(p, f, tr!("Sem próximo adversário definido."));
         }
         let mut marks = vec![(None, tr!("Ninguém").to_owned(), st.mark_id.is_none())];
-        marks.extend(targets.iter().map(|t| {
+        // ponytail: os 8 primeiros do adversário; a lista toda não cabe no painel
+        marks.extend(targets.iter().take(8).map(|t| {
             (
                 Some(t.id),
                 format!("{} {}", crate::i18n::td(&t.pos), t.name),
@@ -5039,34 +4735,72 @@ fn starter_orders(
     });
 }
 
-/// A ordem completa dos cobradores de penalti, com setas para subir e descer.
+/// A ordem dos cobradores de penalti (tela 08): "Pênaltis ① Canto ② Mivel
+/// ③ Dassu"; clicar num cobrador o sobe uma posicao na ordem.
 fn penalty_order(p: P, f: &Fonts, order: &[u32], name: &dyn Fn(u32) -> String) {
-    overline(p, f, tr!("Ordem dos pênaltis"));
-    let moved = |i: usize, j: usize| {
+    let up = |i: usize| {
         let mut v = order.to_vec();
-        v.swap(i, j);
+        v.swap(i, i.saturating_sub(1));
         Action::Tactic(TacticChangeDto::Penaltis { player_ids: v })
     };
-    for (i, &id) in order.iter().enumerate() {
-        p.spawn(spaced(6)).with_children(|p| {
-            p.spawn(row(6)).with_children(|p| {
-                p.spawn(cell(22.0))
-                    .with_children(|p| txt(p, &f.mono, 13.0, ui::MUTED(), format!("{}", i + 1)));
-                label(p, f, name(id));
+    p.spawn(Node {
+        align_items: AlignItems::Center,
+        flex_wrap: FlexWrap::Wrap,
+        row_gap: px(6),
+        ..row(8)
+    })
+    .with_children(|p| {
+        txt(p, &f.regular, 13.0, ui::MUTED(), tr!("Pênaltis"));
+        for (i, &id) in order.iter().take(5).enumerate() {
+            p.spawn((
+                Node {
+                    padding: UiRect::axes(px(6), px(3)),
+                    border_radius: BorderRadius::all(px(12)),
+                    align_items: AlignItems::Center,
+                    ..row(6)
+                },
+                BackgroundColor(Color::NONE),
+                ui::BtnStyle {
+                    idle: Color::NONE,
+                    hover: ui::ELEVATED(),
+                },
+                bevy::picking::hover::Hovered::default(),
+                up(i),
+            ))
+            .with_children(|p| {
+                p.spawn((
+                    Node {
+                        width: px(18),
+                        height: px(18),
+                        border_radius: BorderRadius::all(px(9)),
+                        justify_content: JustifyContent::Center,
+                        align_items: AlignItems::Center,
+                        ..default()
+                    },
+                    BackgroundColor(ui::INFO()),
+                ))
+                .with_children(|p| {
+                    txt(
+                        p,
+                        &f.bold,
+                        12.0,
+                        ui::ink_on(ui::INFO()),
+                        (i + 1).to_string(),
+                    );
+                });
+                txt(p, &f.bold, 14.0, ui::TEXT(), name(id));
             });
-            p.spawn(row(4)).with_children(|p| {
-                if i > 0 {
-                    button(p, f, Kind::Chip, "↑", moved(i, i - 1), None);
-                }
-                if i + 1 < order.len() {
-                    button(p, f, Kind::Chip, "↓", moved(i, i + 1), None);
-                }
-            });
-        });
-    }
+        }
+        txt(
+            p,
+            &f.regular,
+            12.0,
+            ui::MUTED(),
+            tr!("clique para subir na ordem"),
+        );
+    });
 }
 
-/// Uma funcao-chave: quem a tem e as setas que passam ao titular vizinho.
 fn key_role(
     p: P,
     f: &Fonts,
@@ -5076,26 +4810,21 @@ fn key_role(
     name: &dyn Fn(u32) -> String,
     make: &dyn Fn(u32) -> Action,
 ) {
+    // tela 08: "Capitão Tivel ›" numa linha; a seta passa ao proximo titular
     let n = starters.len();
     let at = current.and_then(|c| starters.iter().position(|&s| s == c));
-    p.spawn(spaced(8)).with_children(|p| {
-        p.spawn(Node {
-            flex_grow: 1.0,
-            ..col(0)
-        })
-        .with_children(|p| {
-            label(p, f, role);
-            strong(p, f, current.map_or(tr!("Ninguém").into(), name));
-        });
-        if n == 0 {
-            return;
-        }
-        p.spawn(row(6)).with_children(|p| {
-            let prev = starters[at.map_or(n - 1, |i| (i + n - 1) % n)];
+    p.spawn(Node {
+        align_items: AlignItems::Center,
+        ..row(8)
+    })
+    .with_children(|p| {
+        txt(p, &f.regular, 13.0, ui::MUTED(), role.to_owned());
+        let who = current.map_or(tr!("Ninguém").into(), name);
+        txt(p, &f.bold, 14.0, ui::TEXT(), who);
+        if n > 0 {
             let next = starters[at.map_or(0, |i| (i + 1) % n)];
-            button(p, f, Kind::Chip, "‹", make(prev), None);
             button(p, f, Kind::Chip, "›", make(next), None);
-        });
+        }
     });
 }
 
@@ -7929,7 +7658,7 @@ fn coaches(p: P, g: &Game, f: &Fonts) {
 
 /// O menu "···" da Tatica (E26): exportar, importar e o rodizio, abaixo do
 /// botao, alinhado a direita. Esc ou um item fecha.
-fn tactic_menu(p: P, f: &Fonts) {
+fn tactic_menu(p: P, f: &Fonts, others: &[String], compact: bool) {
     p.spawn((
         Node {
             position_type: PositionType::Absolute,
@@ -7978,6 +7707,40 @@ fn tactic_menu(p: P, f: &Fonts) {
                     ui::kbd(p, f, hint);
                 }
             });
+        }
+        // B7: as formações que não cabem à vista
+        if !others.is_empty() {
+            txt(p, &f.regular, 12.0, ui::MUTED(), tr!("Outras formações"));
+            let items: Vec<(&str, Action, bool)> = others
+                .iter()
+                .map(|x| {
+                    let a = Action::Tactic(TacticChangeDto::Formacao {
+                        formation_id: x.clone(),
+                    });
+                    (x.as_str(), a, false)
+                })
+                .collect();
+            p.spawn(Node {
+                flex_wrap: FlexWrap::Wrap,
+                row_gap: px(6),
+                ..row(6)
+            })
+            .with_children(|p| {
+                for (t, a, _) in items {
+                    button(p, f, Kind::Chip, t, a, None);
+                }
+            });
+        }
+        // no compacto, "Escalar melhores" também vem no menu
+        if compact {
+            button(
+                p,
+                f,
+                Kind::Secondary,
+                tr!("Escalar melhores"),
+                Action::AutoLineup,
+                None,
+            );
         }
         // Esc fecha sem escolher
         p.spawn((

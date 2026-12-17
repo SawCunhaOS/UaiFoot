@@ -1712,3 +1712,66 @@ fn caixa_mestre_detalhe_e_confirmacao_73() {
         }) if *marca == ultima
     )));
 }
+
+/// Item 1 (telas 08, 53 e 63): a Tática do protótipo. Postura, estilos,
+/// funções-chave e as tabelas de titulares e reservas; o titular escolhido
+/// no campo liga a lista de reservas e o clique num reserva troca os dois;
+/// "···" traz as outras formações; no compacto, as abas.
+#[test]
+fn tatica_segue_o_prototipo() {
+    use uaifoot_engine::dto::TacticChangeDto;
+    let mut ui = Ui::com_mercado(26, "Tatica");
+    click!(ui, Action::Go(Screen::Tactics));
+    for t in [
+        "POSTURA",
+        "ESTILOS",
+        "FUNÇÕES-CHAVE",
+        "TITULARES",
+        "RESERVAS",
+    ] {
+        assert!(ui.shows(t), "sem {t}");
+    }
+    let t = ui.career().tactics().expect("tática");
+    let titular = t
+        .players
+        .iter()
+        .find(|p| p.slot.as_ref().is_some_and(|s| s.pos != "GOL"))
+        .expect("titular")
+        .clone();
+    let reserva = t
+        .players
+        .iter()
+        .find(|p| p.slot.is_none() && p.block.is_none() && p.pos != "GOL")
+        .expect("reserva")
+        .id;
+    click!(ui, Action::TacticPick(x) if *x == titular.id);
+    let first = titular.name.split_whitespace().next().unwrap_or_default();
+    let head = format!("Reservas · clique para trocar com {first}").to_uppercase();
+    assert!(ui.shows(&head), "sem {head}");
+    click!(ui, Action::TacticPick(x) if *x == reserva);
+    let t = ui.career().tactics().expect("tática");
+    assert!(
+        t.players
+            .iter()
+            .any(|p| p.id == reserva && p.slot.is_some()),
+        "o reserva não entrou"
+    );
+    click!(ui, Action::TacticMenu);
+    assert!(ui.shows("Outras formações"));
+    let outra = ui
+        .actions()
+        .into_iter()
+        .rev()
+        .find_map(|a| match a {
+            Action::Tactic(TacticChangeDto::Formacao { formation_id }) => Some(formation_id),
+            _ => None,
+        })
+        .expect("sem outras formações");
+    click!(ui, Action::Tactic(TacticChangeDto::Formacao { formation_id }) if *formation_id == outra);
+    let t = ui.career().tactics().expect("tática");
+    assert_eq!(t.panel.expect("painel").formation_id, outra);
+    ui.g.compact = true;
+    ui.g.dirty = true;
+    click!(ui, Action::TacticTab(2));
+    assert!(ui.shows("Escalar melhores"));
+}

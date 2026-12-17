@@ -359,10 +359,7 @@ Equilibrada	Balanced	Equilibrada
 Ofensiva	Attacking	Ofensiva
 Tudo ao ataque	All-out attack	Todo al ataque
 Sem clube, sem tática.	No club, no tactics.	Sin club, sin táctica.
-Tática — {}	Tactics — {}	Táctica — {}
 Força {} · defesa {} · meio {} · ataque {}	Strength {} · defence {} · midfield {} · attack {}	Fuerza {} · defensa {} · medio {} · ataque {}
-Clique num jogador e depois em outro (titular ou reserva) para trocar.	Click a player and then another (starter or substitute) to swap.	Haz clic en un jugador y luego en otro (titular o suplente) para cambiarlos.
-Escalação automática	Automatic lineup	Alineación automática
 Sugestão de rodízio	Rotation suggestion	Sugerencia de rotación
 Exportar tática	Export tactics	Exportar táctica
 Importar tática	Import tactics	Importar táctica
@@ -373,7 +370,6 @@ Funções-chave	Key roles	Funciones clave
 Capitão	Captain	Capitán
 Faltas	Free kicks	Faltas
 Escanteios	Corners	Córners
-Auxiliar: no lugar de {}: {}	Assistant: in place of {}: {}	Ayudante: en lugar de {}: {}
 Marcador	Marker	Marcador
 Armador	Playmaker	Organizador
 Finalizador	Finisher	Rematador
@@ -386,7 +382,6 @@ Marcar um adversário	Mark an opponent	Marcar a un rival
 Sem próximo adversário definido.	No next opponent set.	Sin próximo rival definido.
 Ninguém	Nobody	Nadie
 Clique em outro jogador para trocar os dois.	Click another player to swap the two.	Haz clic en otro jugador para cambiar a los dos.
-Ordem dos pênaltis	Penalty order	Orden de los penaltis
 Continentais:	Continental:	Continentales:
 Filtrar por clube	Filter by club	Filtrar por club
 Todas as fases e chaves	All stages and brackets	Todas las fases y cuadros
@@ -893,3 +888,18 @@ Recusar a {}?	Decline {}?	¿Rechazar a {}?
 hoje {}	today {}	hoy {}
 Rescindir com a {}?	Terminate with {}?	¿Rescindir con {}?
 {}/mês · multa de {}	{}/month · fee of {}	{}/mes · multa de {}
+Escalar melhores	Pick the best	Alinear los mejores
+92% · 74 = condição · força · C capitão · F faltas · P pênaltis · E escanteios ·	92% · 74 = condition · strength · C captain · F free kicks · P penalties · E corners ·	92% · 74 = condición · fuerza · C capitán · F faltas · P penales · E córners ·
+pendurado · + lesão	one booking away · + injury	al límite · + lesión
+Titulares	Starters	Titulares
+Toque num titular para trocar.	Tap a starter to swap.	Toca a un titular para cambiar.
+Cond.	Cond.	Cond.
+suspenso	suspended	suspendido
+convocado	called up	convocado
+fora do clube	away from club	fuera del club
+{} ({}) escolhido no campo: clique num reserva para trocar.	{} ({}) picked on the pitch: click a substitute to swap.	{} ({}) elegido en el campo: haz clic en un suplente para cambiar.
+Trocar {} ({})	Swap {} ({})	Cambiar {} ({})
+Reservas para {}	Substitutes for {}	Suplentes para {}
+Pênaltis	Penalties	Penales
+clique para subir na ordem	click to move up the order	haz clic para subir en el orden
+Outras formações	Other formations	Otras formaciones
