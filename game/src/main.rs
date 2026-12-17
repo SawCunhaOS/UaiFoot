@@ -850,6 +850,9 @@ pub struct Game {
     pub focus: Option<usize>,
     /// A tecla deste quadro ja foi usada pelo foco; os atalhos a ignoram.
     pub key_eaten: bool,
+    /// 14B: havia um dialogo aberto no quadro anterior; quando muda, o foco
+    /// do teclado e solto (nao pula para um item da outra camada).
+    pub foco_modal: bool,
     /// Aba aberta de Contratações e os filtros da busca.
     pub mkt_tab: u8,
     pub mkt: uaifoot_engine::views::BuscaFiltro,

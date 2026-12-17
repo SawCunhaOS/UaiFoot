@@ -75,6 +75,7 @@ impl Game {
             peneira: Vec::new(),
             focus: None,
             key_eaten: false,
+            foco_modal: false,
             prefs: {
                 let p = career::Prefs::load();
                 ui::set_light(p.light);

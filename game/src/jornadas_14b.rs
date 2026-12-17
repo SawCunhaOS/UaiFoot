@@ -103,3 +103,110 @@ fn narracao_so_mostra_linhas_inteiras() {
         "a linha de 90 a 120 passa da borda (100)"
     );
 }
+
+/// Um botao visivel de 100x30 px com o topo em `y`, para o `focus_nav`.
+fn botao(world: &mut World, a: Action, y: f32) -> Entity {
+    world
+        .spawn((
+            a,
+            ComputedNode {
+                size: Vec2::new(100.0, 30.0),
+                ..default()
+            },
+            bevy::ui::UiGlobalTransform::from_translation(Vec2::new(200.0, y + 15.0)),
+            InheritedVisibility::VISIBLE,
+        ))
+        .id()
+}
+
+/// O mundo do `focus_nav` com a janela e o Tab apertado.
+fn mundo_com_tab() -> World {
+    let mut world = World::new();
+    world.spawn((Window::default(), bevy::window::PrimaryWindow));
+    world.insert_resource(crate::Game::new());
+    let mut keys = ButtonInput::<KeyCode>::default();
+    keys.press(KeyCode::Tab);
+    world.insert_resource(keys);
+    world
+}
+
+/// Um Tab: roda o `focus_nav` e devolve quem ficou com o anel do foco.
+fn tab(world: &mut World) -> Entity {
+    world
+        .run_system_once(crate::focus_nav)
+        .expect("focus_nav roda");
+    let anel: Vec<Entity> = world
+        .query_filtered::<Entity, With<Outline>>()
+        .iter(world)
+        .collect();
+    assert_eq!(anel.len(), 1, "um so foco por vez");
+    // o Tab de novo: `just_pressed` precisa de um quadro solto
+    let mut k = world.resource_mut::<ButtonInput<KeyCode>>();
+    k.release(KeyCode::Tab);
+    k.clear();
+    k.press(KeyCode::Tab);
+    anel[0]
+}
+
+/// Seção 1 (NFR-5): com um diálogo aberto sobre outra camada modal (a
+/// confirmação sobre a gaveta do jogador), o Tab só anda pelos botões do
+/// diálogo de cima: nem a tela nem a gaveta de trás recebem o foco.
+#[test]
+fn foco_fica_no_dialogo_de_cima() {
+    let mut world = mundo_com_tab();
+    let tela = botao(&mut world, Action::Go(Screen::Squad), 10.0);
+    let gaveta = world.spawn((crate::screens::Modal, GlobalZIndex(20))).id();
+    let de_tras = botao(&mut world, Action::Dismiss, 100.0);
+    world.entity_mut(gaveta).add_child(de_tras);
+    let dialogo = world.spawn((crate::screens::Modal, GlobalZIndex(40))).id();
+    let dentro: Vec<Entity> = [300.0, 400.0]
+        .into_iter()
+        .map(|y| {
+            let b = botao(&mut world, Action::Save, y);
+            world.entity_mut(dialogo).add_child(b);
+            b
+        })
+        .collect();
+    let vistos: Vec<Entity> = (0..4).map(|_| tab(&mut world)).collect();
+    assert!(
+        !vistos.contains(&tela) && !vistos.contains(&de_tras),
+        "o foco saiu do diálogo de cima"
+    );
+    assert!(dentro.iter().all(|b| vistos.contains(b)));
+}
+
+/// Seção 1 (NFR-5): o Tab que leva o foco a um item abaixo da parte visível
+/// da lista rola a lista até ele.
+#[test]
+fn foco_rola_a_lista_ate_o_item() {
+    let mut world = mundo_com_tab();
+    // a lista mostra de y 0 a 100 de um conteudo de 300
+    let lista = world
+        .spawn((
+            crate::screens::Scrollable,
+            ComputedNode {
+                size: Vec2::new(300.0, 100.0),
+                content_size: Vec2::new(300.0, 300.0),
+                ..default()
+            },
+            bevy::ui::UiGlobalTransform::from_translation(Vec2::new(150.0, 50.0)),
+            ScrollPosition::default(),
+        ))
+        .id();
+    let itens: Vec<Entity> = [10.0, 50.0, 200.0]
+        .into_iter()
+        .map(|y| {
+            let b = botao(&mut world, Action::Go(Screen::Squad), y);
+            world.entity_mut(lista).add_child(b);
+            b
+        })
+        .collect();
+    for _ in 0..2 {
+        tab(&mut world);
+    }
+    let pos = |w: &World| w.get::<ScrollPosition>(lista).expect("rolagem").y;
+    assert_eq!(pos(&world), 0.0, "o item a vista nao rola a lista");
+    assert_eq!(tab(&mut world), itens[2]);
+    // o item vai de 200 a 230: a lista desce 130 para mostrar o fim dele
+    assert_eq!(pos(&world), 130.0);
+}
