@@ -530,6 +530,7 @@ fn advance_step_detects_season_end_and_club_dismissal_only() -> TestResult {
                             vencedor_desempate: None,
                         }),
                         notas: Vec::new(),
+                        publico: 0,
                     },
                 )?;
                 st.world.ids.match_ += 1;

@@ -254,6 +254,11 @@ pub enum ComandoGestao {
         clube: ClubId,
         orcamento: financas::Orcamento,
     },
+    /// O público da partida jogada hoje, gravado junto da bilheteria.
+    RegistrarPublico {
+        partida: crate::MatchId,
+        publico: u32,
+    },
 }
 
 impl ComandoGestao {
@@ -263,7 +268,9 @@ impl ComandoGestao {
             Self::DefinirTreino { clube, .. } | Self::DelegarTreino { clube, .. } => clube.0,
             Self::Treinar { jogador, .. } => jogador.0,
             Self::CriarAmistoso(f) => f.mandante.0,
-            Self::CancelarAmistoso { partida } => partida.0,
+            Self::CancelarAmistoso { partida } | Self::RegistrarPublico { partida, .. } => {
+                partida.0
+            }
             Self::Lancar { clube, .. }
             | Self::FecharMes { clube, .. }
             | Self::SolicitarEmprestimo { clube, .. }
@@ -651,6 +658,9 @@ pub(crate) fn aplicar(world: &mut World, comando: ComandoGestao) -> Result<(), C
                     motivo: "clube sem finanças",
                 })?
                 .lancar(categoria, valor)?;
+        }
+        ComandoGestao::RegistrarPublico { partida, publico } => {
+            world.partidas.get_mut(partida)?.publico = publico;
         }
         ComandoGestao::SolicitarEmprestimo { clube, valor } => {
             let hoje = world.data;

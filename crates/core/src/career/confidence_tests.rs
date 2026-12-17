@@ -114,6 +114,7 @@ fn jogo(w: &mut World, pro: u8, contra: u8, tipo: TipoPartida) -> Result<Vec<Com
                 vencedor_desempate: None,
             }),
             notas: Vec::new(),
+            publico: 0,
         },
     )?;
     let cmds = comandos_confianca(w)?;

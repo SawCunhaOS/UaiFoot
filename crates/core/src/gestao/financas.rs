@@ -986,15 +986,21 @@ fn crise(
 fn jogos(world: &World, seed: u64, r: &RegrasFinancas, out: &mut Vec<Command>) {
     let estadio = &super::estadio::regras(world);
     let fases = super::estadio::fases_antes(world, estadio, world.data);
-    for (_, f) in world.partidas.iter() {
+    for (id, f) in world.partidas.iter() {
         let Some(res) = f.resultado.filter(|_| f.data == world.data) else {
             continue;
         };
         if world.gestao.financas.contains_key(&f.mandante) {
             let fase = fases.get(&f.mandante).copied();
             let fase = fase.unwrap_or(super::estadio::FASE_NEUTRA_BPS);
-            let renda = super::estadio::publico_com_fase(world, seed, f, fase).renda;
-            out.extend(lancar(f.mandante, Categoria::Bilheteria, renda));
+            let publico = super::estadio::publico_com_fase(world, seed, f, fase);
+            out.extend(lancar(f.mandante, Categoria::Bilheteria, publico.renda));
+            if publico.total() > 0 {
+                out.push(Command::Gestao(ComandoGestao::RegistrarPublico {
+                    partida: id,
+                    publico: publico.total(),
+                }));
+            }
         }
         // item 24: a cota de cada clube pelo jogo de copa ou internacional
         let tipo = f
@@ -1064,6 +1070,39 @@ mod tests {
             ]
         );
         assert!(premio_por_posicao(100, &tabela[..1]).is_empty());
+    }
+
+    /// O dia do jogo grava na partida o mesmo público que pagou a
+    /// bilheteria do mandante.
+    #[test]
+    fn match_day_records_the_attendance_of_the_ticket_office() -> Result<(), CoreError> {
+        use crate::{MatchId, MatchResult, System};
+        let mut w = super::super::estadio::tests::mundo()?;
+        w.gestao
+            .financas
+            .insert(ClubId(0), FinancasClube::novo(Money::ZERO));
+        w.partidas.get_mut(MatchId(0))?.resultado = Some(MatchResult {
+            gols_mandante: 1,
+            gols_visitante: 0,
+            acrescimos: [0; 2],
+            penaltis: None,
+            vencedor_desempate: None,
+        });
+        let esperado = {
+            let f = w.partidas.get(MatchId(0))?;
+            let fase =
+                super::super::estadio::fases_antes(&w, &super::super::estadio::regras(&w), w.data)
+                    .get(&ClubId(0))
+                    .copied()
+                    .unwrap_or(super::super::estadio::FASE_NEUTRA_BPS);
+            super::super::estadio::publico_com_fase(&w, 0, f, fase).total()
+        };
+        assert!(esperado > 0);
+        for c in (Financas { seed: 0 }).run(&w) {
+            crate::apply(&mut w, c)?;
+        }
+        assert_eq!(w.partidas.get(MatchId(0))?.publico, esperado);
+        Ok(())
     }
 
     /// FR-27: a virada não fixa a verba do clube do usuário abaixo da

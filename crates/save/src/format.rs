@@ -297,6 +297,7 @@ pub(crate) mod tests {
                             derrotas: 0,
                             gols_pro: 3,
                             gols_contra: 1,
+                            ..ClubStats::default()
                         },
                     )]
                     .into(),
@@ -808,6 +809,7 @@ pub(crate) mod tests {
                         }],
                         is_man_of_the_match: true,
                     }],
+                    publico: 0,
                 },
             )?,
             ligas: [(

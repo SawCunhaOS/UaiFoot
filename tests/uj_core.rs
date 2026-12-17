@@ -1041,6 +1041,7 @@ fn run_uj4(seed: u64) -> Result<([u8; 32], Vec<GameEvent>), Box<dyn Error>> {
                 fase: None,
                 resultado: None,
                 notas: Vec::new(),
+                publico: 0,
             }),
         }],
     )?;

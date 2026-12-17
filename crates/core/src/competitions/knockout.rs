@@ -314,6 +314,7 @@ pub(crate) fn rodada_com(
                     fase: Some(fase),
                     resultado: None,
                     notas: Vec::new(),
+                    publico: 0,
                 }),
             });
         }

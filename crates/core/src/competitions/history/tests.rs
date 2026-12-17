@@ -93,6 +93,7 @@ fn jogo(
                 vencedor_desempate: None,
             }),
             notas,
+            publico: 0,
         },
     )?;
     Ok(partida)
@@ -218,6 +219,7 @@ fn adds_up_scorers_and_campaigns_across_phases() -> R {
         derrotas,
         gols_pro,
         gols_contra,
+        ..ClubStats::default()
     };
     assert_eq!(liga.clubes[&ClubId(0)], campanha(2, 1, 0, 6, 2));
     assert_eq!(liga.clubes[&ClubId(1)], campanha(0, 1, 2, 2, 6));
@@ -279,6 +281,37 @@ fn apply_refuses_to_compact_or_archive_out_of_turn() -> R {
     assert_eq!(
         plan_compaction(&w.historico, 2029),
         [Command::CompactarTemporada { temporada: 2027 }]
+    );
+    Ok(())
+}
+
+/// O público gravado em cada jogo vai para a campanha do mandante; o jogo sem
+/// público (zero) não entra na média.
+#[test]
+fn home_attendance_goes_to_the_host_campaign() -> R {
+    let mut w = cenario()?;
+    temporada(&mut w)?;
+    let competicao = id(&w, "liga")?;
+    let pontos = FaseId {
+        competicao,
+        fase: 0,
+    };
+    for (casa, publico) in [(0, 10_000), (0, 20_000), (0, 0), (1, 7_000)] {
+        let fora = 1 - casa;
+        let p = jogo(&mut w, pontos, [casa, fora], [1, 0], &[])?;
+        w.partidas.get_mut(p)?.publico = publico;
+    }
+    let resumo = encerrar_temporada(&w, 7, 2027)?.summary;
+    let liga = &resumo.competitions[&competicao];
+    let s0 = liga.clubes[&ClubId(0)];
+    assert_eq!((s0.publico_casa, s0.jogos_com_publico), (30_000, 2));
+    assert_eq!(s0.media_publico(), Some(15_000));
+    assert_eq!(liga.clubes[&ClubId(1)].media_publico(), Some(7_000));
+    assert_eq!(
+        liga.clubes
+            .get(&ClubId(2))
+            .and_then(ClubStats::media_publico),
+        None
     );
     Ok(())
 }

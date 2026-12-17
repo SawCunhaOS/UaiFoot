@@ -558,6 +558,7 @@ fn world(pack: Pack, seed: u64, data: Date, modo: ModoJogo) -> Result<World, Pac
             fase: None,
             resultado: None,
             notas: Vec::new(),
+            publico: 0,
         };
         partidas.insert(MatchId(n), fixture)?;
     }

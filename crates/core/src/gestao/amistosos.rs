@@ -65,6 +65,7 @@ pub fn partida(world: &World, mandante: ClubId, visitante: ClubId, data: Date) -
         fase: None,
         resultado: None,
         notas: Vec::new(),
+        publico: 0,
     }
 }
 

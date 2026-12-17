@@ -326,7 +326,7 @@ fn refusing_the_second_offer_keeps_the_first_and_third() -> Result<(), CoreError
 #[test]
 fn goals_vary_with_the_club_level_and_the_competition() {
     let tipos = |t, r, n| -> Vec<TipoMeta> {
-        metas_possiveis(t, r, n)
+        metas_possiveis(t, r, n, None)
             .into_iter()
             .map(|(k, _)| k)
             .collect()
@@ -338,11 +338,16 @@ fn goals_vary_with_the_club_level_and_the_competition() {
     assert!(tipos(Torneio::Liga(1), 1, 20).contains(&TipoMeta::Titulo));
     // na copa, a fase que cobre a posição esperada: o 5º de 64 vai às quartas
     assert_eq!(
-        metas_possiveis(Torneio::Copa, 5, 64),
+        metas_possiveis(Torneio::Copa, 5, 64, Some(30)),
         vec![(TipoMeta::Fase, 8)]
     );
     // posição: um quarto acima da esperada (o 8º da liga, entre os 6)
-    assert!(metas_possiveis(Torneio::Liga(1), 8, 20).contains(&(TipoMeta::Posicao, 6)));
+    assert!(metas_possiveis(Torneio::Liga(1), 8, 20, None).contains(&(TipoMeta::Posicao, 6)));
+    // média de público: só na liga e só com o alvo da temporada anterior
+    assert!(
+        metas_possiveis(Torneio::Liga(1), 8, 20, Some(30)).contains(&(TipoMeta::MediaPublico, 30))
+    );
+    assert!(!tipos(Torneio::Liga(1), 8, 20).contains(&TipoMeta::MediaPublico));
 }
 
 /// Item 16: o bônus da cota se divide entre as metas pelo peso da competição.
@@ -487,5 +492,82 @@ fn shared_origin_map_matches_the_per_club_lookup() -> Result<(), Box<dyn std::er
         assert_eq!(competicoes_do_clube(&w, clube), antiga);
     }
     assert!(algum, "o mundo de teste tem que pôr clubes em competições");
+    Ok(())
+}
+
+/// A meta de média de público: o alvo sai 5% acima da média em casa da
+/// temporada anterior (em milhares) e é cumprida pela média gravada na
+/// temporada da meta.
+#[test]
+fn attendance_goal_uses_the_recorded_home_average() -> Result<(), Box<dyn std::error::Error>> {
+    use crate::competitions::history::{
+        ClubStats, CompetitionSummary, FullSeasonHistory, SeasonSummary,
+    };
+    use crate::{Competition, CompetitionId};
+    let mut w = mundo()?;
+    let def = uaifoot_rules::CompetitionDef {
+        id: "serie-a".to_owned(),
+        nome: "Série A".to_owned(),
+        regras: "padrao".to_owned(),
+        participantes: Vec::new(),
+        estado: None,
+        serie: Some("serie-a".to_owned()),
+        renovacao: None,
+        valid_from: 2020,
+        valid_until: None,
+        var_disponivel: false,
+        var_padrao_ativo: false,
+        impedimento_semiautomatico: false,
+        var_revisa_escanteio: false,
+        window: None,
+        world_cup_pause: false,
+        exclude_continental: false,
+        virada: None,
+        divisao: Some(1),
+        fases: Vec::new(),
+    };
+    let indice = financas::torneio(&w, &def).indice();
+    let liga = CompetitionId(0);
+    w.competicoes
+        .insert(liga, Competition { origem: None, def })?;
+    let temporada = |publico_casa, jogos_com_publico| FullSeasonHistory {
+        summary: SeasonSummary {
+            year: 2026,
+            competitions: [(
+                liga,
+                CompetitionSummary {
+                    classificacao: vec![ClubId(0)],
+                    clubes: [(
+                        ClubId(0),
+                        ClubStats {
+                            publico_casa,
+                            jogos_com_publico,
+                            ..ClubStats::default()
+                        },
+                    )]
+                    .into(),
+                    ..CompetitionSummary::default()
+                },
+            )]
+            .into(),
+        },
+        ligas: Default::default(),
+        chaves: Default::default(),
+    };
+    w.historico
+        .recent_seasons
+        .insert(2026, temporada(30_000, 2));
+    // 15 mil de média: o alvo é 15.750, em milhares 15
+    assert_eq!(alvo_de_publico(&w, ClubId(0), liga), Some(15));
+    let meta = |alvo| Meta {
+        tipo: TipoMeta::MediaPublico,
+        alvo,
+        bonus: Money(1),
+    };
+    assert!(meta_cumprida(&w, ClubId(0), 2026, indice, &meta(15)));
+    assert!(!meta_cumprida(&w, ClubId(0), 2026, indice, &meta(16)));
+    // média abaixo de 2 mil: sem meta de público
+    w.historico.recent_seasons.insert(2026, temporada(3_000, 2));
+    assert_eq!(alvo_de_publico(&w, ClubId(0), liga), None);
     Ok(())
 }

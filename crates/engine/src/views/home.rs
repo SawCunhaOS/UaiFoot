@@ -1010,6 +1010,7 @@ mod tests {
             fase: Some(fase),
             resultado: None,
             notas: Vec::new(),
+            publico: 0,
         };
         let base = w.partidas.iter().map(|(k, _)| k.0 + 1).max().unwrap_or(0);
         let hoje = w.data;

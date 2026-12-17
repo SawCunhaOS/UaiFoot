@@ -749,6 +749,7 @@ fn uj4_convite_da_selecao_e_dupla_funcao() {
                 fase: None,
                 resultado: None,
                 notas: Vec::new(),
+                publico: 0,
             }),
         }]
     });
