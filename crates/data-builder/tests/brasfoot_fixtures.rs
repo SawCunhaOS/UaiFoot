@@ -843,6 +843,38 @@ fn sobra_depois_de_grupos_vira_avulsa() -> Result<()> {
     Ok(())
 }
 
+/// Frente DP: os "Sem Contrato N" da base (o banco de livres do Brasfoot)
+/// nao viram clube do pack nem entram em liga; aparecem nos ignorados.
+#[test]
+fn sem_contrato_fica_fora_do_pack() -> Result<()> {
+    let dir = workdir("sem-contrato")?;
+    let base = write_base(&dir)?;
+    let ban = base.join("teams").join("semcontrato1.ban");
+    let obj = team(&T {
+        file: "semcontrato_16",
+        nome: "Sem Contrato 16",
+        pais: BRA,
+        estado: 0,
+        nivel: 30,
+        vid: 185,
+        jogadores: squad(BRA, 9000),
+        juniores: juniors(BRA),
+    });
+    fs::write(&ban, serialize(&obj))?;
+    let (out, pack) = importa(&dir, &base)?;
+    ensure!(
+        out.contains("semcontrato1.ban: clube \"Sem Contrato\""),
+        "{out}"
+    );
+    ensure!(
+        pack.clubes
+            .iter()
+            .all(|(_, c)| !c.nome.contains("Sem Contrato")),
+        "Sem Contrato virou clube"
+    );
+    Ok(())
+}
+
 /// Importa `base` para `<dir>/base.uaipack` e devolve o pack lido.
 fn importa(dir: &Path, base: &Path) -> Result<(String, uaifoot_pack::Pack)> {
     let pack = dir.join("base.uaipack");
