@@ -522,14 +522,47 @@ fn confidence_goals(p: P, c: &Career, f: &Fonts, home: &HomeView) {
                     tr!("Sob meta curta da diretoria."),
                 );
             }
-            let world = &c.session.sim_state().world;
-            for (marca, metas) in uaifoot_engine::views::metas_de_patrocinio(world) {
-                for m in &metas {
-                    let t = trf!("Meta {}: {}", marca, super::gestao::texto_meta(m));
-                    label(p, f, t);
-                }
-            }
+            sponsor_goals_line(p, f, c);
         });
+    });
+}
+
+/// N6 da 14D (desenho `ab-01-inicio-metas-resumidas`): as metas dos
+/// patrocínios numa linha só, com a soma dos bônus e "Ver todas (N)" para o
+/// Meu clube, que lista uma por uma. Listadas aqui (12 no pack de exemplo)
+/// empurravam o "Próximo jogo" para baixo da dobra em 1900×1000.
+fn sponsor_goals_line(p: P, f: &Fonts, c: &Career) {
+    let world = &c.session.sim_state().world;
+    let metas: Vec<_> = uaifoot_engine::views::metas_de_patrocinio(world)
+        .into_iter()
+        .flat_map(|(_, m)| m)
+        .collect();
+    if metas.is_empty() {
+        return;
+    }
+    let bonus: i64 = metas.iter().map(|m| m.bonus.0).sum();
+    p.spawn(Node {
+        width: Val::Percent(100.0),
+        justify_content: JustifyContent::SpaceBetween,
+        align_items: AlignItems::Center,
+        flex_wrap: FlexWrap::Wrap,
+        column_gap: px(8),
+        margin: UiRect::top(px(6)),
+        ..row(8)
+    })
+    .with_children(|p| {
+        let t = trf!(
+            "{} metas de patrocínio · até {} em bônus",
+            metas.len(),
+            ui::money(bonus)
+        );
+        txt(p, &f.regular, 13.0, ui::MUTED(), t);
+        more_link(
+            p,
+            f,
+            &trf!("Ver todas ({})", metas.len()),
+            Action::Go(Screen::MeuClube),
+        );
     });
 }
 

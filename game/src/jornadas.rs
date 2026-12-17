@@ -1736,6 +1736,38 @@ fn centros_dos_textos(world: &mut World) -> Vec<(String, f32)> {
         .collect()
 }
 
+/// N6 da 14D: no Início a 1900x1000 o "Próximo jogo" fica acima da dobra; as
+/// metas dos patrocínios (12 no pack de exemplo) viram uma linha com "Ver
+/// todas (N)" e não o empurram mais para baixo.
+#[test]
+fn inicio_largo_mostra_o_proximo_jogo_acima_da_dobra() {
+    let mut ui = Ui::new();
+    ui.new_career(1, "Dobra");
+    let id = ui.wait_offers()[0];
+    ui.sign(id);
+    let metas: usize =
+        uaifoot_engine::views::metas_de_patrocinio(&ui.career().session.sim_state().world)
+            .iter()
+            .map(|(_, m)| m.len())
+            .sum();
+    assert!(metas >= 8, "poucas metas para o teste valer: {metas}");
+    ui.g.go(Screen::Hub);
+    let textos = com_layout(&mut ui.g, 1900, 1000, centros_dos_textos);
+    let proximo = textos
+        .iter()
+        .find(|(t, _)| t.starts_with(&tr!("Próximo jogo").to_uppercase()))
+        .map(|x| x.1);
+    assert!(
+        proximo.is_some_and(|y| y < 1000.0),
+        "próximo jogo em {proximo:?}: {textos:?}"
+    );
+    let ver = trf!("Ver todas ({})", metas);
+    assert!(
+        textos.iter().any(|(t, _)| t.starts_with(&ver)),
+        "sem o resumo das metas: {textos:?}"
+    );
+}
+
 /// 14D: no titulo a 360x640 o "1.0" fica na linha do "UaiFoot", nao por
 /// cima do subtitulo.
 #[test]
