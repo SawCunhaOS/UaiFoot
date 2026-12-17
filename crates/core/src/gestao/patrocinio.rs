@@ -20,7 +20,9 @@ use uaifoot_rules::{RegrasFinancas, RegrasPatrocinio};
 use super::financas::Torneio;
 use super::{ComandoGestao, PedidoClube, financas};
 use crate::rng::{Sampling, SeedTree};
-use crate::{ClubId, Command, CoreError, Date, GameEventKind, Money, SystemTag, World};
+use crate::{
+    ClubId, Command, CoreError, Date, GameEventKind, Money, SystemTag, World, par_map_sorted,
+};
 
 /// Sorteios do patrocínio sob `SystemTag::Financas`, com id = `ClubId`.
 const PROPOSITO_MARCA: u32 = 3;
@@ -302,17 +304,12 @@ pub fn posicao_final(world: &World, clube: ClubId, temporada: u16) -> Option<(us
 /// Os termos que uma marca oferece hoje ao clube pela `cota`: valor pela
 /// divisão, reputação e campanha da última temporada.
 pub fn termos(world: &World, seed: u64, clube: ClubId, cota: Cota) -> Termos {
-    termos_em(world, &mapa_de_origem(world), seed, clube, cota)
+    let niveis = niveis(world, &mapa_de_origem(world), clube);
+    termos_em(world, &niveis, seed, clube, cota)
 }
 
-/// [`termos`] com o mapa de origem já montado ([`mapa_de_origem`]).
-fn termos_em(
-    world: &World,
-    ids: &MapaDeOrigem<'_>,
-    seed: u64,
-    clube: ClubId,
-    cota: Cota,
-) -> Termos {
+/// [`termos`] com os [`Niveis`] do clube já calculados.
+fn termos_em(world: &World, niveis: &Niveis, seed: u64, clube: ClubId, cota: Cota) -> Termos {
     let r = regras(world);
     let d = financas::divisao(world, clube);
     let i = cota.indice();
@@ -346,7 +343,7 @@ fn termos_em(
     );
     let marca = rng.below(PREFIXOS.len() as u32 * 48).unwrap_or(0) as u16;
     let mut sorte = rng_metas(world, seed, clube, cota);
-    let metas = sortear_metas(world, ids, clube, &mut sorte);
+    let metas = sortear_metas(niveis, &mut sorte);
     com_valores(&r, cota, marca, mensal, r.meses[i], d, metas)
 }
 
@@ -426,27 +423,34 @@ pub fn competicoes_do_clube_em(
     out
 }
 
-/// Item 8: a meta de cada competição que o clube disputa, sorteada entre as
-/// que cabem no nível dele ali: o `r`º em reputação de `n` participantes.
-/// O bônus é preenchido por [`com_valores`].
-fn sortear_metas(
-    world: &World,
-    ids: &MapaDeOrigem<'_>,
-    clube: ClubId,
-    rng: &mut rand_chacha::ChaCha8Rng,
-) -> [Option<Meta>; 4] {
-    let mut metas = [None; 4];
-    for (i, slot) in competicoes_do_clube_em(world, ids, clube)
-        .into_iter()
-        .enumerate()
-    {
-        let Some((_, t, mut clubes)) = slot else {
-            continue;
-        };
+/// O nível do clube em cada competição que disputa (uma por família, como em
+/// [`competicoes_do_clube_em`]): `(torneio, r, n)`, o `r`º em reputação de
+/// `n` participantes. Perf item K: calculado uma vez por clube e reusado por
+/// todas as metas sorteadas no dia, em vez de refazer as competições e a
+/// ordenação a cada oferta.
+type Niveis = [Option<(Torneio, usize, usize)>; 4];
+
+/// Os [`Niveis`] do clube.
+fn niveis(world: &World, ids: &MapaDeOrigem<'_>, clube: ClubId) -> Niveis {
+    competicoes_do_clube_em(world, ids, clube).map(|slot| {
+        let (_, t, mut clubes) = slot?;
         let rep = |k: &ClubId| world.reputacao.get(k).copied().unwrap_or(0);
         clubes.sort_by_key(|k| (std::cmp::Reverse(rep(k)), *k));
         let n = clubes.len().max(2);
         let r = clubes.iter().position(|&k| k == clube).map_or(n, |p| p + 1);
+        Some((t, r, n))
+    })
+}
+
+/// Item 8: a meta de cada competição que o clube disputa, sorteada entre as
+/// que cabem no nível dele ali ([`Niveis`]). O bônus é preenchido por
+/// [`com_valores`].
+fn sortear_metas(niveis: &Niveis, rng: &mut rand_chacha::ChaCha8Rng) -> [Option<Meta>; 4] {
+    let mut metas = [None; 4];
+    for (i, slot) in niveis.iter().enumerate() {
+        let Some(&(t, r, n)) = slot.as_ref() else {
+            continue;
+        };
         let candidatas = metas_possiveis(t, r, n);
         let Some(&(tipo, alvo)) = rng
             .below(candidatas.len() as u32)
@@ -579,19 +583,14 @@ pub fn bonus_da_temporada(world: &World, clube: ClubId, c: &Contrato) -> Money {
 /// `RegrasPatrocinio::ofertas`. Marcas recusadas na temporada ficam de fora.
 /// Vazia se a cota não vale nada para o clube.
 pub fn ofertas(world: &World, seed: u64, clube: ClubId, cota: Cota) -> Vec<Termos> {
-    ofertas_em(world, &mapa_de_origem(world), seed, clube, cota)
+    let niveis = niveis(world, &mapa_de_origem(world), clube);
+    ofertas_em(world, &niveis, seed, clube, cota)
 }
 
-/// [`ofertas`] com o mapa de origem já montado ([`mapa_de_origem`]).
-fn ofertas_em(
-    world: &World,
-    ids: &MapaDeOrigem<'_>,
-    seed: u64,
-    clube: ClubId,
-    cota: Cota,
-) -> Vec<Termos> {
+/// [`ofertas`] com os [`Niveis`] do clube já calculados.
+fn ofertas_em(world: &World, niveis: &Niveis, seed: u64, clube: ClubId, cota: Cota) -> Vec<Termos> {
     let r = regras(world);
-    let base = termos_em(world, ids, seed, clube, cota);
+    let base = termos_em(world, niveis, seed, clube, cota);
     if base.mensal.0 <= 0 {
         return Vec::new();
     }
@@ -630,7 +629,7 @@ fn ofertas_em(
         let metas = if out.is_empty() {
             base.metas
         } else {
-            sortear_metas(world, ids, clube, &mut sorte)
+            sortear_metas(niveis, &mut sorte)
         };
         out.push(com_valores(
             &r,
@@ -759,7 +758,12 @@ pub(crate) fn diario(world: &World, seed: u64, out: &mut Vec<Command>) {
             _ => {}
         }
     }
-    for &clube in world.gestao.financas.keys() {
+    // perf item K: cada clube só lê o mundo, e os sorteios usam a stream do
+    // próprio clube (`SeedTree` com o `ClubId`): o resultado não depende da
+    // ordem, e os comandos voltam na ordem de id dos clubes
+    let clubes: Vec<ClubId> = world.gestao.financas.keys().copied().collect();
+    let por_clube = par_map_sorted(&clubes, |&clube| {
+        let mut out = Vec::new();
         let p = do_clube(world, clube);
         // o mesmo que `prioridade_do_clube`, sem varrer tecnicos e contratos por clube
         let prioridade = if usuario == Some(clube) {
@@ -789,8 +793,15 @@ pub(crate) fn diario(world: &World, seed: u64, out: &mut Vec<Command>) {
             }
         }
         if world.data.day() != 1 {
-            continue;
+            return out;
         }
+        // os níveis só servem às cotas vagas (a maioria dos clubes não tem)
+        let vaga = |c: &Cota| p.contrato(*c).is_none() && p.oferta(*c).is_none();
+        let niveis = if Cota::ALL.iter().any(vaga) {
+            niveis(world, &ids, clube)
+        } else {
+            Niveis::default()
+        };
         let d = financas::divisao(world, clube);
         for c in &p.contratos {
             let cota = c.termos.cota;
@@ -811,11 +822,8 @@ pub(crate) fn diario(world: &World, seed: u64, out: &mut Vec<Command>) {
                 out.push(cmd(clube, AcaoPatrocinio::Pagar(cota)));
             }
         }
-        for cota in Cota::ALL {
-            if p.contrato(cota).is_some() || p.oferta(cota).is_some() {
-                continue;
-            }
-            let leva = ofertas_em(world, &ids, seed, clube, cota);
+        for cota in Cota::ALL.into_iter().filter(vaga) {
+            let leva = ofertas_em(world, &niveis, seed, clube, cota);
             // a líder vem primeiro: é a melhor da leva
             let Some(&lider) = leva.first() else {
                 continue;
@@ -843,7 +851,9 @@ pub(crate) fn diario(world: &World, seed: u64, out: &mut Vec<Command>) {
                 out.push(cmd(clube, AcaoPatrocinio::Assinar(lider)));
             }
         }
-    }
+        out
+    });
+    out.extend(por_clube.into_iter().flatten());
 }
 
 /// A resposta do usuário à oferta da `marca` na cota; sem a oferta (a marca
