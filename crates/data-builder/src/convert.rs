@@ -275,8 +275,8 @@ pub fn convert_to_pack(
     let mut used_stadium_slugs = BTreeSet::new();
     let mut stadiums_by_key: BTreeMap<(String, String), Estadio> = BTreeMap::new();
     let mut club_ids: Vec<String> = Vec::with_capacity(selected_teams.len());
-    // `(id, nome, pais, UF)` de cada clube, para casar os classicos curados
-    let mut fichas: Vec<(String, String, String, Option<String>)> = Vec::new();
+    // `(id, nome, pais, UF, nivel)` de cada clube, para casar os classicos curados
+    let mut fichas: Vec<(String, String, String, Option<String>, i32)> = Vec::new();
     let mut player_seq: u32 = 0;
     // `tid` da base vira id estavel (`bf<tid>`); repetido ou zero usa a sequencia
     let mut used_tids: BTreeSet<i32> = BTreeSet::new();
@@ -429,6 +429,7 @@ pub fn convert_to_pack(
             clube.nome.clone(),
             clube.pais.clone(),
             clube.estado.clone(),
+            team.nivel,
         ));
         files.insert(
             format!("clubes/{club_id}.json"),
@@ -455,11 +456,12 @@ pub fn convert_to_pack(
     // reais tambem passa por aqui, entao os dois packs saem com a mesma regra.
     let refs: Vec<ClubeRef<'_>> = fichas
         .iter()
-        .map(|(id, nome, pais, uf)| ClubeRef {
+        .map(|(id, nome, pais, uf, nivel)| ClubeRef {
             id,
             nome,
             pais,
             estado: uf.as_deref(),
+            nivel: *nivel,
         })
         .collect();
     let rv = classicos::casar(&classicos::ler(classicos::TABELA)?, &refs);

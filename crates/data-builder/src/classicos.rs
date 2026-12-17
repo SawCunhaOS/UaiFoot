@@ -5,6 +5,7 @@
 //! aqui e casada pelo nome do clube, dentro do país (e da UF, no Brasil). Um
 //! clube não achado vira aviso no resumo, nunca erro.
 
+use std::cmp::Reverse;
 use std::collections::{BTreeMap, BTreeSet};
 
 use anyhow::{Result, bail};
@@ -36,6 +37,11 @@ pub struct ClubeRef<'a> {
     /// Sigla ou slug do país (comparado sem caixa).
     pub pais: &'a str,
     pub estado: Option<&'a str>,
+    /// Nível do clube na base (maior = mais forte): desempata homônimos da
+    /// mesma UF pelo mais forte, como o clube em atividade ganha do extinto
+    /// no Toulouse (frente SC: o América-MG da Série B e o de Teófilo Otoni,
+    /// ambos "América Futebol Clube").
+    pub nivel: i32,
 }
 
 /// O resultado de [`casar`]: os rivais por clube e o relatório.
@@ -98,13 +104,18 @@ fn chave(nome: &str) -> BTreeSet<String> {
     }
 }
 
-/// Um clube candidato: `id`, palavras do nome e o slug do nome inteiro.
-type Candidato<'a> = (&'a str, BTreeSet<String>, String);
+/// Um clube candidato: `id`, palavras do nome, o slug do nome inteiro e o
+/// [`ClubeRef::nivel`].
+type Candidato<'a> = (&'a str, BTreeSet<String>, String, i32);
+
+/// A chave de um candidato que casa uma grafia, menor e melhor: palavras
+/// sobrando, nome diferente da grafia e nivel (maior primeiro).
+type Ordem = (usize, bool, Reverse<i32>);
 
 /// O clube de um lado: as grafias são tentadas em ordem e a primeira que acha
 /// um único clube com todas as palavras dela (o de menos palavras sobrando;
-/// no empate, o de nome idêntico à grafia) decide. `Err` com o motivo quando
-/// nenhuma decide.
+/// no empate, o de nome idêntico à grafia e depois o de nível maior) decide.
+/// `Err` com o motivo quando nenhuma decide.
 fn achar(grafias: &[String], candidatos: &[Candidato<'_>]) -> Result<String, String> {
     let mut empate = None;
     for g in grafias {
@@ -112,10 +123,10 @@ fn achar(grafias: &[String], candidatos: &[Candidato<'_>]) -> Result<String, Str
         let slug = slugify(g, "", 200);
         // "Estudiantes RC" e "United of Manchester" têm as mesmas palavras
         // que o clube grande: o nome idêntico desempata
-        let mut melhores: Vec<((usize, bool), &str)> = candidatos
+        let mut melhores: Vec<(Ordem, &str)> = candidatos
             .iter()
-            .filter(|(_, p, _)| alvo.is_subset(p))
-            .map(|(id, p, s)| ((p.len() - alvo.len(), *s != slug), *id))
+            .filter(|(_, p, _, _)| alvo.is_subset(p))
+            .map(|(id, p, s, n)| ((p.len() - alvo.len(), *s != slug, Reverse(*n)), *id))
             .collect();
         melhores.sort_unstable();
         match melhores[..] {
@@ -147,7 +158,7 @@ pub fn casar(tabela: &[Classico], clubes: &[ClubeRef<'_>]) -> Rivalidades {
         let candidatos: Vec<Candidato<'_>> = do_pais
             .iter()
             .filter(|k| c.uf.is_none() || k.estado == c.uf.as_deref())
-            .map(|k| (k.id, chave(k.nome), slugify(k.nome, "", 200)))
+            .map(|k| (k.id, chave(k.nome), slugify(k.nome, "", 200), k.nivel))
             .collect();
         let lado = |i: usize| achar(&c.lados[i], &candidatos);
         let motivo = match (lado(0), lado(1)) {
@@ -183,6 +194,7 @@ mod tests {
             nome,
             pais,
             estado: uf,
+            nivel: 0,
         }
     }
 
@@ -316,6 +328,20 @@ mod tests {
         ];
         let r = casar(&ler("BRA/MG; América; Cruzeiro")?, &clubes);
         assert!(r.fora[0].contains("ambíguo"), "{:?}", r.fora);
+        // frente SC: homônimos de nível diferente ficam com o mais forte
+        let clubes = [
+            ClubeRef {
+                nivel: 60,
+                ..clube("a1", "América Futebol Clube", "bra", Some("MG"))
+            },
+            ClubeRef {
+                nivel: 75,
+                ..clube("a2", "América Futebol Clube", "bra", Some("MG"))
+            },
+            clube("cru", "Cruzeiro", "bra", Some("MG")),
+        ];
+        let r = casar(&ler("BRA/MG; América; Cruzeiro")?, &clubes);
+        assert_eq!(rivais(&r, "cru"), ["a2"]);
         // mesmas palavras, mas só um tem o nome idêntico à grafia
         let clubes = [
             clube("mu", "Manchester United", "ing", None),
