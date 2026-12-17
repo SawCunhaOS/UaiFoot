@@ -1194,12 +1194,12 @@ fn comparador_abre_com_dois_marcados() {
     let (a, b) = (ids[0], ids[1]);
     assert_ne!(a, b);
     click!(ui, Action::Compare(x) if *x == a);
-    assert!(!texts(&ui.g).contains(&"COMPARAR JOGADORES".to_owned()));
+    assert!(!texts(&ui.g).contains(&"Comparar jogadores".to_owned()));
     click!(ui, Action::Compare(x) if *x == b);
     assert_eq!(ui.g.compare, [a, b]);
-    assert!(texts(&ui.g).contains(&"COMPARAR JOGADORES".to_owned()));
+    assert!(texts(&ui.g).contains(&"Comparar jogadores".to_owned()));
     ui.g.handle(Action::Compare(a));
-    assert!(!texts(&ui.g).contains(&"COMPARAR JOGADORES".to_owned()));
+    assert!(!texts(&ui.g).contains(&"Comparar jogadores".to_owned()));
 }
 
 // ---------------------------------------------------------------- idioma
@@ -2308,3 +2308,7 @@ fn up_chave_do_mata_mata_na_ficha_e_no_campeonato() {
         .count();
     assert!(abas >= 2, "{abas} abas");
 }
+// ---------------------------------------------------------------- frente UM
+
+#[path = "jornadas_um.rs"]
+mod um;

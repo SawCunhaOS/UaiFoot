@@ -19,6 +19,8 @@ pub enum Confirmar {
     RecusarPatrocinio { cota: Cota, marca: u16 },
     /// 73b: rescindir o contrato da `cota` (paga a multa).
     RescindirPatrocinio { cota: Cota },
+    /// 71c: inscrever no curso da próxima licença (sai do patrimônio).
+    CursoLicenca,
 }
 
 /// O tom da confirmação: a cor do selo, da borda e do botão da ação.
@@ -29,6 +31,8 @@ pub enum Tom {
     /// Custa algo mas é o que se quer (renovar, empréstimo): verde.
     #[allow(dead_code)]
     Acao,
+    /// Gasta do bolso do técnico (curso de licença, 71c): âmbar.
+    Aviso,
 }
 
 /// Um bloco de número: rótulo, valor, linha de baixo e a cor do valor.
@@ -66,6 +70,7 @@ pub fn confirmacao(p: P, g: &Game, f: &Fonts) {
         Confirmar::RescindirPatrocinio { cota } => {
             rescindir(w, c.session.sim_state().opcoes_fixas.seed, *cota)
         }
+        Confirmar::CursoLicenca => curso_licenca(c),
     };
     if let Some(d) = d {
         dialogo(p, f, &d);
@@ -236,11 +241,82 @@ fn rescindir(w: &uaifoot_core::World, seed: u64, cota: Cota) -> Option<Dialogo> 
     })
 }
 
+/// 71c: o curso da próxima licença, com o custo, o ganho ao concluir e as
+/// ausências (os dias de aula, em que o auxiliar comanda o jogo).
+fn curso_licenca(c: &crate::career::Career) -> Option<Dialogo> {
+    use uaifoot_core::CursoTecnico;
+    let w = &c.session.sim_state().world;
+    let (atual, _, _) = c.license()?;
+    let destino = atual.proxima()?;
+    let regras = w.regras_carreira().ok()?;
+    let l = &regras.licenca;
+    let custo = l.curso_custo.do_nivel(destino.nivel());
+    let meses = l.curso_meses.do_nivel(destino.nivel());
+    let saldo = c.patrimonio().0;
+    let nome = ui::licenca_nome(destino);
+    let bloqueio = match c.estado_curso(CursoTecnico::Licenca) {
+        crate::um::EstadoCurso::Livre => None,
+        crate::um::EstadoCurso::NaFila => Some(tr!("Já inscrito: começa amanhã").to_owned()),
+        crate::um::EstadoCurso::EmAndamento(_) => Some(tr!("Curso já em andamento").to_owned()),
+        crate::um::EstadoCurso::Recusado(r) => Some(crate::erros::recusa_curso(&r)),
+    };
+    let ausencia = if l.curso_ausencia_dias == 30 {
+        tr!("1 jogo por mês").to_owned()
+    } else {
+        trf!("1 jogo a cada {} dias", l.curso_ausencia_dias)
+    };
+    Some(Dialogo {
+        tom: Tom::Aviso,
+        contexto: tr!("Licença de técnico").to_uppercase(),
+        titulo: trf!("Inscrever no curso da Licença {}?", nome),
+        termos: trf!(
+            "Do nível {} para o {} · {} meses · taxa anual passa a {}",
+            ui::licenca_nome(atual),
+            nome,
+            meses,
+            ui::money(l.taxa_anual.do_nivel(destino.nivel()))
+        ),
+        blocos: vec![
+            Bloco {
+                rotulo: tr!("Custo").to_uppercase(),
+                valor: ui::money(custo),
+                sub: tr!("sai do seu patrimônio hoje").to_owned(),
+                cor: ui::WARN(),
+            },
+            Bloco {
+                rotulo: tr!("Ao concluir").to_uppercase(),
+                valor: trf!("+{} em tudo", l.curso_pontos_atributo),
+                sub: tr!("cada atributo do técnico").to_owned(),
+                cor: ui::ACCENT(),
+            },
+            Bloco {
+                rotulo: tr!("Ausências").to_uppercase(),
+                valor: ausencia,
+                sub: tr!("o auxiliar comanda").to_owned(),
+                cor: ui::WARN(),
+            },
+        ],
+        depois_titulo: tr!("Depois de inscrever").to_owned(),
+        depois: vec![trf!(
+            "Seu patrimônio: {} → {}.",
+            ui::money(saldo),
+            ui::money(saldo - custo)
+        )],
+        alternativa: None,
+        acao: (
+            trf!("Inscrever · {}", ui::money(custo)),
+            Some(Action::Um(crate::um::Acao::Curso(CursoTecnico::Licenca))),
+        ),
+        bloqueio,
+    })
+}
+
 /// O componente das telas 70 a 73b.
 pub fn dialogo(p: P, f: &Fonts, d: &Dialogo) {
     let cor = match d.tom {
         Tom::Perigo => ui::DANGER(),
         Tom::Acao => ui::ACCENT(),
+        Tom::Aviso => ui::WARN(),
     };
     let sheet = phone();
     let mut fundo = overlay(p);
@@ -366,6 +442,7 @@ fn corpo(p: P, f: &Fonts, d: &Dialogo, cor: Color, sheet: bool) {
     let kind = match d.tom {
         Tom::Perigo => Kind::Danger,
         Tom::Acao => Kind::Primary,
+        Tom::Aviso => Kind::Warn,
     };
     let enter = Some((KeyCode::Enter, tr!("Enter")));
     let esc = Some((KeyCode::Escape, tr!("Esc")));

@@ -27,6 +27,7 @@ mod relatorio;
 mod screens;
 mod ui;
 mod up;
+mod um;
 #[cfg(target_arch = "wasm32")]
 mod web;
 
@@ -249,8 +250,6 @@ pub enum Action {
     OpenCompetition(u32),
     /// Volta a tela anterior do historico de navegacao.
     Back,
-    /// Story 14.2: inscreve no curso da proxima licenca.
-    EnrollCourse,
     /// FR-53: candidata-se a vaga aberta do clube (ou da selecao) `id`.
     ApplyVacancy(u32),
     /// Épico 10: pedido à gestão do clube.
@@ -307,6 +306,8 @@ pub enum Action {
     Ed(editor::Ed),
     /// Frente UP: premios, rankings, chaves e salas de trofeus.
     Up(up::Up),
+    /// Frente UM: cursos, auxiliar, pontos do técnico e Comparar.
+    Um(um::Acao),
 }
 
 /// Story 8.9: os filtros do feed (todos valem juntos) e a página.
@@ -806,8 +807,12 @@ pub struct Game {
     pub history: Vec<Place>,
     /// Modal "Avançando…" aberto.
     pub advancing: Option<Advancing>,
-    /// Jogadores marcados para comparar (story 21-1); com 2, abre o quadro.
+    /// Jogadores marcados para comparar (story 21-1, tela 80: até 3).
     pub compare: Vec<u32>,
+    /// Tela 80: o quadro do Comparar aberto (Esc fecha e mantém os marcados).
+    pub compare_open: bool,
+    /// G12: o rascunho dos "+" por atributo do técnico, antes do Aplicar.
+    pub pontos: [u8; 7],
     /// Story 19.2: os candidatos da peneira marcados para aprovar.
     pub peneira: Vec<u8>,
     /// Tema, fonte e movimento (FR-36, NFR-5).
@@ -936,6 +941,8 @@ impl Game {
             advancing: None,
             toast_action: None,
             compare: Vec::new(),
+            compare_open: false,
+            pontos: [0; 7],
             peneira: Vec::new(),
             focus: None,
             key_eaten: false,
@@ -1543,7 +1550,6 @@ impl Game {
             | Action::CallupReset
             | Action::CallupSend
             | Action::ChooseMatch(..)
-            | Action::EnrollCourse
             | Action::ApplyVacancy(..) => self.act_career(a),
             Action::TacticPick(..)
             | Action::Tactic(..)
@@ -1576,13 +1582,12 @@ impl Game {
                 web::recarregar();
             }
             Action::Ao(e) => ao_vivo::act(self, e),
+            Action::Um(a) => um::act(self, a),
             Action::Dismiss => {
                 if self.advancing.take().is_some() {
                     self.auto = false;
                 }
-                if self.compare.len() == 2 {
-                    self.compare.clear();
-                }
+                self.compare_open = false;
                 self.confirm = None;
                 self.confirm_delete = None;
                 self.confirm_resign = false;
@@ -1705,16 +1710,17 @@ impl Game {
                 self.done(p.save(), tr!("Preferência salva."));
             }
             Action::Compare(id) => {
+                // tela 80: até 3; o quarto tira o mais antigo
                 if let Some(i) = self.compare.iter().position(|&x| x == id) {
                     self.compare.remove(i);
                 } else {
-                    // ponytail: dois por vez, como pede a story; o mais antigo sai
-                    if self.compare.len() == 2 {
+                    if self.compare.len() == um::MAX_COMPARAR {
                         self.compare.remove(0);
                     }
                     self.compare.push(id);
                 }
-                if self.compare.len() == 2 {
+                self.compare_open = self.compare.len() >= 2;
+                if self.compare_open {
                     self.drawer = None;
                 } else if self.compare.len() == 1 {
                     self.ok(tr!("Marcado. Escolha o segundo jogador para comparar."));
@@ -2006,11 +2012,6 @@ impl Game {
                 );
                 // a posse sai quando o dia virar
                 self.auto = self.toast.as_ref().is_some_and(|t| t.1.is_finite());
-            }
-            Action::EnrollCourse => {
-                if let Some(r) = self.career.as_mut().map(Career::enroll_course) {
-                    self.done(r, tr!("Inscrição feita: o curso começa no próximo dia."));
-                }
             }
             Action::ApplyVacancy(clube) => {
                 if let Some(r) = self.career.as_mut().map(|c| c.apply_vacancy(clube)) {

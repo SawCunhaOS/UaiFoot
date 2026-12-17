@@ -10,6 +10,7 @@
 //! `L` liga o modo livre no assistente; `K` assume o 1o clube do modo livre.
 //! `F:<n>` poe o foco do teclado no n-esimo botao.
 //! `m:<n>` marca o n-esimo do elenco para comparar.
+//! `U:<n>` inscreve no n-esimo curso da Carreira.
 //! `O:<n>` escolhe o n-esimo titular para sair na troca ao vivo.
 //! `T:<n>` abre a aba `n` de Contratações; `E:<n>` abre o menu de mercado do
 //! n-esimo do elenco.
@@ -268,6 +269,18 @@ fn run(
         }
         // `F:<n>`: poe o foco do teclado no n-esimo botao (o Tab do roteiro)
         "F" => game.focus = arg.parse().ok(),
+        // `U:<n>`: inscreve no n-esimo curso da Carreira (frente UM)
+        "U" => {
+            let curso = game.career.as_ref().and_then(|c| {
+                c.cursos()
+                    .cursos
+                    .get(arg.parse::<usize>().ok()?)
+                    .map(|k| k.curso)
+            });
+            if let Some(k) = curso {
+                game.handle(Action::Um(crate::um::Acao::Curso(k)));
+            }
+        }
         // `m:<n>`: marca o n-esimo profissional do elenco para comparar
         "m" => {
             let id = game.career.as_ref().and_then(|c| {

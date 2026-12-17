@@ -24,6 +24,8 @@ mod ao_vivo;
 mod browse;
 mod caixa;
 mod chave;
+mod carreira;
+mod comparar;
 mod confirmar;
 mod dia_de_jogo;
 mod editor;
@@ -177,8 +179,8 @@ pub fn build(p: P, g: &Game, f: &Fonts) {
     if let Some(id) = g.drawer {
         player_drawer(p, g, f, id);
     }
-    if let [a, b] = g.compare[..] {
-        compare_overlay(p, g, f, a, b);
+    if g.compare_open {
+        comparar::overlay(p, g, f);
     }
     if g.help {
         help_overlay(p, f);
@@ -4279,137 +4281,6 @@ fn player_drawer(p: P, g: &Game, f: &Fonts, id: u32) {
     });
 }
 
-/// Dois jogadores lado a lado (story 21-1): o maior valor de cada linha em
-/// destaque e com seta, para nao depender so da cor.
-fn compare_overlay(p: P, g: &Game, f: &Fonts, a: u32, b: u32) {
-    let Some(c) = &g.career else { return };
-    let (Some(x), Some(y)) = (c.player(a).shown(), c.player(b).shown()) else {
-        return;
-    };
-    p.spawn((
-        Node {
-            position_type: PositionType::Absolute,
-            width: Val::Percent(100.0),
-            height: Val::Percent(100.0),
-            justify_content: JustifyContent::Center,
-            align_items: AlignItems::Center,
-            ..default()
-        },
-        BackgroundColor(ui::SCRIM()),
-        GlobalZIndex(21),
-        Modal,
-        Action::Dismiss,
-    ))
-    .with_children(|p| {
-        sized_card(
-            p,
-            Node {
-                width: px(640),
-                max_height: Val::Percent(92.0),
-                overflow: Overflow::scroll_y(),
-                row_gap: px(4),
-                ..card_node()
-            },
-        )
-        .insert((
-            Scrollable,
-            ScrollPosition(Vec2::new(0.0, g.scroll)),
-            Action::Noop,
-            modal_shadow(),
-        ))
-        .with_children(|p| {
-            p.spawn(spaced(8)).with_children(|p| {
-                overline(p, f, tr!("Comparar jogadores"));
-                let esc = Some((KeyCode::Escape, tr!("Esc")));
-                button(p, f, Kind::Chip, tr!("Fechar"), Action::Dismiss, esc);
-            });
-            let line = |p: P, k: &str, va: String, vb: String, na: i32, nb: i32, bold: bool| {
-                p.spawn((
-                    Node {
-                        padding: UiRect::axes(px(6), px(3)),
-                        border: UiRect::top(px(1)),
-                        ..row(8)
-                    },
-                    BorderColor::all(ui::BORDER().with_alpha(0.5)),
-                ))
-                .with_children(|p| {
-                    p.spawn(cell(0.0)).with_children(|p| {
-                        let font = if bold { &f.bold } else { &f.regular };
-                        txt(p, font, 14.0, ui::MUTED(), k.to_owned());
-                    });
-                    for (v, me, other) in [(va, na, nb), (vb, nb, na)] {
-                        p.spawn(cell(150.0)).with_children(|p| {
-                            let (color, t) = if me > other {
-                                (ui::ACCENT(), format!("{v} ▲"))
-                            } else {
-                                (ui::TEXT(), v)
-                            };
-                            txt(p, &f.mono, 14.0, color, t);
-                        });
-                    }
-                });
-            };
-            p.spawn(row(8)).with_children(|p| {
-                p.spawn(cell(0.0));
-                for v in [&x, &y] {
-                    p.spawn(Node {
-                        width: px(150),
-                        ..col(0)
-                    })
-                    .with_children(|p| {
-                        txt(p, &f.bold, 15.0, ui::TEXT(), v.name.clone());
-                        let club = v
-                            .club
-                            .as_ref()
-                            .map_or(tr!("Sem clube").into(), |c| c.name.clone());
-                        label(p, f, format!("{} · {club}", crate::i18n::td(&v.pos)));
-                    });
-                }
-            });
-            let n = |v: u8| v.to_string();
-            line(
-                p,
-                tr!("Força"),
-                n(x.overall),
-                n(y.overall),
-                x.overall.into(),
-                y.overall.into(),
-                true,
-            );
-            // mais novo nao e "melhor": sem destaque na idade
-            line(p, tr!("Idade"), n(x.age), n(y.age), 0, 0, false);
-            for (k, va, vb) in [
-                (tr!("Condição"), x.condition, y.condition),
-                (tr!("Moral"), x.morale, y.morale),
-                (tr!("Forma"), x.form, y.form),
-            ] {
-                line(
-                    p,
-                    k,
-                    format!("{va}%"),
-                    format!("{vb}%"),
-                    va.into(),
-                    vb.into(),
-                    false,
-                );
-            }
-            for (ga, gb) in x.attribute_groups.iter().zip(&y.attribute_groups) {
-                for (aa, ab) in ga.attributes.iter().zip(&gb.attributes) {
-                    line(
-                        p,
-                        attr_name(&aa.key),
-                        n(aa.value),
-                        n(ab.value),
-                        aa.value.into(),
-                        ab.value.into(),
-                        false,
-                    );
-                }
-            }
-        });
-    });
-}
-
 // ================================================================ tatica
 
 fn styles() -> [(PlayStyleDto, &'static str); 8] {
@@ -4976,11 +4847,11 @@ fn career(p: P, g: &Game, f: &Fonts) {
             });
         });
     });
-    attrs_card(p, c, f);
+    carreira::atributos(p, g, f);
+    carreira::cursos(p, g, f);
     vacancies_card(p, c, f);
     awards_card(p, c, f);
     history_card(p, c, f);
-    license_card(p, c, f);
     wealth_card(p, c, f);
 }
 
@@ -5247,82 +5118,6 @@ fn awards_card(p: P, c: &Career, f: &Fonts) {
                 kv(p, f, &award_line(a), quem);
             }
         });
-    });
-}
-
-/// Story 14.1: os seis atributos, que sobem na virada com jogos e titulos.
-fn attrs_card(p: P, c: &Career, f: &Fonts) {
-    let Some(attrs) = c.coach_attrs() else { return };
-    sized_card(p, grow()).with_children(|p| {
-        overline(p, f, tr!("Atributos do técnico"));
-        for (k, v) in attrs {
-            let nome = match k {
-                "tatica" => tr!("Tática"),
-                "leitura_de_jogo" => tr!("Leitura de jogo"),
-                "motivacao" => tr!("Motivação"),
-                "gestao_de_elenco" => tr!("Gestão de elenco"),
-                "desenvolvimento" => tr!("Desenvolvimento"),
-                _ => tr!("Negociação"),
-            };
-            kv(p, f, nome, format!("{v} / 20"));
-            ui::meter(p, v.saturating_mul(5), ui::ACCENT());
-        }
-        label(
-            p,
-            f,
-            tr!(
-                "Jogos e títulos da temporada viram pontos na virada; cursos de licença somam mais."
-            ),
-        );
-    });
-}
-
-/// Story 14.2: licenca, curso em andamento e a inscricao no proximo.
-fn license_card(p: P, c: &Career, f: &Fonts) {
-    let Some((l, curso, suspensa)) = c.license() else {
-        return;
-    };
-    let nome = |l: Licenca| match l {
-        Licenca::C => "C",
-        Licenca::B => "B",
-        Licenca::A => "A",
-        Licenca::Pro => tr!("Pro"),
-    };
-    sized_card(p, grow()).with_children(|p| {
-        overline(p, f, tr!("Licença"));
-        kv(p, f, tr!("Nível"), nome(l).to_owned());
-        if suspensa {
-            pill(p, f, tr!("Suspensa: taxa anual em atraso"), ui::WARN());
-            label(
-                p,
-                f,
-                tr!("Até pagar, as propostas consideram o nível abaixo."),
-            );
-        }
-        match (curso, l.proxima()) {
-            (Some((d, fim)), _) => {
-                kv(
-                    p,
-                    f,
-                    tr!("Curso em andamento"),
-                    trf!("{} até {}", nome(d), fim),
-                );
-                label(
-                    p,
-                    f,
-                    tr!("Em dia de aula, o auxiliar comanda o jogo do clube."),
-                );
-            }
-            (None, Some(prox)) => button(
-                p,
-                f,
-                Kind::Secondary,
-                &trf!("Fazer curso da licença {}", nome(prox)),
-                Action::EnrollCourse,
-                None,
-            ),
-            (None, None) => label(p, f, tr!("Licença máxima.")),
-        }
     });
 }
 

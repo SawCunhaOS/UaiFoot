@@ -1430,6 +1430,17 @@ fn money_short(cents: i64, feed: bool) -> String {
     }
 }
 
+/// O nome curto da licença do técnico: C, B, A ou Pro.
+pub fn licenca_nome(l: uaifoot_engine::Licenca) -> &'static str {
+    use uaifoot_engine::Licenca as L;
+    match l {
+        L::C => "C",
+        L::B => "B",
+        L::A => "A",
+        L::Pro => tr!("Pro"),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     #[test]

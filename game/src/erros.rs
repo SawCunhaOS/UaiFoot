@@ -190,8 +190,8 @@ fn core(e: &CoreError) -> String {
         | C::CursoRecusado(uaifoot_core::RecusaCurso::SemDinheiro { falta }) => {
             trf!("Dinheiro insuficiente: faltam {}.", ui::money(falta.0))
         }
-        // item 9 da 4.3: o motivo cru ate a frente UM dar a frase de cada um
-        C::CursoRecusado(r) => trf!("Ação recusada: {}.", format!("{r:?}")),
+        // item 9 da 4.3: a mesma frase que a tela mostra no botao desabilitado
+        C::CursoRecusado(r) => trf!("Inscrição recusada: {}.", recusa_curso(r)),
         C::InvalidRange
         | C::DuplicateId { .. }
         | C::NameTableFull
@@ -209,6 +209,24 @@ thread_local! {
     /// A ultima view que falhou neste redesenho (o [`crate::career::Shown`]
     /// anota), para o estado vazio dizer o motivo.
     static VIEW: RefCell<Option<String>> = const { RefCell::new(None) };
+}
+
+/// Item 9 da 4.3: por que o curso (ou o auxiliar) nao cabe hoje, numa frase
+/// curta, sem ponto final: vai no botao desabilitado e no aviso de erro.
+pub fn recusa_curso(r: &uaifoot_core::RecusaCurso) -> String {
+    use uaifoot_core::RecusaCurso as R;
+    use uaifoot_core::career::cursos::Requisito;
+    match r {
+        R::SemTecnico => tr!("só o técnico com ficha faz cursos").into(),
+        R::SemDinheiro { falta } => trf!("faltam {}", ui::money(falta.0)),
+        R::JaFeito => tr!("já feito").into(),
+        R::EmAndamento => tr!("já em andamento").into(),
+        R::NoTeto => tr!("já no teto").into(),
+        R::RequisitoFaltando(Requisito::Licenca(l)) => {
+            trf!("exige a licença {}", ui::licenca_nome(*l))
+        }
+        R::RequisitoFaltando(Requisito::Auxiliar) => tr!("contrate um auxiliar antes").into(),
+    }
 }
 
 /// Anota o erro da view que falhou.

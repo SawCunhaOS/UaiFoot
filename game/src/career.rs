@@ -1649,22 +1649,6 @@ impl Career {
         self.session.send(UserCommand::DefinirOpcao(o)).map_err(err)
     }
 
-    /// Story 14.2: inscreve no curso da proxima licenca, pago do patrimonio.
-    pub fn enroll_course(&mut self) -> Res<()> {
-        match self.session.send(UserCommand::InscreverCurso) {
-            Err(uaifoot_engine::EngineError::Core(
-                uaifoot_engine::CoreError::SaldoInsuficiente { falta }
-                | uaifoot_engine::CoreError::CursoRecusado(uaifoot_core::RecusaCurso::SemDinheiro {
-                    falta,
-                }),
-            )) => Err(trf!(
-                "Patrimônio insuficiente para o curso: faltam {}.",
-                crate::ui::money(falta.0)
-            )),
-            r => r.map(|_| ()).map_err(err),
-        }
-    }
-
     /// Frente UP: o clube do usuario quando ha convite de torneio de
     /// pre-temporada em aberto para ele (FR-60).
     pub fn open_invite(&self) -> Option<u32> {
