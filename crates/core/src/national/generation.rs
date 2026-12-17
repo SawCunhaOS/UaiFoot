@@ -4,7 +4,7 @@
 //! PlayerId)`; as nacoes seguem em ordem de `NationId`, entao o mesmo pack e a
 //! mesma seed dao os mesmos IDs, nomes e atributos.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use uaifoot_rules::{Confederation, EntrySource, Familiarity, Position};
 
@@ -177,6 +177,13 @@ pub fn generate_foreign_clubs(
     let nations = com_clubes_que_faltam(world, nations);
     let mut ordenadas: Vec<&NationDef> = nations.iter().filter(|n| n.clubes > 0).collect();
     ordenadas.sort_by_key(|n| n.nacao);
+    // as origens já usadas, montadas uma vez: varrer os clubes a cada clube
+    // gerado era quadrático no pack full
+    let mut origens: BTreeSet<Slug> = world
+        .clubes
+        .iter()
+        .filter_map(|(_, c)| c.origem.clone())
+        .collect();
     for def in ordenadas {
         let nacao = world.selecoes.get(def.nacao)?.clone();
         let slug = nacao.origem.as_ref().ok_or(CoreError::InvalidRange)?;
@@ -191,11 +198,7 @@ pub fn generate_foreign_clubs(
             };
             let id = ClubId(world.ids.club);
             let origem = Slug::try_from(format!("ext-{}-{}", slug.as_str(), k + 1))?;
-            if world
-                .clubes
-                .iter()
-                .any(|(_, c)| c.origem.as_ref() == Some(&origem))
-            {
+            if !origens.insert(origem.clone()) {
                 return Err(CoreError::InvalidSlug(origem.into()));
             }
 
