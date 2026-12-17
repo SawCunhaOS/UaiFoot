@@ -967,6 +967,13 @@ fn uj5_fecha_a_temporada_salva_e_continua_pelo_save() {
     assert!(jogos >= 10, "{jogos} jogos");
     // item 18 da 4.3: a virada abre a tela de fim de temporada
     assert_eq!(ui.g.screen, Screen::SeasonEnd);
+    // frente FU2: o cartão "Metas" da tela 29 volta, com as metas do ano
+    let t = texts(&ui.g);
+    let metas: Vec<&String> = t.iter().skip_while(|s| *s != "Metas").take(4).collect();
+    assert!(
+        metas.iter().any(|s| *s == "cumprida" || *s == "falhou"),
+        "{metas:?}"
+    );
     assert!(
         ui.career().season_end().has_season_end,
         "tela {:?}",
