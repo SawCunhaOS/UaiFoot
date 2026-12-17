@@ -44,7 +44,8 @@
 //! classificacao ao vivo inteira; `G:atalhos` abre a tela 83,
 //! `atalho:<id>` aperta o "Trocar" do atalho e `tecla:<K>` a tecla nova.
 //! `png:<arquivo>` poe o PNG como escudo e camisa 1 do clube aberto no editor.
-//! `grupo` abre o 1o grupo do Feed (frente PQ).
+//! `grupo` abre o 1o grupo do Feed; `importar`, `pack:<n>`, `comecar` e
+//! `virada` levam um pack escolhido no navegador até a virada (frente PQ).
 
 use crate::career::Shown;
 use bevy::prelude::*;
@@ -517,6 +518,57 @@ fn run(
                 Some(a) => game.handle(a),
                 None => warn!("playtest: nenhum botão {alvo} na tela {:?}", game.screen),
             }
+        }
+        // frente PQ, medida da web com pack real: `importar` abre o seletor
+        // de saves e packs (o navegador automatizado escolhe o arquivo);
+        // `pack:<n>` abre o Novo jogo com o n-esimo pack instalado;
+        // `comecar` cria a carreira com o que o assistente tem; `virada`
+        // aceita a 1a proposta e simula ate o fim da temporada
+        "importar" => game.handle(Action::ImportSaves),
+        "pack" => {
+            if game.screen != crate::Screen::NewGame {
+                game.handle(Action::NewGame);
+            }
+            game.handle(Action::WizPack(arg.parse().unwrap_or(1)));
+        }
+        "comecar" => {
+            game.wizard.name = "Medida web".into();
+            game.wizard.seed = "5".into();
+            let w = &game.wizard;
+            info!("playtest: pack escolhido {:?}", w.packs.get(w.pack_idx));
+            game.handle(Action::StartCareer);
+        }
+        "virada" => {
+            if let Some(c) = game.career.as_mut() {
+                for _ in 0..800 {
+                    match c.advance_day() {
+                        Ok(crate::career::Stop::Offers) => {
+                            if let Some(o) = c.offers().offers.first() {
+                                let _ = c.accept_offer(o.item_id);
+                            }
+                        }
+                        Ok(crate::career::Stop::PreMatch) => {
+                            let _ = c.finish_match();
+                        }
+                        Ok(crate::career::Stop::Blocked) => {
+                            for i in c.blocking() {
+                                if let Some(a) = i.actions.iter().find(|a| a.is_default) {
+                                    let _ = c.respond(i.item_id, a.action_id);
+                                }
+                            }
+                        }
+                        Ok(crate::career::Stop::SeasonEnd) => break,
+                        Err(e) => {
+                            warn!("playtest: virada parou: {e}");
+                            break;
+                        }
+                        Ok(_) => {}
+                    }
+                }
+                let clube = c.home().club.map(|k| k.name).unwrap_or_default();
+                info!("playtest: virada em {} com {clube}", c.date());
+            }
+            game.go(crate::Screen::SeasonEnd);
         }
         // `grupo`: abre o 1o grupo do Feed (frente PQ)
         "grupo" => match todos.iter().find(|a| matches!(a, Action::FeedGrupo(..))) {
