@@ -1630,6 +1630,14 @@ fn phone_cta(p: P, g: &Game, f: &Fonts) {
 /// `(etiqueta, texto)` de um evento do mundo. O motor ja filtra o que e
 /// noticia (`noticia` em `views::home`); tipo sem texto proprio (os que outras
 /// frentes vierem a emitir) aparece com um texto generico, nunca some.
+/// Frente UP: o valor em centavos que o motor pos no sujeito `i`, ja formatado.
+fn money_at(subjects: &[String], i: usize) -> Option<String> {
+    subjects
+        .get(i)
+        .and_then(|s| s.parse::<i64>().ok())
+        .map(ui::money)
+}
+
 fn world_event(kind: &str, subjects: &[String]) -> Option<(&'static str, String)> {
     let club = subjects.first().map_or("clube", String::as_str);
     let who = || subjects.get(1).map_or(tr!("Um jogador"), String::as_str);
@@ -1699,8 +1707,21 @@ fn world_event(kind: &str, subjects: &[String]) -> Option<(&'static str, String)
         "propostaPatrocinio" => (tr!("Patrocínio"), trf!("Marca faz proposta ao {}.", club)),
         "metaDePatrocinio" => (
             tr!("Patrocínio"),
-            trf!("{} bate a meta e ganha bônus.", club),
+            match money_at(subjects, 1) {
+                Some(m) => trf!("{} bate a meta e ganha {} de bônus.", club, m),
+                None => trf!("{} bate a meta e ganha bônus.", club),
+            },
         ),
+        // frente UP: o convite diz quem chama; Aceitar e Recusar ficam na linha
+        "conviteTorneio" => (
+            tr!("Amistoso"),
+            trf!(
+                "{} convida o {} para o seu torneio de pré-temporada.",
+                subjects.get(1).map_or("Um clube", String::as_str),
+                club
+            ),
+        ),
+        "golMarcado" => (tr!("Gol"), trf!("{} marca para o {}.", who(), club)),
         "patrocinioEncerrado" => (
             tr!("Patrocínio"),
             trf!("Patrocínio do {} chega ao fim.", club),
@@ -1725,11 +1746,19 @@ fn world_event(kind: &str, subjects: &[String]) -> Option<(&'static str, String)
         // 4.3, itens 2 e 3: a diretoria agradece a classificacao
         "classificadoMataMata" => (
             tr!("Diretoria"),
-            trf!(
-                "A diretoria agradece: {} classificado para o mata-mata de {}. O bônus já está no caixa.",
-                club,
-                subjects.get(1).map_or("", String::as_str)
-            ),
+            match money_at(subjects, 2) {
+                Some(m) => trf!(
+                    "A diretoria agradece: {} classificado para o mata-mata de {}. Bônus de {} no caixa.",
+                    club,
+                    subjects.get(1).map_or("", String::as_str),
+                    m
+                ),
+                None => trf!(
+                    "A diretoria agradece: {} classificado para o mata-mata de {}. O bônus já está no caixa.",
+                    club,
+                    subjects.get(1).map_or("", String::as_str)
+                ),
+            },
         ),
         "viradaDeTemporada" => (
             tr!("Temporada"),
@@ -2108,8 +2137,12 @@ fn world_feed(c: &Career) -> Vec<(String, &'static str, String)> {
 }
 
 /// Tipos que o filtro do feed oferece (um por vez).
-fn feed_tipos() -> [(EventKind, &'static str); 7] {
+fn feed_tipos() -> [(EventKind, &'static str); 10] {
     [
+        // frente UP: os lances que o usuario procura no feed
+        (EventKind::GolMarcado, tr!("Gols")),
+        (EventKind::JogadorLesionado, tr!("Lesões")),
+        (EventKind::CartaoVermelho, tr!("Expulsões")),
         (EventKind::Mercado, tr!("Mercado")),
         (EventKind::ClassicoDisputado, tr!("Clássicos")),
         (EventKind::CraqueDoJogoEleito, tr!("Craque do jogo")),
@@ -2201,6 +2234,19 @@ fn feed(p: P, g: &Game, f: &Fonts) {
                 txt(p, &f.mono, 12.0, ui::MUTED(), short_date(&e.date));
                 pill(p, f, tag, ui::INFO());
                 body(p, f, t);
+                // frente UP: o convite ainda aberto se responde na propria linha
+                if e.kind == "conviteTorneio"
+                    && let Some(clube) = c.open_invite()
+                {
+                    let r = |aceitar| {
+                        Action::Clube(uaifoot_core::PedidoClube::ResponderConvite {
+                            clube: uaifoot_engine::ClubId(clube),
+                            aceitar,
+                        })
+                    };
+                    button(p, f, Kind::Ghost, tr!("Recusar"), r(false), None);
+                    button(p, f, Kind::Primary, tr!("Aceitar"), r(true), None);
+                }
             });
         }
         p.spawn(row(8)).with_children(|p| {

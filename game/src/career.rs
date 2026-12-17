@@ -1662,6 +1662,14 @@ impl Career {
         }
     }
 
+    /// Frente UP: o clube do usuario quando ha convite de torneio de
+    /// pre-temporada em aberto para ele (FR-60).
+    pub fn open_invite(&self) -> Option<u32> {
+        let w = &self.session.sim_state().world;
+        let clube = self.my_club()?;
+        uaifoot_core::gestao::torneio::convite_aberto(w, clube).map(|_| clube.0)
+    }
+
     /// O historico permanente de premios (Story 14.3), do mais recente; so os
     /// do tecnico do usuario com `meus`.
     pub fn awards(&self, meus: bool) -> Vec<uaifoot_engine::views::PremioView> {
