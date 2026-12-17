@@ -771,7 +771,7 @@ Ficou de fora: o escudo real no cartão do save da tela inicial (os PNGs do pack
   - foco: só a camada modal de maior `GlobalZIndex` recebe foco e atalhos; abrir ou fechar um diálogo solta o foco; o Tab rola a área até o item;
   - G11: a contraproposta do clube a uma proposta com termos vira `Etapa::ContrapropostaClubeComTermos` (variante no fim, sem subir o `FORMAT_VERSION`, como a `ClubeComTermos` da FU2); aceita, os termos vão direto ao atleta.
   - Desvios para aprovar: a aba Classificação com "Tabela completa" e o modal não têm desenho no protótipo (o modal reusa a tabela ao vivo da tela 26; no celular vira folha de baixo); na tela 83 não há o rodapé "mostrando 9 de 16 telas" (a lista inteira rola com a tela) e são 18 telas, como no menu; "C" (comparar na ficha), "F" e "S" do ao vivo e Ctrl+Q seguem fixos (F, S e Q não podem ser tomados); o Esc com um conflito aberto volta às Configurações (pelo rastro) em vez de cancelar.
-- **D (fase 7):** abaixo, depois de A, B e C.
+- **D (fase 7):** abaixo, depois de A, B e C. **Feita (frente 14D, 17/12/2026).**
 - **Desvios das frentes UA, UP, UM, FU2 e FU3 ainda abertos:** aceitos como estão (decisão de 17/12/2026), menos os termos do G11 na contraproposta, que vão na B.
 
 - ~~**Fase 6 da seção 5.2:**~~ (feita, frente 14C, 17/12/2026; detalhes abaixo)
@@ -789,9 +789,36 @@ Ficou de fora: o escudo real no cartão do save da tela inicial (os PNGs do pack
 - **Dependências:** `lewton` e `ogg` (decodificar Vorbis) e `winit` direto (já estava no `Cargo.lock` pelo Bevy). No Linux o build pede `libasound2-dev` (CI, `release.yml` e `scripts/setup-linux.sh` atualizados) e o `.deb` passa a depender de `libasound2t64 | libasound2`. Na web o `main.js` retoma o `AudioContext` no primeiro gesto (o navegador o cria suspenso).
 - **Achado para a A/B:** o cartão "Sobre" das Configurações quebra a versão e o `pack_id` uma letra por linha (a coluna do valor encolhe a zero), nos três tamanhos (capturas `*-config-som.png`).
 
-- **Fase 7:**
-  - rodar de novo os quatro agentes de revisão e comparar com os relatórios de 16/12/2026;
-  - refazer a contagem de cliques e a varredura `r:LxA` nos três tamanhos e em 2560×1080.
+- ~~**Fase 7:**~~ (feita, frente 14D, 17/12/2026; detalhes abaixo)
+  - ~~rodar de novo os quatro agentes de revisão e comparar com os relatórios de 16/12/2026;~~
+  - ~~refazer a contagem de cliques e a varredura `r:LxA` nos três tamanhos e em 2560×1080.~~
+
+**Frente 14D feita (17/12/2026).** O relatório comparado está em `Docs/revisao-14d-2026-12-17.md` e as capturas em `Docs/capturas-14d-2026-12-17/`.
+- **Revisões refeitas:** `game-ui-ux`, `rust-best-practices`, `rust-async-patterns` e `rust-testing`. Os achados graves (A) de 16/12 estão todos resolvidos nas quatro. Ficaram abertos só itens B ou C e decisões de desenho.
+- **Cliques:** toda tarefa frequente fica em até 2 cliques do Início. A exceção é escalar à mão (3), aceita em 16/12. Contratar e renovar abrem a proposta em 2 cliques; a confirmação é o 3º. Mudou desde 16/12: responder à Caixa e aceitar patrocínio caíram de 2 para 1; substituir, de 3 para 2; escalar com o auxiliar, de 3 para 2.
+- **Varredura:** nenhuma tela sai da janela nos 4 tamanhos. O teste do FR-50 roda agora também em 2560×1080 e pega texto espremido e texto rente à borda.
+- **Corrigido, um commit por correção, com teste:**
+  - o cartão Sobre quebrando letra a letra;
+  - o nome da camisa da Tática cortado nas duas pontas;
+  - o título rente à borda no celular, com o "1.0" caindo sobre o subtítulo;
+  - o "GOL do <adversário>" ilegível com clube de cor escura;
+  - a posição separada do nome no pré-jogo do celular.
+
+**Achados da 14D para a próxima rodada** (relatório 14D, seção 1):
+1. **Início no arranjo largo (N6, M, pede decisão):** "Metas da temporada" lista todas as metas de patrocínio (16 linhas no pack de exemplo) e empurra o "Próximo jogo" para baixo da dobra em 1900×1000. Resumir as de patrocínio numa linha ("12 metas de patrocínio · 3 em risco", com a lista num "ver todas") ou recolher o cartão.
+2. **Faixas que rolam de lado no celular (N7, M):** Contratações, Clubes e Técnicos cortam a última coluna rente à borda, sem indicar que há mais. Pôr o degradê na borda direita da `ScrollX`, como o da rolagem vertical.
+3. **Técnicos no celular (N8, B):** a linha do ranking vira 4 linhas soltas. Usar o cartão de linha do Elenco no celular.
+4. **Calendário no celular (N8, B):** a dica "o dia aberto no detalhe ao lado" não vale, porque o detalhe fica abaixo. Precisa de um texto próprio do celular, nos três idiomas.
+5. **Toasts genéricos (F9 de 16/12, B):** "Resposta enviada." e "Substituição feita." devem nomear o objeto ("Saiu X, entrou Y").
+6. **Feed sem agrupar (F10 de 16/12, B):** o Início já agrupa no cartão "Ontem"; a tela Feed ainda mostra uma linha por evento.
+7. **Modal de avanço (R4 de 16/12, B):** falta a barra "faltam N dias para o jogo".
+8. **Rust, sem urgência (B/C):**
+   - `injury_modal` com o parâmetro `g` sem uso (`let _ = g;`);
+   - `Res<T>` colide com o `bevy::prelude::Res`;
+   - 33 `#[allow]` no workspace e 16 no `game/` que poderiam ser `#[expect]`;
+   - `BTreeMap<_, ()>` em `pack/src/recorte.rs:467`;
+   - 16 `assert!(x.is_err())` que aceitam qualquer erro;
+   - o diálogo nativo síncrono (`rfd`) segura o quadro enquanto está aberto.
 
 Depois: seção 7 (Brasfoot local, só no PC do usuário) e o formato 1.0.0 de verdade ("Depois, em ordem", item 5).
 
@@ -1015,7 +1042,7 @@ Feita em 16/12/2026. Relatórios: `Docs/revisao-ui-ux-2026-12-16.md`, `Docs/revi
 | **5. Retorno e cliques** | cursor de mão, estado pressionado, links com cara de link; Renovar com valor e confirmação; cartão "Decisões pendentes" no Início; foco preso nos modais |
 | ~~**6. Ícones e sons (MCP)**~~ (feita, frente 14C, 17/12/2026) | ícone do jogo (janela, favicon wasm, PWA) e ícones de interface em `game/assets/icons` com `vectorcraft`/`figcraft`; 17 sons em `game/assets/sfx/` com `soundcraft`, tocados pelo `bevy_audio` (decisão 1) |
 | **Referência de todas as fases** | o protótipo corrigido da seção 5.0 (`Docs/prototipo-telas/`): cada fase compara a tela do `game/` com o PNG correspondente nos três tamanhos |
-| **7. Revalidação** | **rodar de novo** os quatro agentes de revisão (`game-ui-ux`, `rust-testing`, `rust-best-practices`, `rust-async-patterns`) e comparar com os relatórios de 16/12/2026; refazer a contagem de cliques e a varredura `r:LxA` nos três tamanhos e em 2560×1080 |
+| ~~**7. Revalidação**~~ (feita, frente 14D, 17/12/2026; `Docs/revisao-14d-2026-12-17.md`) | **rodar de novo** os quatro agentes de revisão (`game-ui-ux`, `rust-testing`, `rust-best-practices`, `rust-async-patterns`) e comparar com os relatórios de 16/12/2026; refazer a contagem de cliques e a varredura `r:LxA` nos três tamanhos e em 2560×1080 |
 
 **Frente T (tema e base visual, 16/12/2026), o que entrou das fases 1, 3, 4 e 5:**
 
