@@ -381,6 +381,13 @@ fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
 
+/// Versao 70 (frente TC): liderança nos atributos do tecnico, cursos e
+/// auxiliar no patrimonio (`Patrimonio::cursos`, `auxiliar`), entrosamento por
+/// clube (`Gestao::entrosamento`), titulos dos jogadores
+/// (`Premiacoes::titulos_jogadores`), premios de craque e selecao do
+/// campeonato e os comandos `Curso` e `EscolherAuxiliar`. O dourado e o hash
+/// da sessao com virada foram regenerados de proposito.
+///
 /// Versao 69 (frente MK): o publico gravado por partida (`Fixture::publico`)
 /// e somado na campanha (`ClubStats::publico_casa`, `jogos_com_publico`), a
 /// meta `TipoMeta::MediaPublico` do patrocinio, o evento
