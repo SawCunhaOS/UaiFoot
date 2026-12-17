@@ -210,6 +210,41 @@ pub fn coeficiente_de_clubes(world: &World, temporada: u16) -> Vec<(ClubId, u64)
     ranking
 }
 
+/// Frente UP (ranking internacional de ligas): o coeficiente de toda tabela
+/// continental antes da `temporada`, em milesimos, pela mesma regra de
+/// [`coeficiente_de_ligas`], com a confederacao de cada uma. Do maior para o
+/// menor (empate: o `id` logico); as ligas sem pontos entram com 0.
+pub fn coeficiente_das_ligas(world: &World, temporada: u16) -> Vec<(String, Confederation, u64)> {
+    let calendario = &world.calendario;
+    let ids: BTreeMap<&str, ClubId> = world
+        .clubes
+        .iter()
+        .filter_map(|(id, c)| Some((c.origem.as_ref()?.as_str(), id)))
+        .collect();
+    let confederacoes: BTreeSet<Confederation> = calendario
+        .tabelas_continentais
+        .values()
+        .map(|t| t.confederacao)
+        .collect();
+    let mut pontos: BTreeMap<String, u64> = BTreeMap::new();
+    for k in confederacoes {
+        pontos.extend(coeficiente_de_ligas(world, calendario, &ids, k, temporada));
+    }
+    let mut ligas: Vec<(String, Confederation, u64)> = calendario
+        .tabelas_continentais
+        .iter()
+        .map(|(id, t)| {
+            (
+                id.clone(),
+                t.confederacao,
+                pontos.get(id).copied().unwrap_or(0),
+            )
+        })
+        .collect();
+    ligas.sort_by(|a, b| b.2.cmp(&a.2).then_with(|| a.0.cmp(&b.0)));
+    ligas
+}
+
 /// Frente CT: o coeficiente de cada tabela continental da `confederacao`
 /// antes da `temporada`, em milesimos: em cada temporada da janela, os pontos
 /// dos clubes da liga (os da tabela de hoje) divididos pelos que pontuaram,

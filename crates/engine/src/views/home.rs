@@ -805,9 +805,22 @@ fn feed_item(world: &World, e: &GameEvent) -> FeedItemDto {
         GameEventKind::Mercado(m) => super::mercado::sujeitos_evento(world, m),
         _ => gestao.unwrap_or(subjects),
     };
-    // a lesao e a expulsao levam o nome do jogador
-    if let GameEventKind::JogadorLesionado(l) | GameEventKind::CartaoVermelho(l) = e.kind {
+    // a lesao, a expulsao e o gol levam o nome do jogador
+    if let GameEventKind::JogadorLesionado(l)
+    | GameEventKind::CartaoVermelho(l)
+    | GameEventKind::GolMarcado(l) = e.kind
+    {
         subjects.push(super::match_live::nome_jogador(world, l.jogador));
+    }
+    // frente UP: o dinheiro vai no texto (em reais, sem formato: a tela formata)
+    // e o convite leva a sede
+    match e.kind {
+        GameEventKind::ClassificadoMataMata { premio, .. } => {
+            subjects.push(premio.0.to_string());
+        }
+        GameEventKind::MetaDePatrocinio { bonus, .. } => subjects.push(bonus.0.to_string()),
+        GameEventKind::ConviteTorneio { sede, .. } => subjects.push(nome_clube(world, sede)),
+        _ => {}
     }
     FeedItemDto {
         id: format!("{}-{}", format_date(e.date), e.seq),
@@ -995,6 +1008,30 @@ pub fn day_digest_view(state: &SimState, data: Date) -> DayDigestView {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Frente UP: o bonus do mata-mata vai no texto do feed, em centavos.
+    #[test]
+    fn feed_do_mata_mata_traz_o_bonus() -> Result<(), Box<dyn std::error::Error>> {
+        let w = crate::tests::sample_game()?.sim_state().world.clone();
+        let (comp, _) = w.competicoes.iter().next().ok_or("sem competicao")?;
+        let e = GameEvent {
+            date: w.data,
+            minute: None,
+            seq: 0,
+            priority: uaifoot_core::EventPriority::Feed,
+            kind: GameEventKind::ClassificadoMataMata {
+                clube: ClubId(0),
+                fase: FaseId {
+                    competicao: comp,
+                    fase: 0,
+                },
+                premio: uaifoot_core::Money(150_000_000),
+            },
+        };
+        let item = feed_item(&w, &e);
+        assert_eq!(item.subjects.get(2).map(String::as_str), Some("150000000"));
+        Ok(())
+    }
 
     /// Frente C1, item 21: as partidas da mesma fase na temporada anterior
     /// (o mundo as guarda ate a compactacao) nao contam na rodada.

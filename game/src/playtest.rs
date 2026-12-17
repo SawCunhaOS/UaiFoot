@@ -18,9 +18,12 @@
 //! `S:<px>` rola a tela ate a altura dada.
 //! `menu` abre ou fecha o "Mais" (trilho do compacto e barra do celular).
 //! `Y` avanca ate uma competicao do clube acabar e abre o cartao dela.
-//! `G:<semente>` cria a carreira da semente e vai ao pre-jogo do 1o mata-mata
-//! que decide (a 8 vai aos penaltis); `Z` joga a partida aberta ate a disputa
-//! (`Z:<min>` ate o minuto).
+//! `Z` avanca ate a virada e abre o fim de temporada (frente UP).
+//! `G:<tela>` abre uma tela da UP: `premios`, `rankings`, `salaclube`,
+//! `salatecnico`, `chave` (a 1a competicao com mata-mata aberto) ou `campeonato`.
+//! `D:<semente>` cria a carreira da semente e vai ao pre-jogo do 1o mata-mata
+//! que decide (a 6 vai aos penaltis); `J` joga a partida aberta ate a disputa
+//! (`J:<min>` ate o minuto).
 
 use crate::career::Shown;
 use bevy::prelude::*;
@@ -344,6 +347,63 @@ fn run(
             game.trophies = achou;
             game.dirty = true;
         }
+        // `Z`: como o `Y`, mas ate a virada; abre o fim de temporada
+        "Z" => {
+            if let Some(c) = game.career.as_mut() {
+                for _ in 0..800 {
+                    match c.advance_day() {
+                        Ok(crate::career::Stop::PreMatch) => {
+                            let _ = c.finish_match();
+                        }
+                        Ok(crate::career::Stop::Blocked) => {
+                            for i in c.blocking() {
+                                if let Some(a) = i.actions.iter().find(|a| a.is_default) {
+                                    let _ = c.respond(i.item_id, a.action_id);
+                                }
+                            }
+                        }
+                        Ok(crate::career::Stop::SeasonEnd) | Err(_) => break,
+                        Ok(_) => {}
+                    }
+                }
+            }
+            game.advancing = None;
+            game.handle(Action::Go(crate::Screen::SeasonEnd));
+        }
+        "G" => {
+            use crate::Screen as S;
+            game.advancing = None;
+            let c = game.career.as_ref();
+            let clube = c.and_then(|c| c.my_club()).map(|k| k.0);
+            let tecnico = c.and_then(|c| c.my_coach());
+            let chave = c.and_then(|c| {
+                let w = &c.session.sim_state().world;
+                w.chaves.keys().next().map(|f| f.competicao.0)
+            });
+            match arg {
+                "premios" => game.handle(Action::Up(crate::up::Up::AbrirPremios(None))),
+                "rankings" => game.handle(Action::Go(S::Rankings)),
+                "campeonato" => game.handle(Action::Go(S::Table)),
+                "salaclube" => {
+                    if let Some(id) = clube {
+                        game.handle(Action::OpenClub(id));
+                        game.handle(Action::Go(S::ClubTrophies));
+                    }
+                }
+                "salatecnico" => {
+                    if let Some(id) = tecnico {
+                        game.handle(Action::OpenCoach(id));
+                        game.handle(Action::Go(S::CoachTrophies));
+                    }
+                }
+                "chave" => {
+                    if let Some(id) = chave {
+                        game.handle(Action::OpenCompetition(id));
+                    }
+                }
+                _ => {}
+            }
+        }
         "T" => game.handle(Action::MktTab(arg.parse().unwrap_or(0))),
         "E" => {
             let id = game.career.as_ref().and_then(|c| {
@@ -383,11 +443,11 @@ fn run(
             game.scroll = arg.parse().unwrap_or(0.0);
             game.dirty = true;
         }
-        // `G:<semente>`: carreira nova pela semente (a 1a proposta) e avanco
+        // `D:<semente>`: carreira nova pela semente (a 1a proposta) e avanco
         // ate o pre-jogo de um mata-mata que decide (a semente 6 vai aos
         // penaltis, `career::sonda_disputa`)
-        "G" => {
-            let seed = arg.parse().unwrap_or(8);
+        "D" => {
+            let seed = arg.parse().unwrap_or(6);
             match crate::career::Career::new(seed, "Roteiro G") {
                 Ok(mut c) => {
                     if !c.ate_o_mata_mata().unwrap_or(false) {
@@ -399,12 +459,12 @@ fn run(
                 Err(e) => warn!("playtest: {e}"),
             }
         }
-        // `Z`: joga a partida aberta minuto a minuto, sem esperar o relogio,
+        // `J`: joga a partida aberta minuto a minuto, sem esperar o relogio,
         // ate a disputa de penaltis (ou o fim): prelecao "Elogiar" no
         // intervalo, como a sonda `career::sonda_disputa`
-        "Z" => {
+        "J" => {
             let g = &mut *game;
-            // `Z:<min>` para no minuto dado
+            // `J:<min>` para no minuto dado
             let ate: Option<u8> = arg.parse().ok();
             g.live.paused = false;
             for _ in 0..400 {

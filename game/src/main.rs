@@ -26,6 +26,7 @@ mod playtest;
 mod relatorio;
 mod screens;
 mod ui;
+mod up;
 #[cfg(target_arch = "wasm32")]
 mod web;
 
@@ -90,6 +91,14 @@ pub enum Screen {
     PackEditor,
     /// Story 8.9: o feed do mundo com filtros.
     Feed,
+    /// Frente UP (item 19 da 4.3): os premios por temporada.
+    Premios,
+    /// Frente UP: Ranking CBF e os rankings internacionais de clubes e ligas.
+    Rankings,
+    /// Frente UP (tela 45): a sala de trofeus do clube em `Game::club`.
+    ClubTrophies,
+    /// Frente UP (tela 46): a sala de trofeus do tecnico em `Game::coach`.
+    CoachTrophies,
 }
 
 #[derive(Component, Clone, Debug)]
@@ -296,6 +305,8 @@ pub enum Action {
     MktFiltro(uaifoot_engine::views::BuscaFiltro),
     /// Épico 15: ação do editor de packs.
     Ed(editor::Ed),
+    /// Frente UP: premios, rankings, chaves e salas de trofeus.
+    Up(up::Up),
 }
 
 /// Story 8.9: os filtros do feed (todos valem juntos) e a página.
@@ -810,6 +821,8 @@ pub struct Game {
     pub mkt: uaifoot_engine::views::BuscaFiltro,
     /// O editor de packs; o pack aberto fica entre as visitas à tela.
     pub editor: editor::EditorState,
+    /// Frente UP: o estado das telas de premios, rankings e chaves.
+    pub up: up::Estado,
     /// Frente C1: as competicoes do clube do usuario que acabaram e ainda
     /// esperam o cartao, da mais antiga.
     pub trophies: Vec<uaifoot_engine::views::CompetitionEndView>,
@@ -883,6 +896,7 @@ impl Game {
             mkt_tab: 0,
             mkt: Default::default(),
             editor: Default::default(),
+            up: Default::default(),
             trophies: Vec::new(),
             trabalho: None,
             em_thread: cfg!(not(target_arch = "wasm32")),
@@ -1665,6 +1679,7 @@ impl Game {
                 self.search = None;
                 self.wizard.focus = None;
                 self.competition = Some(id);
+                self.up.rodada = None;
                 self.go(Screen::Competition);
             }
             Action::Back => {
@@ -1677,6 +1692,7 @@ impl Game {
             }
             Action::Noop => {}
             Action::Ed(e) => self.editor_act(e),
+            Action::Up(u) => self.up_act(u),
             Action::Prefs(p) => {
                 // o apito de amostra confirma o volume novo
                 if p.volume != self.prefs.volume {
@@ -2456,6 +2472,9 @@ impl Game {
                 }
             }
             Action::AfterMatch => {
+                // tela 25: a camisa escolhida vale so para esta partida
+                self.up.camisa = None;
+                self.up.banco = None;
                 if let Some(Err(e)) = self.career.as_mut().map(Career::save) {
                     self.fail(trf!("O jogo continua, mas o autosave falhou: {}", e));
                 }

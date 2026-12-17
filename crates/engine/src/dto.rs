@@ -1344,12 +1344,49 @@ pub fn advance_step(session: &mut GameSession) -> Result<AdvanceStepDto, EngineE
     // com o dia aberto o avanco so devolve `preMatch`: a partida segue por
     // `IniciarPartida` e `match_step`
     let alvo = session.sim_state().world.data.add_days(1)?;
+    // lido antes do dia: a virada troca as ligas da temporada
+    let virada_do_usuario = virada_propria_do_usuario(&session.sim_state().world);
     let mut ultimo = None;
     run_until(session, ModoAvanco::AteData(alvo), |p| {
         ultimo = Some(p.resultado);
         ControlFlow::Continue(())
     })?;
-    Ok(passo_do_dia(session, ultimo))
+    let mut passo = passo_do_dia(session, ultimo);
+    // so quando o dia fechou de fato (sem parada de jogo ou bloqueio)
+    if virada_do_usuario
+        && passo.transition.is_none()
+        && session.sim_state().world.data == alvo
+        && matches!(passo.stop, None | Some(AdvanceStopDto::Interrupt))
+    {
+        passo.transition = Some(AdvanceTransitionDto::SeasonEnd);
+        passo.stop = Some(AdvanceStopDto::Interrupt);
+    }
+    Ok(passo)
+}
+
+/// Item 18 da 4.3 (bug): o dia de hoje e a virada propria (Story 18.2) de uma
+/// liga que o clube do usuario disputa? A virada do calendario emite
+/// `ViradaDeTemporada`, mas a propria (ligas europeias, que acabam no meio do
+/// ano) so arquiva as suas competicoes, sem evento: o tecnico de um clube
+/// espanhol jogava a temporada inteira e a tela de fim de temporada nunca abria.
+fn virada_propria_do_usuario(world: &uaifoot_core::World) -> bool {
+    crate::views::home::contrato_de_clube(world)
+        .is_some_and(|(clube, _)| virada_propria_do_clube(world, clube))
+}
+
+/// A virada propria de uma liga de `clube` cai hoje.
+fn virada_propria_do_clube(world: &uaifoot_core::World, clube: ClubId) -> bool {
+    use uaifoot_core::competitions::{virada_propria, virada_propria_hoje};
+    let Some(hoje) = virada_propria_hoje(world) else {
+        return false;
+    };
+    world.ligas.iter().any(|(fase, liga)| {
+        liga.clubes.contains(&clube)
+            && world
+                .competicoes
+                .get(fase.competicao)
+                .is_ok_and(|c| virada_propria(&c.def, &world.calendario) == Some(hoje))
+    })
 }
 
 /// O passo do protocolo a partir de como o dia terminou.
@@ -2399,6 +2436,57 @@ pub struct LiveTacticPreviewDto {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Item 18 da 4.3: a liga do usuario com virada propria hoje abre o fim
+    /// de temporada; a mesma liga com a virada do calendario, nao (essa ja
+    /// vem pelo evento).
+    #[test]
+    fn virada_propria_da_liga_do_clube_e_detectada() -> Result<(), Box<dyn std::error::Error>> {
+        let s = crate::tests::sample_game()?;
+        let mut st = s.sim_state().clone();
+        let w = &mut st.world;
+        // uma liga aberta, de uma competicao do calendario, com um clube qualquer
+        let (comp, def_id) = w
+            .competicoes
+            .iter()
+            .next()
+            .map(|(id, c)| (id, c.def.id.clone()))
+            .ok_or("sem competicao")?;
+        if !w.calendario.competicoes.contains(&def_id) {
+            w.calendario.competicoes.push(def_id);
+        }
+        let clube = w
+            .clubes
+            .iter()
+            .next()
+            .map(|(id, _)| id)
+            .ok_or("sem clube")?;
+        let fase = uaifoot_core::FaseId {
+            competicao: comp,
+            fase: 0,
+        };
+        w.ligas.insert(
+            fase,
+            uaifoot_core::Liga {
+                temporada: w.season,
+                clubes: vec![clube],
+                registro: uaifoot_core::LeagueRecord::default(),
+                grupos: Vec::new(),
+                herdado: Vec::new(),
+            },
+        );
+        let hoje = uaifoot_core::rules::DiaDoAno {
+            mes: w.data.month(),
+            dia: w.data.day(),
+        };
+        assert!(!virada_propria_do_clube(w, clube));
+        w.competicoes.get_mut(fase.competicao)?.def.virada = Some(hoje);
+        assert_eq!(
+            virada_propria_do_clube(w, clube),
+            w.calendario.virada != Some(hoje)
+        );
+        Ok(())
+    }
 
     #[test]
     fn u64_seed_serializes_as_string_and_none_as_null() -> Result<(), Box<dyn std::error::Error>> {

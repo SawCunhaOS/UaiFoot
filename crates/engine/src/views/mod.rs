@@ -20,6 +20,7 @@ pub mod player;
 pub mod records;
 pub mod squad;
 pub mod tactics;
+pub mod temporada;
 
 pub use calendar::{
     AgendaView, CalendarDayEntry, CalendarEntryKind, CalendarEntryView, CalendarFilter,

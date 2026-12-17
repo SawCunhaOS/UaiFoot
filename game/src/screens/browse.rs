@@ -552,13 +552,22 @@ pub fn club_sheet(p: P, g: &Game, f: &Fonts) {
             // desde o dia em que a competicao acabou
             if let Some(id) = g.club {
                 let sala = c.club_trophies(id);
-                if !sala.shelves.is_empty() {
-                    overline(p, f, trf!("Sala de troféus ({})", sala.titles));
-                }
-                for s in &sala.shelves {
-                    let anos: Vec<String> = s.years.iter().map(u16::to_string).collect();
-                    kv(p, f, &s.competition, anos.join(", "));
-                }
+                overline(p, f, trf!("Sala de troféus ({})", sala.titles));
+                // frente UP (tela 45): as tacas da sala, e ela inteira num clique
+                p.spawn(Node {
+                    flex_wrap: FlexWrap::Wrap,
+                    row_gap: px(6),
+                    ..row(6)
+                })
+                .with_children(|p| {
+                    for s in sala.shelves.iter().take(6) {
+                        if let Some(k) = s.competition_id {
+                            ui::trophy(p, f, k.0, c.trophy_kind(k.0), 28.0);
+                        }
+                    }
+                });
+                let a = Action::Go(Screen::ClubTrophies);
+                button(p, f, Kind::Secondary, tr!("Ver sala de troféus"), a, None);
             }
             overline(p, f, tr!("Competições na temporada"));
             for (id, n) in &v.competitions {
@@ -777,6 +786,9 @@ pub fn coach_sheet(p: P, g: &Game, f: &Fonts) {
                         kv(p, f, &format!("{comp} {ano}"), clube.name.clone());
                     }
                 }
+                // frente UP (tela 46)
+                let a = Action::Go(Screen::CoachTrophies);
+                button(p, f, Kind::Secondary, tr!("Ver sala de troféus"), a, None);
             }
         });
         // item 27: de onde vem a pontuacao do ranking, temporada a temporada
@@ -826,52 +838,6 @@ pub fn coach_sheet(p: P, g: &Game, f: &Fonts) {
 }
 
 /// Nome da rodada do mata-mata pelo numero de confrontos.
-fn round_name(ties: usize, i: usize) -> String {
-    match ties {
-        1 => tr!("Final").into(),
-        2 => tr!("Semifinal").into(),
-        4 => tr!("Quartas de final").into(),
-        8 => tr!("Oitavas de final").into(),
-        _ => trf!("Rodada {}", i + 1),
-    }
-}
-
-/// Um confronto do mata-mata: placar agregado, penaltis e quem passou.
-fn tie_row(p: P, f: &Fonts, t: &uaifoot_engine::views::TieView) {
-    let score = match (t.volta.is_some(), t.agregado, t.ida.placar) {
-        (true, Some([a, b]), _) => format!("{a} x {b}"),
-        (false, _, Some([a, b])) => format!("{a} x {b}"),
-        _ => "—".into(),
-    };
-    let pen = t
-        .penaltis
-        .map(|[a, b]| trf!(" (pên. {}x{})", a, b))
-        .unwrap_or_default();
-    p.spawn((
-        Node {
-            padding: UiRect::axes(px(8), px(5)),
-            border: UiRect::all(px(1)),
-            border_radius: BorderRadius::all(px(8)),
-            ..super::col_node(2)
-        },
-        BorderColor::all(ui::BORDER()),
-    ))
-    .with_children(|p| {
-        for i in 0..2 {
-            p.spawn(spaced(8)).with_children(|p| {
-                let won = t.vencedor == Some(t.clubes[i]);
-                p.spawn(row(4)).with_children(|p| {
-                    club_link(p, f, t.clubes[i].0, &t.nomes[i]);
-                    if won {
-                        super::pill(p, f, "passou", ui::ACCENT());
-                    }
-                });
-            });
-        }
-        crate::ui::txt(p, &f.mono, 13.0, ui::MUTED(), format!("{score}{pen}"));
-    });
-}
-
 /// A ficha da competicao (story 8-3): cada fase aberta com tabela, grupos ou chave.
 pub fn competition_sheet(p: P, g: &Game, f: &Fonts) {
     use uaifoot_engine::views::PhaseSheetView as F;
@@ -948,45 +914,8 @@ pub fn competition_sheet(p: P, g: &Game, f: &Fonts) {
                     f,
                     trf!("Fase {} · mata-mata{}", n, sede.unwrap_or_default()),
                 );
-                p.spawn(wrap()).with_children(|p| {
-                    for (k, r) in b.rodadas.iter().enumerate() {
-                        sized_card(
-                            p,
-                            Node {
-                                width: px(300),
-                                max_width: Val::Percent(100.0),
-                                ..card_node()
-                            },
-                        )
-                        .with_children(|p| {
-                            overline(p, f, round_name(r.len(), k));
-                            for t in r {
-                                tie_row(p, f, t);
-                            }
-                        });
-                    }
-                    // C1 (tela 82): as rodadas ainda fechadas, "A definir", com a data
-                    let total = usize::from(b.rodadas_total);
-                    for k in b.rodadas.len()..total {
-                        let confrontos = 1usize << (total - 1 - k);
-                        let quando = b.datas.get(k).map(|d| dates_line(d)).unwrap_or_default();
-                        sized_card(
-                            p,
-                            Node {
-                                width: px(300),
-                                max_width: Val::Percent(100.0),
-                                ..card_node()
-                            },
-                        )
-                        .with_children(|p| {
-                            overline(p, f, round_name(confrontos, k));
-                            label(p, f, tr!("A definir"));
-                            if !quando.is_empty() {
-                                label(p, f, quando);
-                            }
-                        });
-                    }
-                });
+                // frente UP (tela 82): a chave em colunas
+                super::chave::bracket(p, g, f, b);
             }
         }
     }
@@ -1004,17 +933,6 @@ pub fn watch_button(p: P, c: &Career, f: &Fonts, id: u32, atalho: bool) {
     let act = Action::Clube(uaifoot_core::PedidoClube::AlternarObservado { jogador });
     let key = atalho.then_some((KeyCode::KeyW, "W"));
     button(p, f, kind, text, act, key);
-}
-
-/// Os recordes historicos da competicao (FR-46).
-/// `"ida 08/04 · volta 15/04"` (tela 82) ou so a data do jogo unico.
-fn dates_line(d: &[uaifoot_engine::Date]) -> String {
-    let dm = |x: &uaifoot_engine::Date| format!("{:02}/{:02}", x.day(), x.month());
-    match d {
-        [a, b] => trf!("ida {} · volta {}", dm(a), dm(b)),
-        [a] => dm(a),
-        _ => String::new(),
-    }
 }
 
 /// Frente C1 (item 15): em que pe esta a edicao: o campeao quando acabou,
