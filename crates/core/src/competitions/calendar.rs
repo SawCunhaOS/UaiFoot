@@ -510,12 +510,17 @@ fn antes_de<'a>(
 
 /// As fases em ordem de prioridade, cada uma depois das suas origens; no erro, a
 /// primeira presa num ciclo.
+///
+/// Ordenacao topologica de Kahn, O(F+E): entre as fases prontas sai sempre a de
+/// menor posicao no calendario, a mesma ordem da varredura quadratica antiga
+/// (que tirava a primeira pronta a cada passo). Uma origem fora do calendario
+/// nao prende ninguem; com `id` repetido, vale a primeira posicao.
 #[allow(clippy::type_complexity)]
 fn ordenar<'a>(
     calendario: &'a Calendario,
     vigentes: &BTreeMap<&'a str, &'a CompetitionDef>,
 ) -> Result<Vec<(No<'a>, &'a CompetitionDef, &'a StageDef)>, No<'a>> {
-    let mut pendentes: Vec<_> = calendario
+    let fases: Vec<_> = calendario
         .competicoes
         .iter()
         .filter_map(|id| vigentes.get(id.as_str()).copied())
@@ -524,18 +529,39 @@ fn ordenar<'a>(
             fases.map(move |(i, s)| ((d.id.as_str(), i), d, s))
         })
         .collect();
-    let mut faltam: BTreeSet<No> = pendentes.iter().map(|p| p.0).collect();
-    let mut ordem = Vec::with_capacity(pendentes.len());
-    while let Some(&(primeiro, ..)) = pendentes.first() {
-        let pronta = pendentes
-            .iter()
-            .position(|p| !antes_de(vigentes, p.1, p.2).any(|o| faltam.contains(&o)))
-            .ok_or(primeiro)?;
-        let fase = pendentes.remove(pronta);
-        faltam.remove(&fase.0);
-        ordem.push(fase);
+    let mut posicao: BTreeMap<No, usize> = BTreeMap::new();
+    for (i, f) in fases.iter().enumerate() {
+        posicao.entry(f.0).or_insert(i);
     }
-    Ok(ordem)
+    // quantas origens distintas faltam a cada fase e quem espera por cada uma
+    let mut faltam = vec![0_usize; fases.len()];
+    let mut esperam: Vec<Vec<usize>> = vec![Vec::new(); fases.len()];
+    for (i, &(_, def, stage)) in fases.iter().enumerate() {
+        let origens: BTreeSet<usize> = antes_de(vigentes, def, stage)
+            .filter_map(|o| posicao.get(&o).copied())
+            .collect();
+        faltam[i] = origens.len();
+        for o in origens {
+            esperam[o].push(i);
+        }
+    }
+    let mut prontas: BTreeSet<usize> = (0..fases.len()).filter(|&i| faltam[i] == 0).collect();
+    let mut feitas = vec![false; fases.len()];
+    let mut ordem = Vec::with_capacity(fases.len());
+    while let Some(i) = prontas.pop_first() {
+        feitas[i] = true;
+        ordem.push(fases[i]);
+        for &j in &esperam[i] {
+            faltam[j] -= 1;
+            if faltam[j] == 0 {
+                prontas.insert(j);
+            }
+        }
+    }
+    match feitas.iter().position(|&f| !f) {
+        Some(presa) => Err(fases[presa].0),
+        None => Ok(ordem),
+    }
 }
 
 /// [`agendar`] sobre o que o save embutiu do pack.
