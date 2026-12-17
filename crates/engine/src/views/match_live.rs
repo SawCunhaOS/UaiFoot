@@ -591,7 +591,7 @@ fn celulas(
             saida.insert(j.id, celula);
         }
     }
-    let grade: Vec<(Celula, Position)> = (0u8..)
+    let mut grade: Vec<(Celula, Position)> = (0u8..)
         .zip(&regras.tatica.grade)
         .flat_map(|(row, cols)| {
             (0u8..)
@@ -599,6 +599,14 @@ fn celulas(
                 .map(move |(col, &p)| (Celula { col, row }, p))
         })
         .collect();
+    // as celulas da formacao primeiro: quem a IA moveu na expulsao (posicao
+    // nova, escalacao velha) cai na vaga do expulso, nao fora da formacao
+    // (frente 14A: senao o campo mostrava duas vagas vazias)
+    if let Some(f) =
+        escalacao.and_then(|e| regras.tatica.formacoes.iter().find(|f| f.id == e.formation))
+    {
+        grade.sort_by_key(|(c, _)| !f.celulas.contains(c));
+    }
     for j in presentes() {
         if saida.contains_key(&j.id) {
             continue;
@@ -614,6 +622,30 @@ fn celulas(
         }
     }
     saida
+}
+
+/// As celulas da formacao de `escalacao` que ninguem em campo ocupa
+/// (`mapa`, de [`celulas`]).
+fn celulas_vazias(
+    regras: &uaifoot_core::rules::RegrasTatica,
+    escalacao: Option<&Escalacao>,
+    mapa: &BTreeMap<PlayerId, Option<Celula>>,
+) -> Vec<GridCellDto> {
+    let Some(formacao) =
+        escalacao.and_then(|e| regras.formacoes.iter().find(|f| f.id == e.formation))
+    else {
+        return Vec::new();
+    };
+    let usadas: BTreeSet<Celula> = mapa.values().flatten().copied().collect();
+    formacao
+        .celulas
+        .iter()
+        .filter(|c| !usadas.contains(c))
+        .map(|c| GridCellDto {
+            col: c.col,
+            row: c.row,
+        })
+        .collect()
 }
 
 /// O time do usuario para o campo, o banco e o vestiario; `None` com a
@@ -868,6 +900,7 @@ fn time_do_usuario(state: &SimState, dia: &DiaAberto) -> Result<Option<LiveTeamD
                 MatchPhase::PenaltyShootout | MatchPhase::Encerrada
             ),
         entrosamento: uaifoot_core::gestao::entrosamento::valor(world, time.clube),
+        empty_cells: celulas_vazias(&regras.tatica, escalacao, &mapa),
     }))
 }
 

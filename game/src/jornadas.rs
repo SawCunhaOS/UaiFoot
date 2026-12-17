@@ -2516,3 +2516,66 @@ fn dia_de_jogo_mostra_os_reservas_dos_dois_times() {
         }
     }
 }
+
+/// Frente 14A, achado 6 de 17/12/2026: com um expulso (semente 53, aos
+/// 5'), a gaveta do ao vivo mostra a vaga vazia; um titular escolhido vai
+/// para ela, a vaga dele passa a ser a vazia, o time segue com 10 e a
+/// formacao nova vale nos minutos seguintes.
+#[test]
+fn expulso_titular_vai_para_a_vaga_vazia_e_a_partida_segue_assim() {
+    use crate::ao_vivo::Edit;
+    let mut ui = ate_o_ao_vivo(53, "EX");
+    ui.until(30, "expulsão do usuário", |g| g.live.ext.red.is_some());
+    click!(ui, Action::Ao(Edit::OpenTactic));
+    click!(ui, Action::Ao(Edit::Tab(0)));
+    let time = |ui: &Ui| live_now(ui).user_team.expect("sem time");
+    let antes = time(&ui);
+    let [vaga] = antes.empty_cells[..] else {
+        panic!("esperava uma vaga vazia: {:?}", antes.empty_cells)
+    };
+    let em_campo = |t: &uaifoot_engine::dto::LiveTeamDto| {
+        t.players
+            .iter()
+            .filter(|x| x.player.slot.is_some())
+            .map(|x| (x.player.id, x.player.slot.as_ref().and_then(|s| s.cell)))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(em_campo(&antes).len(), 10);
+    // um meia de linha (nem o goleiro, nem quem esta no ataque da vaga)
+    let (quem, de) = em_campo(&antes)
+        .into_iter()
+        .find_map(|(id, c)| c.filter(|c| c.row == 3).map(|c| (id, c)))
+        .expect("sem meia em campo");
+    click!(ui, Action::PickOut(id) if *id == quem);
+    click!(ui, Action::Ao(Edit::OcuparVaga(id, ..)) if *id == quem);
+    let depois = time(&ui);
+    assert!(
+        em_campo(&depois).contains(&(quem, Some(vaga))),
+        "não foi para a vaga"
+    );
+    assert_eq!(depois.empty_cells, vec![de], "a vaga que sobra é a dele");
+    assert_eq!(
+        em_campo(&depois).len(),
+        10,
+        "reserva não entra na vaga do expulso"
+    );
+    // a partida segue com a formação remontada
+    click!(ui, Action::OpenSubs);
+    if ui.g.live.paused {
+        click!(ui, Action::TogglePause);
+    }
+    let minuto = live_now(&ui).user_match.minute;
+    ui.until(40, "minutos depois", |g| {
+        g.career
+            .as_ref()
+            .and_then(|c| c.live().shown().flatten())
+            .is_none_or(|m| m.user_match.minute >= minuto + 5)
+    });
+    let m = live_now(&ui);
+    let t = m.user_team.expect("sem time");
+    assert!(m.user_match.minute >= minuto + 5);
+    assert!(
+        em_campo(&t).contains(&(quem, Some(vaga))),
+        "a vaga não valeu na partida"
+    );
+}

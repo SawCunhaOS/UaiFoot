@@ -3,8 +3,8 @@
 
 use bevy::prelude::*;
 use uaifoot_engine::dto::{
-    BlockReasonDto, PositionClassDto, ProblemDto, ProblemReasonDto, SeverityDto, SuggestionDto,
-    SuggestionReasonDto, TacticsPlayerDto,
+    BlockReasonDto, GridCellDto, PositionClassDto, ProblemDto, ProblemReasonDto, SeverityDto,
+    SuggestionDto, SuggestionReasonDto, TacticsPlayerDto,
 };
 
 use super::{P, card_node, condition_tone, sized_card, spaced};
@@ -361,7 +361,8 @@ pub fn problems_card(p: P, f: &Fonts, problems: &[ProblemDto], name: &dyn Fn(u32
 /// O campo em pe com os titulares na formacao (Tatica e substituicao, como
 /// `08-tatica` e `47-tatica-encaixe`): cada um e uma camisa com o numero, o
 /// nome numa etiqueta e as marcas; o lugar vem de [`pitch::TACTICS`]. `act`
-/// e o clique em cada um.
+/// e o clique em cada um. `vagas` sao as celulas vazias da formacao (a do
+/// expulso, ao vivo) com o clique de cada uma.
 #[allow(clippy::too_many_arguments)]
 pub fn pitch(
     p: P,
@@ -373,6 +374,7 @@ pub fn pitch(
     picked: Option<u32>,
     act: &dyn Fn(u32) -> Action,
     mark: &dyn Fn(&TacticsPlayerDto) -> Mark,
+    vagas: &[(GridCellDto, Action)],
 ) {
     let dims = (
         u8::try_from(grid.len()).unwrap_or(u8::MAX),
@@ -392,6 +394,15 @@ pub fn pitch(
     ))
     .with_children(|p| {
         turf(p, true);
+        for (c, a) in vagas {
+            let pos = grid
+                .get(usize::from(c.row))
+                .and_then(|r| r.get(usize::from(c.col)))
+                .cloned()
+                .unwrap_or_default();
+            let v = look.spread.spot(&pos, Some((c.row, c.col)), dims);
+            vaga(p, f, (v.x, 100.0 - v.y), look, &pos, a.clone());
+        }
         for pl in starters {
             let Some(slot) = &pl.slot else { continue };
             let cell = slot.cell.as_ref().map(|c| (c.row, c.col));
@@ -409,6 +420,37 @@ pub fn pitch(
                 act(pl.id),
             );
         }
+    });
+}
+
+/// A vaga vazia no campo (achado 6 de 17/12/2026): o contorno da camisa
+/// tracejado em vermelho, com a posicao e "vaga", centrado em `at` (% do
+/// campo). O clique leva o titular escolhido para ela.
+fn vaga(p: P, f: &Fonts, at: (f32, f32), look: Look, pos: &str, act: Action) {
+    let s = look.shirt;
+    p.spawn((
+        Node {
+            position_type: PositionType::Absolute,
+            left: Val::Percent(at.0),
+            top: Val::Percent(at.1),
+            width: px(s + 8.0),
+            height: px(s + 8.0),
+            margin: UiRect::new(px(-(s + 8.0) / 2.0), px(0), px(-(s + 8.0) / 2.0), px(0)),
+            border: UiRect::all(px(2)),
+            border_radius: BorderRadius::all(px(10)),
+            flex_direction: FlexDirection::Column,
+            justify_content: JustifyContent::Center,
+            align_items: AlignItems::Center,
+            ..default()
+        },
+        BackgroundColor(ui::DANGER().with_alpha(0.18)),
+        BorderColor::all(ui::DANGER()),
+        bevy::picking::hover::Hovered::default(),
+        act,
+    ))
+    .with_children(|p| {
+        txt(p, &f.bold, 11.0, ui::ON_PITCH, crate::i18n::td(pos));
+        txt(p, &f.regular, 11.0, ui::ON_PITCH, tr!("vaga"));
     });
 }
 
@@ -724,7 +766,7 @@ pub fn suggestion_card(
 mod tests {
     use super::*;
     use bevy::ecs::world::CommandQueue;
-    use uaifoot_engine::dto::{FamiliarityDto, GridCellDto, TacticsSlotDto};
+    use uaifoot_engine::dto::{FamiliarityDto, TacticsSlotDto};
 
     fn player(
         id: u32,
@@ -774,6 +816,7 @@ mod tests {
                     None,
                     &|_| Action::Noop,
                     &|_| Mark::default(),
+                    &[],
                 );
             });
         queue.apply(&mut world);
