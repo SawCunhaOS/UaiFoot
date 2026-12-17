@@ -46,6 +46,7 @@ pub(crate) fn tecnico(ficha: bool) -> Coach {
                 gestao_de_elenco: 5,
                 desenvolvimento: 20,
                 negociacao: 5,
+                lideranca: 5,
             },
         }),
         reputacao: 3_000,

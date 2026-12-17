@@ -3,6 +3,11 @@
 //! posicao, a Bola de Ouro e o premio ao clube pelo artilheiro de cada
 //! competicao. Tudo fica para sempre em [`Premiacoes`]; o titulo de Craque
 //! tambem. Puro e inteiro; so `apply` grava.
+//!
+//! Itens 15 a 17 da 4.3 (17/12/2026): os titulos de cada jogador do elenco
+//! campeao ([`TituloJogador`]), o craque de cada campeonato (soma dos
+//! melhores em campo e das notas) e a selecao do ano (11 numa formacao
+//! fechada, [`FORMACAO_SELECAO`]), a geral e uma por campeonato.
 
 use std::cmp::Reverse;
 use std::collections::BTreeMap;
@@ -29,6 +34,60 @@ pub enum TipoPremio {
     BolaDeOuro,
     /// Ao clube do artilheiro da competicao.
     Artilheiro(CompetitionId),
+    /// Item 16 da 4.3: o melhor jogador da competicao.
+    CraqueDoCampeonato(CompetitionId),
+    /// Item 17 da 4.3: uma vaga (`0..11`, indice de [`FORMACAO_SELECAO`]) da
+    /// selecao do ano; `competicao` `None` e a geral.
+    SelecaoDoAno {
+        competicao: Option<CompetitionId>,
+        vaga: u8,
+    },
+}
+
+impl TipoPremio {
+    /// A competicao do premio, nos que tem uma (artilheiro, craque e selecao
+    /// do campeonato).
+    pub fn competicao(self) -> Option<CompetitionId> {
+        match self {
+            Self::Artilheiro(c) | Self::CraqueDoCampeonato(c) => Some(c),
+            Self::SelecaoDoAno { competicao, .. } => competicao,
+            _ => None,
+        }
+    }
+}
+
+/// Item 17 da 4.3: a formacao fechada da selecao do ano, um 4-3-3 (goleiro,
+/// laterais, dois zagueiros, volante, meia central, meia, pontas e
+/// centroavante). A vaga `i` vai ao melhor da posicao natural ainda livre.
+pub const FORMACAO_SELECAO: [Position; 11] = [
+    Position::Gol,
+    Position::Ld,
+    Position::Zag,
+    Position::Zag,
+    Position::Le,
+    Position::Vol,
+    Position::Mc,
+    Position::Mei,
+    Position::Pd,
+    Position::Ca,
+    Position::Pe,
+];
+
+/// Item 16: jogos minimos numa competicao para concorrer ao craque e a
+/// selecao dela. Tres tira quem jogou so a primeira fase de uma copa.
+pub const MIN_JOGOS_COMPETICAO: u16 = 3;
+
+/// Item 16: quanto vale cada melhor em campo no placar do craque, em meias
+/// estrelas (dez = uma nota 5,0 a mais).
+pub const PESO_CRAQUE_DO_JOGO: u32 = 10;
+
+/// Item 15 da 4.3: um titulo no historico de um jogador.
+#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd, Serialize, Deserialize)]
+pub struct TituloJogador {
+    pub temporada: u16,
+    pub competicao: CompetitionId,
+    /// O clube pelo qual ganhou.
+    pub clube: ClubId,
 }
 
 /// Quem ganhou (ou o vinculo de quem ganhou).
@@ -62,6 +121,10 @@ pub struct Premiacoes {
     pub historico: Vec<Premio>,
     /// Atletas com o titulo permanente de Craque, em ordem de ID.
     pub craques: Vec<PlayerId>,
+    /// Item 15 da 4.3: os titulos de cada jogador, em ordem de
+    /// `(temporada, competicao)`. Nunca e podado.
+    #[serde(default)]
+    pub titulos_jogadores: BTreeMap<PlayerId, Vec<TituloJogador>>,
 }
 
 impl Premiacoes {
@@ -70,6 +133,13 @@ impl Premiacoes {
         self.historico
             .iter()
             .filter(move |p| p.temporada == temporada)
+    }
+
+    /// Item 15: os titulos do jogador, do mais antigo.
+    pub fn titulos_do_jogador(&self, jogador: PlayerId) -> &[TituloJogador] {
+        self.titulos_jogadores
+            .get(&jogador)
+            .map_or(&[], Vec::as_slice)
     }
 
     /// Os premios de uma entidade, como vencedor ou vinculo.
@@ -125,6 +195,152 @@ pub fn tecnico_do_mes(world: &World) -> Vec<Command> {
         vinculo: clube_do_tecnico(world, coach),
         metrica: pontos(c),
     })]
+}
+
+/// Item 15: o titulo de `competicao` no historico de cada profissional do
+/// elenco do `campeao` (o elenco do dia do encerramento).
+pub fn comandos_titulo_jogadores(
+    world: &World,
+    temporada: u16,
+    competicao: CompetitionId,
+    campeao: ClubId,
+) -> Option<Command> {
+    let elenco = &world.clubes.get(campeao).ok()?.profissionais;
+    (!elenco.is_empty()).then(|| {
+        Command::Carreira(super::painel::ComandoCarreira::RegistrarTituloJogadores {
+            titulo: TituloJogador {
+                temporada,
+                competicao,
+                clube: campeao,
+            },
+            jogadores: elenco.clone(),
+        })
+    })
+}
+
+/// Item 16: o que um jogador fez numa competicao: jogos com nota, soma das
+/// meias estrelas e vezes melhor em campo.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct NaCompeticao {
+    pub jogos: u16,
+    pub soma_meias: u32,
+    pub craques: u16,
+}
+
+impl NaCompeticao {
+    /// O placar do craque do campeonato: soma das notas mais
+    /// [`PESO_CRAQUE_DO_JOGO`] por melhor em campo.
+    pub fn placar(&self) -> u32 {
+        self.soma_meias + PESO_CRAQUE_DO_JOGO * u32::from(self.craques)
+    }
+
+    /// A media em centesimos (`800` = 8,00).
+    pub fn media_centesimos(&self) -> u16 {
+        let j = u32::from(self.jogos.max(1));
+        u16::try_from((self.soma_meias * 50 + j / 2) / j).unwrap_or(u16::MAX)
+    }
+}
+
+/// Item 16: a campanha de cada jogador em cada competicao da `temporada`,
+/// pelas notas das partidas ainda no mundo.
+pub fn por_competicao(
+    world: &World,
+    temporada: u16,
+) -> BTreeMap<CompetitionId, BTreeMap<PlayerId, NaCompeticao>> {
+    let mut out: BTreeMap<CompetitionId, BTreeMap<PlayerId, NaCompeticao>> = BTreeMap::new();
+    for (_, f) in world.partidas.iter() {
+        let Some(fase) = f.fase.filter(|_| f.resultado.is_some()) else {
+            continue;
+        };
+        let da_temporada = world
+            .competicoes
+            .get(fase.competicao)
+            .is_ok_and(|c| crate::competitions::temporada_em(&c.def, f.data) == temporada);
+        if !da_temporada {
+            continue;
+        }
+        let comp = out.entry(fase.competicao).or_default();
+        for n in &f.notas {
+            let Some(meias) = n.half_stars else { continue };
+            let e = comp.entry(n.player_id).or_default();
+            e.jogos = e.jogos.saturating_add(1);
+            e.soma_meias = e.soma_meias.saturating_add(u32::from(meias));
+            e.craques = e.craques.saturating_add(u16::from(n.is_man_of_the_match));
+        }
+    }
+    out
+}
+
+/// Item 17: a selecao numa [`FORMACAO_SELECAO`] a partir dos candidatos ja
+/// ordenados do melhor para o pior, cada um com a posicao natural. Vaga sem
+/// candidato fica vazia. Devolve `(vaga, jogador, metrica)`.
+fn montar_selecao(candidatos: &[(PlayerId, Position, i64)]) -> Vec<(u8, PlayerId, i64)> {
+    let mut usados = Vec::new();
+    let mut out = Vec::new();
+    for (vaga, pos) in (0u8..).zip(FORMACAO_SELECAO) {
+        if let Some(&(j, _, m)) = candidatos
+            .iter()
+            .find(|(j, p, _)| *p == pos && !usados.contains(j))
+        {
+            usados.push(j);
+            out.push((vaga, j, m));
+        }
+    }
+    out
+}
+
+/// Itens 16 e 17: o craque e a selecao de cada competicao da `temporada`,
+/// sem aviso no feed (sao dezenas por ano). `elencos` da o clube de cada
+/// atleta para o vinculo.
+fn premios_por_competicao(
+    world: &World,
+    temporada: u16,
+    elencos: &BTreeMap<PlayerId, ClubId>,
+) -> Vec<Premio> {
+    let vinculo = |j: PlayerId| elencos.get(&j).map(|&k| Premiado::Clube(k));
+    let mut out = Vec::new();
+    for (comp, jogadores) in por_competicao(world, temporada) {
+        let aptos: Vec<(&PlayerId, &NaCompeticao)> = jogadores
+            .iter()
+            .filter(|(_, e)| e.jogos >= MIN_JOGOS_COMPETICAO)
+            .collect();
+        let craque = aptos
+            .iter()
+            .max_by_key(|(id, e)| (e.placar(), e.media_centesimos(), Reverse(**id)));
+        if let Some(&(&j, e)) = craque {
+            out.push(Premio {
+                temporada,
+                mes: 0,
+                tipo: TipoPremio::CraqueDoCampeonato(comp),
+                vencedor: Premiado::Jogador(j),
+                vinculo: vinculo(j),
+                metrica: i64::from(e.placar()),
+            });
+        }
+        let mut candidatos: Vec<(PlayerId, Position, i64, u16)> = aptos
+            .iter()
+            .filter_map(|&(&j, e)| {
+                let pos = posicao_natural(world.jogadores.get(j).ok()?)?;
+                Some((j, pos, i64::from(e.media_centesimos()), e.jogos))
+            })
+            .collect();
+        candidatos.sort_unstable_by_key(|&(j, _, m, jogos)| (Reverse(m), Reverse(jogos), j));
+        let candidatos: Vec<_> = candidatos.iter().map(|&(j, p, m, _)| (j, p, m)).collect();
+        for (vaga, j, m) in montar_selecao(&candidatos) {
+            out.push(Premio {
+                temporada,
+                mes: 0,
+                tipo: TipoPremio::SelecaoDoAno {
+                    competicao: Some(comp),
+                    vaga,
+                },
+                vencedor: Premiado::Jogador(j),
+                vinculo: vinculo(j),
+                metrica: m,
+            });
+        }
+    }
+    out
 }
 
 /// Ordem dos jogadores: media, jogos avaliados, forca e, por fim, menor ID.
@@ -272,6 +488,28 @@ pub fn premios_anuais(
         }
     }
 
+    // item 17: a selecao do ano geral, pela mesma ordem da Bola de Ouro
+    let geral: Vec<(PlayerId, Position, i64)> = candidatos
+        .iter()
+        .map(|&((media, _, _, Reverse(j)), pos)| (j, pos, i64::from(media)))
+        .collect();
+    let mut sem_aviso: Vec<Premio> = montar_selecao(&geral)
+        .into_iter()
+        .map(|(vaga, j, m)| Premio {
+            temporada,
+            mes: 0,
+            tipo: TipoPremio::SelecaoDoAno {
+                competicao: None,
+                vaga,
+            },
+            vencedor: Premiado::Jogador(j),
+            vinculo: vinculo(j),
+            metrica: m,
+        })
+        .collect();
+    // itens 16 e 17: o craque e a selecao de cada competicao
+    sem_aviso.extend(premios_por_competicao(world, temporada, &elencos));
+
     // o clube do artilheiro de cada competicao
     for (&comp, c) in &resumo.competitions {
         if let Some(a) = c.artilharia.first().filter(|a| a.gols > 0) {
@@ -282,6 +520,12 @@ pub fn premios_anuais(
                 i64::from(a.gols),
             );
         }
+    }
+
+    if !sem_aviso.is_empty() {
+        out.push(Command::Carreira(
+            super::painel::ComandoCarreira::RegistrarPremios(sem_aviso),
+        ));
     }
 
     // o titulo permanente de Craque

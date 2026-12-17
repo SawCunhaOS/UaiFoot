@@ -7,6 +7,7 @@ pub mod coaches;
 pub mod comparar;
 pub mod competitions;
 pub mod confirmacoes;
+pub mod cursos;
 pub mod feed;
 pub mod gestao;
 pub mod home;
@@ -33,8 +34,9 @@ pub use career::{
     season_end_view, settings_view,
 };
 pub use career::{
-    DecadaView, HistoricoCarreiraView, PremioView, TemporadaCarreiraView, historico_carreira_view,
-    premios_view,
+    DecadaView, EscopoPremios, FiltroPremios, HistoricoCarreiraView, PremioView,
+    TemporadaCarreiraView, competicoes_premiadas_view, historico_carreira_view, pais_da_competicao,
+    premios_view, titulos_do_jogador_view,
 };
 pub use clubs::{
     ClubMatchView, ClubRowView, ClubSheetView, ScreenActionHit, SearchHit, club_sheet_view,
@@ -53,6 +55,7 @@ pub use competitions::{
 };
 pub use competitions::{RoundStarView, RoundTeamView, round_team_view};
 pub use competitions::{WorldCompetitionView, world_competitions_view};
+pub use cursos::{AuxiliarOpcaoView, CursoView, CursosView, cursos_view};
 pub use feed::{FeedRequest, FeedView, feed_view};
 pub use gestao::{
     AmistosoView, AmistososView, CotaView, FinancasView, MetaView, MeuClubeView, ObraView,

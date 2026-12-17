@@ -1650,7 +1650,10 @@ impl Career {
     pub fn enroll_course(&mut self) -> Res<()> {
         match self.session.send(UserCommand::InscreverCurso) {
             Err(uaifoot_engine::EngineError::Core(
-                uaifoot_engine::CoreError::SaldoInsuficiente { falta },
+                uaifoot_engine::CoreError::SaldoInsuficiente { falta }
+                | uaifoot_engine::CoreError::CursoRecusado(uaifoot_core::RecusaCurso::SemDinheiro {
+                    falta,
+                }),
             )) => Err(trf!(
                 "Patrimônio insuficiente para o curso: faltam {}.",
                 crate::ui::money(falta.0)
@@ -1671,7 +1674,21 @@ impl Career {
         } else {
             None
         };
-        uaifoot_engine::views::premios_view(w, quem, None)
+        // os do tecnico vem filtrados por ele; sem `quem`, so os gerais (item
+        // 20 da 4.3: nunca a lista de todas as competicoes de uma vez)
+        let escopo = if quem.is_some() {
+            uaifoot_engine::views::EscopoPremios::Todos
+        } else {
+            uaifoot_engine::views::EscopoPremios::Gerais
+        };
+        uaifoot_engine::views::premios_view(
+            w,
+            &uaifoot_engine::views::FiltroPremios {
+                quem,
+                temporada: None,
+                escopo,
+            },
+        )
     }
 
     /// O historico de carreira por decadas e os recordes (Story 14.4).
@@ -2832,8 +2849,14 @@ mod side_tests {
                 break;
             }
         }
-        // a reputacao sobe e uma selecao fraca abre vaga (como na UJ-4)
+        // a reputacao sobe e uma selecao fraca abre vaga (como na UJ-4); o
+        // curso de selecoes ja feito (item 10 da 4.3)
         let mut st = c.session.sim_state().clone();
+        st.world
+            .patrimonio
+            .cursos
+            .concluidos
+            .push(uaifoot_core::CursoTecnico::Selecoes);
         let me = st.world.tecnico_do_usuario().ok_or("sem tecnico")?;
         let fraca = st
             .world

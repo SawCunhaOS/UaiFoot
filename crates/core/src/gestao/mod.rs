@@ -4,6 +4,7 @@
 //! a fusão com outras trilhas mexa no mínimo de tipos existentes.
 
 pub mod amistosos;
+pub mod entrosamento;
 pub mod estadio;
 pub mod financas;
 pub mod patrocinio;
@@ -75,6 +76,10 @@ pub struct Gestao {
     /// `ComandosDoUsuario` (resposta).
     #[serde(default)]
     pub convite: Option<torneio::ConviteTorneio>,
+    /// Item 14 da 4.3: o entrosamento de cada clube que ja jogou. Dono: etapa
+    /// `PostMatch`.
+    #[serde(default)]
+    pub entrosamento: BTreeMap<ClubId, entrosamento::Entrosamento>,
 }
 
 /// Pedido do usuário à gestão do clube, dentro de `UserCommand::Clube`.
@@ -259,6 +264,11 @@ pub enum ComandoGestao {
         partida: crate::MatchId,
         publico: u32,
     },
+    /// Item 14 da 4.3: o entrosamento do clube depois do jogo.
+    Entrosar {
+        clube: ClubId,
+        entrosamento: entrosamento::Entrosamento,
+    },
 }
 
 impl ComandoGestao {
@@ -282,7 +292,8 @@ impl ComandoGestao {
             | Self::Gramado { clube, .. }
             | Self::Patrocinio { clube, .. }
             | Self::DefinirOrcamento { clube, .. }
-            | Self::Convite { clube, .. } => clube.0,
+            | Self::Convite { clube, .. }
+            | Self::Entrosar { clube, .. } => clube.0,
             Self::Agendar(p) => p.clube().0,
             Self::VendaForcada { vendedor, .. } => vendedor.0,
             Self::AlternarObservado { jogador } => jogador.0,
@@ -578,6 +589,12 @@ fn criar_partida(world: &mut World, f: crate::Fixture) -> Result<crate::MatchId,
 /// A única escrita nos campos de [`Gestao`].
 pub(crate) fn aplicar(world: &mut World, comando: ComandoGestao) -> Result<(), CoreError> {
     match comando {
+        ComandoGestao::Entrosar {
+            clube,
+            entrosamento,
+        } => {
+            world.gestao.entrosamento.insert(clube, entrosamento);
+        }
         ComandoGestao::DelegarTreino { clube, delegar } => {
             world.clubes.get(clube)?;
             if delegar {

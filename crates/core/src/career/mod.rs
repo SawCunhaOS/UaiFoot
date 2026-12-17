@@ -3,6 +3,7 @@
 pub mod ai_coaches;
 pub mod candidatura;
 pub mod confidence;
+pub mod cursos;
 pub mod experiencia;
 pub mod historico;
 pub mod metas;
@@ -17,6 +18,10 @@ pub mod season_eval;
 pub use ai_coaches::{generate_replacement_coach, run_ai_coach_carousel};
 pub use candidatura::{VagaAberta, candidatura, vagas_abertas};
 pub use confidence::{OPCAO_CIENTE, comandos_confianca};
+pub use cursos::{
+    AtributoTecnico, Auxiliar, CursoEmAndamento, CursoTecnico, CursosTecnico, EfeitoNoTime,
+    PerfilAuxiliar, RecusaCurso, Requisito,
+};
 pub use experiencia::{Campanha, campanha, campanhas, comandos_evolucao};
 pub use historico::TemporadaCarreira;
 pub use metas::{
@@ -38,7 +43,10 @@ pub use patrimonio::{
     curso_disponivel, despesas_na_fila, exigir_saldo, licenca_basta, licenca_efetiva,
     parcela_mensal,
 };
-pub use premios::{Premiacoes, Premiado, Premio, TipoPremio, premios_anuais, tecnico_do_mes};
+pub use premios::{
+    FORMACAO_SELECAO, Premiacoes, Premiado, Premio, TipoPremio, TituloJogador, premios_anuais,
+    tecnico_do_mes,
+};
 pub use profile::{ATRIBUTO_MAX, ATRIBUTO_MIN, reputacao_inicial, validar_ficha};
 pub use ranking::{
     CoachRanking, CoachRankingEntry, ranking_tecnicos, recompute_monthly_coach_ranking,

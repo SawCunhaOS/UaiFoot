@@ -395,6 +395,7 @@ fn ai_uses_preferred_formation_when_squad_fits() -> TestResult {
             gestao_de_elenco: 5,
             desenvolvimento: 5,
             negociacao: 5,
+            lideranca: 5,
         },
     };
     world.tecnicos.insert(

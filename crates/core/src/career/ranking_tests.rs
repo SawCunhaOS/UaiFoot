@@ -164,22 +164,66 @@ fn coach(reputacao: u16, salario: i64) -> Coach {
 #[test]
 fn deltas_limitados_e_sem_pontuacao_preserva_reputacao() {
     let w = CoachRankingWeights::default();
-    let (dr, ds) = deltas(&coach(1_000, 0), 400_000, &w);
+    let (dr, ds) = deltas(&coach(1_000, 0), Some(10_000), &w);
     assert_eq!(dr, i32::from(w.passo_reputacao_max));
     assert_eq!(
         ds,
         i64::from(1_000 + w.passo_reputacao_max) * w.salario_por_reputacao
     );
-    let (dr, _) = deltas(&coach(1_000, 0), 0, &w);
+    let (dr, _) = deltas(&coach(1_000, 0), None, &w);
     assert_eq!(dr, 0);
-    let (dr, _) = deltas(&coach(9_000, 0), 40_000, &w);
+    let (dr, _) = deltas(&coach(9_000, 0), Some(1_000), &w);
     assert_eq!(dr, -i32::from(w.passo_reputacao_max));
     // ja no alvo: sem delta
     let alvo = i64::from(1_000 + w.passo_reputacao_max);
     assert_eq!(
-        deltas(&coach(1_100, alvo * w.salario_por_reputacao), 44_000, &w),
+        deltas(
+            &coach(1_100, alvo * w.salario_por_reputacao),
+            Some(1_100),
+            &w
+        ),
         (0, 0)
     );
+}
+
+#[test]
+fn o_primeiro_do_ranking_mira_a_reputacao_maxima_e_o_ultimo_a_minima() {
+    assert_eq!(alvo_pela_posicao(1, 5), 10_000);
+    assert_eq!(alvo_pela_posicao(3, 5), 5_000);
+    assert_eq!(alvo_pela_posicao(5, 5), 0);
+    assert_eq!(alvo_pela_posicao(1, 1), 10_000);
+}
+
+#[test]
+fn reputacao_do_pack_cresce_com_a_tatica_na_faixa_dos_gerados() {
+    use crate::career::ai_coaches::reputacao_do_pack;
+    let ia = uaifoot_rules::IaRules::default();
+    assert_eq!(reputacao_do_pack(1, &ia), ia.reputacao_gerada_min);
+    assert_eq!(reputacao_do_pack(20, &ia), ia.reputacao_gerada_max);
+    assert!(reputacao_do_pack(10, &ia) > reputacao_do_pack(9, &ia));
+}
+
+/// Item 13: o titulo guardado no save (`conquistas`) pesa na pontuacao e poe
+/// o campeao a frente de quem so teve os mesmos resultados.
+#[test]
+fn titulo_guardado_no_save_entra_na_pontuacao() -> TestResult {
+    let mundo = world()?;
+    let w = CoachRankingWeights::default();
+    let com_titulo = DesempenhoTemporada {
+        temporada: 2022,
+        vitorias_ponderadas: 9_000,
+        conquistas: vec![crate::TituloTecnico {
+            competicao: crate::CompetitionId(u32::MAX - 1),
+            clube: ClubId(0),
+        }],
+        ..Default::default()
+    };
+    let (com, titulos, _) = pontuar(&mundo, &[com_titulo], 2022, &w);
+    let (sem, _, _) = pontuar(&mundo, &[temp(2022, 9_000, 0)], 2022, &w);
+    assert_eq!(titulos, 1);
+    // competicao fora do mundo vale o nivel padrao (100%)
+    assert_eq!(com - sem, w.titulo_pontos);
+    Ok(())
 }
 
 /// Mundo com um tecnico (reputacao `base`) comandando o clube 0, com uma vitoria

@@ -209,9 +209,12 @@ fn convidar(
     // item 6: o contrato exclusivo nao impede o convite; a tela oferece pedir
     // a liberacao a diretoria. So outra selecao ja assumida impede
     let vinculo = validar_vinculo(world, usuario, EmployerKind::Selecao(nacao), false, None);
-    let qualificado = pontuacao(world, r, usuario, nacao)
-        .is_some_and(|p| p >= r.required_reputation(n.forca))
-        && matches!(vinculo, Ok(()) | Err(CoreError::ExclusividadeAtiva));
+    // item 10 da 4.3: sem o curso de selecoes nao ha convite
+    let qualificado =
+        crate::career::cursos::habilitado(world, usuario, EmployerKind::Selecao(nacao))
+            && pontuacao(world, r, usuario, nacao)
+                .is_some_and(|p| p >= r.required_reputation(n.forca))
+            && matches!(vinculo, Ok(()) | Err(CoreError::ExclusividadeAtiva));
     if !qualificado {
         return Ok(None);
     }

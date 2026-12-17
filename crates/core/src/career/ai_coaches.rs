@@ -329,6 +329,21 @@ fn preencher_vagas(
     Ok(comandos)
 }
 
+/// Item 13 da 4.3 (17/12/2026): a reputacao inicial (pontos-base) de um
+/// tecnico do pack, que nao a traz. Antes todos nasciam com `0` e o ranking
+/// mostrava o 1o com reputacao 0,3. A Tatica `1..=20` cai na mesma faixa dos
+/// tecnicos gerados pela IA (`reputacao_gerada_min..=max`), em linha reta.
+pub fn reputacao_do_pack(tatica: u8, ia: &IaRules) -> u16 {
+    let (min, max) = (
+        ia.reputacao_gerada_min.min(ia.reputacao_gerada_max),
+        ia.reputacao_gerada_min.max(ia.reputacao_gerada_max),
+    );
+    let passo = u32::from(tatica.clamp(1, 20) - 1);
+    let extra = u32::from(max - min) * passo / 19;
+    // `extra <= max - min`: cabe em u16
+    min.saturating_add(extra as u16)
+}
+
 /// Sorteia um tecnico novo da IA: nome da tabela, reputacao e Tatica nas
 /// faixas das regras. `n` distingue os do mesmo dia.
 fn gerar(world: &World, seed: u64, n: usize, ia: &IaRules) -> Result<(TmpRef, Coach), CoreError> {

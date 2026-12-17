@@ -445,6 +445,14 @@ fn world(pack: Pack, seed: u64, data: Date, modo: ModoJogo) -> Result<World, Pac
         arbitros.insert(id, referee)?;
     }
 
+    // item 13 da 4.3: a reputacao inicial sai da Tatica, nas regras de
+    // carreira do conjunto de menor `id` (as que o mundo usa)
+    let ia = pack
+        .regras
+        .values()
+        .next()
+        .map(|r| r.carreira.ia.clone())
+        .unwrap_or_default();
     let mut tecnicos = Arena::new();
     for (id, t) in pack.tecnicos.iter() {
         let coach = Coach {
@@ -454,7 +462,7 @@ fn world(pack: Pack, seed: u64, data: Date, modo: ModoJogo) -> Result<World, Pac
             tatica: t.tatica,
             controle: uaifoot_core::Controle::Ia,
             ficha: None,
-            reputacao: 0,
+            reputacao: uaifoot_core::career::ai_coaches::reputacao_do_pack(t.tatica, &ia),
             objetivo_selecao: None,
             fidelidade: 10_000,
             salario_mercado: Default::default(),

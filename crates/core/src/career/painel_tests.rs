@@ -12,20 +12,20 @@ fn pontos_distribuidos_nao_passam_do_total_ganho() -> TestResult {
         Command::Carreira(ComandoCarreira::GanharPontos { pontos: 3 }),
     )?;
     // 4 pedidos de 1 nao cabem num saldo de 3: o quarto e recusado
-    let na_fila = [[1, 0, 0, 0, 0, 0]; 3];
-    assert!(validar(&w, &[0, 1, 0, 0, 0, 0], &na_fila[..2]).is_ok());
-    assert!(validar(&w, &[0, 1, 0, 0, 0, 0], &na_fila).is_err());
+    let na_fila = [[1, 0, 0, 0, 0, 0, 0]; 3];
+    assert!(validar(&w, &[0, 1, 0, 0, 0, 0, 0], &na_fila[..2]).is_ok());
+    assert!(validar(&w, &[0, 1, 0, 0, 0, 0, 0], &na_fila).is_err());
     // nem aplicado direto o comando passa do saldo
     let r = apply(
         &mut w,
         Command::Carreira(ComandoCarreira::DistribuirPontos {
             coach: USUARIO,
-            pontos: [1, 1, 1, 1, 0, 0],
+            pontos: [1, 1, 1, 1, 0, 0, 0],
         }),
     );
     assert!(r.is_err());
     // um pedido so maior que o saldo tambem
-    assert!(validar(&w, &[2, 2, 0, 0, 0, 0], &[]).is_err());
+    assert!(validar(&w, &[2, 2, 0, 0, 0, 0, 0], &[]).is_err());
     Ok(())
 }
 
@@ -40,7 +40,7 @@ fn distribuir_soma_aos_atributos_e_tira_do_saldo() -> TestResult {
         &mut w,
         Command::Carreira(ComandoCarreira::DistribuirPontos {
             coach: USUARIO,
-            pontos: [2, 0, 0, 0, 0, 1],
+            pontos: [2, 0, 0, 0, 0, 1, 0],
         }),
     )?;
     let t = w.tecnicos.get(USUARIO)?;
@@ -64,12 +64,12 @@ fn atributo_no_teto_recusa_o_ponto() -> TestResult {
         Command::Carreira(ComandoCarreira::GanharPontos { pontos: 3 }),
     )?;
     // desenvolvimento ja esta em 20
-    assert!(validar(&w, &[0, 0, 0, 0, 1, 0], &[]).is_err());
+    assert!(validar(&w, &[0, 0, 0, 0, 1, 0, 0], &[]).is_err());
     let r = apply(
         &mut w,
         Command::Carreira(ComandoCarreira::DistribuirPontos {
             coach: USUARIO,
-            pontos: [0, 0, 0, 0, 1, 0],
+            pontos: [0, 0, 0, 0, 1, 0, 0],
         }),
     );
     assert!(r.is_err());
@@ -130,9 +130,9 @@ fn pedido_na_fila_distribui_os_pontos_no_dia() -> TestResult {
         Command::Carreira(ComandoCarreira::GanharPontos { pontos: 3 }),
     )?;
     let pedido = |pontos| crate::UserCommand::Carreira(PedidoCarreira { pontos });
-    apply(&mut w, Command::Enqueue(pedido([2, 0, 0, 0, 0, 0])))?;
+    apply(&mut w, Command::Enqueue(pedido([2, 0, 0, 0, 0, 0, 0])))?;
     // o segundo pedido passaria sozinho, mas com o primeiro na fila estoura o saldo
-    assert!(apply(&mut w, Command::Enqueue(pedido([0, 2, 0, 0, 0, 0]))).is_err());
+    assert!(apply(&mut w, Command::Enqueue(pedido([0, 2, 0, 0, 0, 0, 0]))).is_err());
     for c in crate::cycle::UserCommands.run(&w) {
         apply(&mut w, c)?;
     }

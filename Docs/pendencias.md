@@ -557,13 +557,14 @@ Ainda de core e dados, sem tela, numa ordem que evita conflito. As frentes de da
    - a renovação só fica bloqueada quando o atleta recusa; a contraproposta do atleta que o usuário deixa vencer não conta como recusa.
 
    Ela destrava as G2 e G3 da décima terceira rodada. Não mexe em tela: deixa só o contrato pronto.
-5. **Frente TC (técnico, auxiliar, entrosamento e prêmios; muda o save):** os itens 10 a 17 da seção 4.3. Tudo desta frente é pago com o dinheiro do técnico, nunca com o do clube.
-   - cursos novos: para treinar seleções e clubes no exterior, e cursos que dão pontos de atributo do técnico com efeito no time; mais de um curso por técnico;
-   - atributo do técnico que melhora a moral dos jogadores;
-   - escolha do auxiliar, com pontos fortes e fracos que ajudam no controle do time, e cursos para ele;
-   - entrosamento do time, com efeito no desempenho e na moral;
-   - corrigir o ranking de técnicos (o 1º com reputação 0,3), conferindo que os títulos guardados no save entram na pontuação;
-   - títulos do jogador, craque do campeonato e seleção do ano (time ideal), na `Premiacoes` (4.3, itens 15 a 17).
+5. **Frente TC (técnico, auxiliar, entrosamento e prêmios; muda o save; feita em 17/12/2026, formato 70):** os itens 10 a 17 da seção 4.3. Tudo desta frente é pago com o dinheiro do técnico, nunca com o do clube.
+   - ~~cursos novos~~ **feito**: `UserCommand::Curso(CursoTecnico)` com seleções (licença A, R$ 60 mil, 120 dias), exterior (licença B, R$ 30 mil, 90 dias) e de atributo (R$ 10 mil, 60 dias, +2 pontos, repetível); vários ao mesmo tempo; sem o de seleções não há convite de seleção e sem o do exterior não há proposta nem candidatura fora do país da ficha; recusa com `CoreError::CursoRecusado(RecusaCurso)` e a view `cursos_view` para a UM;
+   - ~~atributo do técnico que melhora a moral~~ **feito**: `lideranca` (5 de início, fora da soma da ficha), +1 de moral nas derrotas a cada 7 pontos;
+   - ~~escolha do auxiliar~~ **feito**: `UserCommand::EscolherAuxiliar(PerfilAuxiliar)` (motivador, estrategista, disciplinador, cada um com forte e fraco na moral e no entrosamento) e o curso `CursoTecnico::Auxiliar` sobe o nível até 5;
+   - ~~entrosamento do time~~ **feito**: 0 a 100 por clube, +3 por jogo com a mesma escalação, −2 por titular novo; até ±3% na força em campo e ±1 de moral;
+   - ~~corrigir o ranking de técnicos~~ **feito**: os técnicos do pack entravam com reputação 0 e o alvo era absoluto; agora a reputação do pack vem da tática e o ranking mira a posição (1º → 10.000); os títulos do save entram na pontuação (teste);
+   - ~~títulos do jogador, craque do campeonato e seleção do ano~~ **feito**: `Premiacoes::titulos_jogadores`, `TipoPremio::CraqueDoCampeonato` e `TipoPremio::SelecaoDoAno` (4-3-3 fixo, a geral e uma por campeonato), em lote e sem aviso no feed; `premios_view` passa a receber `FiltroPremios` (país e competição, item 20).
+   - Fica para as telas: UM (cursos, auxiliar e entrosamento sobre `cursos_view`) e UP (prêmios por país e competição, títulos do jogador com `titulos_do_jogador_view`). O entrosamento não aparece ainda em nenhuma view de elenco ou de partida.
 6. **Frente PF (desempenho, só se a medida pedir; feita em 17/12/2026, sem mudar o save nem os dourados):**
    - ~~`Box` nas variantes grandes do `Command`~~ **dispensado**: `perf` da temporada com o pack bra e 1 thread (frame pointers) dá `memmove` em 1,0% e nenhuma ordenação de comandos acima de 0,5%, abaixo do corte de ~3%;
    - ~~medir o p95 do dia com o pack bra~~ **feito**: o `uaifoot bench` agora mostra o p95 e o máximo do dia na temporada. Com 18 threads: p95 de 25 a 36 ms (máximo 68 a 138 ms, que sobe com a máquina carregada). A T10 **já estava feita** na fase 2 do pack full (`Game::carreira_start` roda o dia e o save numa thread no desktop, com "Simulando o dia…"); nada a mudar no `game/`;
@@ -671,25 +672,25 @@ Regra: o save guarda o campeão de cada campeonato em toda temporada, e esse tí
 Regra: tudo desta parte (cursos do técnico, escolha do auxiliar e cursos do auxiliar) é pago com o dinheiro do técnico, nunca com o do clube.
 
 9. Ao clicar em inscrever num curso, a tela não indica o que aconteceu e fica no mesmo estado (falta resposta visual: inscrito, sem dinheiro, já feito etc.). [UM; bug pequeno, pode ir antes como correção]
-10. Novos cursos: para poder treinar seleções e clubes no exterior, e cursos que dão pontos de atributos do técnico, com efeito no time. O técnico pode fazer mais de um curso. [TC no core, UM na tela]
-11. Novo atributo do técnico que ajuda a melhorar a moral dos jogadores. [TC]
-12. Na carreira do técnico, poder escolher o auxiliar (com pontos fortes e fracos que ajudam no controle do time) e comprar cursos para ele. [TC no core, UM na tela]
-13. O ranking de técnicos não faz sentido: o 1º da lista tem reputação 0,3. [TC; ranking da C3]
+10. ~~Novos cursos~~ (core feito na TC, 17/12/2026; falta a tela UM): para poder treinar seleções e clubes no exterior, e cursos que dão pontos de atributos do técnico, com efeito no time. O técnico pode fazer mais de um curso. [TC no core, UM na tela]
+11. ~~Novo atributo do técnico que ajuda a melhorar a moral dos jogadores.~~ **Feito** na TC: liderança. [TC]
+12. ~~Escolher o auxiliar~~ (core feito na TC; falta a tela UM): na carreira do técnico, poder escolher o auxiliar (com pontos fortes e fracos que ajudam no controle do time) e comprar cursos para ele. [TC no core, UM na tela]
+13. ~~O ranking de técnicos não faz sentido: o 1º da lista tem reputação 0,3.~~ **Feito** na TC: com o pack bra, o top 6 fica entre 4,5 e 6,0. [TC; ranking da C3]
 
 ### Time
 
-14. Indicador de entrosamento do time, que afeta o desempenho e melhora a moral. [TC no core, UM na tela]
+14. ~~Entrosamento~~ (core feito na TC; falta a tela UM): indicador de entrosamento do time, que afeta o desempenho e melhora a moral. [TC no core, UM na tela]
 
 ### Prêmios e fim de temporada
 
 Já existem (`crates/core/src/career/premios.rs`, guardados para sempre no save): Bola de Ouro, técnico do mês, do ano e revelação, melhor clube, melhor país, melhor de cada posição, artilheiro de cada competição e o melhor em campo de cada partida (`is_man_of_the_match`). Faltam:
 
-15. Títulos do jogador: no fim de cada campeonato, gravar o título no histórico de cada jogador do elenco campeão (muda o save). [TC no core, UP na tela]
-16. Craque do campeonato: o melhor jogador de cada competição, pela soma dos melhores em campo e pelas notas. [TC no core, UP na tela]
-17. Seleção do ano (time ideal): 11 jogadores numa formação fechada, pelas notas da temporada, a geral e uma por campeonato. Hoje há só um melhor por posição, sem formação. [TC no core, UP na tela]
+15. ~~Títulos do jogador~~ (core feito na TC; falta a tela UP): no fim de cada campeonato, gravar o título no histórico de cada jogador do elenco campeão (muda o save). [TC no core, UP na tela]
+16. ~~Craque do campeonato~~ (core feito na TC, mínimo de 3 jogos; falta a tela UP): o melhor jogador de cada competição, pela soma dos melhores em campo e pelas notas. [TC no core, UP na tela]
+17. ~~Seleção do ano~~ (core feito na TC, 4-3-3; falta a tela UP): 11 jogadores numa formação fechada, pelas notas da temporada, a geral e uma por campeonato. Hoje há só um melhor por posição, sem formação. [TC no core, UP na tela]
 18. Tela de fim de temporada: o usuário jogou uma temporada inteira e ela não apareceu. Deve mostrar campeões, prêmios (Bola de Ouro, técnico do ano, craques, seleção do ano, artilheiros), títulos do clube e do técnico, acessos e rebaixamentos. É a G10 da UP; se a virada não abre nada hoje, corrigir antes como bug. [UP]
 19. Tela de prêmios: não existe. Hoje os prêmios aparecem só no filtro "Prêmios" do feed e, os do próprio técnico, na Carreira (`game/src/screens.rs`). Falta uma tela que mostre os prêmios de cada temporada, com seletor de ano: Bola de Ouro, técnico do ano, melhores por posição, seleção do ano, craques e artilheiros de cada campeonato. Os dados já estão no save (`Premiacoes`, nunca podado). [UP]
-20. Regra para toda tela com várias competições e países (prêmios, artilharia, campeões, competições, galerias): escolher primeiro o país e depois a competição, e só então carregar e mostrar os dados daquela competição. Nunca montar a lista de todas de uma vez (memória e tempo, ver o teto de RAM da web). Começa no país e na competição do clube do usuário. [UP e UM; a view do engine passa a receber país e competição em vez de devolver tudo]
+20. Regra para toda tela com várias competições e países (prêmios, artilharia, campeões, competições, galerias): escolher primeiro o país e depois a competição, e só então carregar e mostrar os dados daquela competição. Nunca montar a lista de todas de uma vez (memória e tempo, ver o teto de RAM da web). Começa no país e na competição do clube do usuário. [UP e UM; ~~a view do engine passa a receber país e competição~~ feito na TC para os prêmios (`FiltroPremios`, `competicoes_premiadas_view`); artilharia, campeões e galerias ainda devolvem tudo]
 
 ## 5. Refinamento final de UI/UX (depois de tudo pronto)
 

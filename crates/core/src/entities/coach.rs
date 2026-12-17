@@ -60,7 +60,8 @@ pub struct PassadoAtleta {
     pub nivel: NivelPassado,
 }
 
-/// Os seis atributos do tecnico, cada um em `1..=20`.
+/// Os atributos do tecnico, cada um em `1..=20`: os seis da ficha e a
+/// lideranca (item 11 da 4.3).
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
 pub struct AtributosTecnico {
     pub tatica: u8,
@@ -69,10 +70,43 @@ pub struct AtributosTecnico {
     pub gestao_de_elenco: u8,
     pub desenvolvimento: u8,
     pub negociacao: u8,
+    /// Item 11 da 4.3 (17/12/2026): segura a moral do elenco nas derrotas
+    /// ([`crate::career::cursos::efeito_no_time`]). Fora da soma da ficha:
+    /// nasce em [`LIDERANCA_INICIAL`] e sobe com pontos livres e cursos.
+    #[serde(default = "lideranca_inicial")]
+    pub lideranca: u8,
+}
+
+/// Item 11: a lideranca de um tecnico novo, fora dos pontos da ficha.
+pub const LIDERANCA_INICIAL: u8 = 5;
+
+fn lideranca_inicial() -> u8 {
+    LIDERANCA_INICIAL
 }
 
 impl AtributosTecnico {
-    /// Nome e valor de cada atributo, em ordem fixa.
+    /// Os sete atributos, mutaveis, na ordem de [`Self::todos`].
+    pub fn todos_mut(&mut self) -> [&mut u8; 7] {
+        [
+            &mut self.tatica,
+            &mut self.leitura_de_jogo,
+            &mut self.motivacao,
+            &mut self.gestao_de_elenco,
+            &mut self.desenvolvimento,
+            &mut self.negociacao,
+            &mut self.lideranca,
+        ]
+    }
+
+    /// Nome e valor dos sete atributos: os da [`Self::lista`] e a lideranca
+    /// no fim. E a ordem dos pontos de `PedidoCarreira`.
+    pub fn todos(&self) -> [(&'static str, u8); 7] {
+        let [a, b, c, d, e, f] = self.lista();
+        [a, b, c, d, e, f, ("lideranca", self.lideranca)]
+    }
+
+    /// Nome e valor dos seis atributos da ficha (os que somam os pontos da
+    /// criacao), em ordem fixa.
     pub fn lista(&self) -> [(&'static str, u8); 6] {
         [
             ("tatica", self.tatica),

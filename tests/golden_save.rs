@@ -381,6 +381,13 @@ fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
 
+/// Versao 71 (frente TC, juntada depois da AV): liderança nos atributos do tecnico, cursos e
+/// auxiliar no patrimonio (`Patrimonio::cursos`, `auxiliar`), entrosamento por
+/// clube (`Gestao::entrosamento`), titulos dos jogadores
+/// (`Premiacoes::titulos_jogadores`), premios de craque e selecao do
+/// campeonato e os comandos `Curso` e `EscolherAuxiliar`. O dourado e o hash
+/// da sessao com virada foram regenerados de proposito.
+///
 /// Versao 70 (frente AV): a renovacao recusada pelo atleta
 /// (`Mercado::renovacao_recusada`), que so volta a ser negociada em 30 dias
 /// (V13, tela 70). O dourado e o hash da sessao com virada foram regenerados

@@ -16,6 +16,7 @@ use uaifoot_engine::{
     SeasonReport, build_pack, carreira_view, new_game, new_game_com_ficha, previsao_reputacao,
     relatorio_temporada_view, tactics_view,
 };
+use uaifoot_engine::{ComandoCarreira, CursoTecnico};
 use uaifoot_engine::{
     Date, Delegacao, DelegationReason, EmployerKind, Fixture, VacancyReason, World, melhor_lista,
     progresso_selecao_view,
@@ -81,6 +82,7 @@ fn ficha() -> FichaDto {
             gestao_de_elenco: 4,
             desenvolvimento: 4,
             negociacao: 3,
+            lideranca: 5,
         },
     }
 }
@@ -569,11 +571,16 @@ fn pack_sample() -> Result<Vec<u8>, Box<dyn Error>> {
 
 const SEMENTE: u64 = 42;
 
+/// Brasil em `data/sample`: os clubes dele nao contam como exterior (item 10
+/// da 4.3).
+const BRASIL: NationId = NationId(2);
+
 /// Jogo novo sobre `data/sample` com uma ficha sem passado como atleta.
 fn novo_jogo(seed: u64) -> Result<GameSession, Box<dyn Error>> {
     let mut f = ficha();
     f.passado = None;
     f.licenca = Licenca::C;
+    f.nacionalidade = BRASIL;
     Ok(new_game_com_ficha(
         &pack_sample()?,
         seed,
@@ -890,6 +897,7 @@ fn run_uj4(seed: u64) -> Result<([u8; 32], Vec<GameEvent>), Box<dyn Error>> {
     f.passado = None;
     f.licenca = Licenca::C;
     f.selecao_alvo = Some(NationId(2));
+    f.nacionalidade = BRASIL;
     let mut s = new_game_com_ficha(&pack_sample()?, seed, opcoes(), "padrao", f)?;
     let mut log = Vec::new();
     let clube = recusa_e_aceita(&mut s, &mut log)?;
@@ -907,6 +915,7 @@ fn run_uj4(seed: u64) -> Result<([u8; 32], Vec<GameEvent>), Box<dyn Error>> {
     );
 
     // a reputacao sobe, a selecao menor vaga e passa a observar
+    let hoje = s.sim_state().world.data;
     let s0 = aplicar(
         s,
         vec![
@@ -918,6 +927,15 @@ fn run_uj4(seed: u64) -> Result<([u8; 32], Vec<GameEvent>), Box<dyn Error>> {
                 nacao: menor,
                 motivo: VacancyReason::FimDeCiclo,
             },
+            // item 10 da 4.3: o convite de selecao pede o curso
+            Command::Carreira(ComandoCarreira::IniciarCursoTecnico {
+                curso: CursoTecnico::Selecoes,
+                custo: Money(0),
+                conclusao: hoje,
+            }),
+            Command::Carreira(ComandoCarreira::ConcluirCursoTecnico(
+                CursoTecnico::Selecoes,
+            )),
         ],
     )?;
     s = s0;

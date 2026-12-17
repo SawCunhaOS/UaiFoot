@@ -1284,6 +1284,7 @@ pub(crate) fn ficha_de_referencia() -> FichaDto {
             gestao_de_elenco: 4,
             desenvolvimento: 4,
             negociacao: 3,
+            lideranca: uaifoot_core::LIDERANCA_INICIAL,
         },
     }
 }

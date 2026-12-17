@@ -620,7 +620,8 @@ fn uj3_diretoria_demite_e_chegam_novas_propostas() {
 #[test]
 fn uj4_convite_da_selecao_e_dupla_funcao() {
     use uaifoot_core::{
-        Command, DelegationReason, InboxKind, InboxStatus, OPCAO_ACEITAR, VacancyReason,
+        ComandoCarreira, Command, CursoTecnico, DelegationReason, InboxKind, InboxStatus,
+        OPCAO_ACEITAR, VacancyReason,
     };
     let mut ui = Ui::new();
     ui.alvo = true;
@@ -660,6 +661,15 @@ fn uj4_convite_da_selecao_e_dupla_funcao() {
                 nacao: fraca,
                 motivo: VacancyReason::FimDeCiclo,
             },
+            // o convite de selecao pede o curso (item 10 da 4.3)
+            Command::Carreira(ComandoCarreira::IniciarCursoTecnico {
+                curso: CursoTecnico::Selecoes,
+                custo: uaifoot_core::Money(0),
+                conclusao: w.data,
+            }),
+            Command::Carreira(ComandoCarreira::ConcluirCursoTecnico(
+                CursoTecnico::Selecoes,
+            )),
         ]
     });
     // o convite chega na Caixa e o técnico aceita

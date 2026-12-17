@@ -33,7 +33,9 @@ pub use career::{
     situacao_metas, situacao_na_competicao,
 };
 pub use career::{
-    AmostraConfianca, CarreiraUsuario, ComandoCarreira, PedidoCarreira, confianca_ha_uma_semana,
+    AmostraConfianca, AtributoTecnico, Auxiliar, CarreiraUsuario, ComandoCarreira,
+    CursoEmAndamento, CursoTecnico, CursosTecnico, EfeitoNoTime, PedidoCarreira, PerfilAuxiliar,
+    RecusaCurso, Requisito, confianca_ha_uma_semana,
 };
 pub use career::{
     BoardCommentCode, Career, ClubGoal, CoachRanking, CoachRankingEntry, Contraoferta, Desempenho,
@@ -45,8 +47,9 @@ pub use career::{
     resignation, salario_de, termos_de, validar_ficha, validar_vinculo,
 };
 pub use career::{
-    Campanha, Premiacoes, Premiado, Premio, TemporadaCarreira, TipoPremio, VagaAberta, campanha,
-    campanhas, candidatura, premios_anuais, tecnico_do_mes, vagas_abertas,
+    Campanha, FORMACAO_SELECAO, Premiacoes, Premiado, Premio, TemporadaCarreira, TipoPremio,
+    TituloJogador, VagaAberta, campanha, campanhas, candidatura, premios_anuais, tecnico_do_mes,
+    vagas_abertas,
 };
 pub use career::{
     CursoLicenca, Lancamento, OrigemLancamento, Patrimonio, TaxaPendente, comandos_patrimonio,
@@ -72,12 +75,12 @@ pub use competitions::{
 pub use cycle::{MatchDay, PostMatch, close_day, default_systems, run_day, run_stages};
 pub use entities::{
     AtributosTecnico, Attributes, BoardPressureState, Club, Coach, Confederation, Contract,
-    Controle, Cores, DesempenhoTemporada, EmployerKind, Ficha, GoalkeeperAttrs, Licenca,
-    MAX_HISTORICO_NOTAS, MAX_JANELA_FORMA, MentalAttrs, Nation, NationDef, NationalCooldown,
-    NationalVacancy, NivelPassado, PassadoAtleta, PhysicalAttrs, Player, PlayerState, Pretensoes,
-    RankingTecnico, Referee, SeasonRatingStats, Setor, Stadium, TechnicalAttrs, Termos,
-    TituloTecnico, Uniforme, VacancyReason, VarEfetivo, escalar_arbitro, forca_efetiva_posicao,
-    var_efetivo,
+    Controle, Cores, DesempenhoTemporada, EmployerKind, Ficha, GoalkeeperAttrs, LIDERANCA_INICIAL,
+    Licenca, MAX_HISTORICO_NOTAS, MAX_JANELA_FORMA, MentalAttrs, Nation, NationDef,
+    NationalCooldown, NationalVacancy, NivelPassado, PassadoAtleta, PhysicalAttrs, Player,
+    PlayerState, Pretensoes, RankingTecnico, Referee, SeasonRatingStats, Setor, Stadium,
+    TechnicalAttrs, Termos, TituloTecnico, Uniforme, VacancyReason, VarEfetivo, escalar_arbitro,
+    forca_efetiva_posicao, var_efetivo,
 };
 pub use error::{CoreError, FichaError, RolloverError};
 pub use events::{EventKind, EventPriority, GameEvent, GameEventKind, Lance, LanceComissao};
