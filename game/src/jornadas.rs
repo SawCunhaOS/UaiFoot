@@ -1833,6 +1833,26 @@ fn tecnicos_no_celular_em_cartao_numa_faixa() {
     assert!((nome - r).abs() < 16.0, "nome em {nome}, reputação em {r}");
 }
 
+/// N8 da 14D: a dica do Calendário diz onde o detalhe do dia está; no
+/// celular ele fica abaixo da grade, não ao lado.
+#[test]
+fn dica_do_calendario_segue_o_arranjo() {
+    let mut ui = Ui::new();
+    ui.new_career(1, "Calendario Dica");
+    let id = ui.wait_offers()[0];
+    ui.sign(id);
+    ui.g.go(Screen::Calendar);
+    for (w, h, onde) in [(360, 640, "abaixo"), (1900, 1000, "ao lado")] {
+        let textos = com_layout(&mut ui.g, w, h, centros_dos_textos);
+        let dica = textos
+            .iter()
+            .find(|(t, _)| t.starts_with("Borda grossa"))
+            .map(|x| x.0.clone())
+            .unwrap_or_default();
+        assert!(dica.contains(onde), "{w}x{h}: {dica:?}");
+    }
+}
+
 /// 14D: no titulo a 360x640 o "1.0" fica na linha do "UaiFoot", nao por
 /// cima do subtitulo.
 #[test]
