@@ -30,6 +30,11 @@
 //! `D:<semente>` cria a carreira da semente e vai ao pre-jogo do 1o mata-mata
 //! que decide (a 12 vai aos penaltis, `career::semente_da_disputa`); `J`
 //! joga a partida aberta ate a disputa (`J:<min>` ate o minuto).
+//! `jogo:<semente>` cria a carreira da semente (1a proposta, escalação do
+//! auxiliar) e para no 1o pré-jogo; `ate:<lance>` começa a partida e joga até
+//! o lance do usuário: `golContraMarcado` (a semente 1 tem) ou `vermelho` (a
+//! expulsão, semente 7, que abre a gaveta na aba Substituições); `vaga` leva
+//! o titular escolhido na gaveta para a 1a vaga vazia. Frente 14A.
 //! `X:<passo>` abre um estado da frente FU3: `colunas` (escolha de colunas),
 //! `estaduais` e `outras` (abas de Competições), `pais` (o 1o país das
 //! outras) e `mais` (o "⋯" do placar).
@@ -623,7 +628,110 @@ fn run(
                 _ => warn!("playtest: X:{arg} desconhecido"),
             }
         }
+        "jogo" => match carreira_ate_o_jogo(arg.parse().unwrap_or(1)) {
+            Ok(c) => {
+                game.career = Some(c);
+                game.go(crate::Screen::PreMatch);
+            }
+            Err(e) => warn!("playtest: {e}"),
+        },
+        "ate" => {
+            if !jogar_ate(&mut game, arg) {
+                warn!("playtest: a partida acabou sem {arg}");
+            }
+            if arg == "vermelho" {
+                game.handle(Action::Ao(crate::ao_vivo::Edit::OpenTactic));
+                game.handle(Action::Ao(crate::ao_vivo::Edit::Tab(0)));
+            }
+            game.dirty = true;
+        }
+        // `vaga`: o titular escolhido na gaveta vai para a 1a vaga vazia
+        "vaga" => {
+            let out = game.live.subs.flatten();
+            let cell = game.career.as_ref().and_then(|c| {
+                c.live()
+                    .shown()
+                    .flatten()?
+                    .user_team?
+                    .empty_cells
+                    .first()
+                    .copied()
+            });
+            if let (Some(o), Some(c)) = (out, cell) {
+                game.handle(Action::Ao(crate::ao_vivo::Edit::OcuparVaga(
+                    o, c.col, c.row,
+                )));
+            }
+        }
         "q" => game.quit = true,
         _ => warn!("playtest: passo desconhecido {step}"),
     }
+}
+
+/// Frente 14A, passo `jogo:<semente>`: carreira nova (a 1a proposta, a
+/// escalação do auxiliar) parada no 1o pré-jogo.
+pub(crate) fn carreira_ate_o_jogo(seed: u64) -> crate::career::Res<crate::career::Career> {
+    use crate::career::Stop;
+    let mut c = crate::career::Career::new(seed, "Roteiro 14A")?;
+    for _ in 0..200 {
+        match c.advance_day()? {
+            Stop::Offers => {
+                let id = c.offers().offers[0].item_id;
+                c.accept_offer(id)?;
+            }
+            Stop::PreMatch => {
+                c.command(uaifoot_engine::dto::UserCommandDto::AplicarEscalacaoAutomatica)?;
+                return Ok(c);
+            }
+            Stop::Blocked => {
+                for i in c.blocking() {
+                    c.respond(i.item_id, 0)?;
+                }
+            }
+            _ => {}
+        }
+    }
+    Err("sem jogo em 200 dias".into())
+}
+
+/// Frente 14A, passo `ate:<lance>`: começa a partida do pré-jogo e joga minuto
+/// a minuto até o lance na partida do usuário: `golContraMarcado` ou
+/// `vermelho` (a expulsão do usuário, com o modal aberto). `false` se a
+/// partida acabou antes.
+pub(crate) fn jogar_ate(g: &mut Game, lance: &str) -> bool {
+    if g.screen == crate::Screen::PreMatch {
+        g.handle(Action::StartMatch);
+    }
+    g.live.paused = false;
+    for _ in 0..400 {
+        if g.screen != crate::Screen::Live {
+            return false;
+        }
+        let achou = if lance == "vermelho" {
+            g.live.ext.red.is_some()
+        } else {
+            g.career
+                .as_ref()
+                .and_then(|c| c.live().shown().flatten())
+                .is_some_and(|m| m.events.iter().any(|e| e.kind == lance))
+        };
+        if achou {
+            g.live.paused = true;
+            return true;
+        }
+        if g.live.halftime {
+            if let Some(c) = g.career.as_mut() {
+                let _ = c.team_talk(uaifoot_engine::Prelecao::Elogiar);
+            }
+            g.live.halftime = false;
+        }
+        g.live.goal_flash = 0.0;
+        g.live.injury = None;
+        if g.live.ext.penalty.is_some() {
+            crate::ao_vivo::kick(g);
+        } else {
+            crate::live_minute(g);
+        }
+    }
+    false
 }
