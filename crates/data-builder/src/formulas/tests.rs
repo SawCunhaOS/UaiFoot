@@ -331,6 +331,47 @@ fn playoff_de_acesso_com_duas_vagas_e_so_a_semifinal() {
     assert!(out.is_empty(), "{out:?}");
 }
 
+/// Frente S7: com grupos, o playoff de acesso, o acesso direto e o
+/// rebaixamento saem da tabela geral (como no Brasfoot), sem faixa por grupo.
+#[test]
+fn playoff_de_acesso_com_grupos_usa_a_tabela_geral() {
+    let mut out = Simplified::new();
+    let c = BfLeagueConfig {
+        n_grupos: 2,
+        vagas_sobem_mata_mata: 1,
+        rebaixado_pelo_grupo: true,
+        ..cfg(20)
+    };
+    let d = national("esp-4", 20, &c, 2, 2, &mut out);
+    let sem_faixa = |z: &uaifoot_pack::rules::ZoneDef| {
+        !matches!(z.kind, ZoneKind::Promotion | ZoneKind::Relegation)
+    };
+    assert!(
+        matches!(&d.fases[0], StageDef::Groups(g)
+            if g.classificacao_geral && g.liga.zonas.iter().all(sem_faixa)),
+        "{:?}",
+        d.fases[0]
+    );
+    assert_eq!(d.fases[1].entrada(), &de("esp-4", 0, 2, 5));
+    assert!(format!("{out:?}").contains("tabela geral"), "{out:?}");
+}
+
+/// Frente S7: os grupos do estadual seguem a ordem dos participantes (potes,
+/// `f.s.j`), e a ordem do Paulista padrao poe cada bloco de 4 num grupo.
+#[test]
+fn estadual_tem_grupos_por_potes_e_o_paulista_padrao_em_blocos() {
+    let mut out = Simplified::new();
+    let sp = formula_real("SP", &div(9));
+    let d = estadual("sp", 16, sp.formula, &sp, &mut out);
+    assert!(matches!(&d.fases[0], StageDef::Groups(g) if g.restricao.potes));
+    let ordem = intercalar(&PAULISTA_GRUPOS, 4);
+    // o k-esimo vai ao grupo k mod 4: o grupo A e o 1o bloco do Brasfoot
+    let grupo_a: Vec<&str> = ordem.iter().step_by(4).copied().collect();
+    assert_eq!(grupo_a, PAULISTA_GRUPOS[..4]);
+    let grupo_d: Vec<&str> = ordem.iter().skip(3).step_by(4).copied().collect();
+    assert_eq!(grupo_d, PAULISTA_GRUPOS[12..]);
+}
+
 #[test]
 fn serie_c_tem_quadrangulares_e_final() {
     let mut out = Simplified::new();

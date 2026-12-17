@@ -57,6 +57,40 @@ const SL: [[u16; 5]; 11] = [
 pub const FORMULA_MINEIRO: i32 = 100;
 const MINEIRO: [u16; 5] = [12, 3, 1, 0, 2];
 
+/// Os grupos padrao do Paulista no Brasfoot (`best.aq.sO`, lidos por
+/// `best.w.z` com `usaGrupoPadraoEstadual`, ligado por padrao): o `.ban` de
+/// cada clube, os grupos A a D em blocos de 4. So valem com os 16 no estado,
+/// e entao eles sao a 1a divisao, seja qual for a forca.
+pub const PAULISTA_GRUPOS: [&str; 16] = [
+    "corinthians_bra",
+    "santoandre_sp",
+    "interlimeirasp_bra",
+    "botafogosp_bra",
+    "saopaulo_bra",
+    "ferroviaria_sp",
+    "pontepreta_bra",
+    "saobento_bra",
+    "bragantino_bra",
+    "palmeiras",
+    "ituano_sp",
+    "novorinzontino_sp",
+    "miirassol_sp",
+    "santos",
+    "guaranisp_bra",
+    "saocaetano_bra",
+];
+
+/// A ordem que, com `GroupConstraint::potes` (o `k`-esimo ao grupo
+/// `k mod grupos`), poe cada bloco consecutivo de `blocos` num grupo: o 1o de
+/// cada bloco, depois o 2o de cada bloco, e assim por diante.
+pub fn intercalar<T: Clone>(blocos: &[T], grupos: usize) -> Vec<T> {
+    let tamanho = blocos.len() / grupos.max(1);
+    (0..tamanho)
+        .flat_map(|pos| (0..grupos).filter_map(move |g| blocos.get(g * tamanho + pos)))
+        .cloned()
+        .collect()
+}
+
 /// O Brasfoot so monta uma divisao de estadual com ao menos 6 clubes
 /// sobrando no estado (`best.w.dY`).
 pub const MIN_ESTADUAL: usize = 6;
@@ -331,8 +365,15 @@ pub fn estadual(
         Some(grupos) => StageDef::Groups(GroupsDef {
             liga: primeira,
             grupos,
-            restricao: GroupConstraint::default(),
+            // como no Brasfoot (`f.s.j`): pela ordem dos participantes, do
+            // mais forte ao mais fraco (potes); o Paulista vem na ordem dos
+            // grupos padrao
+            restricao: GroupConstraint {
+                potes: true,
+                ..GroupConstraint::default()
+            },
             pareamento: Pairing::OtherGroups,
+            classificacao_geral: false,
         }),
         None => StageDef::League(primeira),
     };
@@ -578,8 +619,7 @@ pub fn national(
 
     // playoff de acesso (`f.B.BQ`): o Brasfoot zera vagas fora de 0 a 2. Os
     // 4 clubes logo abaixo do acesso direto, pela tabela geral (com grupos,
-    // os primeiros de cada grupo, depois os segundos...); precisa caber
-    // antes da zona de rebaixamento
+    // `classificacao_geral`); precisa caber antes da zona de rebaixamento
     let vagas_po = u16::try_from(cfg.vagas_sobem_mata_mata)
         .ok()
         .filter(|v| (1..=2).contains(v))
@@ -598,6 +638,17 @@ pub fn national(
             cabe
         });
     let direto = acesso_po.unwrap_or(sobem);
+    // com grupos, o acesso, o playoff e o rebaixamento saem da tabela geral,
+    // como no Brasfoot (frente S7): uma faixa por grupo mentiria na tabela
+    let geral = acesso_po.is_some() && grupos.is_some();
+    if geral {
+        note(
+            out,
+            comp,
+            "playoff de acesso com grupos: acesso e rebaixamento pela tabela geral, sem faixa por grupo"
+                .to_owned(),
+        );
+    }
 
     // acesso e rebaixamento pela tabela (por grupo, quando ha grupos)
     let por_grupo = |v: u16| match grupos {
@@ -616,7 +667,7 @@ pub fn national(
             linhas,
         );
     }
-    if direto > 0 && !tem_mata {
+    if direto > 0 && !tem_mata && !geral {
         let ok = por_grupo(direto).is_some_and(|s| {
             push_zona(
                 &mut base.zonas,
@@ -633,7 +684,7 @@ pub fn national(
     // certo: a divisao de baixo pega as ultimas posicoes da ordem geral da
     // fase (os piores dos ultimos de cada grupo, `classificacao_da_fase`);
     // so a tabela fica sem a faixa
-    if let Some(g) = grupos.filter(|&g| descem > 0 && !descem.is_multiple_of(g)) {
+    if let Some(g) = grupos.filter(|&g| !geral && descem > 0 && !descem.is_multiple_of(g)) {
         note(
             out,
             comp,
@@ -641,7 +692,7 @@ pub fn national(
                 "rebaixamento de {descem} pela ordem geral dos {g} grupos: sem faixa na tabela"
             ),
         );
-    } else if descem > 0 {
+    } else if descem > 0 && !geral {
         let ok = por_grupo(descem).is_some_and(|d| {
             push_zona(
                 &mut base.zonas,
@@ -698,6 +749,7 @@ pub fn national(
                         grupos: g,
                         restricao: GroupConstraint::default(),
                         pareamento,
+                        classificacao_geral: geral,
                     })],
                     0,
                 )
@@ -806,6 +858,7 @@ fn serie_c(comp: &str, sobem: u16, descem: u16, desempates: Vec<Tiebreaker>) -> 
             grupos: 2,
             restricao: GroupConstraint::default(),
             pareamento: Pairing::IntraGroup,
+            classificacao_geral: false,
         }),
         StageDef::Final(eliminatoria(de(comp, 1, 1, 2), LegMode::TwoLegs)),
     ];
@@ -883,6 +936,7 @@ fn previa_68(
             grupos: g,
             restricao: GroupConstraint::default(),
             pareamento: Pairing::IntraGroup,
+            classificacao_geral: false,
         }),
     ];
     let ordem = if total.is_power_of_two() && total >= 4 {

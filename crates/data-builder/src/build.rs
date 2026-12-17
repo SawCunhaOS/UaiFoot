@@ -548,6 +548,7 @@ pub(crate) fn grupos(grupos: u16, liga: LeagueDef, pareamento: Pairing) -> Stage
         grupos,
         restricao: GroupConstraint::default(),
         pareamento,
+        classificacao_geral: false,
     })
 }
 
@@ -1430,8 +1431,10 @@ fn series_d(ids: &[String], ano: u16) -> Result<[CompetitionDef; 3], BuilderErro
             restricao: GroupConstraint {
                 max_per_state: Some(3),
                 regional: true,
+                potes: false,
             },
             pareamento: Pairing::IntraGroup,
+            classificacao_geral: false,
         };
         let mut def = definicao(
             id,

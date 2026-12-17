@@ -630,6 +630,7 @@ fn paulista_contra_os_outros_grupos_cabe_sem_buraco() -> TestResult {
             grupos: 4,
             restricao: GroupConstraint::default(),
             pareamento: Pairing::OtherGroups,
+            classificacao_geral: false,
         }),
         StageDef::Knockout(EliminationDef {
             entrada: EntrySource::FromOutcome {

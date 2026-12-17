@@ -85,8 +85,10 @@
             restricao: (
                 max_per_state: None,
                 regional: false,
+                potes: false,
             ),
             pareamento: IntraGroup,
+            classificacao_geral: false,
         )),
         Playoff((
             entrada: FromOutcome(

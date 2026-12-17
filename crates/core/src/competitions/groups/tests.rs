@@ -44,8 +44,10 @@ fn grupos(
         restricao: GroupConstraint {
             max_per_state,
             regional: true,
+            potes: false,
         },
         pareamento,
+        classificacao_geral: false,
     };
     def.liga.datas = (1..=30)
         .map(|dia| DiaDoAno { mes: 4, dia })
@@ -671,6 +673,48 @@ fn a_mesma_posicao_entre_grupos_ordena_por_campanha() -> R {
     w.ligas.insert(FASE, liga);
     assert_eq!(resolve(&w, &de("base", 0, 1, 1))?, Some(ids(&[2])));
     assert_eq!(resolve(&w, &de("base", 0, 1, 4))?, Some(ids(&[2, 0, 1, 3])));
+    Ok(())
+}
+
+/// Frente S7: com `classificacao_geral`, o 2o de um grupo forte passa o 1o
+/// de um grupo fraco (a tabela geral do playoff de acesso do Brasfoot).
+#[test]
+fn classificacao_geral_ordena_todos_por_campanha() -> R {
+    let mut def = grupos(6, 2, Turnos::Unico, Pairing::IntraGroup, None);
+    let mut liga = encerrada();
+    liga.clubes = ids(&[0, 1, 2, 3, 4, 5]);
+    liga.grupos = vec![ids(&[0, 1, 2]), ids(&[3, 4, 5])];
+    // grupo A: c0 6 pontos, c1 3 (saldo +1); grupo B: os tres com 3 (saldo 0)
+    liga.registro.partidas = vec![
+        jogo(0, 1, 1),
+        jogo(0, 2, 1),
+        jogo(1, 2, 2),
+        jogo(3, 4, 1),
+        jogo(4, 5, 1),
+        jogo(5, 3, 1),
+    ];
+    let mut w = mundo_com(vec![StageDef::Groups(def.clone())])?;
+    w.ligas.insert(FASE, liga.clone());
+    let por_leva = resolve(&w, &de("base", 0, 1, 2))?.ok_or("sem ordem")?;
+    assert_ne!(
+        por_leva,
+        ids(&[0, 1]),
+        "por leva, o 2o e o lider do outro grupo"
+    );
+    def.classificacao_geral = true;
+    let mut w = mundo_com(vec![StageDef::Groups(def)])?;
+    w.ligas.insert(FASE, liga);
+    assert_eq!(resolve(&w, &de("base", 0, 1, 2))?, Some(ids(&[0, 1])));
+    Ok(())
+}
+
+#[test]
+fn potes_seguem_a_ordem_da_entrada_sem_sorteio() -> R {
+    let mut def = grupos(8, 2, Turnos::Unico, Pairing::OtherGroups, None);
+    def.restricao.potes = true;
+    let grupos = super::grupos_pela_ordem(&def, &ids(&[7, 6, 5, 4, 3, 2, 1, 0]))?;
+    assert_eq!(grupos, vec![ids(&[7, 5, 3, 1]), ids(&[6, 4, 2, 0])]);
+    assert!(super::grupos_pela_ordem(&def, &ids(&[1, 2])).is_err());
     Ok(())
 }
 

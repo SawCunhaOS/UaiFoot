@@ -111,6 +111,22 @@ pub fn grupos_por_potes(
         .collect())
 }
 
+/// `GroupConstraint::potes`: o `k`-esimo clube da entrada vai ao grupo
+/// `k mod grupos`, sem sorteio (o Brasfoot em `f.s.j`, que recebe os clubes
+/// do mais forte ao mais fraco).
+pub fn grupos_pela_ordem(
+    def: &GroupsDef,
+    clubes: &[ClubId],
+) -> Result<Vec<Vec<ClubId>>, CoreError> {
+    let grupos = usize::from(def.grupos).max(1);
+    if clubes.len() != usize::from(def.liga.clubes()) {
+        return invalida("clubes em numero diferente das vagas");
+    }
+    Ok((0..grupos)
+        .map(|g| clubes.iter().skip(g).step_by(grupos).copied().collect())
+        .collect())
+}
+
 /// Enche os grupos na ordem de `livres`, respeitando o teto por UF ou, sem
 /// ele (e fora do `regional`), o teto por pais.
 fn distribuir(def: &GroupsDef, livres: Vec<Candidato>) -> Result<Vec<Vec<ClubId>>, CoreError> {
@@ -231,6 +247,9 @@ pub(super) fn sortear_grupos(
     seed: u64,
     fase: FaseId,
 ) -> Result<Vec<Vec<ClubId>>, CoreError> {
+    if def.restricao.potes {
+        return grupos_pela_ordem(def, clubes);
+    }
     let continental = def
         .liga
         .entrada
@@ -641,13 +660,21 @@ pub(super) fn classificacao_da_fase(
         return Ok(None);
     };
     let tabelas = classificar_fase(world.liga_def(fase)?, liga, seed, fase)?;
+    let campanha = |l: &&Linha| Reverse((l.pontos, l.vitorias, l.saldo(), l.gols_pro));
+    if matches!(stage, StageDef::Groups(g) if g.classificacao_geral) {
+        // a tabela geral: todos por campanha; o empate fica na ordem dos
+        // grupos e da posicao (a ordenacao e estavel)
+        let mut geral: Vec<&Linha> = tabelas.iter().flatten().collect();
+        geral.sort_by_key(campanha);
+        return Ok(Some(geral.iter().map(|l| l.clube).collect()));
+    }
     let posicoes = tabelas.iter().map(Vec::len).max().unwrap_or(0);
     let mut ordem = Vec::with_capacity(liga.clubes.len());
     for p in 0..posicoes {
         // mesma posicao em grupos diferentes: decide a campanha e, por fim, a
         // ordem dos grupos (a ordenacao e estavel)
         let mut leva: Vec<&Linha> = tabelas.iter().filter_map(|t| t.get(p)).collect();
-        leva.sort_by_key(|l| Reverse((l.pontos, l.vitorias, l.saldo(), l.gols_pro)));
+        leva.sort_by_key(campanha);
         ordem.extend(leva.iter().map(|l| l.clube));
     }
     Ok(Some(ordem))

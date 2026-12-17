@@ -244,6 +244,7 @@ fn nacional() -> Result<World, Box<dyn std::error::Error>> {
         grupos: 2,
         restricao: Default::default(),
         pareamento: Pairing::IntraGroup,
+        classificacao_geral: false,
     };
     let mut c28 = def("serie-c-2028", 40, 28, vec![StageDef::Groups(grupos)]);
     c28.serie = Some("serie-c".to_owned());
