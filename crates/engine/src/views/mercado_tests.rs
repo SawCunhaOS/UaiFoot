@@ -826,7 +826,8 @@ fn the_acceptance_estimate_follows_the_club_answer_bands() -> TestResult {
 /// `UAIFOOT_TEMPORADAS` muda o número de temporadas (padrão 2). Pack de
 /// amostra, seed 3: eram 45 e 82 em 2027 e 2028; com a carência, os meses de
 /// insatisfação e a queda semanal menor, 3 e 16 (os outros viram pedidos de
-/// saída).
+/// saída). Item 7 de 17/12/2026 (frente SE): também a satisfação média do
+/// elenco e o entrosamento médio, nas segundas.
 #[test]
 #[ignore = "medida lenta: rodada à mão"]
 #[allow(clippy::print_stdout, reason = "a medida é impressa")]
