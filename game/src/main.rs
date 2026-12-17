@@ -112,6 +112,16 @@ pub enum Action {
     Continue,
     Quit,
     SaveAndExit,
+    /// "Sair ao título": com dias sem salvar abre a 71d; senão sai salvando.
+    AskExit,
+    /// 71d: sai ao título sem gravar.
+    ExitNoSave,
+    /// Tela 85: abre a cópia `.bak` que espera em `Game::bak`.
+    AbrirBak,
+    /// Tela 84: fecha o aviso do autosave que falhou.
+    FecharAutosave,
+    /// Tela 85b: desiste de abrir o save (Esc).
+    CancelarAbrir,
     Accept(u32),
     /// Abre o dialogo que confirma a proposta.
     AskAccept(u32),
@@ -298,8 +308,6 @@ pub enum Action {
     Mercado(uaifoot_core::mercado::PedidoMercado),
     /// Story 19.2: marca ou desmarca um candidato da peneira.
     PeneiraMarcar(u8),
-    /// FR-62: abre (ou fecha, `None`) a escolha do sucessor de quem se aposenta.
-    AskRetire(Option<u32>),
     /// Aba de Contratações: 0 busca, 1 observados, 2 propostas, 3 contratos.
     MktTab(u8),
     /// Novos filtros da busca de Contratações.
@@ -729,6 +737,16 @@ const TOAST_INFO_SECS: f32 = 6.0;
 /// Linhas por página nas tabelas de clubes (tela 78 do modo livre e Clubes).
 pub const ESCOLHA_PAGINA: usize = 50;
 
+/// Tela 85b: o save que está abrindo. `etapa` 0 mostra o modal, 1 lê os
+/// bytes, 2 monta o mundo; cada uma num quadro, para o modal andar.
+pub struct Abrindo {
+    pub slot: String,
+    pub etapa: u8,
+    pub bytes: Option<Vec<u8>>,
+    /// O `.meta` do save (clube, data, técnico e cores).
+    pub info: crate::career::SaveSlot,
+}
+
 #[derive(Resource)]
 pub struct Game {
     pub career: Option<Career>,
@@ -764,6 +782,15 @@ pub struct Game {
     pub inbox_sel: Option<screens::InboxSel>,
     /// Telas 70 a 73b: a confirmação aberta.
     pub confirmar: Option<screens::Confirmar>,
+    /// Tela 85: a cópia `.bak` já aberta, à espera de "Abrir a cópia .bak"
+    /// (o principal estava estragado).
+    // ponytail: a cópia fica na memória ao lado da carreira aberta até a
+    // resposta; ler de novo no clique se a memória da web apertar
+    pub bak: Option<Box<crate::career::Career>>,
+    /// Tela 84: o motivo do último autosave que falhou, até salvar ou fechar.
+    pub autosave_falhou: Option<String>,
+    /// Tela 85b: o save sendo aberto, uma etapa por quadro.
+    pub abrindo: Option<Abrindo>,
     /// Jogador com a ficha aberta.
     pub drawer: Option<u32>,
     pub help: bool,
@@ -778,8 +805,6 @@ pub struct Game {
     pub feed: FeedFiltro,
     /// Story 8.7: a convocação em montagem (`None` = a sugestão do auxiliar).
     pub callup: Option<Vec<u32>>,
-    /// FR-62: atleta esperando a escolha do sucessor para se aposentar.
-    pub retire_ask: Option<u32>,
     /// Clube da ficha aberta e o filtro de divisao da lista.
     pub club: Option<u32>,
     pub club_division: Option<u8>,

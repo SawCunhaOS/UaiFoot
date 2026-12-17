@@ -41,6 +41,9 @@ impl Game {
             inbox_tab: 1,
             inbox_sel: None,
             confirmar: None,
+            bak: None,
+            autosave_falhou: None,
+            abrindo: None,
             drawer: None,
             help: false,
             cal_day: 0,
@@ -49,7 +52,6 @@ impl Game {
             confirm_delete: None,
             callup: None,
             feed: FeedFiltro::default(),
-            retire_ask: None,
             club: None,
             club_division: Some(1),
             escolha_pick: None,
@@ -147,6 +149,68 @@ impl Game {
     }
 
     /// Para onde ir quando nada pede atencao.
+    /// Começa a abrir o save do `slot` (tela 85b): o modal aparece neste
+    /// quadro e [`Self::abrir_passo`] faz uma etapa por quadro.
+    fn abrir_save(&mut self, slot: String) {
+        let info = career::list_saves()
+            .into_iter()
+            .find(|s| s.slot == slot)
+            .unwrap_or_default();
+        self.abrindo = Some(crate::Abrindo {
+            slot,
+            etapa: 0,
+            bytes: None,
+            info,
+        });
+    }
+
+    /// Uma etapa da abertura do save (tela 85b): lê os bytes, depois monta o
+    /// mundo. Estragado, lê a cópia `.bak` e pergunta na tela 85 em vez de
+    /// abrir a cópia calado (FR-20).
+    pub fn abrir_passo(&mut self) {
+        let Some(ab) = &mut self.abrindo else {
+            return;
+        };
+        self.dirty = true;
+        let r = match ab.etapa {
+            // o quadro do modal parado, antes do trabalho pesado
+            0 => {
+                ab.etapa = 1;
+                return;
+            }
+            1 => match career::ler_save(&ab.slot) {
+                Ok(b) => {
+                    ab.bytes = Some(b);
+                    ab.etapa = 2;
+                    return;
+                }
+                Err(e) => Err(e),
+            },
+            _ => Career::de_bytes(&ab.slot, ab.bytes.as_deref().unwrap_or_default()),
+        };
+        let Some(ab) = self.abrindo.take() else {
+            return;
+        };
+        match r {
+            Ok(c) => {
+                self.career = Some(c);
+                self.auto = false;
+                let s = self.rest_screen();
+                self.go(s);
+            }
+            Err(motivo) => match Career::load_bak(&ab.slot) {
+                Ok(b) => {
+                    self.bak = Some(Box::new(b));
+                    self.confirmar = Some(screens::Confirmar::AbrirBak {
+                        slot: ab.slot,
+                        motivo,
+                    });
+                }
+                Err(_) => self.fail(trf!("Não deu para abrir o save: {}", motivo)),
+            },
+        }
+    }
+
     fn rest_screen(&self) -> Screen {
         match &self.career {
             Some(c) if c.my_club().is_none() => Screen::Offers,
@@ -499,7 +563,8 @@ impl Game {
         }
         // o dia fechou; o aviso para o automatico e fica ate a proxima acao
         if let Some(e) = autosave {
-            self.fail(trf!("O jogo continua, mas o autosave falhou: {}", e));
+            // tela 84: o aviso fica no canto até salvar ou fechar
+            self.autosave_falhou = Some(e);
         }
         Ok(stop)
     }
@@ -625,8 +690,13 @@ impl Game {
             self.inbox_sel = Some(screens::cota_sel(*cota));
         }
         // 70 a 73b: qualquer clique fora do proprio dialogo fecha a confirmacao
-        if !matches!(a, Action::Confirmar(Some(_)) | Action::Noop) {
+        if !matches!(
+            a,
+            Action::Confirmar(Some(_)) | Action::Noop | Action::AbrirBak | Action::OpenSavesFolder
+        ) {
             self.confirmar = None;
+            // 85: fechar sem abrir descarta a cópia lida
+            self.bak = None;
         }
         match a {
             Action::NewGame
@@ -665,7 +735,12 @@ impl Game {
             | Action::OpenSavesFolder
             | Action::Continue
             | Action::Quit
-            | Action::SaveAndExit => self.act_saves(a),
+            | Action::SaveAndExit
+            | Action::AskExit
+            | Action::ExitNoSave
+            | Action::AbrirBak
+            | Action::CancelarAbrir
+            | Action::FecharAutosave => self.act_saves(a),
             Action::ChooseClub(..)
             | Action::Accept(..)
             | Action::Negotiate(..)
@@ -877,7 +952,6 @@ impl Game {
                 }
             }
             Action::SearchPick(i) => self.search_pick(i),
-            Action::AskRetire(id) => self.retire_ask = id,
             Action::Feed(filtro) => {
                 self.feed = filtro;
                 self.scroll = 0.0;
@@ -974,7 +1048,11 @@ impl Game {
                 let a = i16::from(self.wizard.age) + i16::from(d);
                 self.wizard.age = a.clamp(25, 75) as u8;
             }
-            Action::WizNation(i) => self.wizard.nation = i,
+            // tela 77: escolher fecha a lista do seletor
+            Action::WizNation(i) => {
+                self.wizard.nation = i;
+                self.expanded = None;
+            }
             Action::WizUf(i) => self.wizard.uf = i,
             Action::WizLicense(l) => self.wizard.license = l,
             Action::WizStyle(st) => self.wizard.style = st,
@@ -1050,7 +1128,10 @@ impl Game {
             }
             Action::WizPast(p) => self.wizard.past = p,
             Action::WizPastPos(p) => self.wizard.past_pos = p,
-            Action::WizFormation(fm) => self.wizard.formation = fm,
+            Action::WizFormation(fm) => {
+                self.wizard.formation = fm;
+                self.expanded = None;
+            }
             Action::WizSalario(v) => self.wizard.salario = v,
             Action::WizDivMin(d) => self.wizard.div_min = d,
             Action::WizAlvo(a) => self.wizard.alvo = a,
@@ -1068,6 +1149,9 @@ impl Game {
             Action::Save => {
                 if let Some(c) = &mut self.career {
                     let r = c.save();
+                    if r.is_ok() {
+                        self.autosave_falhou = None;
+                    }
                     self.done(r, tr!("Carreira salva."));
                 }
             }
@@ -1078,14 +1162,20 @@ impl Game {
                 {
                     return self.fail(trf!("Salve a carreira atual primeiro: {}", e));
                 }
-                match Career::load(&slot) {
-                    Ok(c) => {
-                        self.career = Some(c);
-                        self.auto = false;
-                        let s = self.rest_screen();
-                        self.go(s);
-                    }
-                    Err(e) => self.fail(trf!("Não deu para abrir o save: {}", e)),
+                self.abrir_save(slot);
+            }
+            Action::FecharAutosave => self.autosave_falhou = None,
+            Action::CancelarAbrir => self.abrindo = None,
+            Action::AbrirBak => {
+                self.confirmar = None;
+                if let Some(c) = self.bak.take() {
+                    let quando = c.date();
+                    self.career = Some(*c);
+                    self.auto = false;
+                    let s = self.rest_screen();
+                    self.go(s);
+                    self.toast =
+                        Some((trf!("Aberta a cópia .bak de {}.", quando), TOAST_INFO_SECS));
                 }
             }
             Action::AskDelete(slot) => self.confirm_delete = Some(slot),
@@ -1114,19 +1204,21 @@ impl Game {
                 Ok(None) => {}
                 Err(e) => self.fail(e),
             },
-            Action::Continue => match career::list_saves()
-                .first()
-                .ok_or_else(|| tr!("nenhum save").to_owned())
-                .and_then(|s| Career::load(&s.slot))
-            {
-                Ok(c) => {
-                    self.career = Some(c);
-                    let s = self.rest_screen();
-                    self.go(s);
-                }
-                Err(e) => self.fail(trf!("Não deu para abrir o save: {}", e)),
+            Action::Continue => match career::list_saves().first() {
+                Some(s) => self.abrir_save(s.slot.clone()),
+                None => self.fail(trf!("Não deu para abrir o save: {}", tr!("nenhum save"))),
             },
             Action::Quit => self.quit = true,
+            Action::AskExit if self.career.as_ref().is_some_and(Career::unsaved) => {
+                self.confirmar = Some(screens::Confirmar::SairSemSalvar);
+            }
+            Action::AskExit => self.act_saves(Action::SaveAndExit),
+            Action::ExitNoSave => {
+                self.career = None;
+                self.auto = false;
+                self.has_save = career::has_save();
+                self.go(Screen::Title);
+            }
             Action::SaveAndExit => {
                 if let Some(c) = &mut self.career
                     && let Err(e) = c.save()
@@ -1426,7 +1518,7 @@ impl Game {
                 use uaifoot_core::mercado::{Listagem, PedidoMercado as Pm};
                 let ok = match &pedido {
                     Pm::Observar { .. } => tr!("Lista de observados atualizada."),
-                    Pm::Propor { .. } => {
+                    Pm::Propor { .. } | Pm::ProporComTermos { .. } => {
                         tr!("Proposta enviada: a resposta chega nos próximos dias.")
                     }
                     Pm::OferecerContrato { .. } => {
@@ -1467,7 +1559,6 @@ impl Game {
                 if matches!(pedido, Pm::Peneira { .. }) {
                     self.peneira.clear();
                 }
-                self.retire_ask = None;
                 if let Some(c) = &mut self.career {
                     let r = c
                         .session
@@ -1622,11 +1713,9 @@ impl Game {
                 }
             }
             Action::AfterMatch => {
-                // tela 25: a camisa escolhida vale so para esta partida
-                self.up.camisa = None;
                 self.up.banco = None;
                 if let Some(Err(e)) = self.career.as_mut().map(Career::save) {
-                    self.fail(trf!("O jogo continua, mas o autosave falhou: {}", e));
+                    self.autosave_falhou = Some(e);
                 }
                 match self.live.transition.take() {
                     Some(AdvanceTransitionDto::SeasonEnd) => self.go(Screen::SeasonEnd),

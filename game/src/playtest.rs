@@ -21,6 +21,10 @@
 //! `menu` abre ou fecha o "Mais" (trilho do compacto e barra do celular).
 //! `Y` avanca ate uma competicao do clube acabar e abre o cartao dela.
 //! `Z` avanca ate a virada e abre o fim de temporada (frente UP).
+//! `A:<salvar|sair|falha|estraga>` salva, sai ao título, simula o autosave
+//! que falhou ou estraga o save e tenta abrir (telas 84, 85 e 85b).
+//! `V:<Variante>` clica no botão que abre a confirmação dessa variante.
+//! `X:<n>` abre ou fecha o painel expansível `n` da tela.
 //! `G:<tela>` abre uma tela da UP: `premios`, `rankings`, `salaclube`,
 //! `salatecnico`, `chave` (a 1a competicao com mata-mata aberto) ou `campeonato`.
 //! `D:<semente>` cria a carreira da semente e vai ao pre-jogo do 1o mata-mata
@@ -164,6 +168,8 @@ fn run(
         Query<&ChildOf>,
         Query<(), With<crate::screens::Modal>>,
     ),
+    // todos os botões da tela, para o `V`
+    todos: Query<&Action>,
     mut game: ResMut<Game>,
     mut windows: Query<&mut Window, With<bevy::window::PrimaryWindow>>,
 ) {
@@ -414,6 +420,57 @@ fn run(
             }
             game.advancing = None;
             game.handle(Action::Go(crate::Screen::SeasonEnd));
+        }
+        // `X:<n>`: abre ou fecha o `Game::expanded` `n` (ex.: 3101, o seletor
+        // de competição dos Prêmios); com texto, cai no `X:` da FU3 abaixo
+        "X" if arg.bytes().all(|b| b.is_ascii_digit()) => {
+            if let Ok(n) = arg.parse() {
+                game.handle(Action::Expand(n));
+            }
+        }
+        // `A:<o quê>` (frente FU2): `salvar`, `sair` (ao título), `falha` (o
+        // aviso de autosave que falhou, tela 85), `estraga` (salva duas vezes,
+        // estraga o principal e tenta abrir: telas 85b e 84)
+        "A" => {
+            match arg {
+                "salvar" => game.handle(Action::Save),
+                "sair" => game.handle(Action::AskExit),
+                "falha" => {
+                    game.autosave_falhou = Some("No space left on device (os error 28)".into())
+                }
+                "estraga" => {
+                    // direto na carreira: o `handle` ignora tudo enquanto
+                    // a carreira está na thread (frente J)
+                    let Some(c) = game.career.as_mut() else {
+                        warn!("playtest: sem carreira para estragar");
+                        return;
+                    };
+                    // duas gravações: a segunda deixa a primeira na `.bak`
+                    let ok = c.save().and_then(|()| c.save());
+                    let slot = c.slot.clone();
+                    if let Err(e) = ok {
+                        warn!("playtest: não salvou: {e}");
+                    }
+                    let _ = crate::career::gravar_arquivo(&format!("{slot}.uaifoot"), b"lixo");
+                    game.career = None;
+                    game.handle(Action::LoadSave(slot));
+                }
+                _ => {}
+            }
+            game.dirty = true;
+        }
+        // `V:<Variante>`: clica no 1o botão da tela que abre a confirmação
+        // `Confirmar::<Variante>` (ex.: `V:Renovar`, `V:Obra`), frente FU2
+        "V" => {
+            let alvo = format!("Confirmar(Some({arg}");
+            let achado = todos
+                .iter()
+                .find(|a| format!("{a:?}").starts_with(&alvo))
+                .cloned();
+            match achado {
+                Some(a) => game.handle(a),
+                None => warn!("playtest: nenhum botão {alvo} na tela {:?}", game.screen),
+            }
         }
         "G" => {
             use crate::Screen as S;

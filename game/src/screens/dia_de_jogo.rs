@@ -35,15 +35,10 @@ fn camisa(p: P, f: &Fonts, cor: Color, lado: f32) {
 }
 
 /// Tela 25: as camisas do clube do usuario, a escolhida com contorno verde.
-/// A escolha vale para o gramado ao vivo (`live_kits`); o rival se ajusta.
-pub fn camisas(p: P, g: &Game, f: &Fonts, clube: u32, kit: &str) {
+/// A escolha vai ao motor e vale para a partida inteira (ao vivo, pós-jogo e
+/// replay); o rival se ajusta.
+pub fn camisas(p: P, g: &Game, f: &Fonts, clube: u32, kit: &uaifoot_engine::dto::MatchKitDto) {
     let Some(c) = &g.career else { return };
-    let opcoes = c.shirt_options(clube, Some(kit).filter(|k| !k.is_empty()));
-    let atual =
-        g.up.camisa
-            .clone()
-            .or_else(|| opcoes.first().cloned())
-            .unwrap_or_default();
     p.spawn(Node {
         flex_direction: FlexDirection::Column,
         align_items: AlignItems::End,
@@ -53,13 +48,8 @@ pub fn camisas(p: P, g: &Game, f: &Fonts, clube: u32, kit: &str) {
     .with_children(|p| {
         label(p, f, tr!("Camisa"));
         p.spawn(row(4)).with_children(|p| {
-            let mut vistas: Vec<&String> = Vec::new();
-            for o in &opcoes {
-                if vistas.contains(&o) {
-                    continue;
-                }
-                vistas.push(o);
-                let marcada = o.eq_ignore_ascii_case(&atual);
+            for n in 1..=kit.available.max(1) {
+                let marcada = n == kit.number;
                 p.spawn((
                     Node {
                         padding: UiRect::all(px(3)),
@@ -74,9 +64,9 @@ pub fn camisas(p: P, g: &Game, f: &Fonts, clube: u32, kit: &str) {
                         hover: ui::SUBTLE(),
                     },
                     bevy::picking::hover::Hovered::default(),
-                    Action::Up(Up::Camisa(o.clone())),
+                    Action::Up(Up::Camisa(n)),
                 ))
-                .with_children(|p| camisa(p, f, ui::hex(o), 22.0));
+                .with_children(|p| camisa(p, f, ui::hex(&c.kit_color(clube, n)), 22.0));
             }
         });
     });
@@ -351,7 +341,7 @@ pub fn demissao(p: P, g: &Game, f: &Fonts) {
                 ..row(10)
             })
             .with_children(|p| {
-                let caixa = |p: P, rotulo: &str, valor: String, cor: Color| {
+                let caixa = |p: P, rotulo: &str, valor: String, cor: Color, sub: Option<String>| {
                     p.spawn((
                         Node {
                             flex_direction: FlexDirection::Column,
@@ -368,13 +358,25 @@ pub fn demissao(p: P, g: &Game, f: &Fonts) {
                     .with_children(|p| {
                         txt(p, &f.bold, 12.0, ui::MUTED(), rotulo.to_uppercase());
                         txt(p, &f.bold, 22.0, cor, valor);
+                        if let Some(s) = sub {
+                            txt(p, &f.regular, 13.0, ui::MUTED(), s);
+                        }
                     });
                 };
+                // tela 30: os jogos do contrato, com V/E/D
+                caixa(
+                    p,
+                    tr!("Jogos"),
+                    v.games.to_string(),
+                    ui::TEXT(),
+                    Some(trf!("{}V {}E {}D", v.wins, v.draws, v.losses)),
+                );
                 caixa(
                     p,
                     tr!("Multa recebida"),
                     ui::money(v.severance_cents.0),
                     ui::TEXT(),
+                    None,
                 );
                 let rep = |r: u8| ui::decimal(u16::from(r) / 2, 1, 1);
                 let seta = format!("{} › {}", rep(v.reputation_before), rep(v.reputation_after));
@@ -383,7 +385,7 @@ pub fn demissao(p: P, g: &Game, f: &Fonts) {
                 } else {
                     ui::TEXT()
                 };
-                caixa(p, tr!("Reputação"), seta, cor);
+                caixa(p, tr!("Reputação"), seta, cor, None);
             });
             p.spawn(spaced(10)).with_children(|p| {
                 let k = Action::Go(crate::Screen::Career);
@@ -412,6 +414,7 @@ pub fn tres_colunas(
     f: &Fonts,
     cores: [Color; 2],
     cartao: impl Fn(P, usize),
+    extra_centro: impl FnOnce(P),
 ) {
     p.spawn(Node {
         align_items: AlignItems::Start,
@@ -432,9 +435,105 @@ pub fn tres_colunas(
                 row_gap: px(12),
                 ..default()
             })
-            .with_children(|p| centro(p, f, x, cores));
+            .with_children(|p| {
+                centro(p, f, x, cores);
+                extra_centro(p);
+            });
         }
         p.spawn(grow()).with_children(|p| cartao(p, 1));
+    });
+}
+
+/// Tela 48: a faixa vermelha "Não dá para começar com esta escalação", com
+/// o motivo, a troca do auxiliar e "Corrigir na Tática".
+fn faixa_invalida(
+    p: P,
+    f: &Fonts,
+    motivo: &str,
+    sugestao: Option<(uaifoot_engine::dto::SuggestionDto, String, String)>,
+) {
+    p.spawn((
+        Node {
+            width: Val::Percent(100.0),
+            padding: UiRect::axes(px(16), px(12)),
+            border: UiRect::all(px(1)),
+            border_radius: BorderRadius::all(px(10)),
+            align_items: AlignItems::Center,
+            justify_content: JustifyContent::SpaceBetween,
+            flex_wrap: FlexWrap::Wrap,
+            row_gap: px(10),
+            ..row(12)
+        },
+        BackgroundColor(ui::DANGER().with_alpha(0.12)),
+        BorderColor::all(ui::DANGER().with_alpha(0.6)),
+    ))
+    .with_children(|p| {
+        p.spawn(Node {
+            align_items: AlignItems::Start,
+            flex_shrink: 1.0,
+            ..row(10)
+        })
+        .with_children(|p| {
+            txt(p, &f.bold, 16.0, ui::DANGER_TEXT(), "!");
+            p.spawn(col(2)).with_children(|p| {
+                txt(
+                    p,
+                    &f.bold,
+                    14.0,
+                    ui::TEXT(),
+                    tr!("Não dá para começar com esta escalação"),
+                );
+                txt(
+                    p,
+                    &f.regular,
+                    13.0,
+                    ui::MUTED(),
+                    trf!(
+                        "{}. Apito inicial e Simular direto ficam travados até corrigir.",
+                        motivo
+                    ),
+                );
+            });
+        });
+        p.spawn(row(8)).with_children(|p| {
+            if let Some((s, nome, pos)) = sugestao {
+                let t = trf!("Trocar por {} ({})", nome, crate::i18n::td(&pos));
+                let a = Action::SwapLineup(s.out, s.inn, s.moved);
+                button(p, f, Kind::Secondary, &t, a, None);
+            }
+            let a = Some((KeyCode::KeyA, "A"));
+            let go = Action::Go(Screen::Tactics);
+            button(p, f, Kind::Ghost, tr!("Corrigir na Tática"), go, a);
+        });
+    });
+}
+
+/// Tela 48: o cartão "Perda de encaixe" no meio, um titular por linha com a
+/// classe e a perda; some sem perda.
+pub fn perda_de_encaixe(
+    p: P,
+    f: &Fonts,
+    lado: &uaifoot_engine::dto::PreMatchClubDto,
+    problemas: &[uaifoot_engine::dto::ProblemDto],
+) {
+    let fits: Vec<_> = lado
+        .lineup
+        .iter()
+        .filter_map(|pl| Some((pl, lineup::fit_of(&pl.player, problemas)?)))
+        .collect();
+    if fits.is_empty() {
+        return;
+    }
+    sized_card(p, card_node()).with_children(|p| {
+        label(p, f, tr!("Perda de encaixe"));
+        for (pl, (class, loss)) in fits {
+            p.spawn(spaced(8)).with_children(|p| {
+                let nome = pl.player.name.split(' ').next().unwrap_or_default();
+                txt(p, &f.bold, 13.0, ui::TEXT(), nome.to_owned());
+                let (t, cor) = lineup::class_label(class);
+                pill(p, f, trf!("{} · −{}%", t, loss), cor);
+            });
+        }
     });
 }
 
@@ -504,139 +603,178 @@ pub(super) fn pre_match(p: P, g: &Game, f: &Fonts) {
         });
         p.spawn(row(8)).with_children(|p| {
             let s = Some((KeyCode::KeyS, "S"));
-            button(
-                p,
-                f,
-                Kind::Ghost,
-                tr!("Simular direto"),
-                Action::SkipMatch,
-                s,
-            );
+            match dia_de_jogo::block_reason(&m) {
+                // tela 48: a mesma trava do apito
+                Some(why) => ui::button_off(
+                    p,
+                    f,
+                    Kind::Ghost,
+                    tr!("Simular direto"),
+                    Some("S"),
+                    tr!("Escalação inválida"),
+                    &why,
+                ),
+                None => button(
+                    p,
+                    f,
+                    Kind::Ghost,
+                    tr!("Simular direto"),
+                    Action::SkipMatch,
+                    s,
+                ),
+            }
             let go = Action::Go(Screen::Tactics);
             button(p, f, Kind::Secondary, tr!("Ajustar tática"), go, None);
         });
     });
-    if let Some(reason) = &m.lineup_block_reason {
-        txt(
-            p,
-            &f.bold,
-            15.0,
-            ui::WARN(),
-            trf!("Escalação inválida: {}", reason),
-        );
-    }
-    // o auxiliar indica trocas antes do apito; cada uma e um clique
-    if let Some(t) = c.tactics().shown() {
-        let name = |id: u32| {
-            t.players
-                .iter()
-                .find(|p| p.id == id)
-                .map_or_else(String::new, |p| {
-                    format!("{} ({})", p.name, crate::i18n::td(&p.pos))
-                })
-        };
-        lineup::problems_card(p, f, &m.lineup_problems, &name);
-        lineup::suggestion_card(p, f, &t.suggestions, &name, &|s| {
-            Action::SwapLineup(s.out, s.inn, s.moved)
+    // tela 48: a escalação que trava o apito vira a faixa vermelha no alto,
+    // com a troca sugerida pelo auxiliar num clique e o atalho para a Tática
+    let travado = dia_de_jogo::block_reason(&m);
+    if let Some(motivo) = &travado {
+        let sugestao = c.tactics().shown().and_then(|t| {
+            let s = *t.suggestions.first()?;
+            let inn = t.players.iter().find(|p| p.id == s.inn)?;
+            Some((s, inn.name.clone(), inn.pos.clone()))
         });
+        faixa_invalida(p, f, motivo, sugestao);
     }
     // tela 25 (G7): o meio com a forca por setor e a chance, o banco e a
     // camisa de cada lado
     let extras = c.pre_match_extras();
-    // o DTO do pre-jogo nao traz a camisa da partida: a primaria de cada um
-    let kits = ["", ""];
+    // as camisas da partida, as do motor; a 1 do usuário, se não foi trocada,
+    // foge do gramado como no campo da Tática
+    let kits = [&m.home.kit, &m.away.kit];
     let cores = [0, 1].map(|i| {
         let club = [m.home.club.id, m.away.club.id][i];
         let mine = [m.home.is_user, m.away.is_user][i];
-        match (&g.up.camisa, mine) {
-            (Some(k), true) => ui::hex(k),
-            _ if kits[i].is_empty() => c.shirt_on_grass(club),
-            _ => ui::hex(kits[i]),
+        match kits[i] {
+            k if mine && k.number == 1 => c.shirt_on_grass(club),
+            k if k.shirt.is_empty() => c.shirt_on_grass(club),
+            k => ui::hex(&k.shirt),
         }
     });
-    dia_de_jogo::tres_colunas(p, extras.as_ref(), f, cores, |p, i| {
-        let side = [&m.home, &m.away][i];
-        {
-            sized_card(
-                p,
-                Node {
-                    width: Val::Percent(100.0),
-                    ..card_node()
-                },
-            )
-            .with_children(|p| {
-                p.spawn(Node {
-                    justify_content: JustifyContent::SpaceBetween,
-                    width: Val::Percent(100.0),
-                    ..row(12)
-                })
+    dia_de_jogo::tres_colunas(
+        p,
+        extras.as_ref(),
+        f,
+        cores,
+        |p, i| {
+            let side = [&m.home, &m.away][i];
+            {
+                sized_card(
+                    p,
+                    Node {
+                        width: Val::Percent(100.0),
+                        ..card_node()
+                    },
+                )
                 .with_children(|p| {
-                    p.spawn(row(12)).with_children(|p| {
-                        ui::crest_n(
-                            p,
-                            f,
-                            &side.club.name,
-                            Some(side.club.id),
-                            &c.club_colors(side.club.id),
-                            46.0,
-                            ui::letters_for(&m.home.club.name, &m.away.club.name),
-                        );
-                        p.spawn(col(2)).with_children(|p| {
+                    p.spawn(Node {
+                        justify_content: JustifyContent::SpaceBetween,
+                        width: Val::Percent(100.0),
+                        ..row(12)
+                    })
+                    .with_children(|p| {
+                        p.spawn(row(12)).with_children(|p| {
+                            ui::crest_n(
+                                p,
+                                f,
+                                &side.club.name,
+                                Some(side.club.id),
+                                &c.club_colors(side.club.id),
+                                46.0,
+                                ui::letters_for(&m.home.club.name, &m.away.club.name),
+                            );
+                            p.spawn(col(2)).with_children(|p| {
+                                p.spawn(row(8)).with_children(|p| {
+                                    strong(p, f, side.club.name.clone());
+                                    if side.is_user {
+                                        pill(p, f, tr!("Você"), ui::ACCENT());
+                                    }
+                                });
+                                let info = trf!(
+                                    "{} · força média {}",
+                                    side.formation_id,
+                                    side.average_strength
+                                );
+                                label(p, f, info);
+                            });
+                        });
+                        if side.is_user {
+                            dia_de_jogo::camisas(p, g, f, side.club.id, kits[i]);
+                        }
+                    });
+                    p.spawn(row(6)).with_children(|p| {
+                        label(p, f, tr!("Forma:"));
+                        if side.form.results.is_empty() {
+                            label(p, f, "—");
+                        }
+                        for r in side.form.results.iter().rev().take(5) {
+                            use uaifoot_engine::dto::FormOutcomeDto as O;
+                            let (s, color) = match r.outcome {
+                                O::Win => ("V", ui::ACCENT()),
+                                O::Draw => ("E", ui::MUTED()),
+                                O::Loss => ("D", ui::DANGER()),
+                            };
+                            pill(p, f, s, color);
+                        }
+                    });
+                    let mut perdas = false;
+                    for pl in &side.lineup {
+                        // tela 48: o selo da perda de encaixe e o "lesionado"
+                        let fit = side
+                            .is_user
+                            .then(|| lineup::fit_of(&pl.player, &m.lineup_problems))
+                            .flatten();
+                        perdas |= fit.is_some();
+                        p.spawn(spaced(8)).with_children(|p| {
                             p.spawn(row(8)).with_children(|p| {
-                                strong(p, f, side.club.name.clone());
-                                if side.is_user {
-                                    pill(p, f, tr!("Você"), ui::ACCENT());
+                                p.spawn(cell(44.0)).with_children(|p| {
+                                    pill(p, f, crate::i18n::td(&pl.player.pos), ui::MUTED())
+                                });
+                                player_link(p, f, pl.player.id, &pl.player.name);
+                                if let Some((class, loss)) = fit {
+                                    lineup::fit_badge(p, f, class, loss);
+                                }
+                                if let Some(b) = &pl.player.block {
+                                    pill(p, f, lineup::block_label(b), ui::DANGER_TEXT());
                                 }
                             });
-                            let info = trf!(
-                                "{} · força média {}",
-                                side.formation_id,
-                                side.average_strength
-                            );
-                            label(p, f, info);
-                        });
-                    });
-                    if side.is_user {
-                        dia_de_jogo::camisas(p, g, f, side.club.id, kits[i]);
-                    }
-                });
-                p.spawn(row(6)).with_children(|p| {
-                    label(p, f, tr!("Forma:"));
-                    if side.form.results.is_empty() {
-                        label(p, f, "—");
-                    }
-                    for r in side.form.results.iter().rev().take(5) {
-                        use uaifoot_engine::dto::FormOutcomeDto as O;
-                        let (s, color) = match r.outcome {
-                            O::Win => ("V", ui::ACCENT()),
-                            O::Draw => ("E", ui::MUTED()),
-                            O::Loss => ("D", ui::DANGER()),
-                        };
-                        pill(p, f, s, color);
-                    }
-                });
-                for pl in &side.lineup {
-                    p.spawn(spaced(8)).with_children(|p| {
-                        p.spawn(row(8)).with_children(|p| {
-                            p.spawn(cell(44.0)).with_children(|p| {
-                                pill(p, f, crate::i18n::td(&pl.player.pos), ui::MUTED())
+                            // condicao na cor da classe e a forca na vaga
+                            p.spawn(row(8)).with_children(|p| {
+                                let c = pl.player.condition;
+                                txt(p, &f.mono, 12.0, condition_tone(c), format!("{c}%"));
+                                badge(p, f, pl.overall);
+                                if let Some((_, loss)) = fit
+                                    && loss < 100
+                                {
+                                    // a força na posição natural, de volta da perda
+                                    let natural = (u32::from(pl.overall) * 100
+                                        + u32::from(100 - loss) / 2)
+                                        / u32::from(100 - loss);
+                                    label(p, f, trf!("de {}", natural));
+                                }
                             });
-                            player_link(p, f, pl.player.id, &pl.player.name);
                         });
-                        // condicao na cor da classe e a forca na vaga
-                        p.spawn(row(8)).with_children(|p| {
-                            let c = pl.player.condition;
-                            txt(p, &f.mono, 12.0, condition_tone(c), format!("{c}%"));
-                            badge(p, f, pl.overall);
-                        });
-                    });
-                }
-                if let Some(x) = &extras {
-                    dia_de_jogo::banco(p, g, f, &x.lados[i], i);
-                }
-            });
-        }
-    });
+                    }
+                    if perdas {
+                        label(
+                            p,
+                            f,
+                            tr!("−N% = fora da posição natural · passe o mouse para ver a classe"),
+                        );
+                    }
+                    if let Some(x) = &extras {
+                        dia_de_jogo::banco(p, g, f, &x.lados[i], i);
+                    }
+                });
+            }
+        },
+        |p| {
+            let user = if m.home.is_user { &m.home } else { &m.away };
+            dia_de_jogo::perda_de_encaixe(p, f, user, &m.lineup_problems);
+        },
+    );
     head_to_head(p, f, &m);
 }
 

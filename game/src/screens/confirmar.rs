@@ -1,8 +1,9 @@
 //! Telas 70 a 73b: as confirmações. Um componente só ([`dialogo`]): selo
-//! com o ícone, o contexto, a pergunta, a linha de termos, dois blocos de
-//! números, o quadro "Depois de ..." e os botões (Cancelar Esc, a
-//! alternativa e a ação). No celular vira folha que sobe de baixo, com a
-//! ação principal em largura total (decisão 7).
+//! com o ícone, o contexto, a pergunta, a linha de termos, os blocos de
+//! números (ou um miolo próprio, como o − e + da renovação), a tabela do
+//! mês (72), o quadro "Depois de ...", a faixa âmbar de uma linha e os
+//! botões (Cancelar Esc, a alternativa e a ação). No celular vira folha que
+//! sobe de baixo, com a ação principal em largura total (decisão 7).
 
 use bevy::prelude::*;
 use uaifoot_core::PedidoClube;
@@ -25,21 +26,45 @@ pub enum Confirmar {
     Demissao,
     /// 72: pegar `valor` emprestado no banco (centavos).
     Emprestimo { valor: i64 },
+    /// 70: renovar com o atleta, com o salário (centavos) e os anos do
+    /// rascunho; o − e o + trocam a confirmação por outra com os termos novos.
+    Renovar {
+        jogador: u32,
+        salario: i64,
+        anos: u8,
+    },
+    /// 70b: vender já ao clube da IA que mais paga.
+    VenderAgora { jogador: u32 },
+    /// 70c: aposentar o veterano, com o sucessor (`None`: sem sucessor).
+    Aposentar { jogador: u32, sucessor: Option<u32> },
+    /// 71b: aceitar a proposta de emprego do item da Caixa (`acao` é a
+    /// opção "aceitar" do item), trocando de clube.
+    AceitarEmprego { item: u32, acao: u8 },
+    /// 71d: sair ao título com dias sem salvar.
+    SairSemSalvar,
+    /// 72b: iniciar a obra.
+    Obra {
+        tipo: uaifoot_core::gestao::estadio::TipoObra,
+    },
+    /// 85: o save `slot` não abriu pelo `motivo`; a cópia `.bak` já aberta
+    /// espera em `Game::bak`.
+    AbrirBak { slot: String, motivo: String },
 }
 
 /// O tom da confirmação: a cor do selo, da borda e do botão da ação.
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, PartialEq, Eq, Default)]
 pub enum Tom {
     /// Perde algo (recusar, rescindir, demitir-se): vermelho.
+    #[default]
     Perigo,
-    /// Custa algo mas é o que se quer (renovar, empréstimo): verde.
-    #[allow(dead_code)]
+    /// Custa algo mas é o que se quer (renovar): verde, com o selo "?".
     Acao,
     /// Gasta do bolso do técnico (curso de licença, 71c): âmbar.
     Aviso,
 }
 
 /// Um bloco de número: rótulo, valor, linha de baixo e a cor do valor.
+#[derive(Default)]
 pub struct Bloco {
     pub rotulo: String,
     pub valor: String,
@@ -47,17 +72,34 @@ pub struct Bloco {
     pub cor: Color,
 }
 
+/// A tabela de duas colunas da 72 ("Mês corrente com a parcela"): o título,
+/// as linhas (rótulo, valor e a cor do valor) e o rodapé com um selo.
+pub struct Tabela {
+    pub titulo: String,
+    pub linhas: Vec<(String, String, Color)>,
+    pub rodape: Option<(String, Option<(String, Color)>)>,
+}
+
+/// O miolo próprio de uma confirmação (o − e + da renovação), desenhado no
+/// lugar dos blocos.
+pub type Miolo = Box<dyn Fn(P, &Fonts)>;
+
 /// O conteúdo de uma confirmação.
+#[derive(Default)]
 pub struct Dialogo {
     pub tom: Tom,
     pub contexto: String,
     pub titulo: String,
     pub termos: String,
     pub blocos: Vec<Bloco>,
+    pub miolo: Option<Miolo>,
+    pub tabela: Option<Tabela>,
     pub depois_titulo: String,
     pub depois: Vec<String>,
-    /// A alternativa ao lado da ação ("Contrapropor").
-    pub alternativa: Option<(String, Action)>,
+    /// A faixa âmbar de uma linha, com o ponto (70, 72, 72b).
+    pub faixa: Option<String>,
+    /// A alternativa ao lado da ação ("Contrapropor", "Pôr à venda").
+    pub alternativa: Option<(String, Action, Kind)>,
     /// A ação; `None` desabilita o botão (o motivo vai em `bloqueio`).
     pub acao: (String, Option<Action>),
     pub bloqueio: Option<String>,
@@ -65,6 +107,13 @@ pub struct Dialogo {
 
 /// Monta a confirmação aberta, se houver.
 pub fn confirmacao(p: P, g: &Game, f: &Fonts) {
+    // 85: abre sem carreira (ou com a anterior ainda aberta)
+    if let Some(Confirmar::AbrirBak { slot, motivo }) = &g.confirmar {
+        if let Some(d) = abrir_bak(g, slot, motivo) {
+            dialogo(p, f, &d);
+        }
+        return;
+    }
     let (Some(c), Some(k)) = (&g.career, &g.confirmar) else {
         return;
     };
@@ -77,6 +126,17 @@ pub fn confirmacao(p: P, g: &Game, f: &Fonts) {
         Confirmar::CursoLicenca => curso_licenca(c),
         Confirmar::Demissao => demissao(c),
         Confirmar::Emprestimo { valor } => emprestimo(w, *valor),
+        Confirmar::Renovar {
+            jogador,
+            salario,
+            anos,
+        } => renovar(c, *jogador, *salario, *anos),
+        Confirmar::VenderAgora { jogador } => vender_agora(c, *jogador),
+        Confirmar::Aposentar { jogador, sucessor } => aposentar(c, *jogador, *sucessor),
+        Confirmar::AceitarEmprego { item, acao } => aceitar_emprego(c, *item, *acao),
+        Confirmar::SairSemSalvar => sair_sem_salvar(c),
+        Confirmar::Obra { tipo } => obra(c, *tipo),
+        Confirmar::AbrirBak { .. } => None,
     };
     if let Some(d) = d {
         dialogo(p, f, &d);
@@ -85,6 +145,10 @@ pub fn confirmacao(p: P, g: &Game, f: &Fonts) {
 
 fn dd(d: uaifoot_core::Date) -> String {
     format!("{:02}/{:02}", d.day(), d.month())
+}
+
+fn dmy(d: uaifoot_core::Date) -> String {
+    format!("{:02}/{:02}/{}", d.day(), d.month(), d.year())
 }
 
 /// 73: recusar uma oferta de patrocínio (`recusa_patrocinio_view`).
@@ -146,6 +210,7 @@ fn recusar(w: &uaifoot_core::World, cota: Cota, marca: u16) -> Option<Dialogo> {
                     meses: t.meses,
                 },
             }),
+            Kind::Secondary,
         )
     });
     Some(Dialogo {
@@ -183,6 +248,7 @@ fn recusar(w: &uaifoot_core::World, cota: Cota, marca: u16) -> Option<Dialogo> {
             })),
         ),
         bloqueio: None,
+        ..Dialogo::default()
     })
 }
 
@@ -244,6 +310,7 @@ fn rescindir(w: &uaifoot_core::World, seed: u64, cota: Cota) -> Option<Dialogo> 
             })),
         ),
         bloqueio: None,
+        ..Dialogo::default()
     })
 }
 
@@ -314,6 +381,7 @@ fn curso_licenca(c: &crate::career::Career) -> Option<Dialogo> {
             Some(Action::Um(crate::um::Acao::Curso(CursoTecnico::Licenca))),
         ),
         bloqueio,
+        ..Dialogo::default()
     })
 }
 
@@ -379,6 +447,7 @@ fn demissao(c: &crate::career::Career) -> Option<Dialogo> {
         alternativa: None,
         acao: (acao, v.pode_pagar.then_some(Action::Resign)),
         bloqueio,
+        ..Dialogo::default()
     })
 }
 
@@ -421,21 +490,37 @@ fn emprestimo(w: &uaifoot_core::World, valor: i64) -> Option<Dialogo> {
                 cor: ui::TEXT(),
             },
         ],
-        depois_titulo: tr!("Mês corrente com a parcela").to_owned(),
-        depois: vec![
-            trf!("Resultado do mês: {}", mes(v.resultado_mes.0)),
-            trf!(
-                "Resultado com a parcela: {}",
-                mes(v.resultado_com_parcela.0)
-            ),
-            trf!(
-                "Saldo passa de {} para {} hoje.",
-                ui::money(v.caixa_atual.0),
-                ui::money(v.caixa_depois.0)
-            ),
+        tabela: Some(Tabela {
+            titulo: tr!("Mês corrente com a parcela").to_uppercase(),
+            linhas: vec![
+                (
+                    trf!("Resultado de {}", mes_nome(w.data.month())),
+                    mes(v.resultado_mes.0),
+                    cor_de(v.resultado_mes.0),
+                ),
+                (
+                    trf!(
+                        "Resultado com a parcela ({})",
+                        mes_nome(v.primeira_parcela.month())
+                    ),
+                    mes(v.resultado_com_parcela.0),
+                    cor_de(v.resultado_com_parcela.0),
+                ),
+            ],
+            rodape: Some((
+                trf!(
+                    "Saldo de {} vai a {} hoje",
+                    ui::money(v.caixa_atual.0),
+                    ui::money(v.caixa_depois.0)
+                ),
+                (v.resultado_com_parcela.0 < 0)
+                    .then(|| (tr!("diretoria vê").to_owned(), ui::WARN())),
+            )),
+        }),
+        faixa: Some(
             tr!("Atrasar parcela derruba a confiança da diretoria. Quitar antes não tem multa.")
                 .to_owned(),
-        ],
+        ),
         alternativa: None,
         acao: (
             trf!("Pegar {}", ui::money(v.valor.0)),
@@ -447,6 +532,776 @@ fn emprestimo(w: &uaifoot_core::World, valor: i64) -> Option<Dialogo> {
                 })),
         ),
         bloqueio: v.bloqueio.map(|b| crate::i18n::td(b).to_owned()),
+        ..Dialogo::default()
+    })
+}
+
+/// O mês abreviado ("Jan"), o mesmo dos gráficos de Finanças.
+fn mes_nome(m: u8) -> &'static str {
+    super::gestao::meses()[usize::from(m.clamp(1, 12) - 1)]
+}
+
+/// Verde para ganho, vermelho para perda (o vermelho de texto).
+fn cor_de(v: i64) -> Color {
+    if v < 0 {
+        ui::DANGER_TEXT()
+    } else {
+        ui::ACCENT()
+    }
+}
+
+/// O atleta na lista do Elenco (`squad_dto`), com o salário e o contrato.
+fn do_elenco(c: &crate::career::Career, id: u32) -> Option<uaifoot_engine::dto::SquadPlayerDto> {
+    let s = c.squad().ok()?;
+    s.professionals
+        .into_iter()
+        .chain(s.youth)
+        .find(|p| p.id == id)
+}
+
+/// Os anos de contrato que a renovação oferece (70).
+pub const ANOS_RENOVAR: [u8; 3] = [1, 2, 3];
+
+/// 70: renovar o contrato (`renovacao_view`) com o − e + do salário e os
+/// anos. Cada clique troca a confirmação por outra com os termos novos.
+fn renovar(c: &crate::career::Career, id: u32, salario: i64, anos: u8) -> Option<Dialogo> {
+    use uaifoot_core::Money;
+    use uaifoot_core::mercado::pedidos::PedidoMercado;
+    use uaifoot_engine::views::confirmacoes::RespostaPrevista as R;
+    let w = &c.session.sim_state().world;
+    let jogador = uaifoot_core::PlayerId(id);
+    let base = uaifoot_engine::views::confirmacoes::renovacao_view(w, jogador, None).ok()??;
+    let termos = uaifoot_core::mercado::ofertas::TermosJogador {
+        salario: Money(salario),
+        anos,
+        luvas: base.pedido.luvas,
+    };
+    let v =
+        uaifoot_engine::views::confirmacoes::renovacao_view(w, jogador, Some(termos)).ok()??;
+    let a = do_elenco(c, id)?;
+    let passo = super::proposta::passo(v.pedido.salario);
+    let com = move |salario: i64, anos: u8| {
+        Action::Confirmar(Some(Confirmar::Renovar {
+            jogador: id,
+            salario,
+            anos,
+        }))
+    };
+    let (chance, pct, cor) = match v.resposta {
+        R::Aceita if salario >= v.pedido.salario.0 => {
+            (tr!("Alta: é o que ele pediu").to_owned(), 90, ui::ACCENT())
+        }
+        R::Aceita => (
+            tr!("Alta: chega ao que ele aceita").to_owned(),
+            80,
+            ui::ACCENT(),
+        ),
+        R::Contraproposta => (
+            tr!("Média: ele volta com uma contraproposta").to_owned(),
+            50,
+            ui::WARN(),
+        ),
+        R::Recusa => (
+            tr!("Baixa: longe do que ele pede").to_owned(),
+            10,
+            ui::DANGER_TEXT(),
+        ),
+    };
+    let pct_teto = if v.teto_folha.0 > 0 {
+        v.folha_nova.0.saturating_mul(100) / v.teto_folha.0
+    } else {
+        0
+    };
+    let (pedido, atual, fim, folha_atual, folha_nova, cabe) = (
+        v.pedido.salario.0,
+        v.salario_atual.0,
+        v.fim_novo,
+        v.folha_atual.0,
+        v.folha_nova.0,
+        v.cabe,
+    );
+    let miolo: Miolo = Box::new(move |p: P, f: &Fonts| {
+        p.spawn(Node {
+            width: Val::Percent(100.0),
+            flex_wrap: FlexWrap::Wrap,
+            row_gap: px(10),
+            ..row(10)
+        })
+        .with_children(|p| {
+            caixa(p, |p| {
+                txt(p, &f.bold, 12.0, ui::MUTED(), tr!("Salário").to_uppercase());
+                p.spawn(Node {
+                    align_items: AlignItems::Center,
+                    ..row(10)
+                })
+                .with_children(|p| {
+                    if salario > passo {
+                        button(p, f, Kind::Secondary, "−", com(salario - passo, anos), None);
+                    } else {
+                        ui::button_off(p, f, Kind::Secondary, "−", None, tr!("Já no mínimo"), "");
+                    }
+                    txt(
+                        p,
+                        &f.bold,
+                        18.0,
+                        ui::TEXT(),
+                        trf!("{}/mês", ui::money(salario)),
+                    );
+                    button(p, f, Kind::Secondary, "+", com(salario + passo, anos), None);
+                });
+                txt(
+                    p,
+                    &f.regular,
+                    13.0,
+                    ui::MUTED(),
+                    trf!(
+                        "pede {} · ganha hoje {}",
+                        ui::money(pedido),
+                        ui::money(atual)
+                    ),
+                );
+            });
+            caixa(p, |p| {
+                txt(p, &f.bold, 12.0, ui::MUTED(), tr!("Duração").to_uppercase());
+                p.spawn(row(6)).with_children(|p| {
+                    for n in ANOS_RENOVAR {
+                        let k = if n == anos { Kind::ChipOn } else { Kind::Chip };
+                        let t = if n == 1 {
+                            tr!("1 ano").to_owned()
+                        } else {
+                            trf!("{} anos", n)
+                        };
+                        button(p, f, k, &t, com(salario, n), None);
+                    }
+                });
+                txt(p, &f.regular, 13.0, ui::MUTED(), trf!("até {}", dmy(fim)));
+            });
+        });
+        caixa(p, |p| {
+            p.spawn(Node {
+                width: Val::Percent(100.0),
+                justify_content: JustifyContent::SpaceBetween,
+                ..row(8)
+            })
+            .with_children(|p| {
+                txt(
+                    p,
+                    &f.bold,
+                    12.0,
+                    ui::MUTED(),
+                    tr!("Chance de aceitar").to_uppercase(),
+                );
+                txt(p, &f.bold, 13.0, cor, chance.clone());
+            });
+            ui::meter(p, pct, cor);
+            p.spawn(Node {
+                width: Val::Percent(100.0),
+                justify_content: JustifyContent::SpaceBetween,
+                align_items: AlignItems::Center,
+                ..row(8)
+            })
+            .with_children(|p| {
+                txt(
+                    p,
+                    &f.regular,
+                    13.0,
+                    ui::TEXT(),
+                    trf!(
+                        "Folha passa de {} para {} ({}% do teto)",
+                        ui::money(folha_atual),
+                        ui::money(folha_nova),
+                        pct_teto
+                    ),
+                );
+                let (t, cor) = if cabe {
+                    (tr!("cabe"), ui::ACCENT())
+                } else {
+                    (tr!("estoura"), ui::DANGER_TEXT())
+                };
+                super::pill(p, f, t, cor);
+            });
+        });
+    });
+    let faixa = match v.liberada_em {
+        Some(d) => trf!("Ele recusou há pouco: volta a negociar em {}.", dd(d)),
+        None => tr!("Se ele recusar, só volta a negociar daqui a 30 dias.").to_owned(),
+    };
+    Some(Dialogo {
+        tom: Tom::Acao,
+        contexto: tr!("Renovar contrato").to_uppercase(),
+        titulo: trf!("Renovar com {} ({})", a.name, crate::i18n::td(&a.pos)),
+        termos: trf!(
+            "{} anos · força {} · contrato atual acaba em {}",
+            a.age,
+            a.overall,
+            dmy(v.fim_atual)
+        ),
+        miolo: Some(miolo),
+        faixa: Some(faixa),
+        acao: (
+            trf!("Renovar · {}/mês", ui::money(salario)),
+            Some(super::mercado::mercado(PedidoMercado::Renovar {
+                jogador,
+                termos,
+            })),
+        ),
+        bloqueio: v.bloqueio.map(|b| crate::i18n::td(b).to_owned()),
+        ..Dialogo::default()
+    })
+}
+
+/// Um quadro elevado com borda (os blocos do miolo da 70).
+fn caixa(p: P, corpo: impl FnOnce(P)) {
+    p.spawn((
+        Node {
+            flex_grow: 1.0,
+            flex_basis: px(0),
+            min_width: px(220),
+            padding: UiRect::all(px(14)),
+            border: UiRect::all(px(1)),
+            border_radius: BorderRadius::all(px(10)),
+            ..col(8)
+        },
+        BackgroundColor(ui::ELEVATED()),
+        BorderColor::all(ui::BORDER()),
+    ))
+    .with_children(corpo);
+}
+
+/// 70b: vender já ao clube da IA que mais paga (`comprador_imediato`).
+fn vender_agora(c: &crate::career::Career, id: u32) -> Option<Dialogo> {
+    use uaifoot_core::mercado::pedidos::{self, PedidoMercado};
+    let w = &c.session.sim_state().world;
+    let jogador = uaifoot_core::PlayerId(id);
+    let a = do_elenco(c, id)?;
+    let (_, valor) = pedidos::comprador_imediato(w, jogador)?;
+    let mercado = uaifoot_core::mercado::ofertas::valor_de_mercado(w, jogador);
+    let pct = if mercado.0 > 0 {
+        valor.0.saturating_mul(100) / mercado.0
+    } else {
+        0
+    };
+    // quem fica na posição: o mais forte do elenco na mesma posição
+    let fica = c.squad().ok().and_then(|s| {
+        s.professionals
+            .into_iter()
+            .filter(|p| p.id != id && p.pos == a.pos)
+            .max_by_key(|p| p.overall)
+    });
+    let pedido = PedidoMercado::VenderAgora { jogador };
+    let bloqueio = pedidos::validar(w, &pedido)
+        .err()
+        .map(crate::erros::mensagem);
+    let mut depois = vec![match fica {
+        Some(x) => trf!(
+            "Ele sai do elenco hoje; quem fica na posição é {} ({}).",
+            x.name,
+            x.overall
+        ),
+        None => tr!("Ele sai do elenco hoje; ninguém fica na posição dele.").to_owned(),
+    }];
+    depois.push(tr!("Pôr à venda espera propostas pelo valor cheio.").to_owned());
+    depois.push(tr!("Não dá para desfazer.").to_owned());
+    let listar = PedidoMercado::Listar {
+        jogador,
+        listagem: Some(uaifoot_core::mercado::Listagem::AVenda),
+    };
+    Some(Dialogo {
+        tom: Tom::Perigo,
+        contexto: tr!("Mercado").to_uppercase(),
+        titulo: trf!("Vender {} ({}) agora?", a.name, crate::i18n::td(&a.pos)),
+        termos: trf!(
+            "Ao clube da IA que mais paga · {}% do valor de mercado",
+            pct
+        ),
+        blocos: vec![
+            Bloco {
+                rotulo: tr!("Entra no saldo").to_uppercase(),
+                valor: ui::money(valor.0),
+                sub: tr!("hoje, de uma vez").to_owned(),
+                cor: ui::ACCENT(),
+            },
+            Bloco {
+                rotulo: tr!("Abaixo do valor").to_uppercase(),
+                valor: ui::money((mercado.0 - valor.0).max(0)),
+                sub: trf!("valor de mercado {}", ui::money(mercado.0)),
+                cor: ui::DANGER_TEXT(),
+            },
+            Bloco {
+                rotulo: tr!("Folha").to_uppercase(),
+                valor: format!("− {}", ui::money(a.salary.map_or(0, |s| s.0))),
+                sub: tr!("por mês").to_owned(),
+                cor: ui::TEXT(),
+            },
+        ],
+        depois_titulo: tr!("O que acontece").to_owned(),
+        depois,
+        alternativa: Some((
+            tr!("Pôr à venda").to_owned(),
+            super::mercado::mercado(listar),
+            Kind::Secondary,
+        )),
+        acao: (
+            trf!("Vender por {}", ui::money(valor.0)),
+            Some(super::mercado::mercado(pedido)),
+        ),
+        bloqueio,
+        ..Dialogo::default()
+    })
+}
+
+/// Os jovens do elenco que podem suceder `id` (70c): mesmo setor, até
+/// [`IDADE_SUCESSOR`](uaifoot_core::mercado::pedidos::IDADE_SUCESSOR), do
+/// mais jovem ao mais velho.
+pub fn sucessores(c: &crate::career::Career, id: u32) -> Vec<uaifoot_engine::dto::SquadPlayerDto> {
+    let Some(s) = c.squad().ok() else {
+        return Vec::new();
+    };
+    let Some(sector) = s
+        .professionals
+        .iter()
+        .chain(&s.youth)
+        .find(|p| p.id == id)
+        .map(|p| p.sector)
+    else {
+        return Vec::new();
+    };
+    let mut v: Vec<_> = s
+        .professionals
+        .into_iter()
+        .chain(s.youth)
+        .filter(|p| {
+            p.id != id
+                && p.sector == sector
+                && p.age <= uaifoot_core::mercado::pedidos::IDADE_SUCESSOR
+        })
+        .collect();
+    v.sort_by_key(|p| (p.age, p.id));
+    v
+}
+
+/// 70c: encerrar a carreira do veterano, com o sucessor escolhido; "Trocar
+/// sucessor" passa ao próximo da lista (e, no fim, a nenhum).
+fn aposentar(c: &crate::career::Career, id: u32, sucessor: Option<u32>) -> Option<Dialogo> {
+    use uaifoot_core::mercado::pedidos::{self, PedidoMercado};
+    let w = &c.session.sim_state().world;
+    let jogador = uaifoot_core::PlayerId(id);
+    let a = do_elenco(c, id)?;
+    let lista = sucessores(c, id);
+    let atual = sucessor.and_then(|s| lista.iter().find(|p| p.id == s));
+    let proximo = match atual {
+        None => lista.first().map(|p| p.id),
+        Some(x) => lista
+            .iter()
+            .skip_while(|p| p.id != x.id)
+            .nth(1)
+            .map(|p| p.id),
+    };
+    let pedido = PedidoMercado::Aposentar {
+        jogador,
+        sucessor: sucessor.map(uaifoot_core::PlayerId),
+    };
+    let bloqueio = pedidos::validar(w, &pedido)
+        .err()
+        .map(crate::erros::mensagem);
+    let fim = w.mercado.contratos.get(&jogador).map(|k| k.fim.year());
+    let sucessor_bloco = match atual {
+        Some(x) => Bloco {
+            rotulo: tr!("Sucessor").to_uppercase(),
+            valor: x.name.clone(),
+            sub: trf!("{}, {} anos · +20 de moral", crate::i18n::td(&x.pos), x.age),
+            cor: ui::TEXT(),
+        },
+        None => Bloco {
+            rotulo: tr!("Sucessor").to_uppercase(),
+            valor: tr!("Nenhum").to_owned(),
+            sub: tr!("ninguém ganha a moral").to_owned(),
+            cor: ui::MUTED(),
+        },
+    };
+    Some(Dialogo {
+        tom: Tom::Perigo,
+        contexto: tr!("Elenco").to_uppercase(),
+        titulo: trf!(
+            "Encerrar a carreira de {} ({})?",
+            a.name,
+            crate::i18n::td(&a.pos)
+        ),
+        termos: trf!(
+            "{} anos · força {} · contrato até {} · pode se aposentar a partir dos {}",
+            a.age,
+            a.overall,
+            fim.map_or_else(|| "—".to_owned(), |y| y.to_string()),
+            pedidos::IDADE_APOSENTAR
+        ),
+        blocos: vec![
+            Bloco {
+                rotulo: tr!("Folha").to_uppercase(),
+                valor: format!("− {}", ui::money(a.salary.map_or(0, |s| s.0))),
+                sub: tr!("por mês, a partir de hoje").to_owned(),
+                cor: ui::ACCENT(),
+            },
+            sucessor_bloco,
+            Bloco {
+                rotulo: tr!("Depois").to_uppercase(),
+                valor: tr!("vira técnico").to_owned(),
+                sub: tr!("técnico da IA no mundo").to_owned(),
+                cor: ui::TEXT(),
+            },
+        ],
+        depois_titulo: tr!("Não dá para desfazer").to_owned(),
+        depois: vec![
+            tr!("Ele sai do elenco e não volta a jogar.").to_owned(),
+            trf!(
+                "O sucessor precisa ter até {} anos; troque na lista do Elenco.",
+                pedidos::IDADE_SUCESSOR
+            ),
+        ],
+        alternativa: (!lista.is_empty()).then(|| {
+            (
+                tr!("Trocar sucessor").to_owned(),
+                Action::Confirmar(Some(Confirmar::Aposentar {
+                    jogador: id,
+                    sucessor: proximo,
+                })),
+                Kind::Secondary,
+            )
+        }),
+        acao: (
+            trf!("Aposentar {}", a.name.split(' ').next().unwrap_or(&a.name)),
+            Some(super::mercado::mercado(pedido)),
+        ),
+        bloqueio,
+        ..Dialogo::default()
+    })
+}
+
+/// 71b: trocar de clube pela proposta do item da Caixa (técnico empregado).
+fn aceitar_emprego(c: &crate::career::Career, item: u32, acao: u8) -> Option<Dialogo> {
+    let w = &c.session.sim_state().world;
+    let i = w.inbox.get(uaifoot_core::InboxItemId(item)).ok()?;
+    let o = i.proposta?;
+    let novo = super::mercado::clube(w, o.clube);
+    let atual_id = c.my_club()?;
+    let atual = super::mercado::clube(w, atual_id);
+    let contrato = c.career_view().contrato;
+    let hoje = contrato.map_or(0, |k| k.salary.0);
+    let salario = o.termos.salario.0;
+    let pct = if hoje > 0 {
+        (salario - hoje).saturating_mul(100) / hoje
+    } else {
+        0
+    };
+    let divisao = super::ofertas::division_of(o.divisao, &c.club_country(o.clube.0));
+    let anos = o.termos.duracao_anos;
+    let multa = o.multa_troca.unwrap_or_default();
+    let negociar = c
+        .inbox()
+        .iter()
+        .find(|x| x.item_id == item)
+        .and_then(|x| {
+            x.actions
+                .iter()
+                .find(|a| a.direct && a.label_key == "negotiate")
+        })
+        .map(|a| a.action_id);
+    Some(Dialogo {
+        tom: Tom::Aviso,
+        contexto: tr!("Proposta de emprego").to_uppercase(),
+        titulo: trf!("Trocar o {} pelo {}?", atual, novo),
+        termos: trf!(
+            "{} · meta: terminar até {}º · contrato de {} ano(s)",
+            divisao,
+            o.meta_posicao,
+            anos
+        ),
+        blocos: vec![
+            Bloco {
+                rotulo: tr!("Salário").to_uppercase(),
+                valor: ui::money(salario),
+                sub: if hoje > 0 {
+                    trf!(
+                        "hoje {} · {}{}%",
+                        ui::money(hoje),
+                        if pct >= 0 { "+" } else { "" },
+                        pct
+                    )
+                } else {
+                    String::new()
+                },
+                cor: if salario >= hoje {
+                    ui::ACCENT()
+                } else {
+                    ui::DANGER_TEXT()
+                },
+            },
+            Bloco {
+                rotulo: trf!("Multa ao {}", atual).to_uppercase(),
+                valor: ui::money(multa.0),
+                sub: trf!("o {} paga", novo),
+                cor: ui::TEXT(),
+            },
+            Bloco {
+                rotulo: tr!("Meta").to_uppercase(),
+                valor: trf!("até {}º", o.meta_posicao),
+                sub: divisao,
+                cor: ui::TEXT(),
+            },
+        ],
+        depois_titulo: tr!("O que acontece").to_owned(),
+        depois: vec![
+            trf!("Você sai do {} hoje e assume o {} amanhã.", atual, novo),
+            trf!(
+                "O {} fica com o auxiliar até contratar outro técnico.",
+                atual
+            ),
+            tr!("Não dá para voltar atrás.").to_owned(),
+        ],
+        alternativa: negociar.map(|n| {
+            (
+                tr!("Contrapropor").to_owned(),
+                Action::Respond(item, n),
+                Kind::Secondary,
+            )
+        }),
+        acao: (
+            trf!("Aceitar o {}", novo),
+            Some(Action::Respond(item, acao)),
+        ),
+        ..Dialogo::default()
+    })
+}
+
+/// 71d: sair ao título com dias jogados desde o último save.
+/// 85: o save que não abriu, o motivo e a cópia `.bak` íntegra com a data
+/// dela; "Abrir a cópia .bak" (Enter) abre, "Abrir pasta" mostra os arquivos.
+fn abrir_bak(g: &Game, slot: &str, motivo: &str) -> Option<Dialogo> {
+    let bak = g.bak.as_ref()?;
+    let meta = crate::career::list_saves()
+        .into_iter()
+        .find(|s| s.slot == slot)
+        .unwrap_or_default();
+    let data = dd(bak.today());
+    let ano = bak.today().year();
+    let clube = bak.home().club;
+    let cores = clube
+        .as_ref()
+        .map(|c| bak.club_colors(c.id))
+        .or(meta.colors.clone())
+        .unwrap_or_else(|| {
+            let (a, b) = ui::CLUB_FALLBACK;
+            (a.into(), b.into())
+        });
+    let (nome, id) = clube.map_or((String::new(), None), |c| (c.name, Some(c.id)));
+    let (sub, perde) = (
+        trf!("{}/{} · confere", data, ano),
+        trf!("Abrir a cópia perde só o que aconteceu depois de {}.", data),
+    );
+    let miolo: Miolo = Box::new(move |p: P, f: &Fonts| {
+        super::sized_card(
+            p,
+            Node {
+                width: Val::Percent(100.0),
+                ..super::card_node()
+            },
+        )
+        .with_children(|p| {
+            p.spawn(Node {
+                justify_content: JustifyContent::SpaceBetween,
+                width: Val::Percent(100.0),
+                ..row(10)
+            })
+            .with_children(|p| {
+                p.spawn(row(10)).with_children(|p| {
+                    ui::crest(p, f, &nome, id, &cores, 36.0);
+                    p.spawn(col(2)).with_children(|p| {
+                        txt(p, &f.bold, 15.0, ui::TEXT(), tr!("Cópia .bak"));
+                        txt(p, &f.regular, 13.0, ui::MUTED(), sub.clone());
+                    });
+                });
+                super::pill(p, f, tr!("íntegra"), ui::ACCENT());
+            });
+            txt(p, &f.regular, 13.0, ui::MUTED(), perde.clone());
+        });
+    });
+    let termos = [meta.club.as_str(), meta.date.as_str()]
+        .iter()
+        .filter(|s| !s.is_empty() && **s != "—")
+        .copied()
+        .collect::<Vec<_>>()
+        .join(" · ");
+    Some(Dialogo {
+        tom: Tom::Perigo,
+        contexto: tr!("Saves").to_uppercase(),
+        titulo: tr!("Não deu para abrir o save").to_owned(),
+        termos,
+        tabela: Some(Tabela {
+            titulo: String::new(),
+            linhas: vec![(tr!("Motivo").to_owned(), motivo.to_owned(), ui::TEXT())],
+            rodape: None,
+        }),
+        miolo: Some(miolo),
+        // a pasta só existe no desktop
+        alternativa: (!cfg!(target_arch = "wasm32")).then(|| {
+            (
+                tr!("Abrir pasta").to_owned(),
+                Action::OpenSavesFolder,
+                Kind::Ghost,
+            )
+        }),
+        acao: (tr!("Abrir a cópia .bak").to_owned(), Some(Action::AbrirBak)),
+        ..Dialogo::default()
+    })
+}
+
+fn sair_sem_salvar(c: &crate::career::Career) -> Option<Dialogo> {
+    let hoje = c.today();
+    let (termos, perde, sub) = match c.salvo_em {
+        Some(s) => {
+            let dias = hoje.days().saturating_sub(s.days());
+            (
+                trf!(
+                    "O último save é de {} · {} dia(s) de jogo atrás",
+                    dd(s),
+                    dias
+                ),
+                trf!("{} dia(s) de jogo", dias),
+                trf!("o que aconteceu desde {}", dd(s)),
+            )
+        }
+        None => (
+            tr!("Esta carreira ainda não foi salva.").to_owned(),
+            tr!("a carreira inteira").to_owned(),
+            tr!("desde o começo").to_owned(),
+        ),
+    };
+    let autosave = match c.autosave_days() {
+        0 => tr!("desligado").to_owned(),
+        1 => tr!("todo dia").to_owned(),
+        7 => tr!("toda semana").to_owned(),
+        n => trf!("a cada {} dias", n),
+    };
+    Some(Dialogo {
+        tom: Tom::Aviso,
+        contexto: tr!("Sair ao título").to_uppercase(),
+        titulo: tr!("Sair sem salvar?").to_owned(),
+        termos,
+        blocos: vec![
+            Bloco {
+                rotulo: tr!("Perde").to_uppercase(),
+                valor: perde,
+                sub,
+                cor: ui::DANGER_TEXT(),
+            },
+            Bloco {
+                rotulo: tr!("Autosave").to_uppercase(),
+                valor: autosave,
+                sub: tr!("muda em Configurações").to_owned(),
+                cor: ui::TEXT(),
+            },
+        ],
+        alternativa: Some((
+            tr!("Sair sem salvar").to_owned(),
+            Action::ExitNoSave,
+            Kind::Danger,
+        )),
+        acao: (tr!("Salvar e sair").to_owned(), Some(Action::SaveAndExit)),
+        ..Dialogo::default()
+    })
+}
+
+/// O que a obra entrega ao terminar (72b).
+fn ganho_da_obra(
+    t: uaifoot_core::gestao::estadio::TipoObra,
+    v: &uaifoot_engine::views::MeuClubeView,
+) -> (String, String) {
+    use uaifoot_core::gestao::estadio::TipoObra as T;
+    match t {
+        T::Ct => (
+            trf!("CT {}/{}", v.ct + 1, v.nivel_max),
+            tr!("treinos rendem mais").to_owned(),
+        ),
+        T::Base => (
+            trf!("Base {}/{}", v.base + 1, v.nivel_max),
+            tr!("a base revela mais").to_owned(),
+        ),
+        T::AmpliacaoArquibancada | T::AmpliacaoCadeiras | T::Camarotes => (
+            tr!("mais lugares").to_owned(),
+            tr!("mais renda por jogo").to_owned(),
+        ),
+        T::Cobertura => (
+            tr!("cobertura").to_owned(),
+            tr!("público fiel na chuva").to_owned(),
+        ),
+        T::Gramado => (
+            tr!("gramado novo").to_owned(),
+            tr!("menos lesões").to_owned(),
+        ),
+        T::Iluminacao => (
+            tr!("iluminação").to_owned(),
+            tr!("jogos à noite").to_owned(),
+        ),
+    }
+}
+
+/// 72b: iniciar uma obra (o custo sai do caixa e não se cancela).
+fn obra(
+    c: &crate::career::Career,
+    tipo: uaifoot_core::gestao::estadio::TipoObra,
+) -> Option<Dialogo> {
+    let w = &c.session.sim_state().world;
+    let seed = c.session.sim_state().opcoes_fixas.seed;
+    let v = uaifoot_engine::views::meu_clube_view(w, seed)?;
+    let o = v.obras.iter().find(|o| o.tipo == tipo)?;
+    let caixa = uaifoot_engine::views::financas_view(w).map_or(0, |f| f.caixa.0);
+    let depois = caixa - o.custo.0;
+    let fim = w.data.add_days(i32::from(o.dias)).unwrap_or(w.data);
+    let (ganho, ganho_sub) = ganho_da_obra(tipo, &v);
+    Some(Dialogo {
+        tom: Tom::Aviso,
+        contexto: tr!("Obras").to_uppercase(),
+        titulo: trf!("Iniciar {}?", super::gestao::nome_obra(tipo)),
+        termos: trf!("{} dias de obra · termina em {}", o.dias, dmy(fim)),
+        blocos: vec![
+            Bloco {
+                rotulo: tr!("Custo").to_uppercase(),
+                valor: ui::money(o.custo.0),
+                sub: tr!("sai do caixa hoje").to_owned(),
+                cor: ui::WARN(),
+            },
+            Bloco {
+                rotulo: tr!("Saldo depois").to_uppercase(),
+                valor: ui::money(depois),
+                sub: trf!("hoje {}", ui::money(caixa)),
+                cor: if depois < 0 {
+                    ui::DANGER_TEXT()
+                } else {
+                    ui::WARN()
+                },
+            },
+            Bloco {
+                rotulo: tr!("Ao terminar").to_uppercase(),
+                valor: ganho,
+                sub: ganho_sub,
+                cor: ui::ACCENT(),
+            },
+        ],
+        faixa: Some(if depois < caixa / 4 {
+            tr!("Saldo baixo deixa a diretoria em alerta. A obra não pode ser cancelada depois de começar.").to_owned()
+        } else {
+            tr!("A obra não pode ser cancelada depois de começar.").to_owned()
+        }),
+        acao: (
+            trf!("Iniciar · {}", ui::money(o.custo.0)),
+            o.bloqueio
+                .is_none()
+                .then_some(Action::Clube(PedidoClube::IniciarObra {
+                    clube: v.clube,
+                    tipo,
+                })),
+        ),
+        bloqueio: o.bloqueio.map(|b| crate::i18n::td(b).to_owned()),
+        ..Dialogo::default()
     })
 }
 
@@ -517,7 +1372,10 @@ fn corpo(p: P, f: &Fonts, d: &Dialogo, cor: Color, sheet: bool) {
             BackgroundColor(cor.with_alpha(0.15)),
             BorderColor::all(cor.with_alpha(0.6)),
         ))
-        .with_children(|p| txt(p, &f.bold, 20.0, cor, "!"));
+        .with_children(|p| {
+            let icone = if d.tom == Tom::Acao { "?" } else { "!" };
+            txt(p, &f.bold, 20.0, cor, icone)
+        });
         p.spawn(Node {
             flex_shrink: 1.0,
             min_width: px(0),
@@ -529,6 +1387,9 @@ fn corpo(p: P, f: &Fonts, d: &Dialogo, cor: Color, sheet: bool) {
             txt(p, &f.regular, 14.0, ui::MUTED(), d.termos.clone());
         });
     });
+    if let Some(m) = &d.miolo {
+        m(p, f);
+    }
     p.spawn(Node {
         width: Val::Percent(100.0),
         flex_wrap: FlexWrap::Wrap,
@@ -559,6 +1420,9 @@ fn corpo(p: P, f: &Fonts, d: &Dialogo, cor: Color, sheet: bool) {
             });
         }
     });
+    if let Some(t) = &d.tabela {
+        tabela(p, f, t);
+    }
     if !d.depois.is_empty() {
         p.spawn((
             Node {
@@ -577,6 +1441,9 @@ fn corpo(p: P, f: &Fonts, d: &Dialogo, cor: Color, sheet: bool) {
                 txt(p, &f.regular, 13.0, ui::TEXT(), format!("· {l}"));
             }
         });
+    }
+    if let Some(t) = &d.faixa {
+        faixa(p, f, t);
     }
     let kind = match d.tom {
         Tom::Perigo => Kind::Danger,
@@ -607,8 +1474,8 @@ fn corpo(p: P, f: &Fonts, d: &Dialogo, cor: Color, sheet: bool) {
                     Action::Confirmar(None),
                     esc,
                 );
-                if let Some((t, a)) = &d.alternativa {
-                    button(p, f, Kind::Secondary, t, a.clone(), None);
+                if let Some((t, a, k)) = &d.alternativa {
+                    button(p, f, *k, t, a.clone(), None);
                 }
             });
         });
@@ -629,8 +1496,8 @@ fn corpo(p: P, f: &Fonts, d: &Dialogo, cor: Color, sheet: bool) {
             esc,
         );
         p.spawn(row(10)).with_children(|p| {
-            if let Some((t, a)) = &d.alternativa {
-                button(p, f, Kind::Secondary, t, a.clone(), None);
+            if let Some((t, a, k)) = &d.alternativa {
+                button(p, f, *k, t, a.clone(), None);
             }
             acao(p, f, d, kind, enter);
         });
@@ -650,4 +1517,288 @@ fn acao(p: P, f: &Fonts, d: &Dialogo, kind: Kind, key: Option<(KeyCode, &str)>) 
             "",
         ),
     }
+}
+
+/// A tabela de duas colunas da 72: rótulo à esquerda, valor à direita.
+fn tabela(p: P, f: &Fonts, t: &Tabela) {
+    p.spawn((
+        Node {
+            width: Val::Percent(100.0),
+            padding: UiRect::all(px(14)),
+            border: UiRect::all(px(1)),
+            border_radius: BorderRadius::all(px(10)),
+            ..col(8)
+        },
+        BackgroundColor(ui::ELEVATED()),
+        BorderColor::all(ui::BORDER()),
+    ))
+    .with_children(|p| {
+        txt(p, &f.bold, 12.0, ui::MUTED(), t.titulo.clone());
+        let linha = |p: P, esq: P2, dir: P2| {
+            p.spawn(Node {
+                width: Val::Percent(100.0),
+                justify_content: JustifyContent::SpaceBetween,
+                align_items: AlignItems::Center,
+                ..row(8)
+            })
+            .with_children(|p| {
+                esq(p);
+                dir(p);
+            });
+        };
+        for (r, v, cor) in &t.linhas {
+            linha(
+                p,
+                Box::new(|p| txt(p, &f.regular, 13.0, ui::TEXT(), r.clone())),
+                Box::new(|p| txt(p, &f.bold, 13.0, *cor, v.clone())),
+            );
+        }
+        if let Some((r, selo)) = &t.rodape {
+            linha(
+                p,
+                Box::new(|p| txt(p, &f.regular, 13.0, ui::TEXT(), r.clone())),
+                Box::new(|p| {
+                    if let Some((s, cor)) = selo {
+                        super::pill(p, f, s.clone(), *cor);
+                    }
+                }),
+            );
+        }
+    });
+}
+
+/// Um pedaço de linha da [`tabela`].
+type P2<'a> = Box<dyn FnOnce(P) + 'a>;
+
+/// A faixa âmbar de uma linha, com o ponto à esquerda.
+fn faixa(p: P, f: &Fonts, t: &str) {
+    p.spawn((
+        Node {
+            width: Val::Percent(100.0),
+            padding: UiRect::axes(px(12), px(10)),
+            border: UiRect::all(px(1)),
+            border_radius: BorderRadius::all(px(8)),
+            align_items: AlignItems::Center,
+            ..row(8)
+        },
+        BackgroundColor(ui::WARN().with_alpha(0.1)),
+        BorderColor::all(ui::WARN().with_alpha(0.5)),
+    ))
+    .with_children(|p| {
+        p.spawn((
+            Node {
+                width: px(6),
+                height: px(6),
+                flex_shrink: 0.0,
+                border_radius: BorderRadius::all(px(3)),
+                ..default()
+            },
+            BackgroundColor(ui::WARN()),
+        ));
+        txt(p, &f.regular, 13.0, ui::TEXT(), t.to_owned());
+    });
+}
+
+/// Tela 84: o aviso do autosave que falhou, no canto de baixo, sem travar o
+/// jogo: o motivo, o último save bom e "Tentar de novo" (F5).
+pub fn autosave_falhou(p: P, g: &Game, f: &Fonts) {
+    let (Some(c), Some(motivo)) = (&g.career, &g.autosave_falhou) else {
+        return;
+    };
+    let celular = phone();
+    p.spawn((
+        Node {
+            position_type: PositionType::Absolute,
+            right: px(if celular { 8 } else { 24 }),
+            left: if celular { px(8) } else { Val::Auto },
+            bottom: px(if celular { 72 } else { 24 }),
+            width: if celular { Val::Auto } else { px(420) },
+            padding: UiRect::all(px(16)),
+            border: UiRect::all(px(1)),
+            border_radius: BorderRadius::all(px(12)),
+            ..col(12)
+        },
+        BackgroundColor(ui::SURFACE()),
+        BorderColor::all(ui::DANGER().with_alpha(0.7)),
+        modal_shadow(),
+        GlobalZIndex(40),
+    ))
+    .with_children(|p| {
+        p.spawn(Node {
+            align_items: AlignItems::Start,
+            ..row(10)
+        })
+        .with_children(|p| {
+            p.spawn((
+                Node {
+                    width: px(24),
+                    height: px(24),
+                    flex_shrink: 0.0,
+                    border: UiRect::all(px(1.5)),
+                    border_radius: BorderRadius::all(px(12)),
+                    justify_content: JustifyContent::Center,
+                    align_items: AlignItems::Center,
+                    ..default()
+                },
+                BackgroundColor(ui::DANGER().with_alpha(0.15)),
+                BorderColor::all(ui::DANGER()),
+            ))
+            .with_children(|p| txt(p, &f.bold, 13.0, ui::DANGER_TEXT(), "!"));
+            p.spawn(col(2)).with_children(|p| {
+                txt(p, &f.bold, 15.0, ui::TEXT(), tr!("O autosave falhou"));
+                txt(p, &f.regular, 13.0, ui::MUTED(), motivo.clone());
+            });
+        });
+        let (bom, depois) = match c.salvo_em {
+            Some(s) => {
+                let dias = c.today().days().saturating_sub(s.days());
+                (
+                    trf!("{} · {} dia(s) de jogo atrás", dd(s), dias),
+                    dd(s),
+                )
+            }
+            None => (tr!("nenhum").to_owned(), tr!("o começo").to_owned()),
+        };
+        p.spawn((
+            Node {
+                justify_content: JustifyContent::SpaceBetween,
+                padding: UiRect::axes(px(10), px(8)),
+                border_radius: BorderRadius::all(px(6)),
+                width: Val::Percent(100.0),
+                ..row(8)
+            },
+            BackgroundColor(ui::ELEVATED()),
+        ))
+        .with_children(|p| {
+            txt(p, &f.regular, 13.0, ui::MUTED(), tr!("Último save bom"));
+            txt(p, &f.bold, 13.0, ui::TEXT(), bom);
+        });
+        txt(
+            p,
+            &f.regular,
+            13.0,
+            ui::MUTED(),
+            trf!(
+                "Avançar continua, mas o que aconteceu depois de {} só fica na memória até um save dar certo.",
+                depois
+            ),
+        );
+        p.spawn(Node {
+            justify_content: JustifyContent::SpaceBetween,
+            width: Val::Percent(100.0),
+            ..row(8)
+        })
+        .with_children(|p| {
+            button(p, f, Kind::Ghost, tr!("Fechar"), Action::FecharAutosave, None);
+            // o F5 já é o "Salvar" da barra; aqui só o clique
+            button(p, f, Kind::Primary, tr!("Tentar de novo"), Action::Save, None);
+        });
+    });
+}
+
+/// Tela 85b: "Abrindo {clube}", com a barra e as etapas (✓ nas feitas, anel
+/// na atual); Esc volta sem abrir.
+pub fn abrindo(p: P, g: &Game, f: &Fonts) {
+    let Some(ab) = &g.abrindo else {
+        return;
+    };
+    let i = &ab.info;
+    let mb = ab.bytes.as_ref().map(|b| {
+        format!(
+            "{},{} MB",
+            b.len() / 1_000_000,
+            b.len() % 1_000_000 / 100_000
+        )
+    });
+    let etapas = [
+        (tr!("Lendo o save"), mb.unwrap_or_default()),
+        (
+            tr!("Montando o mundo"),
+            i.pack.split('@').next().unwrap_or_default().to_owned(),
+        ),
+        (tr!("Abrindo o Início"), String::new()),
+    ];
+    overlay(p).with_children(|p| {
+        p.spawn((
+            Node {
+                width: px(480),
+                max_width: Val::Percent(94.0),
+                padding: UiRect::all(px(22)),
+                border: UiRect::all(px(1)),
+                border_radius: BorderRadius::all(px(14)),
+                ..col(14)
+            },
+            BackgroundColor(ui::SURFACE()),
+            BorderColor::all(ui::BORDER()),
+            modal_shadow(),
+        ))
+        .with_children(|p| {
+            p.spawn(row(12)).with_children(|p| {
+                super::titulo::save_crest(p, f, i, 44.0);
+                p.spawn(col(2)).with_children(|p| {
+                    let t = trf!("Abrindo {}", i.club);
+                    txt(p, &f.bold, 17.0, ui::TEXT(), t);
+                    let sub = format!("{} · {}", i.date, i.coach);
+                    txt(p, &f.regular, 13.0, ui::MUTED(), sub);
+                });
+            });
+            ui::meter(
+                p,
+                ab.etapa.saturating_mul(33).saturating_add(10),
+                ui::ACCENT(),
+            );
+            for (n, (nome, extra)) in etapas.iter().enumerate() {
+                let feita = usize::from(ab.etapa) > n + 1 || (ab.etapa == 2 && n == 0);
+                let atual = !feita && (n == 0 && ab.etapa < 2 || n == 1 && ab.etapa == 2);
+                p.spawn(Node {
+                    align_items: AlignItems::Center,
+                    ..row(10)
+                })
+                .with_children(|p| {
+                    let (marca, cor) = if feita {
+                        ("✓", ui::ACCENT())
+                    } else if atual {
+                        ("○", ui::ACCENT())
+                    } else {
+                        ("○", ui::MUTED())
+                    };
+                    txt(p, &f.bold, 14.0, cor, marca);
+                    let tinta = if feita || atual {
+                        ui::TEXT()
+                    } else {
+                        ui::MUTED()
+                    };
+                    let fonte = if feita || atual { &f.bold } else { &f.regular };
+                    txt(p, fonte, 14.0, tinta, *nome);
+                    if !extra.is_empty() && (feita || atual) {
+                        txt(p, &f.regular, 13.0, ui::MUTED(), extra.clone());
+                    }
+                });
+            }
+            p.spawn(Node {
+                justify_content: JustifyContent::SpaceBetween,
+                align_items: AlignItems::Center,
+                width: Val::Percent(100.0),
+                ..row(10)
+            })
+            .with_children(|p| {
+                txt(
+                    p,
+                    &f.regular,
+                    13.0,
+                    ui::MUTED(),
+                    tr!("Esc volta sem abrir."),
+                );
+                let esc = Some((KeyCode::Escape, "Esc"));
+                button(
+                    p,
+                    f,
+                    Kind::Ghost,
+                    tr!("Cancelar"),
+                    Action::CancelarAbrir,
+                    esc,
+                );
+            });
+        });
+    });
 }

@@ -654,8 +654,8 @@ Ficou de fora: o escudo real no cartão do save da tela inicial (os PNGs do pack
 - ~~diálogo nativo (`rfd`)~~ para importar e exportar no desktop (o navegador segue com o seletor da página);
 - ~~Cancelar e progresso no Brasfoot~~ (3 etapas com barra; o `data-builder` avisa quando acaba de ler a base);
 - ~~telas 71 e 72~~ (pedir demissão e empréstimo) no componente das confirmações.
-- Faltam: telas 48, 70, 70b, 70c, 71b, 71d, 72b, 77, 79, 81 a 85 e 85b. As 81 e 82 (chave do mata-mata) ficaram com a UP (`screens/chave.rs`).
-- Desvios para aprovar: (1) G11 sem os blocos de salário e anos ao jogador com - e + (o `PedidoMercado::Propor` não leva termos; o contrato se acerta depois que o clube aceita); a faixa âmbar mostra a recusa do motor (ex.: janela fechada) em vez de "se aceitarem, ele chega em"; (2) a regra dos dois cliques conta "contratar" na abertura do modal da proposta; (3) na 72, o "mês corrente com a parcela" sai como lista, não como tabela de dois lados; (4) ~~glifos trocados por texto~~: voltaram ✓ ▲ → − com a Inter; (5) o gerador `screens.py` do protótipo não foi atualizado com a 21b/221b.
+- Faltam: ~~telas 48, 70, 70b, 70c, 71b, 71d, 72b, 77, 79, 84, 85 e 85b~~ (feitas na FU2, abaixo), 83. As 81 e 82 (chave do mata-mata) ficaram com a UP (`screens/chave.rs`).
+- Desvios para aprovar (os itens 1, 2, 3 e 5 resolvidos na FU2): (1) G11 sem os blocos de salário e anos ao jogador com - e + (o `PedidoMercado::Propor` não leva termos; o contrato se acerta depois que o clube aceita); a faixa âmbar mostra a recusa do motor (ex.: janela fechada) em vez de "se aceitarem, ele chega em"; (2) a regra dos dois cliques conta "contratar" na abertura do modal da proposta; (3) na 72, o "mês corrente com a parcela" sai como lista, não como tabela de dois lados; (4) ~~glifos trocados por texto~~: voltaram ✓ ▲ → − com a Inter; (5) o gerador `screens.py` do protótipo não foi atualizado com a 21b/221b.
 
 **Decidido com o usuário (17/12/2026):**
 - ~~fonte: **Inter**, como no protótipo~~ (feito na UA: Inter 4.1 com a licença OFL em `game/assets/fonts/`; a Noto Sans Mono fica nos números; o "⇄" virou "↔", que a Inter tem);
@@ -679,11 +679,11 @@ Ficou de fora: o escudo real no cartão do save da tela inicial (os PNGs do pack
   - ~~no compacto e no celular, o "Pular" e as velocidades voltam por um botão "⋯" no placar~~ (tela 155b);
   - ~~no celular, a barra de postura rola para o lado em vez de cortar~~ (tela 264b);
 - desvios deixados pela UP (decidido em 17/12/2026: resolver nesta frente):
-  - Prêmios: as ~35 competições do país em chips viram um seletor com busca (desenhar no `figcraft` antes);
-  - a camisa escolhida no pré-jogo vale para a partida inteira (pós-jogo e replay), não só para o gramado ao vivo: o DTO do pré-jogo passa a trazer a camisa da partida;
-  - a demissão mostra o quadro de jogos (V/E/D) do técnico: acrescentar no `DismissalView`;
-  - o cartão "Metas" da tela 29 volta, com as metas da temporada (diretoria e patrocínio) ao lado da avaliação;
-  - escudo real no cartão do save da tela de título, sem ler o pack inteiro (guardar o PNG pequeno do escudo no save ou no índice dos saves);
+  - ~~Prêmios: as ~35 competições do país em chips viram um seletor com busca (desenhar no `figcraft` antes)~~ (FU2);
+  - ~~a camisa escolhida no pré-jogo vale para a partida inteira~~ (FU2);
+  - ~~a demissão mostra o quadro de jogos (V/E/D) do técnico~~ (FU2);
+  - ~~o cartão "Metas" da tela 29 volta~~ (FU2);
+  - ~~escudo real no cartão do save da tela de título~~ (FU2);
 - ~~dividir o `screens.rs`;~~ (feito na frente FU1, 17/12/2026: o `screens.rs` ficou com o despacho por `Screen`, o toast e os blocos comuns; as telas foram para `screens/` — novos `casca`, `avanco`, `titulo`, `ofertas`, `competicoes`, `calendario`, `partida`, `partidas`, `selecao`, `tecnicos` e `config`; o resto entrou em `novo_jogo`, `caixa`, `elenco`, `tatica`, `carreira`, `dia_de_jogo` e `fim_temporada`. O `main.rs` cedeu o `impl Game` para `acoes.rs` e os sistemas de entrada e tela para `sistemas.rs`.)
 - ~~colunas e filtros salvos (8.1);~~
 - ~~regulamento e Estaduais (8.2 e 8.3);~~
@@ -738,6 +738,25 @@ Ficou de fora: o escudo real no cartão do save da tela inicial (os PNGs do pack
        Com `PERDA_POR_TROCA` 2 e o resto igual, o entrosamento ficou em 88/99: quem segura o número é o titular indisponível não contar troca. A menor satisfação do elenco segue chegando a 0 (reserva que não joga por meses);
      - testes: `semana_do_usuario` em `mercado/tests.rs` (aumento antes de 10 jogos, semestre e contrato perto do fim, lesionado sem queda pelos jogos, teto semanal), `entrosamento::tests` (troca custa 1, lesionado e volta, piso do núcleo, janela das ausências) e `recovery::tests::substituto_do_lesionado_nao_derruba_o_entrosamento`. O `financas_vinte_temporadas` (`--release --ignored`) passa em 104 s com o sample da LB, nível por divisão estável (69/67/64/56/43 em 2027 → 73/67/60/56/43 em 2047).
      - **achado na junção com a LB** (commit `fix(core): liga própria do estrangeiro evita o que vem da continental`): o `the_national_sample_pack_plays_three_seasons` acusou o clube 240 (`ext-argental`) duas vezes em 18/11/2029, na `liga-ext-conmebol-argental` e no Super Mundial. Ele veio do sorteio de estrangeiros da Libertadores, chegou à final e se classificou ao Mundial; a liga própria (frente SB) só evitava as datas das competições com fonte continental, não as de quem se classifica por elas (Super Mundial, Recopa). O `agendar` agora fecha esse conjunto na ordem das origens. Teste `liga_propria_evita_as_datas_do_que_vem_da_continental`.
+
+**Frente FU2 feita (17/12/2026)**, worktree `agent-a4b78eb870efbcdb9`, capturas em `Docs/capturas-fu2-2026-12-17/`:
+- telas 48 (faixa do pré-jogo inválido com "Trocar por" e "Corrigir na Tática", perda de encaixe, selo por jogador, Simular travado), 70, 70b, 70c, 71b, 71d e 72b (confirmações), 77 e 79 (assistente: Técnico com atributos e "Mais da ficha", Resumo com cartões e Editar), 84 (autosave que falha avisa no canto), 85 (save estragado abre a `.bak` com o motivo) e 85b (abrindo o save em etapas, com Cancelar);
+- desvios da UM: G11 com salário e anos (`PedidoMercado::ProporComTermos`), a tabela de dois lados da 72, o `screens.py` com a 21b/221b, o texto do Comparar;
+- desvios da UP: Prêmios com seletor e busca (desenho `Docs/prototipo-telas/fu2-premios-seletor.png`, `fu2-desenhos.figcraft`), camisa do pré-jogo no motor (`LiveCommandDto::Camisa`), V/E/D na demissão (`DismissalView`), cartão Metas na 29, escudo real no cartão do save (PNG `<slot>.escudo.png` ao lado do `.meta`, sem mexer no `FORMAT_VERSION`).
+- Capturas: 29, Prêmios com o seletor, 41 (G11), 71d, 72, 77, 79, 84, 85 e o escudo do título nos três tamanhos; a 70 só em 1900 (no compacto o Renovar sai da linha). As 48, 70b, 70c, 71b, 72b, 85b e a demissão ficam cobertas pelas jornadas (`jornadas_fu2.rs`), sem captura: o roteiro do `playtest.rs` não chega nelas sem preparar o mundo (lesão no titular, veterano, caixa para obra). Passos novos no roteiro: `A:<salvar|sair|falha|estraga>`, `V:<Variante>` e `X:<n>`.
+- Ficou de fora: a tela 83 (atalhos remapeáveis), que pede preferências novas no dispositivo e mexe nas linhas do ao vivo (frente FU3).
+- Desvios para aprovar:
+  - 71b mostra a meta em vez da mudança de reputação;
+  - 77: os campos extras ficam em "Mais da ficha" e os passos são Mundo/Técnico/Opções/Resumo (sem o passo Clube);
+  - 79: o nome do save não se edita no Resumo; "Pesa uns X MiB" no lugar do tempo de geração;
+  - 84 sem "Salvar em outro lugar…"; 85b com 3 etapas, sem "Conferindo o pack";
+  - a regra dos dois cliques segue contando a abertura do modal (o Enter confirma);
+  - os termos do G11 se perdem numa contraproposta do clube;
+  - o V/E/D da demissão só conta as partidas que o mundo ainda guarda;
+  - o PNG do escudo vai como está no pack (sem reduzir);
+  - Metas da 29: a meta da diretoria (liga) e as de patrocínio batidas; as metas de copa não ficam guardadas depois da virada;
+  - o seletor de competição fecha ao escolher ou ao clicar nele de novo (o Esc só tira o foco da busca);
+  - no gerador, a 21b/221b no celular corta em 640.
 
 ### Décima quarta rodada: ícones, sons e revalidação
 

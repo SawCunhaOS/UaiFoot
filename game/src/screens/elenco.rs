@@ -795,7 +795,7 @@ pub(super) fn player_drawer(p: P, g: &Game, f: &Fonts, id: u32) {
                 sized_card(p, card_node()).with_children(|p| {
                     overline(p, f, tr!("Mercado"));
                     mercado::acoes(p, c, f, id, false);
-                    mercado::aposentar(p, g, c, f, id);
+                    mercado::aposentar(p, c, f, id);
                 });
             }
             sized_card(p, card_node()).with_children(|p| {

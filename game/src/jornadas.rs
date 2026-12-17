@@ -111,6 +111,10 @@ impl Ui {
             );
         };
         self.g.handle(a);
+        // tela 85b: o save abre em etapas, uma por quadro
+        while self.g.abrindo.is_some() {
+            self.g.abrir_passo();
+        }
         if let Some((msg, t)) = &self.g.toast {
             assert!(t.is_finite(), "{what} falhou: {msg}");
         }
@@ -189,6 +193,13 @@ impl Ui {
                 seeded = true;
             }
             self.g.wizard.focus = None;
+            // tela 77: a seleção-alvo fica em "Mais da ficha", fechado
+            if self.alvo
+                && self.g.expanded.is_none()
+                && self.has(|a| matches!(a, Action::Expand(7703)))
+            {
+                click!(self, Action::Expand(7703));
+            }
             if self.alvo && self.has(|a| matches!(a, Action::WizAlvo(Some(_)))) {
                 click!(self, Action::WizAlvo(Some(_)));
             }
@@ -950,6 +961,13 @@ fn uj5_fecha_a_temporada_salva_e_continua_pelo_save() {
     assert!(jogos >= 10, "{jogos} jogos");
     // item 18 da 4.3: a virada abre a tela de fim de temporada
     assert_eq!(ui.g.screen, Screen::SeasonEnd);
+    // frente FU2: o cartão "Metas" da tela 29 volta, com as metas do ano
+    let t = texts(&ui.g);
+    let metas: Vec<&String> = t.iter().skip_while(|s| *s != "Metas").take(4).collect();
+    assert!(
+        metas.iter().any(|s| *s == "cumprida" || *s == "falhou"),
+        "{metas:?}"
+    );
     assert!(
         ui.career().season_end().has_season_end,
         "tela {:?}",
@@ -969,6 +987,10 @@ fn uj5_fecha_a_temporada_salva_e_continua_pelo_save() {
     click!(ui, Action::Up(crate::up::Up::Pais(v)) if *v == pais);
     assert_eq!(ui.g.up.pais, Some(pais));
     assert_eq!(ui.g.up.comp, None, "trocar o pais zera a competicao");
+    // frente FU2: as competições ficam num seletor com busca; fechado, nenhuma
+    // lista na tela
+    assert!(!ui.has(|a| matches!(a, Action::Up(crate::up::Up::Comp(_)))));
+    click!(ui, Action::Expand(crate::up::ABRE_COMPETICAO));
     let comp = ui.actions().into_iter().find_map(|a| match a {
         Action::Up(crate::up::Up::Comp(v)) => Some(v),
         _ => None,
@@ -976,6 +998,27 @@ fn uj5_fecha_a_temporada_salva_e_continua_pelo_save() {
     let comp = comp.expect("chip de competicao");
     click!(ui, Action::Up(crate::up::Up::Comp(v)) if *v == comp);
     assert_eq!(ui.g.up.comp, Some(comp));
+    assert_eq!(ui.g.expanded, None, "escolher fecha o seletor");
+    // a busca filtra a lista aberta: pelo nome de uma competição, só ela
+    click!(ui, Action::Expand(crate::up::ABRE_COMPETICAO));
+    let todas = ui
+        .actions()
+        .into_iter()
+        .filter(|a| matches!(a, Action::Up(crate::up::Up::Comp(_))))
+        .count();
+    let nome = ui.career().award_comps(ano, pais)[0].1.clone();
+    ui.g.filter = nome.to_uppercase();
+    let achadas = ui
+        .actions()
+        .into_iter()
+        .filter(|a| matches!(a, Action::Up(crate::up::Up::Comp(_))))
+        .count();
+    assert!(
+        achadas >= 1 && (achadas < todas || todas == 1),
+        "{achadas} de {todas}"
+    );
+    click!(ui, Action::Expand(crate::up::ABRE_COMPETICAO));
+    ui.g.filter.clear();
     assert!(texts(&ui.g).iter().any(|t| t.contains("4-3-3")));
     // os rankings abrem nas tres abas
     ui.g.handle(Action::Go(Screen::Rankings));
@@ -991,7 +1034,7 @@ fn uj5_fecha_a_temporada_salva_e_continua_pelo_save() {
     let slot = ui.career().slot.clone();
     click!(ui, Action::Go(Screen::Saves));
     click!(ui, Action::ExportSave(s) if *s == slot);
-    click!(ui, Action::SaveAndExit);
+    click!(ui, Action::AskExit);
     assert_eq!(ui.g.screen, Screen::Title);
     // "outro aparelho": o save some daqui e volta pelo Importar
     click!(ui, Action::Go(Screen::Saves));
@@ -1076,12 +1119,15 @@ fn regra_dos_dois_cliques() {
             )
         }),
         ("responder a Caixa", &|a| matches!(a, Action::Respond(..))),
-        // G11: o "Propor" abre o modal da proposta (tela 41); conta a abertura
+        // G11: o "Propor" abre o modal da proposta (tela 41) com a decisão
+        // na tela; o "Enviar proposta" (Enter) é a confirmação dela, como nas
+        // confirmações 70 a 73. A abertura conta, e o modal é conferido abaixo
         ("contratar", &|a| {
             matches!(
                 a,
-                Action::Mercado(Pm::Propor { .. } | Pm::OferecerContrato { .. })
-                    | Action::Um(crate::um::Acao::PropostaAbrir(_))
+                Action::Mercado(
+                    Pm::Propor { .. } | Pm::ProporComTermos { .. } | Pm::OferecerContrato { .. }
+                ) | Action::Um(crate::um::Acao::PropostaAbrir(_))
             )
         }),
         ("ver tabela", &|a| matches!(a, Action::Go(Screen::Table))),
@@ -1096,6 +1142,17 @@ fn regra_dos_dois_cliques() {
         .map(|(name, _)| *name)
         .collect();
     assert!(far.is_empty(), "a mais de 2 cliques do Início: {far:?}");
+    // o modal da proposta abre com a decisão inteira: o envio está a um Enter
+    let mut g = opened(&slot, Screen::Contratacoes);
+    let abrir = buttons(&g)
+        .into_iter()
+        .find(|a| matches!(a, Action::Um(crate::um::Acao::PropostaAbrir(_))))
+        .expect("sem Propor na Contratações");
+    g.handle(abrir);
+    assert!(
+        texts(&g).iter().any(|t| t == "Enviar proposta"),
+        "o modal abriu sem o Enviar"
+    );
     // substituir: na partida ao vivo, "Fazer substituições" e a sugestao
     assert!(ui.ate_o_jogo());
     click!(ui, Action::StartMatch);
@@ -1137,9 +1194,20 @@ fn regra_dos_dois_cliques_renovar() {
     ui.sign(id);
     click!(ui, Action::Save);
     let slot = ui.career().slot.clone();
-    let pick = |a: &Action| matches!(a, Action::Mercado(Pm::Renovar { .. }));
+    // tela 70: o "Renovar" abre a confirmação com os termos (a abertura
+    // conta; o "Renovar · R$ X/mês" do modal é a confirmação, com Enter)
+    let pick = |a: &Action| {
+        matches!(
+            a,
+            Action::Confirmar(Some(crate::screens::Confirmar::Renovar { .. }))
+        )
+    };
     assert!(clicks(&slot, Screen::Hub, &pick).is_some());
     click!(ui, Action::Go(Screen::Squad));
+    click!(
+        ui,
+        Action::Confirmar(Some(crate::screens::Confirmar::Renovar { .. }))
+    );
     click!(ui, Action::Mercado(Pm::Renovar { .. }));
     let (msg, _) = ui.g.toast.as_ref().expect("renovar sem toast");
     assert!(msg.contains("Renovação"), "{msg}");
@@ -1759,7 +1827,10 @@ fn todo_clique_e_todo_dia_pedem_redesenho_com_dados_novos() {
         .save()
         .expect("save");
     for a in ui.actions() {
-        if matches!(a, Action::Quit | Action::SaveAndExit) {
+        if matches!(
+            a,
+            Action::Quit | Action::SaveAndExit | Action::AskExit | Action::ExitNoSave
+        ) {
             continue;
         }
         let mut g = opened_from(&ui);
@@ -2331,3 +2402,8 @@ mod um;
 
 #[path = "jornadas_fu3.rs"]
 mod fu3;
+
+// ---------------------------------------------------------------- frente FU2
+
+#[path = "jornadas_fu2.rs"]
+mod fu2;

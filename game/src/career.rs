@@ -117,6 +117,9 @@ pub struct Career {
     /// Aberto da copia `.bak` porque o principal nao decodificou: a proxima
     /// gravacao nao copia o principal estragado por cima do `.bak` bom.
     from_bak: bool,
+    /// O dia de jogo do último save (abrir conta como salvo); `None` antes
+    /// do primeiro. A 71d compara com o dia de hoje.
+    pub salvo_em: Option<uaifoot_engine::Date>,
     /// As views que um redesenho pede mais de uma vez; vale so dentro de
     /// [`Career::redesenho`].
     memo: std::sync::Mutex<Memo>,
@@ -212,6 +215,18 @@ fn meta_name(slot: &str) -> String {
 
 fn bak_name(slot: &str) -> String {
     format!("{slot}.bak")
+}
+
+/// O PNG do escudo do clube do save, ao lado do `.meta`: a tela de título o
+/// mostra sem abrir o save nem ler o pack (frente FU2). Fora do formato do
+/// save: apagar o arquivo só volta ao escudo pelas cores.
+fn escudo_name(slot: &str) -> String {
+    format!("{slot}.escudo.png")
+}
+
+/// O PNG do escudo do save `slot`, se o clube tem escudo no pack.
+pub fn escudo_do_save(slot: &str) -> Option<Vec<u8>> {
+    store().read(&escudo_name(slot), MAX_PNG_BYTES).ok()
 }
 
 /// Teto do arquivo lido antes de decodificar (o save e comprimido).
@@ -671,6 +686,16 @@ fn slug(base: &str) -> String {
 /// original fica em `<nome>.v<N>.bak` antes de o migrado o substituir; se a
 /// migracao falha, nada e gravado.
 fn read_save(store: &dyn Storage, name: &str) -> Res<GameSession> {
+    uaifoot_engine::load(&ler_bytes(store, name)?).map_err(err)
+}
+
+/// Os bytes do save `slot`, já migrados para o formato atual (tela 85b:
+/// "Lendo o save", um quadro antes de montar o mundo).
+pub fn ler_save(slot: &str) -> Res<Vec<u8>> {
+    ler_bytes(store(), &save_name(slot))
+}
+
+fn ler_bytes(store: &dyn Storage, name: &str) -> Res<Vec<u8>> {
     let bytes = store.read(name, MAX_FILE_BYTES).map_err(err)?;
     let bytes = match uaifoot_engine::migrar_save(&bytes).map_err(err)? {
         None => bytes,
@@ -683,7 +708,7 @@ fn read_save(store: &dyn Storage, name: &str) -> Res<GameSession> {
             migrado
         }
     };
-    uaifoot_engine::load(&bytes).map_err(err)
+    Ok(bytes)
 }
 
 pub fn delete_save(slot: &str) -> Res<()> {
@@ -691,6 +716,7 @@ pub fn delete_save(slot: &str) -> Res<()> {
     store.remove(&save_name(slot)).map_err(err)?;
     let _ = store.remove(&meta_name(slot));
     let _ = store.remove(&bak_name(slot));
+    let _ = store.remove(&escudo_name(slot));
     Ok(())
 }
 
@@ -721,6 +747,7 @@ pub fn import_files(files: Vec<(String, Vec<u8>)>) -> (Vec<String>, Vec<String>)
                 slot: free_slot(&name),
                 autosave_err: None,
                 from_bak: false,
+                salvo_em: None,
                 memo: Default::default(),
                 escolha: Default::default(),
             };
@@ -1318,6 +1345,7 @@ impl Career {
             slot: free_slot(coach),
             autosave_err: None,
             from_bak: false,
+            salvo_em: None,
             memo: Default::default(),
             escolha: Default::default(),
         })
@@ -1371,6 +1399,7 @@ impl Career {
             slot,
             autosave_err: None,
             from_bak: false,
+            salvo_em: None,
             memo: Default::default(),
             escolha: Default::default(),
         };
@@ -1388,14 +1417,49 @@ impl Career {
             Ok(s) => (s, false),
             Err(e) => (read_save(store, &bak_name(slot)).map_err(|_| e)?, true),
         };
+        let session_date = session.sim_state().world.data;
         Ok(Self {
             session,
             slot: slot.to_owned(),
             autosave_err: None,
             from_bak,
+            salvo_em: Some(session_date),
             memo: Default::default(),
             escolha: Default::default(),
         })
+    }
+
+    /// Abre só o save principal, sem cair na cópia (tela 85: o jogador
+    /// decide se abre a `.bak`).
+    pub fn load_main(slot: &str) -> Res<Self> {
+        Self::de_bytes(slot, &ler_save(slot)?)
+    }
+
+    /// Monta a carreira do `slot` com os bytes de [`ler_save`] (tela 85b:
+    /// "Montando o mundo").
+    pub fn de_bytes(slot: &str, bytes: &[u8]) -> Res<Self> {
+        let session = uaifoot_engine::load(bytes).map_err(err)?;
+        Ok(Self::aberta(slot, session, false))
+    }
+
+    /// Abre a cópia `.bak` do último save bom (FR-20, tela 85); a próxima
+    /// gravação não a sobrescreve com o principal estragado.
+    pub fn load_bak(slot: &str) -> Res<Self> {
+        let session = read_save(store(), &bak_name(slot))?;
+        Ok(Self::aberta(slot, session, true))
+    }
+
+    fn aberta(slot: &str, session: GameSession, from_bak: bool) -> Self {
+        let session_date = session.sim_state().world.data;
+        Self {
+            session,
+            slot: slot.to_owned(),
+            autosave_err: None,
+            from_bak,
+            salvo_em: Some(session_date),
+            memo: Default::default(),
+            escolha: Default::default(),
+        }
     }
 
     /// Grava em arquivo temporario e renomeia: um save pela metade nunca
@@ -1428,6 +1492,7 @@ impl Career {
             .map_err(|e| e.0)?;
         // o principal agora e bom: volta a ser a copia da proxima gravacao
         self.from_bak = false;
+        self.salvo_em = Some(self.session.sim_state().world.data);
         self.write_meta(auto)
     }
 
@@ -1437,12 +1502,15 @@ impl Career {
             let (a, b) = self.club_colors(c.id);
             [a, b]
         });
+        let club_id = club.as_ref().map(|c| c.id);
+        self.write_escudo(club_id);
         let meta = serde_json::json!({
             "coach": self.coach().map(|c| c.0).unwrap_or_default(),
             "club": club.map_or(tr!("Sem clube").into(), |c| c.name),
             "date": self.date(),
             "season": self.session.sim_state().world.season,
             "colors": colors,
+            "club_id": club_id,
             "format": uaifoot_engine::FORMAT_VERSION,
             "auto": auto,
             "pack": self.session.sim_state().opcoes_fixas.pack_id,
@@ -1450,6 +1518,31 @@ impl Career {
         store()
             .write(&meta_name(&self.slot), meta.to_string().as_bytes())
             .map_err(err)
+    }
+
+    /// Grava o PNG do escudo ao lado do `.meta` quando o clube muda (ou o
+    /// arquivo falta): ler o índice do pack pesa (~200 ms no pack completo),
+    /// então só na primeira gravação e na troca de clube. Sem escudo no pack,
+    /// apaga o antigo. Falhar só deixa o escudo pelas cores.
+    fn write_escudo(&self, club_id: Option<u32>) {
+        let store = store();
+        let nome = escudo_name(&self.slot);
+        let anterior: Option<u32> = store
+            .read(&meta_name(&self.slot), 1 << 16)
+            .ok()
+            .and_then(|b| serde_json::from_slice::<serde_json::Value>(&b).ok())
+            .and_then(|m| m["club_id"].as_u64())
+            .and_then(|v| u32::try_from(v).ok());
+        if anterior == club_id && (club_id.is_none() || store.exists(&nome)) {
+            return;
+        }
+        let png = club_id.and_then(|id| self.pack_pngs()?.ler(id).escudo);
+        // ponytail: o PNG do pack como veio (até MAX_PNG_BYTES); reduzir
+        // para 64 px se a pasta de saves pesar
+        let _ = match png {
+            Some(b) => store.write(&nome, &b),
+            None => store.remove(&nome),
+        };
     }
 
     /// Fase 0d: de onde vem os PNGs do pack do save, sem ler o pack: o
@@ -1625,6 +1718,16 @@ impl Career {
     /// barata: nao monta a [`OffersView`] (centenas de ms no pack full).
     pub fn must_choose_offer(&self) -> bool {
         uaifoot_engine::views::career::tem_proposta_a_escolher(&self.session.sim_state().world)
+    }
+
+    /// De quantos em quantos dias o autosave grava (`0`: desligado).
+    pub fn autosave_days(&self) -> u16 {
+        self.session.sim_state().world.opcoes.autosave_dias
+    }
+
+    /// 71d: há dias jogados desde o último save (ou nunca salvou)?
+    pub fn unsaved(&self) -> bool {
+        self.salvo_em != Some(self.session.sim_state().world.data)
     }
 
     pub fn accept_offer(&mut self, item_id: u32) -> Res<()> {
@@ -2525,6 +2628,18 @@ impl Career {
         v
     }
 
+    /// A cor (`#rrggbb`) da camisa `numero` do clube, a mesma regra do motor
+    /// (`cor_da_camisa`): o seletor do pré-jogo (tela 25).
+    pub fn kit_color(&self, club: u32, numero: u8) -> String {
+        self.session
+            .sim_state()
+            .world
+            .clubes
+            .get(ClubId(club))
+            .map(|c| uaifoot_core::cor_da_camisa(c, numero).to_owned())
+            .unwrap_or_default()
+    }
+
     /// A camisa do clube no campo da Tatica e da substituicao: a primaria, ou
     /// a alternativa quando ela se perde no gramado.
     pub fn shirt_on_grass(&self, club: u32) -> bevy::color::Color {
@@ -3146,6 +3261,17 @@ mod side_tests {
         let lido = Career::load(&c.slot)?;
         assert_eq!(lido.date(), c.date());
         assert!(lido.home().club.is_some());
+        // frente FU2: o escudo do clube fica ao lado do `.meta`, e a tela de
+        // título o lê sem o pack
+        assert!(
+            escudo_do_save(&c.slot).is_some(),
+            "o save sem o PNG do escudo"
+        );
+        let mut imgs = crate::imagens::Imagens::default();
+        imgs.preparar(None);
+        assert!(imgs.escudo_do_save(&c.slot).is_none());
+        assert!(imgs.carregar(&mut assets, crate::Screen::Title));
+        assert!(imgs.escudo_do_save(&c.slot).is_some());
         Ok(())
     }
 

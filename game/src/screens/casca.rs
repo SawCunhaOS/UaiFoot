@@ -568,7 +568,8 @@ fn save_and_quit(p: P, f: &Fonts, icons_only: bool) {
             hover: ui::ELEVATED(),
         },
         bevy::picking::hover::Hovered::default(),
-        Action::SaveAndExit,
+        // 71d: com dias sem salvar, pergunta antes
+        Action::AskExit,
     ))
     .with_children(|p| {
         ui::icon(

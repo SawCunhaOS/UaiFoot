@@ -107,10 +107,6 @@ Motivação	Motivation	Motivación
 Gestão de elenco	Squad management	Gestión de plantilla
 Desenvolvimento	Development	Desarrollo
 Negociação	Negotiation	Negociación
-1. Mundo e seed	1. World and seed	1. Mundo y semilla
-2. Ficha do técnico	2. Manager profile	2. Ficha del entrenador
-3. Opções	3. Options	3. Opciones
-4. Resumo	4. Summary	4. Resumen
 CBF C	CBF C	CBF C
 CBF B	CBF B	CBF B
 CBF A	CBF A	CBF A
@@ -161,9 +157,6 @@ Competições (desligadas não geram jogos nem vagas)	Competitions (disabled one
 Copas regionais	Regional cups	Copas regionales
 Continentais	Continental	Continentales
 Seleções	National teams	Selecciones
-Ficha do técnico	Manager profile	Ficha del entrenador
-Nome (clique para digitar)	Name (click to type)	Nombre (haz clic para escribir)
-Idade (25 a 75)	Age (25 to 75)	Edad (25 a 75)
 Nacionalidade	Nationality	Nacionalidad
 Estado natal (clubes do seu estado preferem você)	Home state (clubs from your state prefer you)	Estado natal (los clubes de tu estado te prefieren)
 Licença	Licence	Licencia
@@ -176,9 +169,6 @@ Divisão mais baixa que aceita treinar	Lowest division you accept to manage	Divi
 Seleção-alvo (o sonho: a tela Seleção mostra o caminho até ela)	Target national team (the dream: the National team screen shows the path to it)	Selección objetivo (el sueño: la pantalla Selección muestra el camino hasta ella)
 Nenhuma	None	Ninguna
 Apresentação (opcional, clique para digitar)	Introduction (optional, click to type)	Presentación (opcional, haz clic para escribir)
-Atributos (1 a 20, soma 30)	Attributes (1 to 20, sum 30)	Atributos (1 a 20, suma 30)
-{} ponto(s) livres	{} point(s) left	{} punto(s) libres
-Reputação inicial: {}	Starting reputation: {}	Reputación inicial: {}
 Opções	Options	Opciones
 Tudo aqui muda depois em Configurações, inclusive o VAR por competição.	Everything here can be changed later in Settings, including VAR by competition.	Todo aquí se cambia después en Ajustes, incluido el VAR por competición.
 Modo de jogo	Game mode	Modo de juego
@@ -192,26 +182,11 @@ Duração das lesões	Injury length	Duración de las lesiones
 Agressividade da IA no mercado	AI transfer aggressiveness	Agresividad de la IA en el mercado
 Rigor da diretoria	Board strictness	Rigor de la directiva
 Resumo	Summary	Resumen
-Idade · nacionalidade · estado	Age · nationality · state	Edad · nacionalidad · estado
-{} anos · {} · {}	{} years old · {} · {}	{} años · {} · {}
-Estilo	Style	Estilo
-Passado	Past	Pasado
-Pretensões	Expectations	Pretensiones
-{} · até a {}	{} · down to {}	{} · hasta la {}
-Seleção-alvo	Target national team	Selección objetivo
-Apresentação	Introduction	Presentación
 Atributos	Attributes	Atributos
 Seed	Seed	Semilla
-Países ativos	Active countries	Países activos
-Competições desligadas	Disabled competitions	Competiciones desactivadas
-Caos · autosave	Chaos · autosave	Caos · autoguardado
-{} · a cada {} dia(s)	{} · every {} day(s)	{} · cada {} día(s)
 Livre	Free	Libre
 Modo	Mode	Modo
-Reputação inicial	Starting reputation	Reputación inicial
-{} de 10	{} of 10	{} de 10
 Ficha incompleta: confira o nome e distribua os 30 pontos.	Incomplete profile: check the name and distribute the 30 points.	Ficha incompleta: revisa el nombre y distribuye los 30 puntos.
-Depois de começar, as propostas dos clubes chegam nos primeiros dias.	After you start, club offers arrive in the first few days.	Después de empezar, las ofertas de los clubes llegan en los primeros días.
 Divisão {} · {}	Division {} · {}	División {} · {}
 Série {}	Série {}	Série {}
 Estadual	State league	Estatal
@@ -435,7 +410,6 @@ Dia de jogo	Match day	Día de partido
 {} · {} · público estimado {}	{} · {} · estimated attendance {}	{} · {} · público estimado {}
 CLÁSSICO	DERBY	CLÁSICO
 Simular direto	Simulate directly	Simular directo
-Escalação inválida: {}	Invalid lineup: {}	Alineación no válida: {}
 {} · força média {}	{} · average strength {}	{} · fuerza media {}
 Forma:	Form:	Forma:
 Histórico do confronto	Head-to-head record	Historial del enfrentamiento

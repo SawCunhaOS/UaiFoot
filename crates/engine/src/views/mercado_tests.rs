@@ -84,6 +84,37 @@ fn a_full_negotiation_club_then_player_moves_the_player_and_the_money() -> TestR
     Ok(())
 }
 
+/// G11: a proposta com o contrato do atleta junto pula o passo "acerte com
+/// o atleta": o clube de acordo repassa os termos e ele chega sem a Caixa.
+#[test]
+fn a_proposal_with_terms_goes_to_the_player_without_the_inbox_step() -> TestResult {
+    let mut s = mercado_aberto()?;
+    let w = &s.sim_state().world;
+    let alvo: PlayerId = w.clubes.get(ClubId(1))?.profissionais[0];
+    let valor = ofertas::pedido_do_clube(w, alvo);
+    let termos = ofertas::exigencia(w, alvo, ClubId(0));
+    s.send(UserCommand::Mercado(PedidoMercado::ProporComTermos {
+        jogador: alvo,
+        tipo: TipoOferta::Compra,
+        valor,
+        parcelas: 1,
+        revenda_bps: 0,
+        bonus: Money::ZERO,
+        termos,
+    }))?;
+    for _ in 0..10 {
+        dia(&mut s)?;
+        assert!(
+            item_da_fase(&s, Fase::Pessoal).is_none(),
+            "pediu o contrato na Caixa"
+        );
+    }
+    let w = &s.sim_state().world;
+    assert_eq!(w.mercado.contratos[&alvo].clube, ClubId(0));
+    assert_eq!(w.mercado.contratos[&alvo].salario, termos.salario);
+    Ok(())
+}
+
 /// Bug da Contratações (16/12): a resposta a uma fase vai para a fila do dia;
 /// a aba Propostas mostra o pendente na hora, e não os botões de novo.
 #[test]

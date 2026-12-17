@@ -136,7 +136,7 @@ fn class_by_loss(loss: u8) -> PositionClassDto {
 
 /// O selo da perda sob o nome (`fit_badge`): contorno na cor da classe,
 /// cheio em `Ruim` e `Emergencia`.
-fn fit_badge(p: P, f: &Fonts, class: PositionClassDto, loss: u8) {
+pub fn fit_badge(p: P, f: &Fonts, class: PositionClassDto, loss: u8) {
     let c = match class {
         PositionClassDto::Natural | PositionClassDto::Good => ui::ACCENT(),
         PositionClassDto::Acceptable => ui::WARN(),
@@ -162,6 +162,28 @@ fn fit_badge(p: P, f: &Fonts, class: PositionClassDto, loss: u8) {
             format!("-{loss}%"),
         )
     });
+}
+
+/// O nome da classe de encaixe e a cor dela (tela 48, §3.1 das regras).
+pub fn class_label(class: PositionClassDto) -> (&'static str, Color) {
+    match class {
+        PositionClassDto::Natural => (tr!("Natural"), ui::ACCENT()),
+        PositionClassDto::Good => (tr!("Boa"), ui::ACCENT()),
+        PositionClassDto::Acceptable => (tr!("Aceitável"), ui::WARN()),
+        PositionClassDto::Poor => (tr!("Ruim"), ui::DANGER_TEXT()),
+        PositionClassDto::Emergency => (tr!("Emergência"), ui::DANGER_TEXT()),
+    }
+}
+
+/// O selo do titular impedido (tela 48): "lesionado", "suspenso"...
+pub fn block_label(b: &uaifoot_engine::dto::BlockReasonDto) -> &'static str {
+    use uaifoot_engine::dto::BlockReasonDto as B;
+    match b {
+        B::Lesionado { .. } => tr!("lesionado"),
+        B::Suspenso { .. } => tr!("suspenso"),
+        B::Convocado => tr!("convocado"),
+        B::ForaDoClube => tr!("fora do clube"),
+    }
 }
 
 /// As marcacoes do gramado, como `pitch_v` (em pe) e `pitch_h` (deitado) de

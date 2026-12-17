@@ -289,7 +289,9 @@ fn tarefas_do_dia_a_dia_pelos_botoes() {
     click!(ui, Action::Um(crate::um::Acao::PropostaEnviar));
     // renovar no Elenco (outro atleta: o da proposta está em negociação)
     click!(ui, Action::Go(Screen::Squad));
-    click!(ui, Action::Mercado(Pm::Renovar { jogador, .. }) if jogador.0 != vendido);
+    // a renovação passa pela confirmação da tela 70 (frente FU2)
+    click!(ui, Action::Confirmar(Some(crate::screens::Confirmar::Renovar { jogador, .. })) if *jogador != vendido);
+    click!(ui, Action::Mercado(Pm::Renovar { .. }));
     // escalar pelo auxiliar na Tática
     click!(ui, Action::Go(Screen::Tactics));
     click!(ui, Action::AutoLineup);

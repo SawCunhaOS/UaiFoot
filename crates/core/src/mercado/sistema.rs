@@ -440,31 +440,42 @@ fn ofertas(world: &World, out: &mut Vec<Command>) {
             continue;
         }
         match o.etapa {
-            Etapa::Clube { ate } if ate <= hoje => match resposta_do_clube(world, o) {
-                None => avancar(out, id, Etapa::Pessoal, None, Some(Fase::Pessoal)),
-                Some(Some(valor)) => avancar(
-                    out,
-                    id,
-                    Etapa::ContrapropostaClube { valor },
-                    None,
-                    Some(Fase::ContrapropostaClube),
-                ),
-                Some(None) => {
-                    encerrar(out, id);
-                    aviso(out, o.jogador, outro(o, usuario), Aviso::RecusaClube);
-                    if let Some(v) = o.vendedor {
-                        evento(
-                            out,
-                            EventPriority::Feed,
-                            EventoMercado::PropostaRecusada {
-                                clube: v,
-                                jogador: o.jogador,
-                                valor: o.valor,
-                            },
-                        );
+            Etapa::Clube { ate } | Etapa::ClubeComTermos { ate, .. } if ate <= hoje => {
+                match resposta_do_clube(world, o) {
+                    None => match o.etapa {
+                        // G11: o contrato já foi proposto junto, vai ao atleta
+                        Etapa::ClubeComTermos { termos, .. } => {
+                            let ate = hoje
+                                .add_days(i32::from(r.dias_resposta_jogador))
+                                .unwrap_or(hoje);
+                            avancar(out, id, Etapa::Jogador { ate, termos }, None, None);
+                        }
+                        _ => avancar(out, id, Etapa::Pessoal, None, Some(Fase::Pessoal)),
+                    },
+                    Some(Some(valor)) => avancar(
+                        out,
+                        id,
+                        Etapa::ContrapropostaClube { valor },
+                        None,
+                        Some(Fase::ContrapropostaClube),
+                    ),
+                    Some(None) => {
+                        encerrar(out, id);
+                        aviso(out, o.jogador, outro(o, usuario), Aviso::RecusaClube);
+                        if let Some(v) = o.vendedor {
+                            evento(
+                                out,
+                                EventPriority::Feed,
+                                EventoMercado::PropostaRecusada {
+                                    clube: v,
+                                    jogador: o.jogador,
+                                    valor: o.valor,
+                                },
+                            );
+                        }
                     }
                 }
-            },
+            }
             Etapa::ContrapropostaUsuario { valor, ate } if ate <= hoje => {
                 let teto = valor_de_mercado(world, o.jogador).0.saturating_mul(13) / 10;
                 if valor.0 <= teto && valor <= orcamento(world, o.comprador) {

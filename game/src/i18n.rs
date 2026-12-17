@@ -31,6 +31,7 @@ const FILES: &[&str] = &[
     include_str!("../i18n/temporada.tsv"),
     include_str!("../i18n/um.tsv"),
     include_str!("../i18n/fu3.tsv"),
+    include_str!("../i18n/fu2.tsv"),
 ];
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]

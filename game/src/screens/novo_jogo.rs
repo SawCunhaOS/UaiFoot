@@ -713,12 +713,7 @@ fn attrs() -> [&'static str; 6] {
 }
 
 fn wiz_steps() -> [&'static str; 4] {
-    [
-        tr!("1. Mundo e seed"),
-        tr!("2. Ficha do técnico"),
-        tr!("3. Opções"),
-        tr!("4. Resumo"),
-    ]
+    [tr!("Mundo"), tr!("Técnico"), tr!("Opções"), tr!("Resumo")]
 }
 
 fn licenses() -> [(Licenca, &'static str); 4] {
@@ -813,26 +808,12 @@ pub(super) fn new_game(p: P, g: &Game, f: &Fonts) {
         .insert((Scrollable, ScrollPosition(Vec2::new(0.0, g.scroll))))
         .with_children(|p| {
             overline(p, f, tr!("Novo jogo"));
-            p.spawn(Node {
-                flex_wrap: FlexWrap::Wrap,
-                ..row(8)
-            })
-            .with_children(|p| {
-                for (i, s) in wiz_steps().iter().enumerate() {
-                    let i = i as u8;
-                    let color = match i.cmp(&w.step) {
-                        std::cmp::Ordering::Equal => ui::ACCENT(),
-                        std::cmp::Ordering::Less => ui::TEXT(),
-                        std::cmp::Ordering::Greater => ui::MUTED(),
-                    };
-                    pill(p, f, *s, color);
-                }
-            });
+            passos(p, f, w.step);
             match w.step {
                 0 => wiz_world(p, g, f),
-                1 => wiz_coach(p, w, f),
+                1 => wiz_coach(p, g, f),
                 2 => wiz_options(p, w, f),
-                _ => wiz_summary(p, w, f),
+                _ => wiz_summary(p, g, f),
             }
             p.spawn(Node {
                 justify_content: JustifyContent::SpaceBetween,
@@ -847,40 +828,105 @@ pub(super) fn new_game(p: P, g: &Game, f: &Fonts) {
                     Action::WizStep(w.step - 1)
                 };
                 button(p, f, Kind::Ghost, tr!("Voltar"), back, esc);
-                let enter = Some((KeyCode::Enter, tr!("Enter")));
-                if w.step == 0 && w.ativos.is_empty() {
-                    let why = tr!("Marque ao menos um país");
-                    let step = wiz_steps()[1];
-                    let step = step.split_once(". ").map_or(step, |(_, t)| t);
-                    let t = trf!("Próximo: {}", step);
-                    ui::button_off(p, f, Kind::Primary, &t, None, why, why);
-                } else if w.step < 3 {
-                    // tira o "N. " do passo; uma traducao sem ele sai inteira
-                    let step = wiz_steps()[usize::from(w.step) + 1];
-                    let step = step.split_once(". ").map_or(step, |(_, t)| t);
-                    let next = trf!("Próximo: {}", step);
-                    button(
-                        p,
-                        f,
-                        Kind::Primary,
-                        &next,
-                        Action::WizStep(w.step + 1),
-                        enter,
-                    );
-                } else {
-                    let ok = w.points_left() == 0;
-                    let kind = if ok { Kind::Primary } else { Kind::Secondary };
-                    button(
-                        p,
-                        f,
-                        kind,
-                        tr!("Começar carreira"),
-                        Action::StartCareer,
-                        enter,
-                    );
-                }
+                // telas 77 e 79: "Passo N de 4" ao lado do botão de seguir
+                p.spawn(row(12)).with_children(|p| {
+                    let passo = trf!("Passo {} de {}", w.step + 1, 4);
+                    label(p, f, passo);
+                    seguir(p, w, f);
+                });
             });
         });
+    });
+}
+
+/// O botão de seguir do rodapé: o próximo passo ou "Começar carreira".
+fn seguir(p: P, w: &crate::Wizard, f: &Fonts) {
+    let enter = Some((KeyCode::Enter, tr!("Enter")));
+    if w.step == 0 && w.ativos.is_empty() {
+        let why = tr!("Marque ao menos um país");
+        let t = trf!("Próximo: {}", wiz_steps()[1].to_lowercase());
+        ui::button_off(p, f, Kind::Primary, &t, None, why, why);
+    } else if w.step < 3 {
+        let next = trf!(
+            "Próximo: {}",
+            wiz_steps()[usize::from(w.step) + 1].to_lowercase()
+        );
+        let a = Action::WizStep(w.step + 1);
+        button(p, f, Kind::Primary, &next, a, enter);
+    } else {
+        let ok = w.points_left() == 0;
+        let kind = if ok { Kind::Primary } else { Kind::Secondary };
+        let t = tr!("Começar carreira");
+        button(p, f, kind, t, Action::StartCareer, enter);
+    }
+}
+
+/// Os passos no alto do assistente (telas 77 a 79): o círculo com ✓ nos
+/// feitos, cheio no atual e apagado nos que faltam; cada um volta ao passo.
+fn passos(p: P, f: &Fonts, atual: u8) {
+    p.spawn((
+        Node {
+            flex_wrap: FlexWrap::Wrap,
+            row_gap: px(8),
+            padding: UiRect::bottom(px(16)),
+            border: UiRect::bottom(px(1)),
+            ..row(if super::PHONE.load(std::sync::atomic::Ordering::Relaxed) {
+                14
+            } else {
+                28
+            })
+        },
+        BorderColor::all(ui::BORDER()),
+    ))
+    .with_children(|p| {
+        for (i, nome) in wiz_steps().iter().enumerate() {
+            let i = i as u8;
+            let (fundo, tinta, marca) = match i.cmp(&atual) {
+                std::cmp::Ordering::Less => {
+                    (ui::ACCENT().with_alpha(0.18), ui::ACCENT(), "✓".to_owned())
+                }
+                std::cmp::Ordering::Equal => (ui::ACCENT(), ui::ON_ACCENT(), (i + 1).to_string()),
+                std::cmp::Ordering::Greater => (ui::ELEVATED(), ui::MUTED(), (i + 1).to_string()),
+            };
+            let cor_nome = if i > atual { ui::MUTED() } else { ui::TEXT() };
+            let mut passo = p.spawn((
+                Node {
+                    align_items: AlignItems::Center,
+                    padding: UiRect::axes(px(4), px(2)),
+                    border_radius: BorderRadius::all(px(6)),
+                    flex_wrap: FlexWrap::NoWrap,
+                    ..row(10)
+                },
+                BackgroundColor(Color::NONE),
+                ui::BtnStyle {
+                    idle: Color::NONE,
+                    hover: ui::ELEVATED(),
+                },
+            ));
+            // só os feitos voltam (os da frente seguem pelo botão do rodapé,
+            // que confere o passo atual)
+            if i < atual {
+                passo.insert((bevy::picking::hover::Hovered::default(), Action::WizStep(i)));
+            }
+            passo.with_children(|p| {
+                p.spawn((
+                    Node {
+                        width: px(24),
+                        height: px(24),
+                        border_radius: BorderRadius::all(px(12)),
+                        justify_content: JustifyContent::Center,
+                        align_items: AlignItems::Center,
+                        ..default()
+                    },
+                    BackgroundColor(fundo),
+                ))
+                .with_children(|p| txt(p, &f.bold, 12.0, tinta, marca));
+                // no celular só o passo atual leva o nome (os quatro não cabem)
+                if i == atual || !super::PHONE.load(std::sync::atomic::Ordering::Relaxed) {
+                    txt(p, &f.bold, 14.0, cor_nome, *nome);
+                }
+            });
+        }
     });
 }
 
@@ -964,39 +1010,267 @@ fn grupo_nome(g: uaifoot_engine::GrupoCompeticao) -> &'static str {
     }
 }
 
-fn wiz_coach(p: P, w: &crate::Wizard, f: &Fonts) {
-    title_mono(p, f, tr!("Ficha do técnico"));
+/// Ids do `Game::expanded` no passo Técnico (tela 77): as listas dos dois
+/// seletores e o bloco "Mais da ficha".
+const ABRE_NACAO: u32 = 7701;
+const ABRE_FORMACAO: u32 = 7702;
+const ABRE_MAIS: u32 = 7703;
+
+/// Rótulo de campo da tela 77 (maiúsculas, como o protótipo).
+fn campo(p: P, f: &Fonts, t: &str) {
+    txt(p, &f.bold, 12.0, ui::MUTED(), t.to_uppercase());
+}
+
+/// O seletor fechado da tela 77 ("Brasil ▾"): abre a lista logo abaixo.
+fn seletor(p: P, f: &Fonts, valor: &str, aberto: bool, id: u32) {
+    p.spawn((
+        Node {
+            width: Val::Percent(100.0),
+            padding: UiRect::axes(px(12), px(9)),
+            border: UiRect::all(px(1)),
+            border_radius: BorderRadius::all(px(8)),
+            ..row(6)
+        },
+        BackgroundColor(ui::BG()),
+        BorderColor::all(if aberto { ui::ACCENT() } else { ui::BORDER() }),
+        ui::BtnStyle {
+            idle: ui::BG(),
+            hover: ui::ELEVATED(),
+        },
+        bevy::picking::hover::Hovered::default(),
+        Action::Expand(id),
+    ))
+    .with_children(|p| {
+        txt(p, &f.bold, 16.0, ui::TEXT(), format!("{valor} ▼"));
+    });
+}
+
+/// Tela 77: nome, nacionalidade, idade e formação no alto, os seis atributos
+/// em duas colunas com − e + e a reputação inicial. O resto da ficha (estado,
+/// licença, estilo, passado, pretensões, seleção-alvo e apresentação) fica em
+/// "Mais da ficha", fechado.
+fn wiz_coach(p: P, g: &Game, f: &Fonts) {
+    let w = &g.wizard;
+    txt(p, &f.display, 24.0, ui::TEXT(), tr!("Técnico"));
+    label(p, f, tr!("Quem é você no mundo do UaiFoot."));
     p.spawn(Node {
         align_items: AlignItems::Start,
         ..row(16)
     })
     .with_children(|p| {
+        // o avatar com a inicial do nome (no celular não cabe ao lado)
+        let celular = super::PHONE.load(std::sync::atomic::Ordering::Relaxed);
+        if !celular {
+            p.spawn((
+                Node {
+                    width: px(72),
+                    height: px(72),
+                    flex_shrink: 0.0,
+                    border: UiRect::all(px(2)),
+                    border_radius: BorderRadius::all(px(36)),
+                    justify_content: JustifyContent::Center,
+                    align_items: AlignItems::Center,
+                    ..default()
+                },
+                BackgroundColor(ui::ACCENT().with_alpha(0.15)),
+                BorderColor::all(ui::ACCENT().with_alpha(0.5)),
+            ))
+            .with_children(|p| {
+                let ini = ui::initials(w.name.trim(), 1);
+                let ini = if ini.is_empty() { "?".into() } else { ini };
+                txt(p, &f.display, 26.0, ui::ACCENT(), ini);
+            });
+        }
         p.spawn(Node {
             flex_grow: 1.0,
             flex_basis: px(0),
-            ..col(6)
+            flex_wrap: FlexWrap::Wrap,
+            row_gap: px(12),
+            ..row(12)
         })
         .with_children(|p| {
-            label(p, f, tr!("Nome (clique para digitar)"));
-            input_box(p, f, &w.name, w.focus == Some(Field::Name), Field::Name);
-        });
-        p.spawn(col(6)).with_children(|p| {
-            label(p, f, tr!("Idade (25 a 75)"));
-            p.spawn(row(8)).with_children(|p| {
-                button(p, f, Kind::Chip, "-", Action::WizAge(-1), None);
-                txt(p, &f.mono, 17.0, ui::TEXT(), w.age.to_string());
-                button(p, f, Kind::Chip, "+", Action::WizAge(1), None);
+            let bloco = |grow: f32, basis: f32| Node {
+                flex_grow: grow,
+                flex_basis: px(basis),
+                min_width: px(150),
+                ..col(6)
+            };
+            p.spawn(bloco(3.0, 360.0)).with_children(|p| {
+                campo(p, f, tr!("Nome do técnico"));
+                input_box(p, f, &w.name, w.focus == Some(Field::Name), Field::Name);
+            });
+            p.spawn(bloco(1.0, 150.0)).with_children(|p| {
+                campo(p, f, tr!("Nacionalidade"));
+                let nome = w.nations.get(w.nation).map_or("—", |n| n.1.as_str());
+                seletor(p, f, nome, g.expanded == Some(ABRE_NACAO), ABRE_NACAO);
+            });
+            p.spawn(bloco(0.0, 200.0)).with_children(|p| {
+                campo(p, f, tr!("Idade"));
+                p.spawn(Node {
+                    align_items: AlignItems::Center,
+                    ..row(8)
+                })
+                .with_children(|p| {
+                    button(p, f, Kind::Chip, "−", Action::WizAge(-1), None);
+                    let idade = trf!("{} anos", w.age);
+                    txt(p, &f.bold, 16.0, ui::TEXT(), idade);
+                    button(p, f, Kind::Chip, "+", Action::WizAge(1), None);
+                });
+                label(p, f, tr!("entre 25 e 75"));
+            });
+            p.spawn(bloco(0.0, 200.0)).with_children(|p| {
+                campo(p, f, tr!("Formação preferida"));
+                let aberto = g.expanded == Some(ABRE_FORMACAO);
+                seletor(p, f, &w.formation, aberto, ABRE_FORMACAO);
+                label(p, f, tr!("o auxiliar escala nela"));
             });
         });
     });
-    label(p, f, tr!("Nacionalidade"));
-    let items: Vec<_> = w
-        .nations
-        .iter()
-        .enumerate()
-        .map(|(i, (_, n))| (i, n.as_str(), i == w.nation))
-        .collect();
-    chips(p, f, &items, |i, _| Action::WizNation(i));
+    // a lista do seletor aberto, logo abaixo da linha
+    match g.expanded {
+        Some(ABRE_NACAO) => {
+            let items: Vec<_> = w
+                .nations
+                .iter()
+                .enumerate()
+                .map(|(i, (_, n))| (i, n.as_str(), i == w.nation))
+                .collect();
+            chips(p, f, &items, |i, _| Action::WizNation(i));
+        }
+        Some(ABRE_FORMACAO) => {
+            let items: Vec<_> = w
+                .formations
+                .iter()
+                .map(|fm| (fm.clone(), fm.as_str(), *fm == w.formation))
+                .collect();
+            chips(p, f, &items, |v, _| Action::WizFormation(v));
+        }
+        _ => {}
+    }
+    atributos(p, w, f);
+    p.spawn(Node {
+        align_items: AlignItems::Center,
+        flex_wrap: FlexWrap::Wrap,
+        ..row(10)
+    })
+    .with_children(|p| match w.reputation() {
+        Some(r) => {
+            let t = trf!("Reputação inicial {}", ui::decimal(r, 3, 1));
+            pill(p, f, t, ui::WARN());
+            if r < 2_000 {
+                label(
+                    p,
+                    f,
+                    tr!("começa sem nome: clubes pequenos chamam primeiro"),
+                );
+            }
+        }
+        None => txt(
+            p,
+            &f.bold,
+            13.0,
+            ui::WARN(),
+            tr!("Ficha incompleta: confira o nome e distribua os 30 pontos."),
+        ),
+    });
+    // o resto da ficha, fechado
+    let aberto = g.expanded == Some(ABRE_MAIS);
+    let t = if aberto {
+        tr!("Menos da ficha ▲")
+    } else {
+        tr!("Mais da ficha ▼")
+    };
+    p.spawn(row(8)).with_children(|p| {
+        button(p, f, Kind::Ghost, t, Action::Expand(ABRE_MAIS), None);
+        label(p, f, tr!("estado, licença, estilo, passado e pretensões"));
+    });
+    if aberto {
+        mais_da_ficha(p, w, f);
+    }
+}
+
+/// O card "Atributos iniciais" da tela 77: duas colunas, cada atributo com −,
+/// a barra, o valor, + e a diferença para o 5 de partida.
+fn atributos(p: P, w: &crate::Wizard, f: &Fonts) {
+    sized_card(
+        p,
+        Node {
+            width: Val::Percent(100.0),
+            ..card_node()
+        },
+    )
+    .with_children(|p| {
+        p.spawn(spaced(8)).with_children(|p| {
+            txt(p, &f.bold, 16.0, ui::TEXT(), tr!("Atributos iniciais"));
+            let soma: u32 = w.attrs.iter().map(|&a| u32::from(a)).sum();
+            let cor = if w.points_left() == 0 {
+                ui::ACCENT()
+            } else {
+                ui::WARN()
+            };
+            pill(p, f, trf!("soma {} de {}", soma, 30), cor);
+        });
+        p.spawn(Node {
+            flex_wrap: FlexWrap::Wrap,
+            row_gap: px(6),
+            ..row(32)
+        })
+        .with_children(|p| {
+            for (i, name) in attrs().iter().enumerate() {
+                p.spawn(Node {
+                    width: px(340),
+                    max_width: Val::Percent(100.0),
+                    align_items: AlignItems::Center,
+                    ..row(8)
+                })
+                .with_children(|p| {
+                    p.spawn(Node {
+                        width: px(124),
+                        flex_shrink: 0.0,
+                        ..default()
+                    })
+                    .with_children(|p| body(p, f, *name));
+                    button(p, f, Kind::Chip, "−", Action::WizAttr(i, -1), None);
+                    p.spawn(Node {
+                        width: px(90),
+                        flex_shrink: 1.0,
+                        ..default()
+                    })
+                    .with_children(|p| {
+                        ui::meter(p, w.attrs[i].saturating_mul(5), ui::ACCENT());
+                    });
+                    p.spawn(Node {
+                        width: px(20),
+                        justify_content: JustifyContent::End,
+                        ..default()
+                    })
+                    .with_children(|p| {
+                        txt(p, &f.mono, 15.0, ui::TEXT(), w.attrs[i].to_string());
+                    });
+                    button(p, f, Kind::Chip, "+", Action::WizAttr(i, 1), None);
+                    let d = i16::from(w.attrs[i]) - 5;
+                    if d != 0 {
+                        let (t, c) = if d > 0 {
+                            (format!("+{d}"), ui::ACCENT())
+                        } else {
+                            (format!("−{}", -d), ui::DANGER_TEXT())
+                        };
+                        txt(p, &f.bold, 13.0, c, t);
+                    }
+                });
+            }
+        });
+        label(
+            p,
+            f,
+            tr!("Cada atributo vai de 1 a 20 e a soma fica sempre em 30: tire de um para pôr em outro. Jogos e títulos dão mais pontos depois, na virada da temporada."),
+        );
+    });
+}
+
+/// "Mais da ficha" (tela 77): os campos da ficha que o protótipo não mostra
+/// e que pesam nas propostas.
+fn mais_da_ficha(p: P, w: &crate::Wizard, f: &Fonts) {
     label(
         p,
         f,
@@ -1030,13 +1304,6 @@ fn wiz_coach(p: P, w: &crate::Wizard, f: &Fonts) {
         let items = past_pos().map(|(v, n)| (v, n, v == w.past_pos));
         chips(p, f, &items, |v, _| Action::WizPastPos(v));
     }
-    label(p, f, tr!("Formação preferida"));
-    let items: Vec<_> = w
-        .formations
-        .iter()
-        .map(|fm| (fm.clone(), fm.as_str(), *fm == w.formation))
-        .collect();
-    chips(p, f, &items, |v, _| Action::WizFormation(v));
     label(
         p,
         f,
@@ -1063,52 +1330,6 @@ fn wiz_coach(p: P, w: &crate::Wizard, f: &Fonts) {
     // vazio, um espaco mantem a altura da caixa
     let bio = if w.bio.is_empty() { " " } else { &w.bio };
     input_box(p, f, bio, w.focus == Some(Field::Bio), Field::Bio);
-    p.spawn(spaced(8)).with_children(|p| {
-        label(p, f, tr!("Atributos (1 a 20, soma 30)"));
-        p.spawn(row(10)).with_children(|p| {
-            let left = w.points_left();
-            let color = if left == 0 { ui::ACCENT() } else { ui::WARN() };
-            txt(p, &f.bold, 15.0, color, trf!("{} ponto(s) livres", left));
-            if let Some(r) = w.reputation() {
-                let t = trf!("Reputação inicial: {}", ui::decimal(r, 3, 1));
-                pill(p, f, t, ui::INFO());
-            }
-        });
-    });
-    p.spawn(Node {
-        flex_wrap: FlexWrap::Wrap,
-        row_gap: px(8),
-        ..row(12)
-    })
-    .with_children(|p| {
-        for (i, name) in attrs().iter().enumerate() {
-            p.spawn((
-                Node {
-                    width: px(370),
-                    max_width: Val::Percent(100.0),
-                    padding: UiRect::axes(px(12), px(6)),
-                    border_radius: BorderRadius::all(px(8)),
-                    ..spaced(8)
-                },
-                BackgroundColor(ui::ELEVATED()),
-            ))
-            .with_children(|p| {
-                body(p, f, *name);
-                p.spawn(row(8)).with_children(|p| {
-                    button(p, f, Kind::Chip, "-", Action::WizAttr(i, -1), None);
-                    p.spawn(Node {
-                        width: px(24),
-                        justify_content: JustifyContent::Center,
-                        ..default()
-                    })
-                    .with_children(|p| {
-                        txt(p, &f.mono, 17.0, ui::TEXT(), w.attrs[i].to_string());
-                    });
-                    button(p, f, Kind::Chip, "+", Action::WizAttr(i, 1), None);
-                });
-            });
-        }
-    });
 }
 
 fn wiz_options(p: P, w: &crate::Wizard, f: &Fonts) {
@@ -1198,108 +1419,206 @@ fn wiz_difficulty(p: P, w: &crate::Wizard, f: &Fonts) {
     }
 }
 
-fn wiz_summary(p: P, w: &crate::Wizard, f: &Fonts) {
-    title_mono(p, f, tr!("Resumo"));
-    let nation = w.nations.get(w.nation).map_or("—", |n| n.1.as_str());
-    kv(p, f, tr!("Técnico"), w.name.trim().to_owned());
-    kv(
+/// Um bloco da tela 79: título, "Editar" que volta ao passo e as linhas.
+fn resumo_bloco(p: P, f: &Fonts, titulo: &str, passo: Option<u8>, linhas: &[(&str, String)]) {
+    sized_card(
+        p,
+        Node {
+            flex_grow: 1.0,
+            flex_basis: px(300),
+            ..card_node()
+        },
+    )
+    .with_children(|p| {
+        p.spawn(spaced(8)).with_children(|p| {
+            txt(p, &f.bold, 16.0, ui::TEXT(), titulo.to_owned());
+            if let Some(s) = passo {
+                button(p, f, Kind::Ghost, tr!("Editar"), Action::WizStep(s), None);
+            }
+        });
+        for (k, v) in linhas {
+            kv(p, f, k, v.clone());
+        }
+    });
+}
+
+/// Tela 79: os blocos Mundo, Técnico, Opções e Save, cada um com "Editar"
+/// que volta ao passo dele, e a faixa do determinismo com o tempo de gerar.
+fn wiz_summary(p: P, g: &Game, f: &Fonts) {
+    let w = &g.wizard;
+    txt(p, &f.display, 24.0, ui::TEXT(), tr!("Resumo"));
+    label(
         p,
         f,
-        tr!("Idade · nacionalidade · estado"),
-        trf!("{} anos · {} · {}", w.age, nation, crate::UFS[w.uf]),
+        tr!("Confira antes de gerar o mundo. Cada bloco volta ao passo dele."),
     );
-    kv(p, f, tr!("Licença"), name_of(&licenses(), w.license).into());
-    kv(
-        p,
-        f,
-        tr!("Estilo"),
-        name_of(&coach_styles(), w.style).into(),
-    );
-    let passado = match w.past {
-        Some(_) => format!(
-            "{} · {}",
-            name_of(&pasts(), w.past),
-            name_of(&past_pos(), w.past_pos)
-        ),
-        None => name_of(&pasts(), w.past).into(),
-    };
-    kv(p, f, tr!("Passado"), passado);
-    kv(p, f, tr!("Formação preferida"), w.formation.clone());
-    kv(
-        p,
-        f,
-        tr!("Pretensões"),
-        trf!(
-            "{} · até a {}",
-            name_of(&salarios(), w.salario),
-            divs()[usize::from(w.div_min.clamp(1, 5) - 1)]
-        ),
-    );
-    let alvo = w
-        .alvo
-        .and_then(|a| w.nations.iter().find(|n| n.0 == a))
-        .map_or(tr!("Nenhuma").into(), |n| n.1.clone());
-    kv(p, f, tr!("Seleção-alvo"), alvo);
-    if !w.bio.trim().is_empty() {
-        kv(p, f, tr!("Apresentação"), w.bio.trim().to_owned());
-    }
-    let attrs = attrs()
-        .iter()
-        .zip(w.attrs)
-        .map(|(n, v)| format!("{n} {v}"))
-        .collect::<Vec<_>>()
-        .join(" · ");
-    kv(p, f, tr!("Atributos"), attrs);
-    kv(p, f, tr!("Seed"), w.seed.clone());
-    let ativos: Vec<&str> = w
+    let nomes: Vec<&str> = w
         .paises
         .iter()
         .filter(|c| w.ativos.contains(&c.id))
         .map(|c| c.nome.as_str())
         .collect();
-    kv(p, f, tr!("Países ativos"), ativos.join(", "));
-    if !w.desligados.is_empty() {
+    let liga = match nomes.len() {
+        0 => "—".to_owned(),
+        1..=3 => nomes.join(", "),
+        n => trf!("{} países", n),
+    };
+    let comps = if w.desligados.is_empty() {
+        tr!("todas").to_owned()
+    } else {
         let fora: Vec<&str> = w.desligados.iter().map(|&g| grupo_nome(g)).collect();
-        kv(p, f, tr!("Competições desligadas"), fora.join(", "));
-    }
-    kv(
-        p,
-        f,
-        tr!("Caos · autosave"),
-        trf!("{} · a cada {} dia(s)", w.caos, w.autosave),
-    );
+        trf!("todas menos {}", fora.join(", ").to_lowercase())
+    };
+    let nation = w.nations.get(w.nation).map_or("—", |n| n.1.as_str());
+    // os dois atributos mais altos, como no protótipo
+    let mut ordem: Vec<usize> = (0..6).collect();
+    ordem.sort_by_key(|&i| std::cmp::Reverse(w.attrs[i]));
+    let fortes = ordem
+        .iter()
+        .take(2)
+        .map(|&i| format!("{} {}", attrs()[i], w.attrs[i]))
+        .collect::<Vec<_>>()
+        .join(" · ");
+    let rep = w.reputation().map_or("—".into(), |r| ui::decimal(r, 3, 1));
     let dif = match w.dificuldade {
         uaifoot_engine::DifficultyPreset::Classico => tr!("Clássico"),
         uaifoot_engine::DifficultyPreset::Desafiador => tr!("Desafiador (Overhaul)"),
         uaifoot_engine::DifficultyPreset::Personalizado(_) => tr!("Personalizado"),
     };
-    kv(p, f, tr!("Dificuldade"), dif.into());
     let modo = if w.livre {
         tr!("Livre")
     } else {
         tr!("Carreira")
     };
-    kv(p, f, tr!("Modo"), modo.into());
-    match w.reputation() {
-        Some(r) => kv(
+    p.spawn(Node {
+        flex_wrap: FlexWrap::Wrap,
+        row_gap: px(12),
+        width: Val::Percent(100.0),
+        align_items: AlignItems::Stretch,
+        ..row(12)
+    })
+    .with_children(|p| {
+        resumo_bloco(
             p,
             f,
-            tr!("Reputação inicial"),
-            trf!("{} de 10", ui::decimal(r, 3, 1)),
-        ),
-        None => txt(
+            tr!("Mundo"),
+            Some(0),
+            &[
+                // o nome do pack, sem a data e o hash do `pack_id`
+                (
+                    tr!("Pack"),
+                    w.pack.as_ref().map_or("—".into(), |(_, id)| {
+                        id.split('@').next().unwrap_or(id).to_owned()
+                    }),
+                ),
+                (tr!("Seed"), w.seed.clone()),
+                (tr!("Liga simulada"), liga),
+                (tr!("Competições"), comps),
+            ],
+        );
+        resumo_bloco(
+            p,
+            f,
+            tr!("Técnico"),
+            Some(1),
+            &[
+                (tr!("Nome"), trf!("{} · {} anos", w.name.trim(), w.age)),
+                (tr!("Nacionalidade"), nation.to_owned()),
+                (tr!("Formação"), w.formation.clone()),
+                (
+                    tr!("Licença · estilo"),
+                    format!(
+                        "{} · {}",
+                        name_of(&licenses(), w.license),
+                        name_of(&coach_styles(), w.style)
+                    ),
+                ),
+                (tr!("Atributos"), fortes),
+                (tr!("Reputação"), rep),
+            ],
+        );
+        resumo_bloco(
+            p,
+            f,
+            tr!("Opções"),
+            Some(2),
+            &[
+                (tr!("Modo"), modo.to_owned()),
+                (tr!("Dificuldade"), dif.to_owned()),
+                (tr!("Nível de caos"), w.caos.to_string()),
+            ],
+        );
+        // o save: o arquivo leva o nome do técnico; o autosave muda aqui mesmo
+        sized_card(
+            p,
+            Node {
+                flex_grow: 1.0,
+                flex_basis: px(300),
+                ..card_node()
+            },
+        )
+        .with_children(|p| {
+            txt(p, &f.bold, 16.0, ui::TEXT(), tr!("Save"));
+            campo(p, f, tr!("Nome do save"));
+            // o arquivo leva o nome do técnico (`career::free_slot`)
+            body(p, f, w.name.trim().to_owned());
+            p.spawn(Node {
+                align_items: AlignItems::Center,
+                flex_wrap: FlexWrap::Wrap,
+                ..row(10)
+            })
+            .with_children(|p| {
+                label(p, f, tr!("Autosave"));
+                let items: Vec<(&str, Action, bool)> =
+                    [(1, tr!("Todo dia")), (7, tr!("Semana")), (30, tr!("Mês"))]
+                        .into_iter()
+                        .map(|(v, n)| (n, Action::WizAutosave(v), w.autosave == v))
+                        .collect();
+                ui::segmented(p, f, &items);
+            });
+        });
+    });
+    // a faixa do determinismo, com a memória medida pelo peso da escolha
+    // (`peso`; o tempo de gerar o mundo não foi medido, fica de fora)
+    let clubes: usize = w
+        .paises
+        .iter()
+        .filter(|c| w.ativos.contains(&c.id))
+        .map(|c| c.clubes)
+        .sum();
+    let (mib, _) = peso(clubes);
+    p.spawn((
+        Node {
+            width: Val::Percent(100.0),
+            padding: UiRect::axes(px(14), px(10)),
+            border: UiRect::all(px(1)),
+            border_radius: BorderRadius::all(px(8)),
+            align_items: AlignItems::Center,
+            ..row(10)
+        },
+        BackgroundColor(ui::ACCENT().with_alpha(0.08)),
+        BorderColor::all(ui::ACCENT().with_alpha(0.35)),
+    ))
+    .with_children(|p| {
+        txt(p, &f.bold, 13.0, ui::ACCENT(), "●");
+        body(
+            p,
+            f,
+            trf!(
+                "Mesmo pack + mesma seed + mesmas decisões = o mesmo mundo. Pesa uns {} MiB.",
+                mib
+            ),
+        );
+    });
+    if w.reputation().is_none() {
+        txt(
             p,
             &f.bold,
             14.0,
             ui::WARN(),
             tr!("Ficha incompleta: confira o nome e distribua os 30 pontos."),
-        ),
+        );
     }
-    label(
-        p,
-        f,
-        tr!("Depois de começar, as propostas dos clubes chegam nos primeiros dias."),
-    );
 }
 
 #[cfg(test)]

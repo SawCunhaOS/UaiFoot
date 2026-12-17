@@ -34,6 +34,10 @@ pub struct Proposta {
     pub valor: Money,
     /// `1` = à vista.
     pub parcelas: u8,
+    /// O salário mensal oferecido ao atleta.
+    pub salario: Money,
+    /// Os anos de contrato oferecidos (`proposta::ANOS`).
+    pub anos: u8,
 }
 
 /// O que o técnico faz nas telas da frente UM.
@@ -60,6 +64,10 @@ pub enum Acao {
     PropostaValor(i8),
     /// G11: as parcelas (`1` = à vista).
     PropostaParcelas(u8),
+    /// G11: − (`-1`) ou + (`1`) um passo no salário ao atleta.
+    PropostaSalario(i8),
+    /// G11: os anos de contrato ao atleta.
+    PropostaAnos(u8),
     /// G11: manda a proposta para a fila do mercado.
     PropostaEnviar,
 }
@@ -301,12 +309,18 @@ pub fn act(g: &mut Game, a: Acao) {
         Acao::PropostaAbrir(jogador) => {
             let Some(c) = &g.career else { return };
             let w = &c.session.sim_state().world;
-            let valor =
-                uaifoot_core::mercado::ofertas::pedido_do_clube(w, uaifoot_core::PlayerId(jogador));
+            let id = uaifoot_core::PlayerId(jogador);
+            let valor = uaifoot_core::mercado::ofertas::pedido_do_clube(w, id);
+            // o contrato começa no que o atleta pede
+            let pede = c
+                .my_club()
+                .map(|k| uaifoot_core::mercado::ofertas::exigencia(w, id, k));
             g.um.proposta = Some(Proposta {
                 jogador,
                 valor,
                 parcelas: 1,
+                salario: pede.map_or(Money::ZERO, |t| t.salario),
+                anos: pede.map_or(3, |t| t.anos).clamp(2, 4),
             });
             g.drawer = None;
             g.dirty = true;
@@ -331,13 +345,34 @@ pub fn act(g: &mut Game, a: Acao) {
             }
             g.dirty = true;
         }
+        Acao::PropostaSalario(sinal) => {
+            let Some(c) = &g.career else { return };
+            let Some(r) = g.um.proposta.as_mut() else {
+                return;
+            };
+            let w = &c.session.sim_state().world;
+            let id = uaifoot_core::PlayerId(r.jogador);
+            let pede = c.my_club().map_or(r.salario, |k| {
+                uaifoot_core::mercado::ofertas::exigencia(w, id, k).salario
+            });
+            let passo = crate::screens::passo_da_proposta(pede);
+            // o motor recusa salário zero: o − para num passo
+            r.salario = Money((r.salario.0 + i64::from(sinal) * passo).max(passo));
+            g.dirty = true;
+        }
+        Acao::PropostaAnos(n) => {
+            if let Some(r) = g.um.proposta.as_mut() {
+                r.anos = n;
+            }
+            g.dirty = true;
+        }
         Acao::PropostaEnviar => {
             let Some(r) = g.um.proposta.clone() else {
                 return;
             };
-            g.handle(crate::Action::Mercado(crate::screens::pedido_da_proposta(
-                &r,
-            )));
+            let Some(c) = &g.career else { return };
+            let pedido = crate::screens::pedido_da_proposta(&c.session.sim_state().world, &r);
+            g.handle(crate::Action::Mercado(pedido));
             // a recusa deixa o modal aberto para ajustar
             if g.toast.as_ref().is_some_and(|t| t.1.is_finite()) {
                 g.um.proposta = None;

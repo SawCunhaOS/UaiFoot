@@ -2692,6 +2692,69 @@ def m_carreira():
     return screen_m("Mais", "Carreira", rep, attrs, ct, cta=("Aplicar 1 ponto", "Desfazer no ⋯"))
 
 
+# ---- 21b/221b Carreira: cursos e auxiliar (frente UM, desenho no figcraft em um-desenhos.figcraft)
+CURSOS = [
+    ("Licença B", "R$ 15 mil · 90 dias · abre propostas da Série C", "pri", "Inscrever · R$ 15 mil", None),
+    ("Exterior", "R$ 30 mil · 90 dias · treinar clubes de outro país", "feito", "✓ Inscrito · começa amanhã", None),
+    ("Seleções", "R$ 60 mil · 120 dias · convites de seleção", "sec", "Inscrever", ("Exige a licença A", AMBER)),
+    ("Tática +2", "R$ 10 mil · 60 dias · repetível", "andamento", "Em andamento até 03/03", None),
+    ("Liderança +2", "R$ 10 mil · 60 dias · amortece a moral nas derrotas", "sec", "Inscrever", ("Faltam R$ 8,7 mil", RED_T)),
+    ("Leitura de jogo +2", "concluído 2× · 20 de 20", "sec", "Inscrever", ("Já no teto", MUTED)),
+    ("Auxiliar · nível 2", "R$ 24 mil · 45 dias", "sec", "Inscrever", ("Contrate um auxiliar", AMBER)),
+]
+AUXILIARES = [
+    ("Motivador", "Forte: +1 de moral na vitória (do nível 3, também na derrota)", "Fraco: entrosamento cresce 20% mais devagar", "pri", "Contratar · R$ 20 mil"),
+    ("Estrategista", "Forte: entrosamento cresce 15% mais rápido (+5% por nível)", "Fraco: a derrota pesa 1 ponto a mais na moral", "seu", "✓ Seu auxiliar · nível 1"),
+    ("Disciplinador", "Forte: a derrota pesa 1 ponto a menos; entrosamento +3%", "Fraco: a vitória anima 1 ponto a menos", "sec", "Trocar · R$ 20 mil"),
+]
+
+
+def curso_btn(kind, s_, h=34):
+    if kind == "feito":
+        return Box(Text(s_, 13, 700, ACC), d="h", pad=(0, 14), h=h, stroke=ACC, fill=dim(ACC, .12), r=7, align="center")
+    if kind == "andamento":
+        return Box(Text(s_, 13, 700, BLUE), d="h", pad=(0, 14), h=h, stroke=BLUE, fill=dim(BLUE, .12), r=7, align="center")
+    if kind == "seu":
+        return Box(Text(s_, 13, 700, ACC), d="h", pad=(0, 12), h=h, stroke=ACC, r=7, align="center")
+    return btn(s_, kind, size=13, h=h)
+
+
+def curso_linha(nome, sub, kind, s_, aviso, m=False):
+    acao = col(curso_btn(kind, s_, 40 if m else 30), T(aviso[0], 12, 500, aviso[1]) if aviso else None, gap=6, align="start" if m else "end")
+    texto = col(B(nome, 14), M(sub, 12), gap=2)
+    if m:
+        return col(texto, acao, gap=8, w="fill")
+    return row(texto, hsp(), acao, gap=12, w="fill", align="start")
+
+
+def auxiliar(nome, forte, fraco, kind, s_, m=False):
+    return Box(B(nome, 14), T(forte, 12, 500, ACC), T(fraco, 12, 500, RED_T), row(curso_btn(kind, s_, 40 if m else 30)), d="v", gap=4, w="fill", pad=(10, 12),
+               fill=SURF2, stroke=ACC if kind == "seu" else BORDER, r=8)
+
+
+def entrosamento(w, linhas):
+    return col(B("Entrosamento do time", 15), row(Text("62", 30, 800, ACC), M("de 100 · acima do neutro (50)", 12), gap=8, align="end"), bar(.62, ACC, w, 8),
+               col(*[M(l, 12) for l in linhas], gap=2), gap=8, w="fill")
+
+
+@scr("21b-carreira-cursos")
+def carreira_cursos():
+    cursos = card(M("Pagos do seu patrimônio, nunca do caixa do clube. Pode fazer vários ao mesmo tempo.", 12), *[curso_linha(*c) for c in CURSOS],
+                  title="Cursos do técnico", action=M("Patrimônio R$ 41,3 mil", 12), gap=16, w="fill", align="start")
+    aux = card(M("Três perfis, cada um com um ponto forte e um fraco no controle do time.", 12), *[auxiliar(*a) for a in AUXILIARES], entrosamento(480, ["+3 por jogo com a mesma escalação, −2 por titular novo. Vale até ±3% na", "força em campo e ±1 de moral."]),
+               title="Auxiliar técnico", gap=12, w="fill", align="start")
+    return screen("Carreira", row(cursos, aux, gap=18, w="fill", align="start"), title="Carreira")
+
+
+@scr("221b-m-carreira-cursos")
+def m_carreira_cursos():
+    cursos = mcard(B("Cursos do técnico", 15), M("Patrimônio R$ 41,3 mil", 12), M("Pagos do seu patrimônio, nunca do caixa do", 12), M("clube. Pode fazer vários ao mesmo tempo.", 12),
+                   *[curso_linha(*c, m=True) for c in CURSOS], gap=12, pad=12)
+    aux = mcard(B("Auxiliar técnico", 15), M("Três perfis, cada um com um ponto forte e um", 12), M("fraco no controle do time.", 12), *[auxiliar(*a, m=True) for a in AUXILIARES],
+                entrosamento(290, ["+3 por jogo com a mesma escalação, −2 por", "titular novo. Vale até ±3% na força em", "campo e ±1 de moral."]), gap=10, pad=12)
+    return screen_m("Mais", "Carreira", cursos, aux, cta=("Avançar", "até o jogo · 11/01"))
+
+
 # ---- 122/222 Saves
 def save_row(c, t, n, d, when, auto=False):
     return row(crest(c, "#fff", 32, t), col(B(n, 13), M(f"{d} · {when}", 11), gap=1, w="fill"), chip("autosave", MUTED) if auto else None, gap=10, w="fill")

@@ -10,7 +10,7 @@ use bevy::prelude::*;
 use uaifoot_engine::views::{EscopoPremios, PremioView};
 
 use super::{P, card_node, cell, chips, grow, pill, sized_card, spaced, title_mono};
-use crate::ui::{self, Fonts, body, label, overline, row, strong, txt};
+use crate::ui::{self, Fonts, body, col, label, overline, row, strong, txt};
 use crate::up::Up;
 use crate::{Action, Game};
 
@@ -195,20 +195,7 @@ pub fn premios(p: P, g: &Game, f: &Fonts) {
         });
     }
     if !comps.is_empty() {
-        p.spawn(Node {
-            flex_wrap: FlexWrap::Wrap,
-            align_items: AlignItems::Center,
-            row_gap: px(8),
-            ..row(10)
-        })
-        .with_children(|p| {
-            label(p, f, tr!("Competição"));
-            let it: Vec<_> = comps
-                .iter()
-                .map(|(id, n)| (*id, n.as_str(), Some(*id) == comp))
-                .collect();
-            chips(p, f, &it, |v, _| Action::Up(Up::Comp(v)));
-        });
+        seletor_de_competicao(p, g, c, f, &comps, comp);
     }
     let da_comp = comp
         .map(|id| {
@@ -450,5 +437,146 @@ pub fn rankings(p: P, g: &Game, f: &Fonts) {
                     .with_children(|p| txt(p, &f.mono, 13.0, cor, pts.clone()));
             });
         }
+    });
+}
+
+/// Quantas competições cada grupo mostra antes da busca.
+const POR_GRUPO: usize = 6;
+
+/// Desvio da UP resolvido na FU2 (desenho `fu2-premios-seletor`): as ~35
+/// competições do país num seletor. Fechado, mostra a escolhida; aberto, a
+/// busca no alto e a lista por grupo (Nacionais, Copas, Estaduais), com ✓ na
+/// escolhida. Escolher fecha (clicar de novo no seletor também).
+fn seletor_de_competicao(
+    p: P,
+    g: &Game,
+    c: &crate::career::Career,
+    f: &Fonts,
+    comps: &[(u32, String)],
+    comp: Option<u32>,
+) {
+    let aberto = g.expanded == Some(crate::up::ABRE_COMPETICAO);
+    let nome = comp
+        .and_then(|id| comps.iter().find(|(x, _)| *x == id))
+        .map_or("—", |(_, n)| n.as_str());
+    p.spawn(Node {
+        align_items: AlignItems::Center,
+        flex_wrap: FlexWrap::Wrap,
+        row_gap: px(8),
+        ..row(10)
+    })
+    .with_children(|p| {
+        label(p, f, tr!("Competição"));
+        p.spawn((
+            Node {
+                padding: UiRect::axes(px(12), px(8)),
+                border: UiRect::all(px(1)),
+                border_radius: BorderRadius::all(px(8)),
+                ..row(10)
+            },
+            BackgroundColor(ui::BG()),
+            BorderColor::all(if aberto { ui::ACCENT() } else { ui::BORDER() }),
+            ui::BtnStyle {
+                idle: ui::BG(),
+                hover: ui::ELEVATED(),
+            },
+            bevy::picking::hover::Hovered::default(),
+            Action::Expand(crate::up::ABRE_COMPETICAO),
+        ))
+        .with_children(|p| {
+            txt(p, &f.bold, 14.0, ui::TEXT(), nome.to_owned());
+            txt(p, &f.regular, 12.0, ui::MUTED(), "▼");
+        });
+        label(p, f, trf!("{} competições", comps.len()));
+    });
+    if !aberto {
+        return;
+    }
+    let busca = g.filter.trim().to_lowercase();
+    let grupo = |id: u32| match c.trophy_kind(id) {
+        ui::Taca::Estadual => 2,
+        ui::Taca::Copa | ui::Taca::Continental => 1,
+        ui::Taca::Liga => 0,
+    };
+    let achadas: Vec<&(u32, String)> = comps
+        .iter()
+        .filter(|(_, n)| busca.is_empty() || n.to_lowercase().contains(&busca))
+        .collect();
+    p.spawn((
+        Node {
+            width: px(420),
+            max_width: Val::Percent(100.0),
+            padding: UiRect::all(px(12)),
+            border: UiRect::all(px(1)),
+            border_radius: BorderRadius::all(px(10)),
+            ..col(6)
+        },
+        BackgroundColor(ui::SURFACE()),
+        BorderColor::all(ui::BORDER()),
+    ))
+    .with_children(|p| {
+        super::filter_box(p, g, f, tr!("Buscar competição"));
+        for (k, titulo) in [
+            (0, tr!("Nacionais")),
+            (1, tr!("Copas")),
+            (2, tr!("Estaduais")),
+        ] {
+            let do_grupo: Vec<_> = achadas.iter().filter(|(id, _)| grupo(*id) == k).collect();
+            if do_grupo.is_empty() {
+                continue;
+            }
+            let t = format!("{} · {}", titulo.to_uppercase(), do_grupo.len());
+            txt(p, &f.bold, 12.0, ui::MUTED(), t);
+            // no máximo `POR_GRUPO` por grupo (e a escolhida, onde estiver),
+            // como no desenho: a busca acha o resto
+            let total = do_grupo.len();
+            let vistas: Vec<_> = do_grupo
+                .into_iter()
+                .enumerate()
+                .filter(|(i, (id, _))| *i < POR_GRUPO || Some(*id) == comp)
+                .map(|(_, x)| x)
+                .collect();
+            let escondidas = total - vistas.len();
+            for (id, n) in vistas {
+                let sel = Some(*id) == comp;
+                let (fundo, cor, fonte, t) = if sel {
+                    (
+                        ui::ACCENT().with_alpha(0.15),
+                        ui::ACCENT(),
+                        &f.bold,
+                        format!("✓ {n}"),
+                    )
+                } else {
+                    (Color::NONE, ui::TEXT(), &f.regular, n.clone())
+                };
+                p.spawn((
+                    Node {
+                        width: Val::Percent(100.0),
+                        padding: UiRect::axes(px(10), px(7)),
+                        border_radius: BorderRadius::all(px(6)),
+                        ..default()
+                    },
+                    BackgroundColor(fundo),
+                    ui::BtnStyle {
+                        idle: fundo,
+                        hover: ui::ELEVATED(),
+                    },
+                    bevy::picking::hover::Hovered::default(),
+                    Action::Up(Up::Comp(*id)),
+                ))
+                .with_children(|p| txt(p, fonte, 13.0, cor, t));
+            }
+            if escondidas > 0 {
+                label(p, f, trf!("+{} — digite para achar", escondidas));
+            }
+        }
+        if achadas.is_empty() {
+            label(p, f, tr!("Nenhuma competição com esse nome."));
+        }
+        label(
+            p,
+            f,
+            tr!("Digite para filtrar · clique no seletor para fechar"),
+        );
     });
 }

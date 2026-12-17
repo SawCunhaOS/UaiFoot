@@ -158,7 +158,9 @@ pub fn season_end(p: P, g: &Game, f: &Fonts) {
         ..row(16)
     })
     .with_children(|p| {
-        // a avaliacao da diretoria e a meta seguinte (no lugar das "Metas")
+        // tela 29: as metas da temporada (diretoria, folha e patrocínios),
+        // ao lado da avaliação da diretoria
+        metas(p, c, f, ano, &v, campanhas);
         if let Some(b) = &v.board_evaluation {
             sized_card(p, grow()).with_children(|p| {
                 strong(p, f, tr!("Diretoria"));
@@ -255,6 +257,83 @@ pub fn season_end(p: P, g: &Game, f: &Fonts) {
     });
 
     mundo(p, g, f, ano, campanhas);
+}
+
+/// O cartão "Metas" da tela 29, com o que a temporada encerrada deixou: a
+/// meta da diretoria (a posição na liga, cumprida ou não) e as metas de
+/// patrocínio batidas, com o bônus. As metas de copa da diretoria não ficam
+/// guardadas depois da virada (só a avaliação), então não aparecem.
+fn metas(
+    p: P,
+    c: &crate::career::Career,
+    f: &Fonts,
+    ano: u16,
+    v: &uaifoot_engine::views::career::SeasonEndView,
+    campanhas: &[CampanhaView],
+) {
+    let world = &c.session.sim_state().world;
+    let meu = c.my_club();
+    let batidas: Vec<(uaifoot_core::gestao::patrocinio::Cota, i64)> = world
+        .eventos_anterior
+        .iter()
+        .chain(world.eventos.iter())
+        .filter(|e| e.date.year() == i32::from(ano))
+        .filter_map(|e| match e.kind {
+            uaifoot_core::GameEventKind::MetaDePatrocinio { clube, cota, bonus }
+                if Some(clube) == meu =>
+            {
+                Some((cota, bonus.0))
+            }
+            _ => None,
+        })
+        .collect();
+    sized_card(p, grow()).with_children(|p| {
+        strong(p, f, tr!("Metas"));
+        let linha = |p: P, o_que: String, estado: &str, cor: Color| {
+            p.spawn(spaced(8)).with_children(|p| {
+                p.spawn(row(8)).with_children(|p| {
+                    p.spawn((
+                        Node {
+                            width: px(7),
+                            height: px(7),
+                            border_radius: BorderRadius::all(px(4)),
+                            ..default()
+                        },
+                        BackgroundColor(cor),
+                    ));
+                    body(p, f, o_que);
+                });
+                txt(p, &f.bold, 13.0, cor, estado.to_owned());
+            });
+        };
+        if let Some(b) = &v.board_evaluation {
+            // a liga da avaliação: a primeira campanha com posição
+            let liga = campanhas.iter().find(|k| k.posicao.is_some());
+            let o_que = match liga {
+                Some(k) => trf!("{}: terminou em {}º", k.nome, k.posicao.unwrap_or_default()),
+                None => tr!("Meta da diretoria").to_owned(),
+            };
+            let (t, cor) = if b.goal_achieved {
+                (tr!("cumprida"), ui::ACCENT())
+            } else {
+                (tr!("falhou"), ui::DANGER())
+            };
+            linha(p, o_que, t, cor);
+        }
+        for (cota, bonus) in &batidas {
+            let o_que = trf!(
+                "Patrocínio {}: bônus {}",
+                super::gestao::nome_cota(*cota),
+                ui::money(*bonus)
+            );
+            linha(p, o_que, tr!("batida"), ui::ACCENT());
+        }
+        if v.board_evaluation.is_none() && batidas.is_empty() {
+            label(p, f, tr!("A diretoria não deixou metas nesta temporada."));
+        } else if batidas.is_empty() {
+            label(p, f, tr!("Nenhuma meta de patrocínio batida."));
+        }
+    });
 }
 
 /// "O mundo em AAAA" (desenho 29b): campeoes, acessos e rebaixamentos e os
