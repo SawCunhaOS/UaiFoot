@@ -872,10 +872,14 @@ impl Game {
             }
             Stop::PreMatch => {
                 self.live = LiveState::new(self.prefs.speed);
-                // E8: o avanco chegou no dia do jogo e espera o "Ir para o jogo"
+                // E8: o avanco chegou no dia do jogo e espera o "Ir para o jogo".
+                // Sem dia nenhum no resumo (jogo no dia seguinte ao anterior,
+                // bug 30 de 16/12) o modal so mostraria "Simulando o dia…"
+                // parado: vai direto ao pre-jogo
                 if let Some(a) = &mut self.advancing
                     && !a.rush
                     && !a.system
+                    && !a.days.is_empty()
                 {
                     self.auto = false;
                     a.stopped = true;
@@ -914,7 +918,9 @@ impl Game {
     /// O avanco parou: o modal fica com o resumo ate o jogador fechar (E8).
     fn advance_stopped(&mut self) {
         match &mut self.advancing {
-            Some(a) if a.system => self.advancing = None,
+            // sem dia no resumo nao ha o que mostrar: o modal parado com
+            // "Simulando o dia…" pareceria travado; o aviso fica no Inicio
+            Some(a) if a.system || a.days.is_empty() => self.advancing = None,
             Some(a) => a.stopped = true,
             None => {}
         }

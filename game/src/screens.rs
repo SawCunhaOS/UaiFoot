@@ -1924,7 +1924,8 @@ fn advancing_overlay(p: P, g: &Game, f: &Fonts, a: &crate::Advancing) {
                 ..col(0)
             })
             .with_children(|p| {
-                if a.days.is_empty() {
+                // parado, o modal nunca diz que ainda simula (bug 30 de 16/12)
+                if a.days.is_empty() && !a.stopped {
                     label(p, f, tr!("Simulando o dia…"));
                 }
                 for d in a.days.iter().rev().take(SHOWN) {
