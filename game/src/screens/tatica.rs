@@ -54,6 +54,22 @@ pub fn posture_bar(p: P, f: &Fonts, current: PostureDto, act: &dyn Fn(PostureDto
         .iter()
         .map(|(_, dto, name)| (*name, act(*dto), *dto == current))
         .collect();
+    // no celular as 5 posturas não cabem num segmentado de 360 px: chips
+    // que quebram a linha
+    if super::phone() {
+        p.spawn(Node {
+            flex_wrap: FlexWrap::Wrap,
+            row_gap: px(6),
+            ..row(6)
+        })
+        .with_children(|p| {
+            for (t, a, on) in items {
+                let k = if on { Kind::ChipOn } else { Kind::Chip };
+                button(p, f, k, t, a, None);
+            }
+        });
+        return;
+    }
     p.spawn(Node {
         flex_wrap: FlexWrap::Wrap,
         ..row(6)
