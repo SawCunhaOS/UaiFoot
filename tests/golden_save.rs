@@ -381,6 +381,13 @@ fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
 
+/// Versao 64 (frente C3, carreira e mundo): `Negociacao::sem_exclusividade`,
+/// `CarreiraUsuario::exclusividade`, `ClubRecords::classicos`, regras novas em
+/// `OfertasRules` e `CoachRankingWeights`, e as variantes
+/// `UserCommand::PedirFimExclusividade` e `ComandoCarreira::ResponderExclusividade`.
+/// As frentes BF, N, T e Q entraram antes sem mudar o formato. O dourado e o
+/// hash da sessao com virada foram regenerados de proposito.
+///
 /// Versao 63 (frente J2, patrocinio por marca): o campo `marca` em
 /// `PedidoClube::ResponderPatrocinio`. A frente CA (calendario espalhado e
 /// pack de exemplo com o Brasileiro depois dos estaduais) e a F2 entraram antes

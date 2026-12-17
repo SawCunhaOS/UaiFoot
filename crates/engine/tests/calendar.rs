@@ -471,8 +471,10 @@ fn iso(data: Date) -> String {
     format!("{}-{:02}-{:02}", data.year(), data.month(), data.day())
 }
 
+/// Item 28 de 16/12/2026: o amistoso entra na agenda do clube (sem
+/// competicao), e as outras competicoes nao o mostram para quem nao joga.
 #[test]
-fn friendlies_are_left_out_of_the_month_and_of_upcoming() -> TestResult {
+fn friendlies_show_in_the_club_month_without_a_competition() -> TestResult {
     let amistoso = format!(
         r#"(amistosos: [(data: "2026-12-20", mandante: {:?}, visitante: {:?},
         regras: "padrao")])"#,
@@ -484,16 +486,14 @@ fn friendlies_are_left_out_of_the_month_and_of_upcoming() -> TestResult {
     let mut state = session.sim_state().clone();
     assert!(state.world.partidas.iter().any(|(_, f)| f.fase.is_none()));
     contratar(&mut state, ClubId(0), 1)?;
-    for scope in [CalendarScope::MyClub, CalendarScope::AllCompetitions] {
-        let view = calendar_view(Some(&state), mes(2026, 12, scope))?;
-        let eventos = view.days.iter().flat_map(|d| &d.events);
-        assert!(
-            eventos
-                .chain(&view.upcoming)
-                .filter(|e| e_jogo(e.kind))
-                .all(|e| e.competition.is_some())
-        );
-    }
+    let view = calendar_view(Some(&state), mes(2026, 12, CalendarScope::MyClub))?;
+    let amistosos = view
+        .days
+        .iter()
+        .flat_map(|d| &d.events)
+        .filter(|e| e_jogo(e.kind) && e.competition.is_none())
+        .count();
+    assert_eq!(amistosos, 1);
     Ok(())
 }
 
