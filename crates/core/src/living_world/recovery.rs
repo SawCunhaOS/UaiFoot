@@ -52,7 +52,41 @@ impl System for PostMatchRecovery {
             } else {
                 100
             };
-            let resultado_moral = |o| outcome_moral_delta(o, rules) * moral_pct / 100;
+            // itens 11, 12 e 14 da 4.3: o tecnico, o auxiliar e o entrosamento
+            // de cada lado somam a moral de todo o elenco do jogo
+            let efeito = |clube: ClubId, o: TeamOutcome| {
+                let e = crate::career::cursos::efeito_no_time(world, clube);
+                let entrosamento = crate::gestao::entrosamento::valor(world, clube);
+                crate::gestao::entrosamento::moral(entrosamento)
+                    + match o {
+                        TeamOutcome::Vitoria => e.moral_vitoria,
+                        TeamOutcome::Derrota => e.moral_derrota,
+                        TeamOutcome::Empate => 0,
+                    }
+            };
+            let resultado_moral =
+                |clube, o| outcome_moral_delta(o, rules) * moral_pct / 100 + efeito(clube, o);
+            for clube in [fixture.mandante, fixture.visitante] {
+                let titulares: Vec<PlayerId> = sumula
+                    .atuacoes
+                    .iter()
+                    .filter(|a| a.clube == clube && a.titular)
+                    .map(|a| a.jogador)
+                    .collect();
+                if titulares.is_empty() {
+                    continue;
+                }
+                let pct = crate::career::cursos::efeito_no_time(world, clube).entrosamento_pct;
+                let entrosamento = crate::gestao::entrosamento::depois_do_jogo(
+                    world.gestao.entrosamento.get(&clube),
+                    &titulares,
+                    pct,
+                );
+                commands.push(Command::Gestao(crate::gestao::ComandoGestao::Entrosar {
+                    clube,
+                    entrosamento,
+                }));
+            }
             let mut atuaram = BTreeSet::new();
             // perf item M: a moral dos dois elencos da partida vai num lote
             // so, na ordem em que os deltas avulsos eram emitidos
@@ -69,7 +103,7 @@ impl System for PostMatchRecovery {
                     fixture.visitante,
                     resultado,
                 );
-                let mut delta = resultado_moral(outcome);
+                let mut delta = resultado_moral(atuacao.clube, outcome);
                 if atuacao.titular {
                     delta += i64::from(rules.delta_moral_titular);
                 }
@@ -83,7 +117,7 @@ impl System for PostMatchRecovery {
                 };
                 let outcome =
                     team_outcome(clube_id, fixture.mandante, fixture.visitante, resultado);
-                let delta = resultado_moral(outcome) + i64::from(rules.delta_moral_banco);
+                let delta = resultado_moral(clube_id, outcome) + i64::from(rules.delta_moral_banco);
                 if delta == 0 {
                     continue;
                 }
@@ -514,6 +548,56 @@ mod tests {
         assert_eq!(w.jogadores.get(titular_vencedor)?.estado.moral, 100);
         assert_eq!(w.jogadores.get(reserva_perdedor)?.estado.moral, 0);
         assert_eq!(w.jogadores.get(reserva_perdedor_zero)?.estado.moral, 0);
+        Ok(())
+    }
+
+    /// Item 14 da 4.3: cada jogo grava o entrosamento dos dois times; a
+    /// mesma escalacao sobe, e o time bem entrosado ganha moral a mais.
+    #[test]
+    fn jogo_com_a_mesma_escalacao_sobe_o_entrosamento_e_a_moral() -> TestResult {
+        use crate::gestao::entrosamento::{Entrosamento, NEUTRO, valor};
+        let base = || -> Result<World, CoreError> {
+            let mut w = world()?;
+            w.partidas.get_mut(MatchId(0))?.resultado = Some(MatchResult {
+                gols_mandante: 1,
+                gols_visitante: 1,
+                acrescimos: [0, 0],
+                penaltis: None,
+                vencedor_desempate: None,
+            });
+            w.jogadores.get_mut(PlayerId(0))?.estado.moral = 50;
+            w.pos_jogo = vec![Sumula {
+                partida: MatchId(0),
+                atuacoes: vec![Atuacao {
+                    clube: ClubId(0),
+                    titular: true,
+                    minutos: 90,
+                    ..Atuacao::nova(PlayerId(0))
+                }],
+            }];
+            Ok(w)
+        };
+        let mut w = base()?;
+        run_day(&mut w, &[&PostMatchRecovery])?;
+        assert_eq!(valor(&w, ClubId(0)), NEUTRO);
+        assert_eq!(w.gestao.entrosamento[&ClubId(0)].onze, [PlayerId(0)]);
+        // segundo jogo, mesmo titular: sobe
+        let mut w2 = base()?;
+        w2.gestao.entrosamento = w.gestao.entrosamento.clone();
+        run_day(&mut w2, &[&PostMatchRecovery])?;
+        assert!(valor(&w2, ClubId(0)) > NEUTRO);
+        // empate com o time entrosado: +1 de moral (o titular ja ganha 1)
+        let mut alto = base()?;
+        alto.gestao.entrosamento.insert(
+            ClubId(0),
+            Entrosamento {
+                valor: 80,
+                onze: vec![PlayerId(0)],
+            },
+        );
+        run_day(&mut alto, &[&PostMatchRecovery])?;
+        let moral = |w: &World| w.jogadores.get(PlayerId(0)).map(|p| p.estado.moral);
+        assert_eq!(moral(&alto)?, moral(&w)? + 1);
         Ok(())
     }
 

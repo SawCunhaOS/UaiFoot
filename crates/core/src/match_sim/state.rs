@@ -449,11 +449,17 @@ impl MatchState {
         state.ambiente = ambiente;
         let amplitude = i32::from(amplitude_dia_bps(input.caos)) + i32::from(variancia);
         for (lado, lineup) in [casa, fora].into_iter().enumerate() {
+            // item 14 da 4.3: o entrosamento do time entra junto do mando
+            let entrosamento = crate::gestao::entrosamento::fator_bps(
+                crate::gestao::entrosamento::valor(world, lineup.clube),
+            );
             let mando = if lado == 0 && !input.campo_neutro {
                 fator_casa
             } else {
                 10_000
             } * rendimento[lado]
+                / 10_000
+                * entrosamento
                 / 10_000;
             let pequeno = medias[1 - lado].saturating_sub(medias[lado]);
             let jogo_da_vida = if pequeno >= DIFERENCA_JOGO_DA_VIDA_BPS {
