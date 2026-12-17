@@ -124,6 +124,9 @@ pub struct Spread {
     pub center_back_down: f32,
     /// Corredor do MC e do CA fora do eixo (o resto e igual nas telas).
     pub inner: (f32, f32),
+    /// Corredores pela coluna da grade, da primeira a ultima, no lugar dos
+    /// da funcao: o minicampo da gaveta (MEI no corredor do MC).
+    pub lanes: Option<(f32, f32)>,
 }
 
 /// Campo em pe da Tatica e da substituicao, como o `pitch_v` do prototipo
@@ -138,6 +141,25 @@ pub const TACTICS: Spread = Spread {
     wings_back: 6.0,
     center_back_down: 0.0,
     inner: (35.0, 40.0),
+    lanes: None,
+};
+
+/// O minicampo da gaveta "Editar time" (270 x 400 do prototipo, decisao 10
+/// de 16/12/2026): as profundidades da Tatica num campo mais baixo e os
+/// corredores pela coluna da grade, de 15 a 85% (com 5 colunas, a cada
+/// 17,5%: as etiquetas de 46 px com a fonte de 12 px nao se cobrem nas 8
+/// formacoes; `gaveta_sem_sobreposicao_nas_formacoes`).
+pub const DRAWER: Spread = Spread {
+    keeper: 8.0,
+    // 15% (60 px) entre as linhas: a camisa, o nome e a linha de condicao
+    // somam 59 px
+    rows: (11.0, 86.0),
+    backs_up: 0.0,
+    mids_up: (0.0, 0.0),
+    wings_back: 0.0,
+    center_back_down: 0.0,
+    inner: (35.0, 40.0),
+    lanes: Some((15.0, 85.0)),
 };
 
 /// Campo deitado ao vivo, como o `LIVE_433` do prototipo: linhas em
@@ -155,6 +177,7 @@ pub const LIVE: Spread = Spread {
     // o ZAG do eixo a 28 (faixa 21-40) nao toca o CA rival, que fica a 32,5
     center_back_down: 5.5,
     inner: (38.0, 42.0),
+    lanes: None,
 };
 
 impl Spread {
@@ -200,6 +223,10 @@ impl Spread {
             100.0 - left
         } else {
             left
+        };
+        let lane = match self.lanes {
+            Some((a, b)) => a + col * (b - a) / last_col.max(1.0),
+            None => lane,
         };
         Vec2::new(lane, d)
     }
@@ -1505,6 +1532,46 @@ mod tests {
                             for rb in rects(*b) {
                                 assert!(!hit(ra, rb), "{id} ({tela}): {pa} e {pb} se cobrem");
                             }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /// A gaveta ao vivo (decisao 10): no minicampo de 276 x 400 px, camisa
+    /// de 30 e etiquetas de 46 px (fonte de 12), nenhuma camisa ou etiqueta
+    /// cobre outra nas formacoes do pack.
+    #[test]
+    fn gaveta_sem_sobreposicao_nas_formacoes() {
+        let (w, h, s) = (276.0, 400.0, 30.0);
+        let rects = |v: Vec2| {
+            let half = s * 48.0 / 44.0 / 2.0;
+            let (cx, top) = (v.x * w / 100.0, (100.0 - v.y) * h / 100.0 - (s + 24.0) / 2.0);
+            [
+                (cx - half, top, cx + half, top + s),
+                (cx - 23.0, top + s + 1.0, cx + 23.0, top + s + 16.0),
+                (cx - 23.0, top + s + 16.0, cx + 23.0, top + s + 29.0),
+            ]
+        };
+        let hit = |a: (f32, f32, f32, f32), b: (f32, f32, f32, f32)| {
+            a.0 < b.2 && b.0 < a.2 && a.1 < b.3 && b.1 < a.3
+        };
+        for (id, cells, grid) in pack_formations() {
+            let mut spots: Vec<(String, Vec2)> = cells
+                .iter()
+                .map(|(pos, cel)| (pos.clone(), DRAWER.spot(pos, Some(*cel), grid)))
+                .collect();
+            spots.push(("GOL".into(), DRAWER.spot("GOL", None, grid)));
+            for (i, (pa, a)) in spots.iter().enumerate() {
+                // a camisa e as etiquetas dentro do campo
+                for r in rects(*a) {
+                    assert!(r.1 >= 0.0 && r.3 <= h, "{id}: {pa} fora do campo {r:?}");
+                }
+                for (pb, b) in &spots[i + 1..] {
+                    for ra in rects(*a) {
+                        for rb in rects(*b) {
+                            assert!(!hit(ra, rb), "{id}: {pa} {a} e {pb} {b} se cobrem");
                         }
                     }
                 }

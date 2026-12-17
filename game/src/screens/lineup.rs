@@ -24,6 +24,10 @@ pub struct Mark {
     pub fit: Option<(PositionClassDto, u8)>,
 }
 
+/// Proporcao do campo da Tatica no prototipo (470 x 680); no celular a
+/// largura manda.
+const RATIO: f32 = 470.0 / 680.0;
+
 /// Tamanho do campo em pe: altura maxima e lado da camisa. O nome, a
 /// condicao e a forca aparecem sempre (pedido do usuario de 16/12/2026, que
 /// vale mais que o `63-m-tatica`, onde o celular so mostrava o escolhido).
@@ -31,6 +35,10 @@ pub struct Mark {
 pub struct Look {
     pub height: f32,
     pub shirt: f32,
+    /// As posicoes das camisas: as da Tatica ou as do minicampo da gaveta.
+    pub spread: crate::pitch::Spread,
+    /// Proporcao largura/altura do campo.
+    pub ratio: f32,
 }
 
 impl Look {
@@ -40,6 +48,19 @@ impl Look {
         Self {
             height,
             shirt: if height >= 600.0 { 40.0 } else { 30.0 },
+            spread: crate::pitch::TACTICS,
+            ratio: RATIO,
+        }
+    }
+
+    /// O minicampo da gaveta ao vivo (270 x 400 do prototipo, decisao 10):
+    /// camisa de 30, corredores pela coluna da grade.
+    pub const fn drawer() -> Self {
+        Self {
+            height: 400.0,
+            shirt: 30.0,
+            spread: crate::pitch::DRAWER,
+            ratio: 276.0 / 400.0,
         }
     }
 
@@ -48,6 +69,8 @@ impl Look {
         Self {
             height,
             shirt: 28.0,
+            spread: crate::pitch::TACTICS,
+            ratio: RATIO,
         }
     }
 
@@ -333,13 +356,11 @@ pub fn pitch(
         u8::try_from(grid.len()).unwrap_or(u8::MAX),
         u8::try_from(grid.first().map_or(5, Vec::len)).unwrap_or(u8::MAX),
     );
-    // proporcao do prototipo (470 x 680); no celular a largura manda
-    const RATIO: f32 = 470.0 / 680.0;
     p.spawn((
         Node {
-            width: px(look.height * RATIO),
+            width: px(look.height * look.ratio),
             max_width: Val::Percent(100.0),
-            aspect_ratio: Some(RATIO),
+            aspect_ratio: Some(look.ratio),
             flex_shrink: 0.0,
             border_radius: BorderRadius::all(px(8)),
             overflow: Overflow::clip(),
@@ -352,7 +373,7 @@ pub fn pitch(
         for pl in starters {
             let Some(slot) = &pl.slot else { continue };
             let cell = slot.cell.as_ref().map(|c| (c.row, c.col));
-            let v = crate::pitch::TACTICS.spot(&slot.pos, cell, dims);
+            let v = look.spread.spot(&slot.pos, cell, dims);
             token(
                 p,
                 f,

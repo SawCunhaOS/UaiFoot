@@ -784,10 +784,10 @@ fn subs_tab(p: P, g: &Game, f: &Fonts, m: &MatchLiveDto, team: &LiveTeamDto, out
         ..row(14)
     })
     .with_children(|p| {
-        // o campo compacto de 325 px (312 no celular), o mesmo da Tatica a
-        // 1000 px: cabe a etiqueta com nome, condicao e forca sem sobrepor
+        // o minicampo de 276 x 400 (o 270 x 400 do prototipo, decisao 10)
+        // com corredores proprios; no celular, o campo da Tatica de 312 px
         p.spawn(Node {
-            width: px(if g.phone { 312 } else { 330 }),
+            width: px(if g.phone { 312 } else { 276 }),
             flex_shrink: 0.0,
             ..default()
         })
@@ -799,7 +799,7 @@ fn subs_tab(p: P, g: &Game, f: &Fonts, m: &MatchLiveDto, team: &LiveTeamDto, out
             let look = if g.phone {
                 Look::phone(452.0)
             } else {
-                Look::for_height(470.0)
+                Look::drawer()
             };
             pitch(
                 p,
