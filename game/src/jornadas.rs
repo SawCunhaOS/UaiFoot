@@ -993,6 +993,10 @@ fn uj5_fecha_a_temporada_salva_e_continua_pelo_save() {
     click!(ui, Action::Up(crate::up::Up::Pais(v)) if *v == pais);
     assert_eq!(ui.g.up.pais, Some(pais));
     assert_eq!(ui.g.up.comp, None, "trocar o pais zera a competicao");
+    // frente FU2: as competições ficam num seletor com busca; fechado, nenhuma
+    // lista na tela
+    assert!(!ui.has(|a| matches!(a, Action::Up(crate::up::Up::Comp(_)))));
+    click!(ui, Action::Expand(crate::up::ABRE_COMPETICAO));
     let comp = ui.actions().into_iter().find_map(|a| match a {
         Action::Up(crate::up::Up::Comp(v)) => Some(v),
         _ => None,
@@ -1000,6 +1004,27 @@ fn uj5_fecha_a_temporada_salva_e_continua_pelo_save() {
     let comp = comp.expect("chip de competicao");
     click!(ui, Action::Up(crate::up::Up::Comp(v)) if *v == comp);
     assert_eq!(ui.g.up.comp, Some(comp));
+    assert_eq!(ui.g.expanded, None, "escolher fecha o seletor");
+    // a busca filtra a lista aberta: pelo nome de uma competição, só ela
+    click!(ui, Action::Expand(crate::up::ABRE_COMPETICAO));
+    let todas = ui
+        .actions()
+        .into_iter()
+        .filter(|a| matches!(a, Action::Up(crate::up::Up::Comp(_))))
+        .count();
+    let nome = ui.career().award_comps(ano, pais)[0].1.clone();
+    ui.g.filter = nome.to_uppercase();
+    let achadas = ui
+        .actions()
+        .into_iter()
+        .filter(|a| matches!(a, Action::Up(crate::up::Up::Comp(_))))
+        .count();
+    assert!(
+        achadas >= 1 && (achadas < todas || todas == 1),
+        "{achadas} de {todas}"
+    );
+    click!(ui, Action::Expand(crate::up::ABRE_COMPETICAO));
+    ui.g.filter.clear();
     assert!(texts(&ui.g).iter().any(|t| t.contains("4-3-3")));
     // os rankings abrem nas tres abas
     ui.g.handle(Action::Go(Screen::Rankings));

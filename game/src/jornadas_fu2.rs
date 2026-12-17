@@ -135,10 +135,17 @@ fn vender_agora_e_aposentar_passam_pela_confirmacao() {
 #[test]
 fn sair_sem_salvar_pergunta_so_com_dias_novos() {
     let mut ui = assinada(63, "Sair71d");
+    let slot = ui.career().slot.clone();
     click!(ui, Action::Save);
     click!(ui, Action::AskExit);
     assert_eq!(ui.g.screen, Screen::Title, "salvo, devia sair direto");
-    click!(ui, Action::Continue);
+    // o próprio slot: "Continuar" abre o save mais novo, que pode ser o de
+    // outra jornada rodando em paralelo
+    ui.g.handle(Action::LoadSave(slot));
+    while ui.g.abrindo.is_some() {
+        ui.g.abrir_passo();
+    }
+    assert!(ui.g.career.is_some(), "o save não abriu: {:?}", ui.g.toast);
     click!(ui, Action::StepDay);
     ui.until(20, "o dia virar", |g| g.advancing.is_none() && !g.auto);
     click!(ui, Action::AskExit);

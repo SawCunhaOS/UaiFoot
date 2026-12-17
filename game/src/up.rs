@@ -5,6 +5,10 @@
 
 use crate::{Game, Screen};
 
+/// `Game::expanded` do seletor de competição dos Prêmios (desenho
+/// `fu2-premios-seletor`).
+pub const ABRE_COMPETICAO: u32 = 3101;
+
 /// O que as telas da UP lembram entre um redesenho e outro.
 #[derive(Clone, Debug, Default)]
 pub struct Estado {
@@ -56,7 +60,12 @@ impl Game {
                 self.up.pais = Some(p);
                 self.up.comp = None;
             }
-            Up::Comp(c) => self.up.comp = Some(c),
+            Up::Comp(c) => {
+                self.up.comp = Some(c);
+                // o seletor dos Prêmios fecha ao escolher
+                self.expanded = None;
+                self.filter.clear();
+            }
             Up::Ranking(r) => self.up.ranking = r,
             Up::Rodada(r) => self.up.rodada = Some(r),
             Up::Camisa(number) => {
