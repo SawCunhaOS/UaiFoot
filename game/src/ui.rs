@@ -330,6 +330,19 @@ pub fn txt(
     ));
 }
 
+/// O texto de um link (fase 5: "links com cara de link"): o [`txt`] com o
+/// sublinhado em `MUTED`, para o nome clicavel nao parecer texto comum.
+pub fn link_label(p: &mut ChildSpawnerCommands, f: &Handle<Font>, size: f32, s: impl Into<String>) {
+    p.spawn((
+        Text::new(s),
+        TextFont::from(f.clone())
+            .with_font_size(FontSize::Px(size.max(MIN_FONT) * font_pct() as f32 / 100.0)),
+        TextColor(TEXT()),
+        bevy::text::Underline,
+        bevy::text::UnderlineColor(MUTED()),
+    ));
+}
+
 /// Menor fonte do layout, em px logicos.
 pub const MIN_FONT: f32 = 12.0;
 
@@ -915,6 +928,35 @@ fn pressed_color(idle: Color) -> Color {
         SURFACE()
     } else {
         idle.darker(0.06)
+    }
+}
+
+/// O fundo das linhas pares de uma tabela (prototipo: `zebra`, branco a 2,5%
+/// sobre o cartao; no claro, o texto escuro na mesma medida). A mistura e
+/// feita aqui, em sRGB, e sai opaca: o Bevy mistura o alfa em espaco linear,
+/// e 3% de branco ali clareava a linha como se fossem ~15%.
+pub fn zebra() -> Color {
+    let (a, b) = (SURFACE().to_srgba(), TEXT().to_srgba());
+    let mix = |x: f32, y: f32| x + (y - x) * 0.035;
+    Color::from(Srgba::rgb(
+        mix(a.red, b.red),
+        mix(a.green, b.green),
+        mix(a.blue, b.blue),
+    ))
+}
+
+/// Linha de tabela com hover (fase 4 da secao 5.2): o fundo sobe para o
+/// `ELEVATED` com o ponteiro em cima e volta ao de repouso, sem cursor de
+/// mao (a linha em si nao e um botao).
+#[derive(Component, Clone, Copy)]
+pub struct RowHover(pub Color);
+
+/// Aplica o hover das [`RowHover`].
+pub fn row_hover(mut q: Query<(Ref<Hovered>, &RowHover, &mut BackgroundColor)>) {
+    for (h, r, mut bg) in &mut q {
+        if h.is_changed() {
+            bg.0 = if h.get() { ELEVATED() } else { r.0 };
+        }
     }
 }
 

@@ -370,7 +370,7 @@ fn link_sized(p: P, f: &Fonts, name: &str, action: Action, size: f32) {
         bevy::picking::hover::Hovered::default(),
         action,
     ))
-    .with_children(|p| crate::ui::txt(p, &f.bold, size, ui::TEXT(), name.to_owned()));
+    .with_children(|p| ui::link_label(p, &f.bold, size, name.to_owned()));
 }
 
 /// O rastro da ficha (C9, tela 31): "Clubes › União Zanto". A lista e um

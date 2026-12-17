@@ -2069,6 +2069,7 @@ fn main() {
                 rebuild,
                 ui::phone_sheets,
                 ui::button_states,
+                ui::row_hover,
                 ui::hand_cursor,
                 ui::scrollbars,
                 ui::show_tips,

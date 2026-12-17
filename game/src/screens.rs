@@ -56,17 +56,22 @@ const CONTENT_MAX_W: f32 = 1440.0;
 thread_local! {
     /// Celular: os titulos da ultima tabela, que viram rotulos nos cartoes.
     static HEAD: std::cell::RefCell<Vec<String>> = const { std::cell::RefCell::new(Vec::new()) };
+    /// Linhas desde o ultimo titulo de tabela: as pares ganham a zebra.
+    static ROW_N: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
 }
 
 /// Titulos de uma tabela: uma linha no desktop; no celular nao aparecem e
 /// rotulam cada valor dos cartoes que vem abaixo.
 fn table_head(p: P, f: &Fonts, cols: &[(&str, f32)]) {
+    ROW_N.set(0);
     if phone() {
         HEAD.with(|h| *h.borrow_mut() = cols.iter().map(|c| c.0.to_owned()).collect());
         return;
     }
     let cols: Vec<(String, f32)> = cols.iter().map(|&(a, b)| (a.to_owned(), b)).collect();
     standing_row(p, f, false, &cols, None);
+    // o titulo nao conta: a primeira linha de dados e a 0
+    ROW_N.set(0);
 }
 
 type P<'a, 'b> = &'a mut ChildSpawnerCommands<'b>;
@@ -988,6 +993,8 @@ fn full_sidebar(p: P, g: &Game, f: &Fonts) {
                 flex_basis: px(0),
                 min_height: px(0),
                 overflow: Overflow::scroll_y(),
+                // a barra de rolagem (6 px) nao cobre as teclas da direita
+                padding: UiRect::right(px(8)),
                 ..col(1)
             },
         ))
@@ -3734,16 +3741,24 @@ fn standing_row_l(
     bold: usize,
     link: Option<(usize, Action)>,
 ) {
+    // fase 4: linhas alternadas (zebra) e hover
+    let n = ROW_N.get();
+    ROW_N.set(n + 1);
+    let idle = if me {
+        ui::ACCENT().with_alpha(0.13)
+    } else if phone() {
+        ui::ELEVATED().with_alpha(0.5)
+    } else if n % 2 == 1 {
+        ui::zebra()
+    } else {
+        Color::NONE
+    };
     p.spawn((
         standing_node(),
-        BackgroundColor(if me {
-            ui::ACCENT().with_alpha(0.13)
-        } else if phone() {
-            ui::ELEVATED().with_alpha(0.5)
-        } else {
-            Color::NONE
-        }),
+        BackgroundColor(idle),
         BorderColor::all(zone.unwrap_or(Color::NONE)),
+        ui::RowHover(idle),
+        bevy::picking::hover::Hovered::default(),
     ))
     .with_children(|p| {
         let head = if phone() {
@@ -4341,7 +4356,7 @@ fn player_link(p: P, f: &Fonts, id: u32, name: &str) {
         bevy::picking::hover::Hovered::default(),
         Action::OpenPlayer(id),
     ))
-    .with_children(|p| strong(p, f, name.to_owned()));
+    .with_children(|p| ui::link_label(p, &f.bold, 14.0, name.to_owned()));
 }
 
 fn attr_name(key: &str) -> &str {
