@@ -2459,3 +2459,26 @@ fn gol_contra_conta_para_o_adversario_na_narracao_e_no_placar() {
         "a narração não diz para quem o gol conta: {narrado}"
     );
 }
+
+/// Frente 14A, achados 2 e 3 de 17/12/2026: no Dia de Jogo a chance diz de
+/// quem é ("A pesquisa mostra as seguintes chances do <clube>:") e nenhum
+/// texto da tela fala do motor ou do save.
+#[test]
+fn dia_de_jogo_nomeia_o_clube_da_chance_sem_falar_do_motor() {
+    let mut ui = Ui::new();
+    ui.new_career(7, "CH");
+    let id = ui.wait_offers()[0];
+    ui.sign(id);
+    assert!(ui.ate_o_jogo());
+    let m = ui.career().pre_match().ok().flatten().expect("sem pré-jogo");
+    let meu = if m.home.is_user { &m.home } else { &m.away };
+    let titulo = format!("A pesquisa mostra as seguintes chances do {}:", meu.club.name);
+    let t = texts(&ui.g);
+    assert!(t.contains(&titulo), "a chance não nomeia o clube: {titulo}");
+    // o menu "Saves" da casca é o nome da tela dos arquivos e fica
+    let tecnico = t.iter().filter(|s| *s != "Saves").find(|s| {
+        let s = s.to_lowercase();
+        s.contains("motor") || s.contains("save") || s.contains("salvo")
+    });
+    assert_eq!(tecnico, None, "texto técnico no Dia de Jogo");
+}

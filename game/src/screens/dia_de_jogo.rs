@@ -122,9 +122,11 @@ fn forca(l: &LadoExtrasView) -> u16 {
     (u16::from(s.defesa) + u16::from(s.meio) + u16::from(s.ataque)) / 3
 }
 
-/// Tela 25, a coluna do meio: "63 × 72", as barras por setor e a chance pelo
-/// motor. `cores` sao as camisas dos dois lados (mandante, visitante).
-pub fn centro(p: P, f: &Fonts, x: &PreJogoExtrasView, cores: [Color; 2]) {
+/// Tela 25, a coluna do meio: "63 × 72", as barras por setor e a chance do
+/// clube do usuario (`clube`, achado 2 de 17/12/2026: o cartao dizia
+/// vitoria/empate/derrota sem dizer de quem). `cores` sao as camisas dos
+/// dois lados (mandante, visitante).
+pub fn centro(p: P, f: &Fonts, x: &PreJogoExtrasView, cores: [Color; 2], clube: &str) {
     let [a, b] = &x.lados;
     sized_card(p, card_node()).with_children(|p| {
         p.spawn(Node {
@@ -158,7 +160,11 @@ pub fn centro(p: P, f: &Fonts, x: &PreJogoExtrasView, cores: [Color; 2]) {
     });
     if let Some(ch) = &x.chance {
         sized_card(p, card_node()).with_children(|p| {
-            label(p, f, tr!("Chance pelo motor"));
+            label(
+                p,
+                f,
+                trf!("A pesquisa mostra as seguintes chances do {}:", clube),
+            );
             p.spawn(Node {
                 justify_content: JustifyContent::SpaceEvenly,
                 width: Val::Percent(100.0),
@@ -413,6 +419,7 @@ pub fn tres_colunas(
     x: Option<&PreJogoExtrasView>,
     f: &Fonts,
     cores: [Color; 2],
+    clube: &str,
     cartao: impl Fn(P, usize),
     extra_centro: impl FnOnce(P),
 ) {
@@ -436,7 +443,7 @@ pub fn tres_colunas(
                 ..default()
             })
             .with_children(|p| {
-                centro(p, f, x, cores);
+                centro(p, f, x, cores, clube);
                 extra_centro(p);
             });
         }
@@ -658,6 +665,11 @@ pub(super) fn pre_match(p: P, g: &Game, f: &Fonts) {
         extras.as_ref(),
         f,
         cores,
+        if m.home.is_user {
+            &m.home.club.name
+        } else {
+            &m.away.club.name
+        },
         |p, i| {
             let side = [&m.home, &m.away][i];
             {
