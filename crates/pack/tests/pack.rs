@@ -2058,6 +2058,20 @@ fn validate_rejects_a_calendar_without_enough_dates() -> TestResult {
     );
     assert!(error.to_string().contains("calendar.no_available_slot"));
 
+    // falta data em toda temporada (2027 em diante): o erro e o da primeira,
+    // com 1 ou N threads no `check_capacity`
+    let files = with("", 6, "")?;
+    let em = |threads| -> Result<String, Box<dyn Error>> {
+        let pool = rayon::ThreadPoolBuilder::new()
+            .num_threads(threads)
+            .build()?;
+        let erro = pool.install(|| rejected(&files).map_err(|e| e.to_string()))?;
+        Ok(erro.to_string())
+    };
+    let serial = em(1)?;
+    assert!(serial.contains("temporada 2027"), "{serial}");
+    assert_eq!(serial, em(8)?);
+
     // a parada de Copa so pesa em quem tem a flag
     let copa = "world_cup_windows: [(year: 2030, start: (mes: 3, dia: 1),
         end: (mes: 3, dia: 31))]";

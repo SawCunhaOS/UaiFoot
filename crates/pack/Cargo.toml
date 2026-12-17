@@ -15,5 +15,10 @@ serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true
 
+[dev-dependencies]
+# liga o paralelismo nos testes: sem ele 1 x N threads nao compara nada
+uaifoot-core = { workspace = true, features = ["parallel"] }
+rayon.workspace = true
+
 [lints]
 workspace = true
