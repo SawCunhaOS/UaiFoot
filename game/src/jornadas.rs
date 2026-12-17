@@ -1594,22 +1594,18 @@ fn aceitar_oferta_de_patrocinio_que_nao_e_a_melhor() {
 fn fora_da_janela(g: &mut Game, w: u32, h: u32) -> Vec<String> {
     use bevy::render::{RenderPlugin, settings::WgpuSettings};
     use bevy::window::{ExitCondition, WindowResolution};
-    // `PHONE` e `WIDE` sao globais: duas varreduras em paralelo (FU3) trocariam
-    // o arranjo uma da outra no meio do layout
+    // uma varredura por vez: o `App` do Bevy de cada uma pesa, e o arranjo
+    // fica em `ARRANJO_TESTE`, só desta thread
     static VARREDURA: std::sync::Mutex<()> = std::sync::Mutex::new(());
     let _vez = VARREDURA
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
-    use std::sync::atomic::Ordering::Relaxed;
-    let antes = (
-        crate::screens::PHONE.load(Relaxed),
-        crate::screens::WIDE.load(Relaxed),
-    );
+    let antes = crate::screens::ARRANJO_TESTE.get();
     let arr = crate::arranjo(w as f32, h as f32);
     g.phone = arr.phone;
     g.compact = arr.compact;
-    crate::screens::PHONE.store(arr.phone, std::sync::atomic::Ordering::Relaxed);
-    crate::screens::WIDE.store(arr.wide, std::sync::atomic::Ordering::Relaxed);
+    // só nesta thread: os outros testes em paralelo seguem no arranjo deles
+    crate::screens::ARRANJO_TESTE.set(Some((arr.phone, arr.wide)));
     let mut app = App::new();
     app.add_plugins(
         DefaultPlugins
@@ -1712,8 +1708,7 @@ fn fora_da_janela(g: &mut Game, w: u32, h: u32) -> Vec<String> {
         }
     }
     // devolve o arranjo global para os outros testes que montam telas
-    crate::screens::PHONE.store(antes.0, Relaxed);
-    crate::screens::WIDE.store(antes.1, Relaxed);
+    crate::screens::ARRANJO_TESTE.set(antes);
     out
 }
 
@@ -2379,11 +2374,7 @@ fn up_chave_do_mata_mata_na_ficha_e_no_campeonato() {
     assert!(t.iter().any(|s| s.contains("mata-mata")), "{t:?}");
     // a final ainda nao tem clubes
     assert!(t.iter().any(|s| s == "Final"), "{t:?}");
-    // (outro teste pode deixar o layout de celular ligado: la a chave mostra
-    // uma rodada por vez, e o "A definir" so aparece na rodada fechada)
-    if !crate::screens::PHONE.load(std::sync::atomic::Ordering::Relaxed) {
-        assert!(t.iter().any(|s| s == "A definir"), "{t:?}");
-    }
+    assert!(t.iter().any(|s| s == "A definir"), "{t:?}");
     // a tela do campeonato traz a chave na aba da competicao
     ui.g.handle(Action::Go(Screen::Table));
     let abas = ui

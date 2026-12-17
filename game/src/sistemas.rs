@@ -841,7 +841,7 @@ pub(super) fn fit_ui(
             a.scale
         );
     }
-    let wide = screens::WIDE.load(std::sync::atomic::Ordering::Relaxed);
+    let wide = screens::wide();
     if game.compact != a.compact || game.phone != a.phone || wide != a.wide {
         game.compact = a.compact;
         game.phone = a.phone;

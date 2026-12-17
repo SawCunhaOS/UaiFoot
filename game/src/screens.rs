@@ -75,8 +75,21 @@ use titulo::*;
 /// `Game::phone`; quem muda e `fit_ui`.
 pub static PHONE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
-fn phone() -> bool {
+pub(crate) fn phone() -> bool {
+    #[cfg(test)]
+    if let Some((p, _)) = ARRANJO_TESTE.get() {
+        return p;
+    }
     PHONE.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+#[cfg(test)]
+thread_local! {
+    /// Arranjo (celular, largo) só desta thread, para a varredura de layout
+    /// dos testes: mexer no `PHONE`/`WIDE` globais trocava o arranjo dos
+    /// outros testes que rodam em paralelo.
+    pub(crate) static ARRANJO_TESTE: std::cell::Cell<Option<(bool, bool)>> =
+        const { std::cell::Cell::new(None) };
 }
 
 /// Arranjo largo (largura logica >= `WIDE_FROM`): as telas podem abrir uma
@@ -87,6 +100,10 @@ pub static WIDE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::
 /// Ver [`WIDE`].
 #[allow(dead_code)]
 pub fn wide() -> bool {
+    #[cfg(test)]
+    if let Some((_, w)) = ARRANJO_TESTE.get() {
+        return w;
+    }
     WIDE.load(std::sync::atomic::Ordering::Relaxed)
 }
 

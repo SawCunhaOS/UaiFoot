@@ -870,11 +870,7 @@ fn passos(p: P, f: &Fonts, atual: u8) {
             row_gap: px(8),
             padding: UiRect::bottom(px(16)),
             border: UiRect::bottom(px(1)),
-            ..row(if super::PHONE.load(std::sync::atomic::Ordering::Relaxed) {
-                14
-            } else {
-                28
-            })
+            ..row(if crate::screens::phone() { 14 } else { 28 })
         },
         BorderColor::all(ui::BORDER()),
     ))
@@ -922,7 +918,7 @@ fn passos(p: P, f: &Fonts, atual: u8) {
                 ))
                 .with_children(|p| txt(p, &f.bold, 12.0, tinta, marca));
                 // no celular só o passo atual leva o nome (os quatro não cabem)
-                if i == atual || !super::PHONE.load(std::sync::atomic::Ordering::Relaxed) {
+                if i == atual || !crate::screens::phone() {
                     txt(p, &f.bold, 14.0, cor_nome, *nome);
                 }
             });
@@ -1059,7 +1055,7 @@ fn wiz_coach(p: P, g: &Game, f: &Fonts) {
     })
     .with_children(|p| {
         // o avatar com a inicial do nome (no celular não cabe ao lado)
-        let celular = super::PHONE.load(std::sync::atomic::Ordering::Relaxed);
+        let celular = crate::screens::phone();
         if !celular {
             p.spawn((
                 Node {

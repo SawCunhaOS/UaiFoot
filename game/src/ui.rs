@@ -695,7 +695,7 @@ pub fn card() -> impl Bundle {
 /// (item 22: nada cortado). A linha de tabela ou de jogador, que nao pode
 /// partir a etiqueta do nome (E7), usa [`line`].
 pub fn row(gap: u16) -> Node {
-    let phone = crate::screens::PHONE.load(std::sync::atomic::Ordering::Relaxed);
+    let phone = crate::screens::phone();
     Node {
         flex_wrap: if phone {
             FlexWrap::Wrap
@@ -1161,7 +1161,7 @@ pub fn phone_sheets(
     kids: Query<&Children>,
     buttons: Query<(), With<BtnStyle>>,
 ) {
-    if !crate::screens::PHONE.load(std::sync::atomic::Ordering::Relaxed) {
+    if !crate::screens::phone() {
         return;
     }
     for (root, cards) in &added {
