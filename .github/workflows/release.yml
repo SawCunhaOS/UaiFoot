@@ -145,10 +145,24 @@ jobs:
           Copy-Item target/release/data-builder.exe "$dir/data-builder.exe"
           Copy-Item -Recurse game/assets "$dir/assets"
           Compress-Archive -Path $dir -DestinationPath "$dir.zip"
-          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
-          if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress }
+          # a imagem do runner nem sempre traz o Inno Setup, e o choco instala a
+          # última versão (a pasta muda com a versão maior): procura o ISCC
+          $acha = { Get-ChildItem "${env:ProgramFiles(x86)}\Inno Setup *\ISCC.exe", "$env:ProgramFiles\Inno Setup *\ISCC.exe" -ErrorAction SilentlyContinue | Select-Object -First 1 -ExpandProperty FullName }
+          $iscc = & $acha
+          if (-not $iscc) { choco install innosetup -y --no-progress; $iscc = & $acha }
+          if (-not $iscc) { throw "ISCC.exe do Inno Setup não encontrado" }
           & $iscc /DAppVersion=$env:VERSION /DSourceDir="$PWD\$dir" /O. /F"uaifoot-$env:VERSION-windows-setup" .github/installer/uaifoot.iss
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          # confere o que o jogador recebe: o .zip e uma instalação silenciosa
+          # têm o jogo, o importador do Brasfoot e as fontes
+          Expand-Archive "$dir.zip" conferir-zip
+          & ".\uaifoot-$env:VERSION-windows-setup.exe" /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /CURRENTUSER /DIR="$PWD\conferir-setup" | Out-Null
+          if ($LASTEXITCODE -ne 0) { throw "instalador saiu com $LASTEXITCODE" }
+          foreach ($raiz in "conferir-zip\$dir", "conferir-setup") {
+            foreach ($f in "uaifoot.exe", "data-builder.exe", "assets\fonts\NotoSans-Regular.ttf") {
+              if (-not (Test-Path "$raiz\$f")) { throw "$raiz sem $f" }
+            }
+          }
           gh release upload $env:TAG "$dir.zip" "uaifoot-$env:VERSION-windows-setup.exe" --clobber
 
   # Cada release vai para /vX.Y.Z/ e a raiz redireciona para a última (AD-13).
