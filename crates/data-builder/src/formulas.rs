@@ -559,15 +559,6 @@ pub fn national(
         Some(_) if !cfg.jogos_dentro_grupo => Pairing::OtherGroups,
         _ => Pairing::IntraGroup,
     };
-    // a faixa por grupo aproxima a tabela geral do Brasfoot; sem faixa (menos
-    // rebaixados que grupos), a nota e a de baixo
-    if grupos.is_some_and(|g| descem.is_multiple_of(g)) && descem > 0 && !cfg.rebaixado_pelo_grupo {
-        note(
-            out,
-            comp,
-            "rebaixamento pela tabela geral: os piores de cada grupo".to_owned(),
-        );
-    }
     let mut base = liga(n, Turnos::TurnoEReturno, desempates);
 
     // classificados ao mata-mata: por grupo, mais os melhores terceiros
@@ -647,6 +638,19 @@ pub fn national(
             comp,
             "playoff de acesso com grupos: acesso e rebaixamento pela tabela geral, sem faixa por grupo"
                 .to_owned(),
+        );
+    }
+    // sem o playoff, a faixa por grupo aproxima a tabela geral do Brasfoot; sem faixa (menos
+    // rebaixados que grupos), a nota e a de baixo
+    if grupos.is_some_and(|g| descem.is_multiple_of(g))
+        && descem > 0
+        && !cfg.rebaixado_pelo_grupo
+        && !geral
+    {
+        note(
+            out,
+            comp,
+            "rebaixamento pela tabela geral: os piores de cada grupo".to_owned(),
         );
     }
 
