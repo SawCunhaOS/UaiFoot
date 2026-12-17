@@ -5744,6 +5744,27 @@ fn pitch(p: P, f: &Fonts, g: &Game, m: &MatchLiveDto) {
             ..default()
         };
         lineup::turf(p, vertical);
+        // item 10: o escudo de cada time no canto do seu lado do campo (o
+        // PNG do pack quando há, senão o gerado pelas cores); antes dos
+        // discos, que passam por cima
+        for (side, (s, cores)) in [(&m.user_match.home, &hc), (&m.user_match.away, &ac)]
+            .into_iter()
+            .enumerate()
+        {
+            let mut n = Node {
+                position_type: PositionType::Absolute,
+                ..default()
+            };
+            match (vertical, side) {
+                (false, 0) => (n.left, n.top) = (px(8), px(8)),
+                (false, _) => (n.right, n.top) = (px(8), px(8)),
+                (true, 0) => (n.left, n.bottom) = (px(8), px(8)),
+                (true, _) => (n.left, n.top) = (px(8), px(8)),
+            }
+            p.spawn(n).with_children(|p| {
+                ui::crest(p, f, &s.club.name, Some(s.club.id), cores, 30.0);
+            });
+        }
         // os titulares nas camisas da partida; `animate` move cada um
         if let Some(pt) = &g.live.pitch {
             for (side, fill) in kits.into_iter().enumerate() {

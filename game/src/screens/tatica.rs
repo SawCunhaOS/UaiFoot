@@ -155,22 +155,37 @@ pub(super) fn tactics(p: P, g: &Game, f: &Fonts) {
             },
         )
         .with_children(|p| {
-            lineup::pitch(
-                p,
-                f,
-                &starters,
-                &t.grid,
-                kit,
-                look,
-                g.tactic_pick,
-                &|id| Action::TacticPick(id),
-                &|pl| lineup::Mark {
-                    yellow: pl.hanging,
-                    roles: roles_of(panel, pl.id),
-                    fit: lineup::fit_of(pl, &t.problems),
-                    ..default()
-                },
-            );
+            // item 10: o escudo do clube no canto do seu lado (o de baixo)
+            p.spawn(Node::default()).with_children(|p| {
+                lineup::pitch(
+                    p,
+                    f,
+                    &starters,
+                    &t.grid,
+                    kit,
+                    look,
+                    g.tactic_pick,
+                    &|id| Action::TacticPick(id),
+                    &|pl| lineup::Mark {
+                        yellow: pl.hanging,
+                        roles: roles_of(panel, pl.id),
+                        fit: lineup::fit_of(pl, &t.problems),
+                        ..default()
+                    },
+                );
+                if let Some(id) = c.my_club() {
+                    let nome = c.home().club.map(|k| k.name).unwrap_or_default();
+                    p.spawn(Node {
+                        position_type: PositionType::Absolute,
+                        left: px(8),
+                        bottom: px(8),
+                        ..default()
+                    })
+                    .with_children(|p| {
+                        ui::crest(p, f, &nome, Some(id.0), &c.club_colors(id.0), 30.0);
+                    });
+                }
+            });
             if !g.compact {
                 legend(p, f);
             }
