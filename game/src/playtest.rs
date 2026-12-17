@@ -17,6 +17,7 @@
 //! `s:` baixa o PNG pelo navegador.
 //! `S:<px>` rola a tela ate a altura dada.
 //! `menu` abre ou fecha o "Mais" (trilho do compacto e barra do celular).
+//! `Y` avanca ate uma competicao do clube acabar e abre o cartao dela.
 
 use crate::career::Shown;
 use bevy::prelude::*;
@@ -277,6 +278,39 @@ fn run(
             if let Some(id) = id {
                 game.handle(Action::OpenCompetition(id));
             }
+        }
+        // `Y`: avanca (fechando as partidas sem assistir) ate uma competicao do
+        // clube acabar e abre o cartao dela (frente C1)
+        "Y" => {
+            let mut achou = Vec::new();
+            if let Some(c) = game.career.as_mut() {
+                for _ in 0..400 {
+                    let day = c.today();
+                    match c.advance_day() {
+                        Ok(crate::career::Stop::PreMatch) => {
+                            let _ = c.finish_match();
+                        }
+                        Ok(crate::career::Stop::Blocked) => {
+                            for i in c.blocking() {
+                                if let Some(a) = i.actions.iter().find(|a| a.is_default) {
+                                    let _ = c.respond(i.item_id, a.action_id);
+                                }
+                            }
+                        }
+                        Ok(crate::career::Stop::SeasonEnd) | Err(_) => break,
+                        Ok(_) => {}
+                    }
+                    if c.today() != day {
+                        achou = c.competition_ends(day);
+                        achou.retain(|e| e.mine);
+                        if !achou.is_empty() {
+                            break;
+                        }
+                    }
+                }
+            }
+            game.trophies = achou;
+            game.dirty = true;
         }
         "T" => game.handle(Action::MktTab(arg.parse().unwrap_or(0))),
         "E" => {

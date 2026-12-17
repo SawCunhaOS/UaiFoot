@@ -265,6 +265,26 @@ pub enum GameEventKind {
         clube: ClubId,
         sede: ClubId,
     },
+    /// Frente C1: a competicao acabou hoje. `artilheiro` e o primeiro da
+    /// artilharia (com `gols`); `melhor_tecnico` segue
+    /// [`melhor_tecnico`](crate::melhor_tecnico).
+    CompeticaoEncerrada {
+        competicao: CompetitionId,
+        temporada: u16,
+        campeao: ClubId,
+        vice: Option<ClubId>,
+        artilheiro: Option<PlayerId>,
+        gols: u32,
+        melhor_tecnico: Option<CoachId>,
+    },
+    /// Frente C1: o lider do `grupo` da fase ja nao pode ser alcancado antes
+    /// do fim; `titulo` quando a fase decide a competicao (campeao antecipado).
+    LiderGarantido {
+        fase: crate::FaseId,
+        grupo: u16,
+        clube: ClubId,
+        titulo: bool,
+    },
 }
 
 /// O tipo de um [`GameEventKind`], sem os dados: o que o usuario escolhe nas
@@ -331,6 +351,8 @@ pub enum EventKind {
     MetaDePatrocinio,
     PatrocinioEncerrado,
     ConviteTorneio,
+    CompeticaoEncerrada,
+    LiderGarantido,
 }
 
 impl GameEventKind {
@@ -395,7 +417,9 @@ impl GameEventKind {
             | Self::PropostaPatrocinio { .. }
             | Self::MetaDePatrocinio { .. }
             | Self::PatrocinioEncerrado { .. }
-            | Self::ConviteTorneio { .. } => None,
+            | Self::ConviteTorneio { .. }
+            | Self::CompeticaoEncerrada { .. }
+            | Self::LiderGarantido { .. } => None,
         }
     }
 
@@ -491,6 +515,8 @@ impl GameEventKind {
             Self::MetaDePatrocinio { .. } => EventKind::MetaDePatrocinio,
             Self::PatrocinioEncerrado { .. } => EventKind::PatrocinioEncerrado,
             Self::ConviteTorneio { .. } => EventKind::ConviteTorneio,
+            Self::CompeticaoEncerrada { .. } => EventKind::CompeticaoEncerrada,
+            Self::LiderGarantido { .. } => EventKind::LiderGarantido,
         }
     }
 }

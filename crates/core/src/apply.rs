@@ -101,6 +101,8 @@ pub fn apply(world: &mut World, command: Command) -> Result<Applied, CoreError> 
         | Command::ActivateCompetitionDef { .. }
         | Command::AdvanceSeason { .. }
         | Command::ArquivarTemporada(..)
+        | Command::EncerrarCompeticao { .. }
+        | Command::MarcarLiderGarantido { .. }
         | Command::CompactarTemporada { .. }
         | Command::DefinirDelegacoes(..) => return aplicar_competicao(world, command),
         Command::LancarPatrimonio { .. }
@@ -537,7 +539,41 @@ fn aplicar_competicao(world: &mut World, command: Command) -> Result<Applied, Co
                 p.notas_temporada.nova_temporada();
             }
         }
-        Command::ArquivarTemporada(arquivo) => arquivar(world, *arquivo)?,
+        Command::ArquivarTemporada(arquivo) => {
+            let temporada = arquivo.summary.year;
+            let competicoes = arquivo.summary.competitions.keys().copied().collect();
+            arquivar(world, *arquivo)?;
+            // o arquivo passa a responder pelas competicoes ja encerradas
+            world.historico.decidido.arquivar(temporada, &competicoes);
+        }
+        Command::EncerrarCompeticao {
+            temporada,
+            competicao,
+            resumo,
+        } => {
+            world
+                .historico
+                .decidido
+                .encerradas
+                .entry(temporada)
+                .or_insert_with(|| crate::SeasonSummary {
+                    year: temporada,
+                    competitions: BTreeMap::new(),
+                })
+                .competitions
+                .insert(competicao, *resumo);
+        }
+        Command::MarcarLiderGarantido {
+            temporada,
+            fase,
+            grupo,
+        } => {
+            world
+                .historico
+                .decidido
+                .lideres
+                .insert((temporada, fase, grupo));
+        }
         Command::CompactarTemporada { temporada } => compactar(world, temporada)?,
         Command::DefinirDelegacoes(delegacoes) => {
             for &m in &delegacoes.escolhas {

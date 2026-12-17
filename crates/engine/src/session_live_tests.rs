@@ -98,6 +98,7 @@ fn sem_ninguem(antes: SimState) -> Result<World, Box<dyn Error>> {
             &uaifoot_core::MercadoDia { seed },
             &uaifoot_core::PostMatch { seed },
             &uaifoot_core::gestao::financas::Financas { seed },
+            &uaifoot_core::EncerramentoDeCompeticoes { seed },
         ),
     )?;
     Ok(world)

@@ -390,6 +390,7 @@ fn shirt_numbers_swap_and_never_repeat_across_the_queue() -> TestResult {
             &crate::MercadoDia { seed: 1 },
             &crate::PostMatch { seed: 1 },
             &crate::gestao::financas::Financas { seed: 1 },
+            &crate::EncerramentoDeCompeticoes { seed: 1 },
         ),
     )?;
     assert_eq!(world.clubes.get(CASA)?.numeracao, prevista);
@@ -499,6 +500,7 @@ fn the_match_day_uses_the_saved_tactic_deterministically() -> TestResult {
                     &crate::MercadoDia { seed },
                     &crate::PostMatch { seed },
                     &crate::gestao::financas::Financas { seed },
+                    &crate::EncerramentoDeCompeticoes { seed },
                 ),
             )?;
             let mut repetido = world.clone();
@@ -513,6 +515,7 @@ fn the_match_day_uses_the_saved_tactic_deterministically() -> TestResult {
                     &crate::MercadoDia { seed },
                     &crate::PostMatch { seed },
                     &crate::gestao::financas::Financas { seed },
+                    &crate::EncerramentoDeCompeticoes { seed },
                 ),
             )?;
             assert_eq!(depois, repetido);

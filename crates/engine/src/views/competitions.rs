@@ -667,9 +667,32 @@ pub enum PhaseSheetView {
 pub struct CompetitionSheetView {
     pub competicao: CompetitionId,
     pub nome: String,
+    /// So as fases da edicao mostrada: a da temporada em curso ou, antes de
+    /// ela abrir, a ultima (frente C1, item 15: a chave do ano passado
+    /// aparecia junto da liga deste ano).
     pub fases: Vec<PhaseSheetView>,
+    /// C1: a temporada da edicao mostrada; `None` sem fase aberta.
+    pub temporada: Option<u16>,
+    /// C1: a posicao de cada fase de `fases` na definicao, `1`-based
+    /// ("Fase 2 · mata-mata").
+    pub numeros: Vec<u16>,
+    /// C1: as fases da definicao que a edicao em curso ainda vai abrir.
+    pub proximas: Vec<NextPhaseView>,
+    /// C1: o campeao, quando a edicao mostrada acabou.
+    pub campeao: Option<(ClubId, String)>,
     /// Recordes historicos (FR-46): goleada, maior campeao e artilheiro.
     pub recordes: crate::views::CompetitionRecordsView,
+}
+
+/// C1: uma fase da edicao em curso que ainda nao abriu.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct NextPhaseView {
+    /// A posicao na definicao, `1`-based.
+    pub numero: u16,
+    pub mata_mata: bool,
+    /// No mata-mata, as datas de cada rodada (como [`BracketView::datas`]);
+    /// vazia na fase de pontos ou se o calendario nao as acha.
+    pub datas: Vec<Vec<Date>>,
 }
 
 /// Projeta a ficha de `competicao`; sem fase aberta, `fases` vem vazia.
@@ -678,23 +701,75 @@ pub fn competition_sheet_view(
     competicao: CompetitionId,
 ) -> Result<CompetitionSheetView, EngineError> {
     let world = &state.world;
-    let nome = world.competicoes.get(competicao)?.def.nome.clone();
+    let def = &world.competicoes.get(competicao)?.def;
+    let hoje = uaifoot_core::competitions::temporada_em(def, world.data);
+    let ligas = world
+        .ligas
+        .iter()
+        .filter(|(f, _)| f.competicao == competicao)
+        .map(|(&f, l)| (f, l.temporada));
+    let chaves = world
+        .chaves
+        .iter()
+        .filter(|(f, _)| f.competicao == competicao)
+        .map(|(&f, c)| (f, c.temporada));
+    let abertas: Vec<(FaseId, u16)> = ligas.chain(chaves).collect();
+    // a edicao em curso; antes de ela abrir, a ultima
+    let temporada = abertas
+        .iter()
+        .map(|&(_, t)| t)
+        .find(|&t| t == hoje)
+        .or_else(|| abertas.iter().map(|&(_, t)| t).max());
     let mut fases: Vec<(u16, PhaseSheetView)> = Vec::new();
-    for &fase in world.ligas.keys().filter(|f| f.competicao == competicao) {
-        let v = match league_table_view(state, fase) {
-            Ok(t) => PhaseSheetView::Liga(t),
-            Err(_) => PhaseSheetView::Grupos(group_tables_view(state, fase)?),
+    for &(fase, _) in abertas.iter().filter(|x| Some(x.1) == temporada) {
+        let v = if world.chaves.contains_key(&fase) {
+            PhaseSheetView::Chave(bracket_view(state, fase)?)
+        } else {
+            match league_table_view(state, fase) {
+                Ok(t) => PhaseSheetView::Liga(t),
+                Err(_) => PhaseSheetView::Grupos(group_tables_view(state, fase)?),
+            }
         };
         fases.push((fase.fase, v));
     }
-    for &fase in world.chaves.keys().filter(|f| f.competicao == competicao) {
-        fases.push((fase.fase, PhaseSheetView::Chave(bracket_view(state, fase)?)));
-    }
     fases.sort_by_key(|f| f.0);
+    let proximas = if temporada == Some(hoje) {
+        (0u16..)
+            .zip(&def.fases)
+            .filter(|(i, _)| !fases.iter().any(|f| f.0 == *i))
+            .map(|(i, stage)| {
+                let mata_mata = !matches!(stage, StageDef::League(_) | StageDef::Groups(_));
+                let fase = FaseId {
+                    competicao,
+                    fase: i,
+                };
+                NextPhaseView {
+                    numero: i + 1,
+                    mata_mata,
+                    datas: if mata_mata {
+                        uaifoot_core::competitions::datas_das_rodadas(world, fase, hoje)
+                            .unwrap_or_default()
+                    } else {
+                        Vec::new()
+                    },
+                }
+            })
+            .collect()
+    } else {
+        Vec::new()
+    };
+    let campeao = temporada
+        .and_then(|t| crate::views::records::resumo_de(world, t, competicao))
+        .and_then(|r| r.campeao)
+        .map(|k| (k, nome_clube(world, k)));
     Ok(CompetitionSheetView {
         competicao,
-        nome,
+        nome: def.nome.clone(),
+        numeros: fases.iter().map(|f| f.0 + 1).collect(),
         fases: fases.into_iter().map(|f| f.1).collect(),
+        temporada,
+        proximas,
+        campeao,
         recordes: crate::views::competition_records_view(world, competicao),
     })
 }

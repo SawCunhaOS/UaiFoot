@@ -1384,6 +1384,35 @@ impl Career {
         uaifoot_engine::views::live_table_view(&self.session).map_err(err)
     }
 
+    /// Frente C1: o tecnico do usuario.
+    pub fn my_coach(&self) -> Option<u32> {
+        self.session
+            .sim_state()
+            .world
+            .tecnico_do_usuario()
+            .map(|k| k.0)
+    }
+
+    /// Frente C1: as competicoes que acabaram em `day`.
+    pub fn competition_ends(
+        &self,
+        day: uaifoot_engine::Date,
+    ) -> Vec<uaifoot_engine::views::CompetitionEndView> {
+        uaifoot_engine::views::competition_ends_view(&self.session.sim_state().world, day)
+    }
+
+    /// Frente C1: os titulos do tecnico `id` por clube (tela 46).
+    pub fn coach_trophies(&self, id: u32) -> Option<uaifoot_engine::views::CoachTrophyRoomView> {
+        let w = &self.session.sim_state().world;
+        uaifoot_engine::views::coach_trophy_room_view(w, uaifoot_engine::CoachId(id)).ok()
+    }
+
+    /// Frente C1: a sala de trofeus do clube `id` (tela 45).
+    pub fn club_trophies(&self, id: u32) -> uaifoot_engine::views::ClubTrophyRoomView {
+        let w = &self.session.sim_state().world;
+        uaifoot_engine::views::club_trophy_room_view(w, uaifoot_engine::ClubId(id))
+    }
+
     pub fn coach_sheet(&self, id: u32) -> Res<uaifoot_engine::views::CoachSheetView> {
         let w = &self.session.sim_state().world;
         uaifoot_engine::views::coach_sheet_view(w, uaifoot_engine::CoachId(id)).map_err(err)
@@ -2003,10 +2032,16 @@ mod tests {
     fn plays_a_full_season() -> Res<()> {
         let mut c = Career::new(7, "plays_a_full_season")?;
         let (mut days, mut matches, mut interrupts) = (0, 0, 0);
+        // C1: os cartoes de competicao encerrada que o jogo mostraria
+        let mut ends = Vec::new();
         loop {
             days += 1;
             assert!(days < 800, "a temporada nao terminou");
+            let day = c.today();
             let stop = c.advance_day()?;
+            if c.today() != day {
+                ends.extend(c.competition_ends(day));
+            }
             match stop {
                 Stop::Offers => {
                     let id = c.offers().offers[0].item_id;
@@ -2028,6 +2063,7 @@ mod tests {
                             Live::Penalty { .. } | Live::Played => {}
                         }
                     }
+                    ends.extend(c.competition_ends(day));
                     matches += 1;
                 }
                 Stop::SeasonEnd => break,
@@ -2048,6 +2084,10 @@ mod tests {
             }
         }
         assert!(matches >= 10, "{matches} jogos");
+        assert!(
+            ends.iter().any(|e| e.mine),
+            "nenhuma competicao do clube acabou: {ends:?}"
+        );
         assert!(c.season_end().has_season_end);
         assert!(!c.my_tables().is_empty());
         println!("{days} dias, {matches} jogos, {interrupts} interrupcoes");

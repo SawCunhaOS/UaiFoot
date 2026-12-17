@@ -49,12 +49,19 @@ fn nome_jogador(world: &World, id: uaifoot_core::PlayerId) -> String {
 }
 
 /// Os resumos de todas as temporadas encerradas, completas ou compactadas.
-fn temporadas(world: &World) -> impl Iterator<Item = &SeasonSummary> {
+fn arquivadas(world: &World) -> impl Iterator<Item = &SeasonSummary> {
     let h = &world.historico;
     h.recent_seasons
         .values()
         .map(|s| &s.summary)
         .chain(h.archived_seasons.values())
+}
+
+/// [`arquivadas`] e, da temporada em curso, as competicoes que ja acabaram
+/// (frente C1): o titulo conta no dia em que a competicao termina. Uma
+/// competicao esta num lugar so (o arquivo a tira de `decidido`).
+fn temporadas(world: &World) -> impl Iterator<Item = &SeasonSummary> {
+    arquivadas(world).chain(world.historico.decidido.encerradas.values())
 }
 
 pub fn club_records_view(world: &World, clube: ClubId) -> ClubRecordsView {
@@ -345,6 +352,111 @@ pub fn coach_trophy_room_view(
     })
 }
 
+/// Frente C1 (item 4): o cartao de uma competicao que acabou, mostrado na hora,
+/// antes do avanco seguir.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct CompetitionEndView {
+    pub competition: CompetitionId,
+    pub name: String,
+    pub season: u16,
+    pub champion: (ClubId, String),
+    pub runner_up: Option<(ClubId, String)>,
+    /// Jogador, clube e gols.
+    pub top_scorer: Option<(String, String, u32)>,
+    /// O melhor tecnico ([`uaifoot_core::melhor_tecnico`]) e o clube dele.
+    pub best_coach: Option<(uaifoot_core::CoachId, String, String)>,
+    /// O tecnico do campeao no dia.
+    pub champion_coach: Option<(uaifoot_core::CoachId, String)>,
+    /// O clube do usuario disputou: o cartao para o avanco.
+    pub mine: bool,
+    pub user_champion: bool,
+}
+
+fn nome_tecnico(world: &World, k: uaifoot_core::CoachId) -> String {
+    world
+        .tecnicos
+        .get(k)
+        .ok()
+        .and_then(|t| world.nomes.get(t.nome).ok())
+        .unwrap_or_default()
+        .to_owned()
+}
+
+/// O resumo da competicao na temporada: o da temporada em curso (C1) ou o do
+/// arquivo.
+pub(crate) fn resumo_de(
+    world: &World,
+    temporada: u16,
+    comp: CompetitionId,
+) -> Option<&uaifoot_core::CompetitionSummary> {
+    let h = &world.historico;
+    h.decidido
+        .encerradas
+        .get(&temporada)
+        .or_else(|| h.recent_seasons.get(&temporada).map(|s| &s.summary))
+        .or_else(|| h.archived_seasons.get(&temporada))
+        .and_then(|s| s.competitions.get(&comp))
+}
+
+/// Frente C1: as competicoes que acabaram em `data`, pelos eventos do dia (o
+/// da virada vai para `eventos_anterior`).
+pub fn competition_ends_view(world: &World, data: uaifoot_core::Date) -> Vec<CompetitionEndView> {
+    let meu = uaifoot_core::gestao::clube_do_usuario(world);
+    world
+        .eventos_anterior
+        .iter()
+        .chain(&world.eventos)
+        .filter(|e| e.date == data)
+        .filter_map(|e| {
+            let uaifoot_core::GameEventKind::CompeticaoEncerrada {
+                competicao,
+                temporada,
+                campeao,
+                vice,
+                artilheiro,
+                gols,
+                melhor_tecnico,
+            } = e.kind
+            else {
+                return None;
+            };
+            let resumo = resumo_de(world, temporada, competicao);
+            let com_nome = |k: ClubId| (k, nome_clube(world, k));
+            let clube_do_artilheiro = resumo
+                .and_then(|r| r.artilharia.first())
+                .map(|a| nome_clube(world, a.clube))
+                .unwrap_or_default();
+            let clube_do_tecnico = |k| {
+                world
+                    .clubes
+                    .iter()
+                    .find(|(_, c)| c.tecnico == k && c.selecao.is_none())
+                    .map(|(id, _)| nome_clube(world, id))
+                    .unwrap_or_default()
+            };
+            let tecnico_campeao = world
+                .clubes
+                .get(campeao)
+                .ok()
+                .map(|c| c.tecnico)
+                .filter(|&k| world.tecnicos.get(k).is_ok());
+            Some(CompetitionEndView {
+                competition: competicao,
+                name: nome_competicao(world, competicao),
+                season: temporada,
+                champion: com_nome(campeao),
+                runner_up: vice.map(com_nome),
+                top_scorer: artilheiro.map(|j| (nome_jogador(world, j), clube_do_artilheiro, gols)),
+                best_coach: melhor_tecnico
+                    .map(|k| (k, nome_tecnico(world, k), clube_do_tecnico(k))),
+                champion_coach: tecnico_campeao.map(|k| (k, nome_tecnico(world, k))),
+                mine: meu.is_some_and(|k| resumo.is_some_and(|r| r.clubes.contains_key(&k))),
+                user_champion: meu == Some(campeao),
+            })
+        })
+        .collect()
+}
+
 /// V10 (tela 31): uma temporada no historico da ficha do clube: a colocacao
 /// na competicao de melhor divisao em que ele terminou classificado.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -365,7 +477,8 @@ pub fn club_seasons_view(world: &World, clube: ClubId) -> Vec<ClubSeasonView> {
         uaifoot_core::career::offers::divisao_da_competicao(def, r)
             .or_else(|| def.estado.as_ref().map(|_| r.divisao_estadual))
     };
-    let mut out: Vec<ClubSeasonView> = temporadas(world)
+    // so as temporadas inteiras: a em curso ainda nao tem a colocacao final
+    let mut out: Vec<ClubSeasonView> = arquivadas(world)
         .filter_map(|s| {
             let (id, pos) = s
                 .competitions
