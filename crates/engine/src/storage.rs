@@ -39,6 +39,42 @@ pub trait Storage {
     }
 }
 
+/// Um arquivo do [`Storage`] lido aos pedacos pelo [`Storage::read_at`]: o
+/// pack validado e carregado por streaming (`abrir_pack`), sem a copia
+/// inteira que o [`Storage::read`] faz. Use dentro de um `BufReader`: cada
+/// `read` vira um `read_at`.
+pub struct StorageReader<'a> {
+    store: &'a dyn Storage,
+    name: String,
+    pos: u64,
+    len: u64,
+}
+
+impl<'a> StorageReader<'a> {
+    /// Abre `name`; falha se ele nao existe.
+    pub fn new(store: &'a dyn Storage, name: &str) -> io::Result<Self> {
+        Ok(Self {
+            store,
+            name: name.to_owned(),
+            pos: 0,
+            len: store.len(name)?,
+        })
+    }
+}
+
+impl io::Read for StorageReader<'_> {
+    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+        let resta = usize::try_from(self.len - self.pos).unwrap_or(usize::MAX);
+        let n = buf.len().min(resta);
+        if n == 0 {
+            return Ok(0);
+        }
+        self.store.read_at(&self.name, self.pos, &mut buf[..n])?;
+        self.pos += n as u64;
+        Ok(n)
+    }
+}
+
 /// `bytes[pos..pos + len]`, ou `UnexpectedEof` se passa do fim.
 pub fn slice_at(bytes: &[u8], pos: u64, len: usize) -> io::Result<&[u8]> {
     usize::try_from(pos)
@@ -167,6 +203,9 @@ mod tests {
         s.read_at("a.uaifoot", 1, &mut buf)?;
         assert_eq!((&buf, s.len("a.uaifoot")?), (b"ois", 4));
         assert!(s.read_at("a.uaifoot", 2, &mut buf).is_err());
+        let mut lido = Vec::new();
+        io::Read::read_to_end(&mut StorageReader::new(&s, "a.uaifoot")?, &mut lido)?;
+        assert_eq!(lido, b"dois");
         let names: Vec<_> = s.list().into_iter().map(|(n, _)| n).collect();
         assert_eq!(names, ["a.uaifoot"]);
         s.remove("a.uaifoot")?;

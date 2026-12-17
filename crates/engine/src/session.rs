@@ -965,7 +965,30 @@ pub fn new_game_recortado(
     dificuldade: DifficultyPreset,
     recorte: &uaifoot_core::Recorte,
 ) -> Result<GameSession, EngineError> {
-    let mut state = uaifoot_pack::instantiate_recortado(pack_bytes, seed, opcoes_fixas, recorte)?;
+    let pack = uaifoot_pack::load_reader(pack_bytes)?;
+    new_game_do_pack(
+        pack,
+        seed,
+        opcoes_fixas,
+        regras,
+        ficha,
+        dificuldade,
+        recorte,
+    )
+}
+
+/// Como [`new_game_recortado`], com o pack ja lido por [`crate::abrir_pack`]:
+/// o host nao precisa ter o `.uaipack` inteiro na memoria.
+pub fn new_game_do_pack(
+    pack: uaifoot_pack::Pack,
+    seed: u64,
+    opcoes_fixas: FixedSaveOptions,
+    regras: &str,
+    ficha: FichaDto,
+    dificuldade: DifficultyPreset,
+    recorte: &uaifoot_core::Recorte,
+) -> Result<GameSession, EngineError> {
+    let mut state = uaifoot_pack::instantiate_pack(pack, seed, opcoes_fixas, recorte)?;
     let d = dificuldade.dificuldade();
     for conjunto in state.world.regras.values_mut() {
         conjunto.aplicar_dificuldade(d);

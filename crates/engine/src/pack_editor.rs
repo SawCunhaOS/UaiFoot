@@ -41,8 +41,17 @@ pub fn build_pack(source: &PackFiles) -> Result<(Vec<u8>, PackSummary), EngineEr
     Ok((bytes, pack.into()))
 }
 
+/// Valida um `.uaipack` sem copiar o conteudo dele (os PNGs nem ficam na
+/// memoria): veja [`abrir_pack`].
 pub fn validate_pack(bytes: &[u8]) -> Result<PackSummary, EngineError> {
-    Ok(uaifoot_pack::load_bytes(bytes)?.into())
+    Ok(abrir_pack(bytes)?.into())
+}
+
+/// Le e valida um `.uaipack` de `r` uma entrada por vez, sem o arquivo
+/// inteiro na memoria (RAM: 2 GB no PC, 512 MB na web). O pack volta sem os
+/// PNGs: o jogo os le sob demanda pelo indice (`index_pack`).
+pub fn abrir_pack(r: impl std::io::Read) -> Result<Pack, EngineError> {
+    Ok(uaifoot_pack::load_reader(r)?)
 }
 
 /// Os arquivos de um `.uaipack`, sem validar o conteudo: `pack unpack` abre
@@ -139,7 +148,7 @@ impl PackEditor {
     /// Abre um `.uaipack` (entrada nao confiavel): teto de tamanho, tar, schema
     /// e todas as regras do `pack validate`. Recusado, nada muda no host.
     pub fn open(bytes: &[u8]) -> Result<Self, EngineError> {
-        let origem = uaifoot_pack::load_bytes(bytes)?.manifest.pack_id;
+        let origem = uaifoot_pack::load_reader(bytes)?.manifest.pack_id;
         let files = unpack_pack(bytes)?;
         let mut clubes = BTreeMap::new();
         let mut competicoes = BTreeMap::new();

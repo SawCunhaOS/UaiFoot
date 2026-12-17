@@ -353,8 +353,10 @@ pub struct Wizard {
     pub dificuldade: uaifoot_engine::DifficultyPreset,
     /// Modo livre: escolhe qualquer clube, sem propostas.
     pub livre: bool,
-    /// O pack montado uma vez por assistente, e as selecoes dele.
-    pub pack: Option<(Vec<u8>, String)>,
+    /// O pack escolhido: o nome em [`career::installed_packs`] (vazio = o
+    /// padrao) e o `pack_id`. So o nome: o pack e lido de novo, por
+    /// streaming, ao comecar a carreira (RAM do PC de 2 GB).
+    pub pack: Option<(String, String)>,
     /// O que o assistente leu do pack (a previa da reputacao vem dele, sem
     /// ler o pack a cada redesenho).
     pub info: Option<uaifoot_engine::novo_jogo::PackDoAssistente>,
@@ -382,6 +384,17 @@ pub struct Wizard {
     pub bio: String,
     /// A seleção que o técnico quer dirigir um dia (UJ-4).
     pub alvo: Option<NationId>,
+}
+
+/// Le e valida o pack `name` por streaming (uma leitura so: ~2 s com os packs
+/// full) e tira dele o que o assistente mostra. Nao toca o assistente: roda
+/// fora da thread da tela.
+fn ler_pack_do_assistente(
+    name: &str,
+) -> Result<uaifoot_engine::novo_jogo::PackDoAssistente, String> {
+    let pack = career::open_pack(name).map_err(|e| trf!("Pack recusado: {}", e))?;
+    uaifoot_engine::novo_jogo::pack_do_assistente_de(&pack)
+        .map_err(|e| trf!("Pack recusado: {}", e))
 }
 
 impl Wizard {
@@ -428,14 +441,20 @@ impl Wizard {
         if self.pack.is_some() {
             return Ok(());
         }
-        let bytes = match self.packs.get(self.pack_idx).filter(|n| !n.is_empty()) {
-            Some(name) => career::read_pack(name)?,
-            None => career::sample_pack()?.0,
-        };
-        // uma leitura so do pack (ela tambem valida): ~2 s com o pack full
-        let info = uaifoot_engine::novo_jogo::pack_do_assistente(&bytes)
-            .map_err(|e| trf!("Pack recusado: {}", e))?;
-        let pack = (bytes, info.pack_id.clone());
+        let name = self.pack_name();
+        let info = ler_pack_do_assistente(&name)?;
+        self.apply_pack(name, info);
+        Ok(())
+    }
+
+    /// O nome do pack escolhido (vazio = o padrao).
+    fn pack_name(&self) -> String {
+        self.packs.get(self.pack_idx).cloned().unwrap_or_default()
+    }
+
+    /// Guarda o que [`ler_pack_do_assistente`] leu do pack `name`.
+    fn apply_pack(&mut self, name: String, info: uaifoot_engine::novo_jogo::PackDoAssistente) {
+        let pack = (name, info.pack_id.clone());
         self.nations.clone_from(&info.nations);
         self.paises.clone_from(&info.countries);
         self.ativos = self.paises.first().map(|p| p.id).into_iter().collect();
@@ -460,7 +479,6 @@ impl Wizard {
             .position(|(_, n)| n == "Brasil")
             .unwrap_or(0);
         self.pack = Some(pack);
-        Ok(())
     }
 
     /// "Só o meu país": o país principal do pack (o de mais clubes, o padrão
@@ -1464,8 +1482,12 @@ impl Game {
                     .trim()
                     .parse::<u64>()
                     .unwrap_or_else(|_| random_seed());
-                let Some((pack, pack_id)) = &w.pack else {
+                let Some((pack, _)) = &w.pack else {
                     return;
+                };
+                let pack = match career::open_pack(pack) {
+                    Ok(p) => p,
+                    Err(e) => return self.fail(e),
                 };
                 let opts = [
                     uaifoot_engine::OpcaoAjustavel::NivelCaos(w.caos),
@@ -1473,21 +1495,12 @@ impl Game {
                 ];
                 let livre = w.livre;
                 let recorte = w.recorte();
-                match Career::new_with(
-                    pack,
-                    pack_id,
-                    seed,
-                    w.ficha(),
-                    w.dificuldade,
-                    livre,
-                    &opts,
-                    &recorte,
-                ) {
+                match Career::new_with(pack, seed, w.ficha(), w.dificuldade, livre, &opts, &recorte)
+                {
                     Ok(c) => {
                         self.career = Some(c);
                         self.wizard.focus = None;
-                        // o pack inteiro saiu de uso (o NewGame monta outro
-                        // assistente): solta a copia, que ficava a carreira toda
+                        // o assistente seguinte (NewGame) le o pack de novo
                         self.wizard.pack = None;
                         // as propostas chegam com o primeiro dia; no livre,
                         // a escolha e no dia zero

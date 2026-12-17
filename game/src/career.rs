@@ -608,19 +608,20 @@ pub fn import_saves() -> Res<Option<(Vec<String>, Vec<String>)>> {
     std::fs::create_dir_all(troca.dir()).map_err(err)?;
     let (mut ok, mut bad) = (Vec::new(), Vec::new());
     for (name, _) in troca.list() {
-        if !name.ends_with(".uaifoot") && !name.ends_with(".uaipack") {
-            continue;
-        }
-        // pack tem teto proprio (1 GB): com o dos saves, um pack real do
-        // Brasfoot (171-367 MB) era recusado antes de validar
-        let max = if name.ends_with(".uaipack") {
-            uaifoot_engine::MAX_PACK_BYTES
+        let (mut o, mut b) = if name.ends_with(".uaipack") {
+            // o pack (171-367 MB nos do Brasfoot) e validado e copiado por
+            // streaming, sem passar inteiro pela memoria
+            match install_pack_file(&troca.dir().join(&name)) {
+                Ok(pack) => (vec![pack], Vec::new()),
+                Err(e) => (Vec::new(), vec![format!("{name}: {e}")]),
+            }
+        } else if name.ends_with(".uaifoot") {
+            match troca.read(&name, MAX_FILE_BYTES) {
+                Ok(bytes) => import_files(vec![(name.clone(), bytes)]),
+                Err(e) => (Vec::new(), vec![format!("{name}: {e}")]),
+            }
         } else {
-            MAX_FILE_BYTES
-        };
-        let (mut o, mut b) = match troca.read(&name, max) {
-            Ok(bytes) => import_files(vec![(name.clone(), bytes)]),
-            Err(e) => (Vec::new(), vec![format!("{name}: {e}")]),
+            continue;
         };
         if !o.is_empty() {
             let _ = troca.remove(&name);
@@ -674,6 +675,21 @@ pub fn read_pack(name: &str) -> Res<Vec<u8>> {
     store()
         .read(name, uaifoot_engine::MAX_PACK_BYTES)
         .map_err(err)
+}
+
+/// Le e valida um pack de [`installed_packs`] por streaming, sem o arquivo
+/// inteiro na memoria (o `brasfoot-full-assets` tem 370 MB; o PC pode ter
+/// 2 GB e a web tem teto de 512 MB). O pack volta sem os PNGs, que o jogo le
+/// sob demanda ([`PackPngs`]).
+pub fn open_pack(name: &str) -> Res<uaifoot_engine::Pack> {
+    let pack = if name.is_empty() {
+        uaifoot_engine::abrir_pack(PACK_PADRAO)
+    } else {
+        let leitor = uaifoot_engine::storage::StorageReader::new(store(), name).map_err(err)?;
+        // 1 MB por leitura: o tar le cabecalhos de 512 bytes
+        uaifoot_engine::abrir_pack(std::io::BufReader::with_capacity(1 << 20, leitor))
+    };
+    pack.map_err(err)
 }
 
 /// Nome do arquivo de um pack instalado, pelo `pack_id`.
@@ -745,7 +761,37 @@ impl PackPngs {
     }
 }
 
+/// Instala o `.uaipack` do arquivo `origem` sem le-lo inteiro: copia por
+/// streaming para um temporario na pasta de dados, valida a copia entrada por
+/// entrada (entrada nao confiavel, e a copia nao muda mais) e renomeia.
+/// Devolve o nome.
+#[cfg(not(target_arch = "wasm32"))]
+pub fn install_pack_file(origem: &std::path::Path) -> Res<String> {
+    let len = std::fs::metadata(origem).map_err(err)?.len();
+    if len > uaifoot_engine::MAX_PACK_BYTES {
+        return Err(format!("arquivo grande demais ({len} bytes)"));
+    }
+    std::fs::create_dir_all(data_dir()).map_err(err)?;
+    let tmp = data_dir().join("pack-instalando.uaipack.tmp");
+    let validado = std::fs::copy(origem, &tmp).map_err(err).and_then(|_| {
+        let f = std::fs::File::open(&tmp).map_err(err)?;
+        let leitor = std::io::BufReader::with_capacity(1 << 20, f);
+        let id = uaifoot_engine::abrir_pack(leitor)
+            .map_err(err)?
+            .manifest
+            .pack_id;
+        let name = pack_file(&id);
+        std::fs::rename(&tmp, data_dir().join(&name)).map_err(err)?;
+        Ok(name)
+    });
+    if validado.is_err() {
+        let _ = std::fs::remove_file(&tmp);
+    }
+    validado
+}
+
 /// Valida o `.uaipack` (entrada nao confiavel) e o guarda; devolve o nome.
+/// Para um arquivo do disco, [`install_pack_file`] nao o le inteiro.
 pub fn install_pack(bytes: &[u8]) -> Res<String> {
     let id = uaifoot_engine::validate_pack(bytes).map_err(err)?.pack_id;
     let name = pack_file(&id);
@@ -825,11 +871,7 @@ fn import_brasfoot_com(
     // um .uaipack ja convertido (ex.: por `data-builder brasfoot`) so e
     // validado e instalado, sem passar pelo importador
     if dir.is_file() && dir.extension().is_some_and(|e| e == "uaipack") {
-        let len = std::fs::metadata(dir).map_err(err)?.len();
-        if len > uaifoot_engine::MAX_PACK_BYTES {
-            return Err(format!("arquivo grande demais ({len} bytes)"));
-        }
-        let name = install_pack(&std::fs::read(dir).map_err(err)?)?;
+        let name = install_pack_file(dir)?;
         return Ok((trf!("Importado(s): {}", &name), name));
     }
     let Some(dir) = pasta_da_base(dir) else {
@@ -869,9 +911,9 @@ fn import_brasfoot_com(
         let _ = std::fs::remove_file(&tmp);
         return Err(String::from_utf8_lossy(&out.stderr).trim().to_owned());
     }
-    let bytes = std::fs::read(&tmp).map_err(err);
+    let name = install_pack_file(&tmp);
     let _ = std::fs::remove_file(&tmp);
-    let name = install_pack(&bytes?)?;
+    let name = name?;
     let stdout = String::from_utf8_lossy(&out.stdout);
     let linha = |k: &str| {
         stdout
@@ -893,10 +935,14 @@ fn import_brasfoot_com(
 /// O pack padrao, embutido no binario pelo `build.rs` (o de exemplo, ou o
 /// da release com `UAIFOOT_PACK`): o mesmo no desktop e no wasm.
 pub fn sample_pack() -> Res<(Vec<u8>, String)> {
-    const PACK: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/padrao.uaipack"));
-    let id = uaifoot_engine::validate_pack(PACK).map_err(err)?.pack_id;
-    Ok((PACK.to_vec(), id))
+    let id = uaifoot_engine::validate_pack(PACK_PADRAO)
+        .map_err(err)?
+        .pack_id;
+    Ok((PACK_PADRAO.to_vec(), id))
 }
+
+/// Os bytes do pack padrao embutido (veja [`sample_pack`]).
+const PACK_PADRAO: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/padrao.uaipack"));
 
 impl Career {
     pub fn new(seed: u64, coach: &str) -> Res<Self> {
@@ -928,11 +974,11 @@ impl Career {
         })
     }
 
-    /// Carreira com a ficha do assistente e as opcoes escolhidas nele.
+    /// Carreira com a ficha do assistente e as opcoes escolhidas nele, do
+    /// pack ja lido por [`open_pack`].
     #[allow(clippy::too_many_arguments)]
     pub fn new_with(
-        pack: &[u8],
-        pack_id: &str,
+        pack: uaifoot_engine::Pack,
         seed: u64,
         ficha: FichaDto,
         dificuldade: uaifoot_engine::DifficultyPreset,
@@ -941,7 +987,7 @@ impl Career {
         recorte: &uaifoot_engine::Recorte,
     ) -> Res<Self> {
         let fixas = FixedSaveOptions {
-            pack_id: pack_id.to_owned(),
+            pack_id: pack.manifest.pack_id.clone(),
             seed,
             modo: if livre {
                 ModoJogo::Livre
@@ -951,7 +997,7 @@ impl Career {
             selecao_alvo: ficha.selecao_alvo,
         };
         let ficha_nome = ficha.nome.clone();
-        let session = uaifoot_engine::new_game_recortado(
+        let session = uaifoot_engine::new_game_do_pack(
             pack,
             seed,
             fixas,
@@ -2295,11 +2341,10 @@ mod side_tests {
         w.name = "importacao_real_vira_jogo".into();
         w.attrs = [5; 6];
         assert!(w.reputation().is_some(), "reputacao sem previa");
-        let (bytes, id) = w.pack.take().ok_or("sem pack")?;
+        let (nome_do_pack, _) = w.pack.take().ok_or("sem pack")?;
         let mut c = etapa("novo jogo (new_with)", || {
             Career::new_with(
-                &bytes,
-                &id,
+                open_pack(&nome_do_pack)?,
                 5,
                 w.ficha(),
                 uaifoot_engine::DifficultyPreset::Classico,
@@ -2308,7 +2353,6 @@ mod side_tests {
                 &w.recorte(),
             )
         })?;
-        drop(bytes);
         etapa("salvar", || c.save())?;
         let slot = c.slot.clone();
         drop(c);
@@ -2415,16 +2459,15 @@ mod side_tests {
         let mut clube = ed.clube("bra1").cloned().ok_or("bra1")?;
         clube.nome = "Editado FC".into();
         ed.edit(PackEdit::Clube(clube)).map_err(err)?;
-        let (bytes, id) = ed.exportar().map_err(err)?;
-        install_pack(&bytes)?;
+        let (bytes, _) = ed.exportar().map_err(err)?;
+        let nome = install_pack(&bytes)?;
 
         let mut w = crate::Wizard::new();
         // nome unico: os testes rodam juntos na mesma pasta de saves
         w.name = "brasfoot_importado_e_editado_vira_jogo".into();
         w.attrs = [5; 6];
         let mut c = Career::new_with(
-            &bytes,
-            &id,
+            open_pack(&nome)?,
             3,
             w.ficha(),
             uaifoot_engine::DifficultyPreset::Classico,
@@ -2884,10 +2927,9 @@ mod side_tests {
             .ok_or("uma selecao")?
             .0;
         w.alvo = Some(alvo);
-        let (pack, id) = w.pack.clone().ok_or("sem pack")?;
+        let (pack, _) = w.pack.clone().ok_or("sem pack")?;
         let c = Career::new_with(
-            &pack,
-            &id,
+            open_pack(&pack)?,
             5,
             w.ficha(),
             uaifoot_engine::DifficultyPreset::Classico,

@@ -2641,3 +2641,67 @@ fn finance_rules_come_from_the_pack_with_defaults() -> TestResult {
     assert_eq!(regras(&files)?.parcelas, 6);
     Ok(())
 }
+
+/// Parte 2 da frente E9b: a leitura por streaming (`load_reader`) aceita o
+/// pack bom, igual ao lido inteiro menos os PNGs, e recusa cada pack
+/// corrompido com o mesmo erro do `load_bytes`.
+#[test]
+fn streaming_recusa_o_mesmo_pack_corrompido_que_a_leitura_inteira() -> TestResult {
+    const ESCUDO: &str = "assets/escudos/atletico-brumavento.png";
+    let mut files = sample()?;
+    files.insert(
+        ESCUDO.to_owned(),
+        b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR".to_vec(),
+    );
+    let (bytes, pack) = build(&files)?;
+    let mut sem_pngs = pack.clone();
+    sem_pngs.assets.clear();
+    assert_eq!(uaifoot_pack::load_reader(&bytes[..])?, sem_pngs);
+
+    // o arquivo trocado com o `pack_id` certo (o build o recusaria)
+    let trocado = |path: &str, conteudo: &[u8]| -> Result<Vec<u8>, Box<dyn Error>> {
+        let mut f = files.clone();
+        f.insert(path.to_owned(), conteudo.to_vec());
+        let mut manifest = PackManifest::read(&f)?;
+        manifest.pack_id = manifest.compute_pack_id(&f)?;
+        f.insert("manifest.ron".to_owned(), manifest.to_bytes()?);
+        Ok(archive::write(&f)?)
+    };
+
+    let byte_trocado = |pos: usize| {
+        let mut b = bytes.clone();
+        b[pos] ^= 1;
+        b
+    };
+    let conteudo_do_escudo = archive::index(bytes.len() as u64, |pos, bloco| {
+        let n = bloco.len();
+        bloco.copy_from_slice(&bytes[pos as usize..pos as usize + n]);
+        true
+    })?[ESCUDO]
+        .0 as usize;
+    let mut lixo_no_fim = bytes.clone();
+    lixo_no_fim.push(1);
+    let casos = [
+        ("cortado no meio", bytes[..bytes.len() / 2].to_vec()),
+        ("cortado no fim", bytes[..bytes.len() - 600].to_vec()),
+        ("cabecalho alterado", byte_trocado(0)),
+        // o hash cobre o PNG inteiro, nao so a assinatura que fica na memoria
+        ("PNG alterado", byte_trocado(conteudo_do_escudo + 10)),
+        ("asset que nao e PNG", trocado(ESCUDO, b"nao e um png")?),
+        ("clube ilegivel", trocado(CLUB, b"{")?),
+        ("manifesto ilegivel", {
+            let mut f = files.clone();
+            f.insert("manifest.ron".to_owned(), b"(".to_vec());
+            archive::write(&f)?
+        }),
+        ("lixo depois do fim", lixo_no_fim),
+        ("vazio", Vec::new()),
+    ];
+    for (caso, b) in casos {
+        let inteiro = load_bytes(&b).map(|_| ());
+        let streaming = uaifoot_pack::load_reader(&b[..]).map(|_| ());
+        assert!(inteiro.is_err(), "{caso}: a leitura inteira aceitou");
+        assert_eq!(format!("{streaming:?}"), format!("{inteiro:?}"), "{caso}");
+    }
+    Ok(())
+}
