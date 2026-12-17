@@ -64,12 +64,20 @@ pub fn saves(p: P, g: &Game, f: &Fonts) {
         }
     });
     label(p, f, help);
+    // story 16.2: todos, só os de "Salvar" ou só os do autosave
+    let filtros = [
+        (0u8, tr!("Todos"), g.saves_filtro == 0),
+        (1, tr!("Manuais"), g.saves_filtro == 1),
+        (2, tr!("Autosaves"), g.saves_filtro == 2),
+    ];
+    super::chips(p, f, &filtros, |n, _| Action::SavesFiltro(n));
     sized_card(p, card_node()).with_children(|p| {
         if list.is_empty() {
             label(p, f, tr!("Nenhum save ainda. Comece um novo jogo."));
         }
         let shown: Vec<_> = list
             .iter()
+            .filter(|s| career::passa_filtro(s, g.saves_filtro))
             .filter(|s| super::passes(g, &[&s.coach, &s.club, &s.pack, &s.slot]))
             .collect();
         if shown.is_empty() && !list.is_empty() {
@@ -98,6 +106,9 @@ pub fn saves(p: P, g: &Game, f: &Fonts) {
                         if here {
                             super::pill(p, f, tr!("Aberto"), ui::ACCENT());
                         }
+                        if !s.compativel() {
+                            super::pill(p, f, tr!("Outro formato"), ui::WARN());
+                        }
                     });
                     label(
                         p,
@@ -106,7 +117,7 @@ pub fn saves(p: P, g: &Game, f: &Fonts) {
                             "Temporada {} · {} · pack {} · formato {} · arquivo {}{}",
                             s.season,
                             s.date,
-                            s.pack.split('+').next().unwrap_or_default(),
+                            super::pack_curto(&s.pack),
                             if s.format == 0 {
                                 "—".to_owned()
                             } else {
@@ -122,10 +133,21 @@ pub fn saves(p: P, g: &Game, f: &Fonts) {
                     ..row(6)
                 })
                 .with_children(|p| {
-                    if !here {
+                    if !here && s.compativel() {
                         let load = Action::LoadSave(s.slot.clone());
                         let enter = (i == 0).then_some((KeyCode::Enter, tr!("Enter")));
                         button(p, f, Kind::Primary, tr!("Carregar"), load, enter);
+                    } else if !here {
+                        // story 16.2: só o compatível carrega; o motivo fica à vista
+                        ui::button_off(
+                            p,
+                            f,
+                            Kind::Primary,
+                            tr!("Carregar"),
+                            None,
+                            tr!("Outro formato"),
+                            tr!("Gravado por outra versão do jogo; não abre nesta."),
+                        );
                     }
                     let exp = Action::ExportSave(s.slot.clone());
                     button(p, f, Kind::Chip, tr!("Exportar"), exp, None);

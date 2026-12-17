@@ -2575,3 +2575,8 @@ fn expulso_titular_vai_para_a_vaga_vazia_e_a_partida_segue_assim() {
 
 #[path = "jornadas_14b.rs"]
 mod b14;
+
+// ---------------------------------------------------------------- frente FE
+
+#[path = "jornadas_fe.rs"]
+mod fe;

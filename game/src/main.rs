@@ -257,6 +257,8 @@ pub enum Action {
     DeleteSave(String),
     ExportSave(String),
     ImportSaves,
+    /// Story 16.2: o filtro da tela Saves (veja [`career::passa_filtro`]).
+    SavesFiltro(u8),
     /// Abre ou fecha o detalhe de uma linha (o extrato da nota).
     Expand(u32),
     /// Tatica: escolhe um jogador; o segundo clique troca os dois (FR-16).
@@ -815,6 +817,8 @@ pub struct Game {
     pub expanded: Option<u32>,
     /// Save esperando confirmacao de exclusao.
     pub confirm_delete: Option<String>,
+    /// Story 16.2: o filtro da tela Saves (`0` todos, `1` manuais, `2` autosaves).
+    pub saves_filtro: u8,
     /// Story 8.9: os filtros da tela Feed.
     pub feed: FeedFiltro,
     /// Story 8.7: a convocação em montagem (`None` = a sugestão do auxiliar).

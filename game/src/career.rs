@@ -267,6 +267,16 @@ pub fn continuar(saves: &[SaveSlot]) -> Option<&SaveSlot> {
     saves.iter().find(|s| s.compativel())
 }
 
+/// Story 16.2: o filtro da tela Saves. `0` todos, `1` só os gravados por
+/// "Salvar", `2` só os do autosave.
+pub fn passa_filtro(s: &SaveSlot, filtro: u8) -> bool {
+    match filtro {
+        1 => !s.auto,
+        2 => s.auto,
+        _ => true,
+    }
+}
+
 /// Os saves da pasta, do mais recente ao mais antigo.
 pub fn list_saves() -> Vec<SaveSlot> {
     let store = store();
@@ -2850,6 +2860,23 @@ mod tests {
         assert_eq!(continuar(&lista).map(|s| s.slot.as_str()), Some("bom"));
         assert!(continuar(&lista[..2]).is_none());
         assert!(continuar(&[]).is_none());
+    }
+
+    /// Story 16.2: o filtro da tela Saves separa manuais e autosaves.
+    #[test]
+    fn filtro_dos_saves_separa_manuais_e_autosaves() {
+        let atual = uaifoot_engine::FORMAT_VERSION;
+        let lista = [slot("a", atual, false), slot("b", atual, true)];
+        let nomes = |f: u8| -> Vec<&str> {
+            lista
+                .iter()
+                .filter(|s| passa_filtro(s, f))
+                .map(|s| s.slot.as_str())
+                .collect()
+        };
+        assert_eq!(nomes(0), ["a", "b"]);
+        assert_eq!(nomes(1), ["a"]);
+        assert_eq!(nomes(2), ["b"]);
     }
 
     #[test]
