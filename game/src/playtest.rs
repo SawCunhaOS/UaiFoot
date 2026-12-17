@@ -10,7 +10,8 @@
 //! `L` liga o modo livre no assistente; `K` assume o 1o clube do modo livre.
 //! `F:<n>` poe o foco do teclado no n-esimo botao.
 //! `m:<n>` marca o n-esimo do elenco para comparar.
-//! `U:<n>` inscreve no n-esimo curso da Carreira; `G` abre a proposta mais barata.
+//! `U:<n>` inscreve no n-esimo curso da Carreira; `G` abre a proposta mais barata;
+//! `D` abre a confirmação de pedir demissão.
 //! `O:<n>` escolhe o n-esimo titular para sair na troca ao vivo.
 //! `T:<n>` abre a aba `n` de Contratações; `E:<n>` abre o menu de mercado do
 //! n-esimo do elenco.
@@ -269,6 +270,8 @@ fn run(
         }
         // `F:<n>`: poe o foco do teclado no n-esimo botao (o Tab do roteiro)
         "F" => game.focus = arg.parse().ok(),
+        // `D`: abre a confirmação 71 (pedir demissão)
+        "D" => game.handle(Action::Confirmar(Some(crate::screens::Confirmar::Demissao))),
         // `G`: abre a proposta (G11) do atleta de outro clube com o menor
         // pedido acima de zero, para a captura da tela 41
         "G" => {

@@ -123,8 +123,6 @@ pub enum Action {
     Refuse(u32),
     /// Story 8.6: pede renovação ou aumento de `pct`% sobre o salário atual.
     AskRaise(u8),
-    /// Story 8.6: abre (ou fecha) a confirmação do pedido de demissão.
-    AskResign(bool),
     /// Story 8.6: pede demissão já confirmada (a multa sai do patrimônio).
     Resign,
     /// Story 8.7: põe ou tira o atleta da convocação em montagem.
@@ -774,8 +772,6 @@ pub struct Game {
     pub feed: FeedFiltro,
     /// Story 8.7: a convocação em montagem (`None` = a sugestão do auxiliar).
     pub callup: Option<Vec<u32>>,
-    /// Pedido de demissão esperando confirmação.
-    pub confirm_resign: bool,
     /// FR-62: atleta esperando a escolha do sucessor para se aposentar.
     pub retire_ask: Option<u32>,
     /// Clube da ficha aberta e o filtro de divisao da lista.
@@ -922,7 +918,6 @@ impl Game {
             comp_tab: 0,
             expanded: None,
             confirm_delete: None,
-            confirm_resign: false,
             callup: None,
             feed: FeedFiltro::default(),
             retire_ask: None,
@@ -1539,7 +1534,6 @@ impl Game {
             | Action::NegotiateNoExclusivity(..)
             | Action::AskExclusivityRelease
             | Action::AskRaise(..)
-            | Action::AskResign(..)
             | Action::Resign
             | Action::Refuse(..)
             | Action::Respond(..)
@@ -1588,7 +1582,6 @@ impl Game {
                 self.um.proposta = None;
                 self.confirm = None;
                 self.confirm_delete = None;
-                self.confirm_resign = false;
                 self.drawer = None;
                 self.help = false;
             }
@@ -2097,7 +2090,6 @@ impl Game {
                     ),
                 );
             }
-            Action::AskResign(open) => self.confirm_resign = open,
             Action::CallupToggle(id) => {
                 let Some(c) = &self.career else { return };
                 let list = self.callup.get_or_insert_with(|| c.callup_suggestion());
@@ -2140,7 +2132,7 @@ impl Game {
                 );
             }
             Action::Resign => {
-                self.confirm_resign = false;
+                self.confirmar = None;
                 let Some(c) = &mut self.career else { return };
                 let r = c
                     .session

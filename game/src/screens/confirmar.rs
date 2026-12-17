@@ -21,6 +21,8 @@ pub enum Confirmar {
     RescindirPatrocinio { cota: Cota },
     /// 71c: inscrever no curso da próxima licença (sai do patrimônio).
     CursoLicenca,
+    /// 71: pedir demissão do clube (a multa sai do patrimônio).
+    Demissao,
 }
 
 /// O tom da confirmação: a cor do selo, da borda e do botão da ação.
@@ -71,6 +73,7 @@ pub fn confirmacao(p: P, g: &Game, f: &Fonts) {
             rescindir(w, c.session.sim_state().opcoes_fixas.seed, *cota)
         }
         Confirmar::CursoLicenca => curso_licenca(c),
+        Confirmar::Demissao => demissao(c),
     };
     if let Some(d) = d {
         dialogo(p, f, &d);
@@ -298,7 +301,7 @@ fn curso_licenca(c: &crate::career::Career) -> Option<Dialogo> {
         ],
         depois_titulo: tr!("Depois de inscrever").to_owned(),
         depois: vec![trf!(
-            "Seu patrimônio: {} → {}.",
+            "Seu patrimônio passa de {} para {}.",
             ui::money(saldo),
             ui::money(saldo - custo)
         )],
@@ -307,6 +310,71 @@ fn curso_licenca(c: &crate::career::Career) -> Option<Dialogo> {
             trf!("Inscrever · {}", ui::money(custo)),
             Some(Action::Um(crate::um::Acao::Curso(CursoTecnico::Licenca))),
         ),
+        bloqueio,
+    })
+}
+
+/// 71: pedir demissão (`demissao_pedida_view`). Sem saldo para a multa, o
+/// botão vem desabilitado com quanto falta.
+fn demissao(c: &crate::career::Career) -> Option<Dialogo> {
+    let w = &c.session.sim_state().world;
+    let v = uaifoot_engine::views::confirmacoes::demissao_pedida_view(w).ok()??;
+    let clube = super::mercado::clube(w, v.clube);
+    let rep = |r: u16| ui::decimal(u32::from(r), 3, 1);
+    let multa = if v.clausula_de_saida || v.multa.0 == 0 {
+        Bloco {
+            rotulo: tr!("Multa").to_uppercase(),
+            valor: tr!("Sem multa").to_owned(),
+            sub: tr!("cláusula de saída").to_owned(),
+            cor: ui::ACCENT(),
+        }
+    } else {
+        Bloco {
+            rotulo: tr!("Multa").to_uppercase(),
+            valor: ui::money(v.multa.0),
+            sub: tr!("sai do seu bolso").to_owned(),
+            cor: ui::DANGER(),
+        }
+    };
+    let bloqueio = (!v.pode_pagar).then(|| {
+        trf!(
+            "Faltam {} para pagar a multa.",
+            ui::money(v.multa.0 - v.saldo.0)
+        )
+    });
+    let acao = if v.multa.0 > 0 && !v.clausula_de_saida {
+        trf!("Pedir demissão · pagar {}", ui::money(v.multa.0))
+    } else {
+        tr!("Pedir demissão").to_owned()
+    };
+    Some(Dialogo {
+        tom: Tom::Perigo,
+        contexto: tr!("Carreira").to_uppercase(),
+        titulo: trf!("Pedir demissão do {}?", clube),
+        termos: tr!("Você sai hoje e fica sem clube.").to_owned(),
+        blocos: vec![
+            multa,
+            Bloco {
+                rotulo: tr!("Reputação").to_uppercase(),
+                valor: trf!("{} para {}", rep(v.reputacao), rep(v.reputacao_depois)),
+                sub: tr!("saída no meio do contrato").to_owned(),
+                cor: ui::DANGER(),
+            },
+            Bloco {
+                rotulo: tr!("Salário").to_uppercase(),
+                valor: ui::money(0),
+                sub: tr!("até achar outro clube").to_owned(),
+                cor: ui::TEXT(),
+            },
+        ],
+        depois_titulo: tr!("O que acontece depois").to_owned(),
+        depois: vec![
+            tr!("Novas propostas chegam pela Caixa conforme a sua reputação.").to_owned(),
+            trf!("O save continua: o mundo segue sem você no {}.", clube),
+            tr!("Não dá para desfazer.").to_owned(),
+        ],
+        alternativa: None,
+        acao: (acao, v.pode_pagar.then_some(Action::Resign)),
         bloqueio,
     })
 }

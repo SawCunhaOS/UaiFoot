@@ -15,7 +15,7 @@ use crate::ui::{self, Fonts, Kind, button, label, row, txt};
 use crate::{Action, Game};
 
 /// O nome do clube.
-fn clube(world: &World, id: ClubId) -> String {
+pub(super) fn clube(world: &World, id: ClubId) -> String {
     world
         .clubes
         .get(id)

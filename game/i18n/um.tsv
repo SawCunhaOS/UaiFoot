@@ -71,7 +71,7 @@ perto do neutro (50)	near neutral (50)	cerca de lo neutro (50)
 repetível	repeatable	repetible
 sai do seu patrimônio hoje	comes out of your savings today	sale de tu patrimonio hoy
 Sem pontos livres	No free points	Sin puntos libres
-Seu patrimônio: {} → {}.	Your savings: {} → {}.	Tu patrimonio: {} → {}.
+Seu patrimônio passa de {} para {}.	Your savings go from {} to {}.	Tu patrimonio pasa de {} a {}.
 só o técnico com ficha faz cursos	only a coach with a profile takes courses	solo el técnico con ficha hace cursos
 treinar clubes de outro país	coach clubs from another country	entrenar clubes de otro país
 Três perfis, cada um com um ponto forte e um fraco no controle do time.	Three profiles, each with a strength and a weakness in managing the team.	Tres perfiles, cada uno con un punto fuerte y uno débil en el manejo del equipo.
@@ -112,3 +112,16 @@ Importando… etapa {} de 3: {} · {} s	Importing… step {} of 3: {} · {} s	Im
 Cancelando…	Cancelling…	Cancelando…
 Importação cancelada: nada foi instalado.	Import cancelled: nothing was installed.	Importación cancelada: no se instaló nada.
 cancelada	cancelled	cancelada
+Sem multa	No fee	Sin multa
+cláusula de saída	exit clause	cláusula de salida
+sai do seu bolso	comes out of your pocket	sale de tu bolsillo
+Você sai hoje e fica sem clube.	You leave today and stay without a club.	Sales hoy y quedas sin club.
+saída no meio do contrato	leaving mid-contract	salida a mitad del contrato
+até achar outro clube	until you find another club	hasta encontrar otro club
+O que acontece depois	What happens next	Qué pasa después
+Novas propostas chegam pela Caixa conforme a sua reputação.	New offers arrive in the Inbox according to your reputation.	Nuevas ofertas llegan al Buzón según tu reputación.
+Não dá para desfazer.	It cannot be undone.	No se puede deshacer.
+Pedir demissão · pagar {}	Resign · pay {}	Renunciar · pagar {}
+Pedir demissão do {}?	Resign from {}?	¿Renunciar a {}?
+O save continua: o mundo segue sem você no {}.	The save goes on: the world moves on without you at {}.	La partida sigue: el mundo continúa sin ti en {}.
+{} para {}	{} to {}	{} a {}

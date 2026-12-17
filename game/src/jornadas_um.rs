@@ -242,3 +242,21 @@ fn ficha_que_falha_mostra_o_motivo() {
         "a ficha falhou sem aviso"
     );
 }
+
+/// Tela 71: pedir demissão abre a confirmação com multa, reputação e
+/// salário; sem saldo, o botão vem desabilitado com quanto falta.
+#[test]
+fn pedir_demissao_na_confirmacao_71() {
+    use crate::screens::Confirmar;
+    let mut ui = na_carreira(29, 0, 0);
+    click!(ui, Action::Confirmar(Some(Confirmar::Demissao)));
+    let t = texts(&ui.g);
+    assert!(t.iter().any(|x| x.starts_with("Pedir demissão do ")));
+    let sem_saldo = t.iter().any(|x| x.starts_with("Faltam "));
+    assert_eq!(sem_saldo, !ui.has(|a| matches!(a, Action::Resign)));
+    // com dinheiro, confirma e fica sem clube
+    let mut ui = na_carreira(29, 1_000_000_000, 0);
+    click!(ui, Action::Confirmar(Some(Confirmar::Demissao)));
+    click!(ui, Action::Resign);
+    assert!(ui.g.confirmar.is_none(), "a confirmação ficou aberta");
+}
