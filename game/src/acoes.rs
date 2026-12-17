@@ -1515,7 +1515,8 @@ impl Game {
             Action::ImportTactic => {
                 if let Some(r) = self.career.as_mut().map(Career::import_tactic) {
                     match r {
-                        Ok(name) => self.ok(trf!("Tática importada de {}; quem não está no elenco virou escolha automática.", name)),
+                        Ok(Some(name)) => self.ok(trf!("Tática importada de {}; quem não está no elenco virou escolha automática.", name)),
+                        Ok(None) => {}
                         Err(e) => self.fail(e),
                     }
                 }

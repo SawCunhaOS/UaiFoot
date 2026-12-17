@@ -880,6 +880,30 @@ fn escolher_para_importar() -> Option<Vec<std::path::PathBuf>> {
     )
 }
 
+/// Story 21.3: a tática escolhida no diálogo nativo, aberto em `troca/`
+/// (onde o Exportar grava), entre todas as que houver; `None` se cancelou.
+#[cfg(all(not(test), not(target_arch = "wasm32")))]
+fn escolher_tatica() -> Option<std::path::PathBuf> {
+    let _ = std::fs::create_dir_all(exchange_dir());
+    rfd::FileDialog::new()
+        .set_title(tr!("Importar tática"))
+        .set_directory(exchange_dir())
+        .add_filter("UaiFoot", &["json"])
+        .pick_file()
+}
+
+#[cfg(all(test, not(target_arch = "wasm32")))]
+thread_local! {
+    /// Nos testes não há diálogo: a tática "escolhida" vem daqui.
+    pub static TATICA_ESCOLHIDA: std::cell::RefCell<Option<std::path::PathBuf>> =
+        const { std::cell::RefCell::new(None) };
+}
+
+#[cfg(all(test, not(target_arch = "wasm32")))]
+fn escolher_tatica() -> Option<std::path::PathBuf> {
+    TATICA_ESCOLHIDA.with(|t| t.borrow().clone())
+}
+
 /// Story 17.1: o PNG escolhido no diálogo nativo para o editor de packs;
 /// `None` se o jogador cancelou. O arquivo passa do teto do motor só no
 /// tamanho: a assinatura PNG quem confere é o editor.
@@ -1993,19 +2017,28 @@ impl Career {
         Ok(name.to_owned())
     }
 
-    /// Aplica a tatica exportada mais recente; diz o nome do arquivo.
-    pub fn import_tactic(&mut self) -> Res<String> {
-        let store = tactic_store();
-        let (name, _) = store
-            .list()
-            .into_iter()
-            .filter(|(n, _)| n.ends_with(TACTIC_EXT))
-            .max_by(|a, b| (a.1, &a.0).cmp(&(b.1, &b.0)))
-            .ok_or_else(|| trf!("Nenhum arquivo {} para importar.", TACTIC_EXT))?;
-        let max = uaifoot_engine::MAX_TATICA_BYTES as u64;
-        let bytes = store.read(&name, max).map_err(err)?;
+    /// Story 21.3: aplica a tatica do arquivo que o jogador escolher no
+    /// dialogo nativo (aberto em `troca/`, onde o Exportar grava); diz o nome
+    /// do arquivo, ou `None` se cancelou. O motor recusa o arquivo grande ou
+    /// malformado sem mudar a tatica.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn import_tactic(&mut self) -> Res<Option<String>> {
+        use std::io::Read;
+        let Some(path) = escolher_tatica() else {
+            return Ok(None);
+        };
+        // le no maximo um byte alem do teto: o motor recusa pelo tamanho
+        let max = uaifoot_engine::MAX_TATICA_BYTES as u64 + 1;
+        let mut bytes = Vec::new();
+        std::fs::File::open(&path)
+            .and_then(|f| f.take(max).read_to_end(&mut bytes))
+            .map_err(err)?;
         uaifoot_engine::importar_tatica(&mut self.session, &bytes).map_err(err)?;
-        Ok(name)
+        let name = path.file_name().map_or_else(
+            || path.display().to_string(),
+            |n| n.to_string_lossy().into_owned(),
+        );
+        Ok(Some(name))
     }
 
     pub fn command(&mut self, cmd: UserCommandDto) -> Res<()> {
@@ -3619,9 +3652,26 @@ mod side_tests {
         }
         let caminho = c.export_tactic()?;
         assert!(caminho.ends_with(TACTIC_EXT), "{caminho}");
-        let nome = c.import_tactic()?;
+        // story 21.3: com várias táticas na pasta, vale a escolhida, não a
+        // mais recente; a malformada é recusada sem mudar a escalação, e
+        // cancelar não muda nada
+        let estragada = exchange_dir().join(format!("estragada{TACTIC_EXT}"));
+        std::fs::write(&estragada, b"{\"versao\": 1}").map_err(err)?;
+        let escolhe = |p: Option<&str>| {
+            TATICA_ESCOLHIDA.with(|t| *t.borrow_mut() = p.map(std::path::PathBuf::from));
+        };
+        let antes = c.session.content_hash().map_err(err)?;
+        escolhe(estragada.to_str());
+        assert!(c.import_tactic().is_err());
+        assert_eq!(c.session.content_hash().map_err(err)?, antes);
+        escolhe(None);
+        assert_eq!(c.import_tactic()?, None);
+        escolhe(Some(&caminho));
+        let nome = c.import_tactic()?.ok_or("cancelou")?;
         assert!(caminho.ends_with(&nome), "{caminho} x {nome}");
+        escolhe(None);
         let _ = std::fs::remove_file(caminho);
+        let _ = std::fs::remove_file(estragada);
         Ok(())
     }
 

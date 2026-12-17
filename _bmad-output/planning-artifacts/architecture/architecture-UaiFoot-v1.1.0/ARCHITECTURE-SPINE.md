@@ -39,7 +39,7 @@
 - Estrutura leve `RecordsBook` (`BTreeMap<ClubId, ClubRecords>` e `BTreeMap<CompetitionId, CompetitionRecords>`) atualizada incrementalmente em `PostMatch` e `Virada`, nunca podada na compactação de histórico.
 
 ### AD-26 — Táticas portáveis e `i18n` multi-idioma
-- `TacticPreset` (JSON validado como entrada não confiável) mapeia apenas formação, estilo, postura, marcação, foco e funções por slot de grade (sem IDs de jogador), aplicando-se de forma segura a qualquer elenco.
+- `TacticPreset` (JSON validado como entrada não confiável) mapeia apenas formação, estilo, postura, marcação, foco e funções por slot de grade (sem IDs de jogador), aplicando-se de forma segura a qualquer elenco. *(**Emenda 2026-12-17** (decisão do usuário de 16/12/2026, registrada na frente FE): o arquivo (`TaticaPortavel` em `crates/core/src/tactics.rs`) guarda os `PlayerId` de cada lugar, do capitão e dos batedores como **preferência opcional**: se o jogador está no elenco de quem importa, vai para aquele lugar; senão, o lugar vira escolha automática. Assim a tática volta inteira no mesmo save e continua valendo em qualquer outro clube. No desktop o jogador escolhe o arquivo no diálogo nativo, entre os que houver; na web, no seletor de arquivo.)*
 - `app/ui/src/i18n/{pt-BR,en,es}/` compartilha exatamente o mesmo conjunto de chaves validado por teste automatizado no CI. *(**Emenda 2026-12-16** (decisão do usuário de 16/12/2026: adiantar a remoção do `app/`): o catálogo agora é `game/i18n/*.tsv`, uma coluna por idioma.)*
 
 ### AD-27 — Campo 2D visual leve em HTML5 `<canvas>` (`LivePitch2D.tsx`) + Telemetria detalhada só na partida acompanhada

@@ -2,7 +2,7 @@
 title: "Story 21.3: Exportar e importar táticas"
 type: 'feature'
 created: '2026-12-01'
-status: 'ready-for-dev'
+status: 'done'
 route: 'dispatch'
 review_loop_iteration: 0
 context:
@@ -47,6 +47,12 @@ context:
 
 **Acceptance Criteria:**
 - Given uma tática configurada na tela de Tática, when o usuário exporta e importa em outro clube ou outro save, then formação, estilo, postura, marcação, foco e funções por célula são aplicados corretamente via `UserCommand` registrado no replay.
+
+## Implementation Notes
+
+- O `app/` saiu em 16/12/2026; a tela é a Tática do `game/` (menu "···": Exportar e Importar tática).
+- Já feito antes (frentes P e FU3): `TaticaPortavel` (`deny_unknown_fields`, versão, teto de 16 KB) exportada como `<clube>.uaitactic.json` e aplicada num único `UserCommand::DefinirEscalacao` (entra no replay); grade validada contra o `RuleSet`; na web, download e seletor de arquivo. Os `PlayerId` ficaram no arquivo como preferência opcional (decisão de 16/12/2026), o que contraria o "Never" acima: a exceção agora está registrada no AD-26 (emenda de 17/12/2026). Testes do round-trip e da recusa em `crates/core/src/tactics/tests.rs` e `crates/engine/src/views/tactics.rs`, e `career::side_tests::tatica_exporta_e_importa`.
+- Fechamento (frente FE, 17/12/2026): no desktop o Importar abria sempre a tática mais recente de `troca/`; agora abre o diálogo nativo e aplica a escolhida, entre quantas houver (cancelar não muda nada). O teste `tatica_exporta_e_importa` passou a cobrir: com duas táticas na pasta, vale a escolhida; a malformada é recusada sem mudar o hash do save; cancelar devolve `None`.
 
 ## Verification
 
