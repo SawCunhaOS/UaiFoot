@@ -687,7 +687,7 @@ fn todas_as_competicoes_do_mundo_aparecem_com_o_pais() -> TestResult {
 }
 
 /// O pack completo importado do Brasfoot (`UAIFOOT_PACK_REAL`) com só o Brasil
-/// ativo: a Libertadores de 16 não some, encolhe para os 4 brasileiros
+/// ativo: a Libertadores de 32 não some, encolhe para os 4 brasileiros
 /// (semifinal e final) e é jogada até o fim.
 #[test]
 #[ignore = "pack real fora do repo"]
@@ -1019,4 +1019,61 @@ fn agenda_em_cache_e_a_remontada_em_todo_dia() -> TestResult {
         "cache vazio em quase todo dia: {com_cache}"
     );
     Ok(())
+}
+
+/// Frente SD: o `brasfoot-bra` (`UAIFOOT_PACK_BRA`, `data-builder brasfoot
+/// --countries BRA`) poe clubes reais da base nas vagas estrangeiras da
+/// Libertadores e da Sul-Americana, e o sorteio dos grupos nao junta dois do
+/// mesmo pais quando o pais tem ate um clube por grupo. As duas sao jogadas
+/// ate o fim em 2026.
+#[test]
+#[ignore = "pack real fora do repo"]
+fn continentais_do_brasfoot_bra_tem_clubes_reais() -> TestResult {
+    let pack =
+        std::fs::read(std::env::var_os("UAIFOOT_PACK_BRA").ok_or("defina UAIFOOT_PACK_BRA")?)?;
+    let mut s = jogo(&pack, &Recorte::default())?;
+    ate(&mut s, 2026, 12, 31)?;
+    let w = &s.sim_state().world;
+    for id in ["libertadores", "sul-americana"] {
+        let (jogos, feitos) = jogados(&s, id)?;
+        assert!(
+            jogos > 0 && jogos == feitos,
+            "{id}: {jogos} jogos, {feitos} feitos"
+        );
+        let (competicao, _) = competicao(&s, id)?;
+        let fase = uaifoot_engine::FaseId {
+            competicao,
+            fase: 0,
+        };
+        let liga = w.ligas.get(&fase).ok_or("sem grupos")?;
+        assert_eq!(liga.grupos.len(), 8, "{id}");
+        let mut por_pais = std::collections::BTreeMap::new();
+        for &c in &liga.clubes {
+            *por_pais.entry(w.clubes.get(c)?.pais).or_insert(0usize) += 1;
+        }
+        for grupo in &liga.grupos {
+            let mut no_grupo = std::collections::BTreeMap::new();
+            for &c in grupo {
+                let pais = w.clubes.get(c)?.pais;
+                *no_grupo.entry(pais).or_insert(0usize) += 1;
+            }
+            for (pais, n) in no_grupo {
+                let teto = por_pais.get(&pais).copied().unwrap_or(0).div_ceil(8);
+                assert!(n <= teto, "{id}: {n} do mesmo pais num grupo");
+            }
+        }
+        // os estrangeiros sao os clubes reais da base, nenhum gerado
+        let estrangeiros: Vec<&str> = liga
+            .clubes
+            .iter()
+            .filter(|c| w.clubes_estrangeiros.contains(c))
+            .filter_map(|&c| Some(w.clubes.get(c).ok()?.origem.as_ref()?.as_str()))
+            .collect();
+        assert!(!estrangeiros.is_empty(), "{id}");
+        assert!(
+            estrangeiros.iter().all(|o| !o.starts_with("ext-")),
+            "{id}: {estrangeiros:?}"
+        );
+    }
+    um_jogo_por_dia(&s)
 }
