@@ -570,11 +570,20 @@ Ainda de core e dados, sem tela, numa ordem que evita conflito. As frentes de da
    - conferir o `.zip` e o instalador do Windows no CI;
    - ativar o GitHub Pages (ação do usuário).
 8. **Conferir com o usuário:** os valores calibrados de memória (premiação da CBF, cotas da Copa do Brasil e da Conmebol, listas de nomes da N).
+9. **Frente SD (sobras da CT e da DP, core e dados; adicionada em 17/12/2026):**
+   - coeficiente: a campanha conta para a liga em que o clube estava na temporada, não para a da tabela de hoje (o `ponytail:` em `core/src/competitions/continental.rs`; pode pedir a liga no `CompetitionSummary`, o que muda o save);
+   - sorteio dos grupos continentais sem dois clubes do mesmo país no mesmo grupo (como na Uefa e na Conmebol);
+   - clubes reais da base do Brasfoot nas vagas das continentais do `brasfoot-bra`, no lugar dos gerados de nome inventado ("<prefixo> Argentina"); pede um tipo de clube "só continental" no formato do pack;
+   - os 22 clubes que só estão no football.json (Boca Juniors, San Lorenzo, Fortuna Düsseldorf, Bari, Amazonas FC...): mudar a consulta de clubes do `fetch` e rodar um `fetch` novo, com rede;
+   - mais atletas reais no Brasil: consulta de elencos sem a exigência da data de início do vínculo e cache novo (junto com o item anterior, um `fetch` só);
+   - rodar os testes `#[ignore]` que dependem dos packs reais (`brasfoot-full`, reais) com as continentais de 32 e o recorte novo;
+   - **ação do usuário:** gerar de novo os packs de `~/Downloads/Brasfoot/uaipacks/` (ainda com os "Sem Contrato" e a Libertadores de 4 clubes no `brasfoot-bra`).
 
 **Ordem:**
 - MK, DP e PF podem rodar juntas.
 - A CT vai depois da junção da FC.
 - A AV vai depois da MK, e a TC depois da AV, porque as três sobem o formato; o `FORMAT_VERSION` sobe uma vez por junção.
+- A SD pode rodar junto com a AV ou a TC se não mudar o save; se a liga entrar no `CompetitionSummary`, ela entra na fila das que sobem o formato.
 - A RL vai por último.
 
 ### Décima terceira rodada: UI/UX final (seção 5, depois do release)
@@ -585,7 +594,7 @@ Toda frente desta rodada carrega as skills `bevy-ecs` e `game-ui-ux`, segue o `D
 |---|---|---|
 | **UA (ao vivo)** | G2 restante (faixa de avisos sob o placar, que some em 6 s e tem fila no Tab; lesão e expulsão com "Jogo pausado" e "Decidir depois"; pênalti a favor como pausa curta), G3 (gaveta "Editar time" com fila e Desfazer, sem Confirmar), goleiro da Tática, gaveta em 270×400 com MEI→MC, celular ao vivo, força do reserva, gol contra, linha do passe e tabela compacta; mata-mata visível no ao vivo (fase, ida/volta, agregado); tela própria da disputa de pênaltis, cobrança a cobrança com narração, e escolha da ordem dos batedores; botão para começar a partida e os pênaltis (4.3, itens 4 a 6) | AV |
 | **UM (modais e fluxos)** | telas 48, 70 a 72b, 77, 79 e 80 a 85; G11 (proposta de contratação); G12 (Carreira com "+", Aplicar e Desfazer); Comparar até 3; selo de E25 e de vaga real nas propostas de emprego; diálogo nativo (`rfd`) para importar e exportar; Cancelar e progresso no Brasfoot; erro das views na tela; cursos com resposta visual ao inscrever, cursos novos, escolha e cursos do auxiliar e indicador de entrosamento (4.3, itens 9 a 12 e 14) | TC |
-| **UP (pós-jogo e temporada)** | G7 (pré-jogo com camisa, força por setor, chance e banco); G10 (pós-jogo com "Efeitos", fim de temporada, demissão em modal); G15 (salas de troféus 45 e 46); taça na ficha da competição e no fim de temporada; trocar o troféu padrão do cartão da C1 por `ui::trophy`; texto do `ConviteTorneio` e Aceitar/Recusar; texto do dinheiro no feed; filtros de gols, lesões e cartões no Feed; Ranking CBF; fase de mata-mata na tela do campeonato; troféu na tela de campeão e títulos na galeria do clube; tela de fim de temporada com campeões, prêmios, seleção do ano, craques e títulos do jogador na ficha dele e tela de prêmios por temporada (4.3, itens 1, 7, 8 e 15 a 20) | TC (prêmios novos) |
+| **UP (pós-jogo e temporada)** | G7 (pré-jogo com camisa, força por setor, chance e banco); G10 (pós-jogo com "Efeitos", fim de temporada, demissão em modal); G15 (salas de troféus 45 e 46); taça na ficha da competição e no fim de temporada; trocar o troféu padrão do cartão da C1 por `ui::trophy`; texto do `ConviteTorneio` e Aceitar/Recusar; texto do dinheiro no feed; filtros de gols, lesões e cartões no Feed; Ranking CBF; fase de mata-mata na tela do campeonato; troféu na tela de campeão e títulos na galeria do clube; tela de fim de temporada com campeões, prêmios, seleção do ano, craques e títulos do jogador na ficha dele e tela de prêmios por temporada (4.3, itens 1, 7, 8 e 15 a 20); ranking internacional de clubes e de ligas (`coeficiente_de_clubes` e o coeficiente das ligas da CT, prontos no core); escudo real no cartão do save da tela inicial, que hoje usa só as cores | TC (prêmios novos) |
 
 **Antes de começar, decidir com o usuário:**
 - a fonte (Noto Sans ou outra);
