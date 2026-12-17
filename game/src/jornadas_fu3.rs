@@ -186,3 +186,32 @@ fn amistoso_com_data_mando_e_adversario() {
         v.na_fila
     );
 }
+
+/// Competições sem participação (tela 16c): na aba "Outras competições" os
+/// países aparecem com o número de competições; só as do país aberto entram
+/// na tela, e cada uma abre a ficha.
+#[test]
+fn competicao_sem_participacao_pelo_pais() {
+    use crate::fu3::Acao;
+    let mut ui = Ui::new();
+    ui.new_career(7, "Outras");
+    let id = ui.wait_offers()[0];
+    ui.sign(id);
+    click!(ui, Action::Go(Screen::Table));
+    click!(ui, Action::CompTab(t) if *t == usize::MAX);
+    let mundo = ui.career().world_competitions();
+    let (pais, comp) = mundo
+        .iter()
+        .find_map(|x| Some((x.pais.clone()?, x.id.0)).filter(|_| !x.continental))
+        .expect("sem competição de país");
+    let abre = |ui: &Ui| ui.has(|a| matches!(a, Action::OpenCompetition(x) if *x == comp));
+    assert!(
+        !abre(&ui),
+        "a competição do país aparece antes de abrir o país"
+    );
+    click!(ui, Action::Fu3(Acao::Pais(p)) if *p == pais);
+    assert!(abre(&ui), "a competição não entrou com o país aberto");
+    click!(ui, Action::OpenCompetition(x) if *x == comp);
+    assert_eq!(ui.g.screen, Screen::Competition);
+    assert_eq!(ui.g.competition, Some(comp));
+}

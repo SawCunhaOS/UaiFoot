@@ -452,49 +452,128 @@ fn other_competitions(p: P, g: &Game, c: &Career, f: &Fonts) {
     p.spawn(row(10)).with_children(|p| {
         filter_box(p, g, f, tr!("Filtrar por nome, país ou continente"));
     });
-    // grupos na ordem: continentais, seleções, depois continente e país
-    let mut grupos: std::collections::BTreeMap<(u8, String, String), Vec<(u32, String)>> =
-        Default::default();
-    for x in c.world_competitions() {
-        let cont = continente(x.continente);
-        let (ordem, titulo) = if x.continental {
-            (0, trf!("Continentais · {}", cont))
-        } else if x.selecoes {
-            (1, tr!("Seleções").to_owned())
-        } else {
-            (2, x.pais.clone().unwrap_or_else(|| tr!("Outras").into()))
-        };
-        if !passes(g, &[&x.nome, &titulo, cont]) {
-            continue;
+    let todas = c.world_competitions();
+    let chip_row = |p: P, lista: &[(u32, String)]| {
+        p.spawn(Node {
+            flex_wrap: FlexWrap::Wrap,
+            row_gap: px(8),
+            ..row(8)
+        })
+        .with_children(|p| {
+            for (id, nome) in lista {
+                button(p, f, Kind::Chip, nome, Action::OpenCompetition(*id), None);
+            }
+        });
+    };
+    // com filtro: os grupos que casam, em lista (o filtro ja limita a tela)
+    if !g.filter.trim().is_empty() {
+        let mut grupos: std::collections::BTreeMap<(u8, String, String), Vec<(u32, String)>> =
+            Default::default();
+        for x in todas {
+            let cont = continente(x.continente);
+            let (ordem, titulo) = if x.continental {
+                (0, trf!("Continentais · {}", cont))
+            } else if x.selecoes {
+                (1, tr!("Seleções").to_owned())
+            } else {
+                (2, x.pais.clone().unwrap_or_else(|| tr!("Outras").into()))
+            };
+            if !passes(g, &[&x.nome, &titulo, cont]) {
+                continue;
+            }
+            grupos
+                .entry((ordem, cont.to_owned(), titulo))
+                .or_default()
+                .push((x.id.0, x.nome));
         }
-        grupos
-            .entry((ordem, cont.to_owned(), titulo))
-            .or_default()
-            .push((x.id.0, x.nome));
-    }
-    if grupos.is_empty() {
-        label(p, f, tr!("Nenhuma competição com esse filtro."));
+        if grupos.is_empty() {
+            label(p, f, tr!("Nenhuma competição com esse filtro."));
+            return;
+        }
+        sized_card(p, card_node()).with_children(|p| {
+            for ((ordem, cont, titulo), lista) in grupos {
+                let t = if ordem == 2 {
+                    format!("{titulo} · {cont}")
+                } else {
+                    titulo
+                };
+                overline(p, f, t);
+                chip_row(p, &lista);
+            }
+        });
         return;
     }
+    // FU3 (tela 16c): sem filtro, cada continente mostra as continentais e
+    // os paises com o numero de competicoes; so as do pais aberto entram na
+    // tela (a ficha de cada uma se monta ao abrir)
+    type Continente = (
+        Vec<(u32, String)>,
+        std::collections::BTreeMap<String, Vec<(u32, String)>>,
+    );
+    let mut por_cont: std::collections::BTreeMap<String, Continente> = Default::default();
+    let mut selecoes = Vec::new();
+    for x in todas {
+        if x.selecoes {
+            selecoes.push((x.id.0, x.nome));
+            continue;
+        }
+        let e = por_cont
+            .entry(continente(x.continente).to_owned())
+            .or_default();
+        match x.pais {
+            Some(pais) if !x.continental => e.1.entry(pais).or_default().push((x.id.0, x.nome)),
+            _ => e.0.push((x.id.0, x.nome)),
+        }
+    }
     sized_card(p, card_node()).with_children(|p| {
-        for ((ordem, cont, titulo), lista) in grupos {
-            let t = if ordem == 2 {
-                format!("{titulo} · {cont}")
-            } else {
-                titulo
-            };
-            overline(p, f, t);
+        if !selecoes.is_empty() {
+            overline(p, f, tr!("Seleções"));
+            chip_row(p, &selecoes);
+        }
+        for (cont, (continentais, paises)) in &por_cont {
+            if !continentais.is_empty() {
+                overline(p, f, trf!("Continentais · {}", cont));
+                chip_row(p, continentais);
+            }
+            if paises.is_empty() {
+                continue;
+            }
+            overline(p, f, trf!("Países · {}", cont));
             p.spawn(Node {
                 flex_wrap: FlexWrap::Wrap,
                 row_gap: px(8),
                 ..row(8)
             })
             .with_children(|p| {
-                for (id, nome) in lista {
-                    button(p, f, Kind::Chip, &nome, Action::OpenCompetition(id), None);
+                for (pais, lista) in paises {
+                    let on = g.fu3.pais.as_ref() == Some(pais);
+                    let k = if on { Kind::ChipOn } else { Kind::Chip };
+                    let t = format!("{pais} · {}", lista.len());
+                    let a = Action::Fu3(crate::fu3::Acao::Pais(pais.clone()));
+                    button(p, f, k, &t, a, None);
                 }
             });
+            if let Some((pais, lista)) = g.fu3.pais.as_ref().and_then(|x| paises.get_key_value(x)) {
+                p.spawn((
+                    Node {
+                        width: Val::Percent(100.0),
+                        padding: UiRect::all(px(12)),
+                        border_radius: BorderRadius::all(px(8)),
+                        ..col(8)
+                    },
+                    BackgroundColor(ui::ELEVATED()),
+                ))
+                .with_children(|p| {
+                    txt(p, &f.bold, 14.0, ui::TEXT(), pais.clone());
+                    chip_row(p, lista);
+                });
+            }
         }
+        label(
+            p,
+            f,
+            tr!("Só as competições do país escolhido entram na tela; cada uma abre a ficha (tabela e regulamento) sob demanda."),
+        );
     });
 }
 

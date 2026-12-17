@@ -18,6 +18,9 @@ pub struct Estado {
     pub am_data: Option<uaifoot_core::Date>,
     pub am_fora: bool,
     pub am_rival: Option<u32>,
+    /// Competições sem participação (tela 16c): o país aberto na aba
+    /// "Outras competições".
+    pub pais: Option<String>,
 }
 
 /// As ações da FU3.
@@ -35,6 +38,8 @@ pub enum Acao {
     /// Story 10.6: `true` = fora de casa.
     AmFora(bool),
     AmRival(u32),
+    /// Tela 16c: abre o país (de novo: fecha) na aba "Outras competições".
+    Pais(String),
 }
 
 /// O nome de uma tela nas preferências das tabelas.
@@ -80,6 +85,9 @@ pub fn act(g: &mut Game, a: Acao) {
         Acao::AmData(d) => g.fu3.am_data = Some(d),
         Acao::AmFora(f) => g.fu3.am_fora = f,
         Acao::AmRival(r) => g.fu3.am_rival = Some(r),
+        Acao::Pais(p) => {
+            g.fu3.pais = (g.fu3.pais.as_ref() != Some(&p)).then_some(p);
+        }
         Acao::Restaurar => {
             g.sort = None;
             g.filter.clear();
