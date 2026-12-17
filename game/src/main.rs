@@ -353,6 +353,9 @@ pub struct Wizard {
     pub dificuldade: uaifoot_engine::DifficultyPreset,
     /// Modo livre: escolhe qualquer clube, sem propostas.
     pub livre: bool,
+    /// Frente E9b: escolher o pack ou criar a carreira rodando numa thread
+    /// (so no nativo); o resultado chega pelo [`Game::wiz_poll`].
+    pub job: Option<std::thread::JoinHandle<Result<WizFeito, String>>>,
     /// O pack escolhido: o nome em [`career::installed_packs`] (vazio = o
     /// padrao) e o `pack_id`. So o nome: o pack e lido de novo, por
     /// streaming, ao comecar a carreira (RAM do PC de 2 GB).
@@ -384,6 +387,14 @@ pub struct Wizard {
     pub bio: String,
     /// A seleção que o técnico quer dirigir um dia (UJ-4).
     pub alvo: Option<NationId>,
+}
+
+/// Frente E9b: o que a tarefa do assistente devolve (veja [`Game::wiz_start`]).
+pub enum WizFeito {
+    /// O pack de indice `.0` em `packs`, com o nome e o que o assistente le dele.
+    Pack(usize, String, uaifoot_engine::novo_jogo::PackDoAssistente),
+    /// A carreira nova (em caixa: o resultado atravessa a thread).
+    Carreira(Box<Career>),
 }
 
 /// Le e valida o pack `name` por streaming (uma leitura so: ~2 s com os packs
@@ -432,6 +443,7 @@ impl Wizard {
             div_min: 4,
             bio: String::new(),
             alvo: None,
+            job: None,
         }
     }
 
@@ -930,6 +942,69 @@ impl Game {
     }
 
     /// Aviso curto de que a acao deu certo.
+    /// Frente E9b: roda `f` (ler o pack, criar a carreira: ~2 s com os packs
+    /// full) numa thread, com o aviso `msg` enquanto espera; a tela segue
+    /// viva. Uma tarefa por vez: o clique durante outra e ignorado. No wasm
+    /// roda aqui mesmo (sem threads, AD-10).
+    fn wiz_start(
+        &mut self,
+        msg: &str,
+        f: impl FnOnce() -> Result<WizFeito, String> + Send + 'static,
+    ) {
+        if self.wizard.job.is_some() {
+            return;
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            self.wizard.job = Some(std::thread::spawn(f));
+            self.ok(msg);
+        }
+        #[cfg(target_arch = "wasm32")]
+        {
+            let _ = msg;
+            self.wiz_done(f());
+        }
+    }
+
+    /// Confere a tarefa do assistente a cada quadro e aplica o resultado.
+    pub fn wiz_poll(&mut self) {
+        if !self.wizard.job.as_ref().is_some_and(|j| j.is_finished()) {
+            return;
+        }
+        let Some(job) = self.wizard.job.take() else {
+            return;
+        };
+        let r = job
+            .join()
+            .unwrap_or_else(|_| Err(tr!("a tarefa parou sem resposta").to_owned()));
+        self.wiz_done(r);
+    }
+
+    fn wiz_done(&mut self, r: Result<WizFeito, String>) {
+        match r {
+            Ok(WizFeito::Pack(i, name, info)) => {
+                self.wizard.pack_idx = i;
+                self.wizard.apply_pack(name, info);
+                // o "Carregando…" sai assim que o pack chega
+                self.toast = None;
+                self.dirty = true;
+            }
+            Ok(WizFeito::Carreira(c)) => {
+                let livre = self.wizard.livre;
+                self.career = Some(*c);
+                self.wizard.focus = None;
+                // o assistente seguinte (NewGame) le o pack de novo
+                self.wizard.pack = None;
+                self.toast = None;
+                // as propostas chegam com o primeiro dia; no livre,
+                // a escolha e no dia zero
+                self.auto = !livre;
+                self.go(Screen::Offers);
+            }
+            Err(e) => self.fail(e),
+        }
+    }
+
     fn ok(&mut self, msg: impl Into<String>) {
         self.toast_action = None;
         self.toast = Some((msg.into(), TOAST_SECS));
@@ -1482,33 +1557,20 @@ impl Game {
                     .trim()
                     .parse::<u64>()
                     .unwrap_or_else(|_| random_seed());
-                let Some((pack, _)) = &w.pack else {
+                let Some((pack, _)) = w.pack.clone() else {
                     return;
-                };
-                let pack = match career::open_pack(pack) {
-                    Ok(p) => p,
-                    Err(e) => return self.fail(e),
                 };
                 let opts = [
                     uaifoot_engine::OpcaoAjustavel::NivelCaos(w.caos),
                     uaifoot_engine::OpcaoAjustavel::AutosaveDias(w.autosave),
                 ];
-                let livre = w.livre;
+                let (ficha, dificuldade, livre) = (w.ficha(), w.dificuldade, w.livre);
                 let recorte = w.recorte();
-                match Career::new_with(pack, seed, w.ficha(), w.dificuldade, livre, &opts, &recorte)
-                {
-                    Ok(c) => {
-                        self.career = Some(c);
-                        self.wizard.focus = None;
-                        // o assistente seguinte (NewGame) le o pack de novo
-                        self.wizard.pack = None;
-                        // as propostas chegam com o primeiro dia; no livre,
-                        // a escolha e no dia zero
-                        self.auto = !livre;
-                        self.go(Screen::Offers);
-                    }
-                    Err(e) => self.fail(e),
-                }
+                self.wiz_start(tr!("Criando o jogo…"), move || {
+                    let pack = career::open_pack(&pack)?;
+                    Career::new_with(pack, seed, ficha, dificuldade, livre, &opts, &recorte)
+                        .map(|c| WizFeito::Carreira(Box::new(c)))
+                });
             }
             // sem país marcado, o mundo não sai do primeiro passo
             Action::WizStep(s) if s > 0 && self.wizard.ativos.is_empty() => {}
@@ -1530,13 +1592,12 @@ impl Game {
             Action::WizAutosave(v) => self.wizard.autosave = v,
             Action::WizDificuldade(d) => self.wizard.dificuldade = d,
             Action::WizPack(i) => {
-                let antes = (self.wizard.pack_idx, self.wizard.pack.take());
-                self.wizard.pack_idx = i;
-                if let Err(e) = self.wizard.load_pack() {
-                    // fica com o pack de antes
-                    (self.wizard.pack_idx, self.wizard.pack) = antes;
-                    self.fail(e);
-                }
+                // o assistente fica com o pack de antes ate o novo chegar; se
+                // ele for recusado, nada muda
+                let name = self.wizard.packs.get(i).cloned().unwrap_or_default();
+                self.wiz_start(tr!("Carregando o pack…"), move || {
+                    ler_pack_do_assistente(&name).map(|info| WizFeito::Pack(i, name, info))
+                });
             }
             Action::WizLivre(v) => self.wizard.livre = v,
             Action::WizPais(id) => {
@@ -2293,6 +2354,7 @@ fn main() {
                 advance_days,
                 play_live,
                 |mut g: ResMut<Game>| g.bf_poll(),
+                |mut g: ResMut<Game>| g.wiz_poll(),
                 rebuild,
                 ui::phone_sheets,
                 ui::button_states,

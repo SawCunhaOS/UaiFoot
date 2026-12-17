@@ -190,7 +190,20 @@ impl Ui {
         }
         assert!(named && seeded, "assistente sem nome ou sem seed");
         click!(self, Action::StartCareer);
+        self.wait_job();
         assert_eq!(self.g.screen, Screen::Offers);
+    }
+
+    /// Espera a tarefa do assistente (escolher o pack, criar o jogo) que
+    /// roda numa thread, como o `wiz_poll` faz a cada quadro.
+    fn wait_job(&mut self) {
+        while self.g.wizard.job.is_some() {
+            std::thread::sleep(Duration::from_millis(10));
+            self.g.wiz_poll();
+        }
+        if let Some((msg, t)) = &self.g.toast {
+            assert!(t.is_finite(), "a tarefa do assistente falhou: {msg}");
+        }
     }
 
     /// Espera a leva de propostas e devolve os itens que a tela oferece.
@@ -1082,6 +1095,7 @@ fn importacao_real_pelos_botoes() {
     click!(ui, Action::NewGame);
     let i = ui.g.wizard.packs.len() - 1;
     click!(ui, Action::WizPack(x) if *x == i);
+    ui.wait_job();
     assert_eq!(ui.g.wizard.pack_idx, i, "{:?}", ui.g.toast);
     ui.fill_wizard(5, "Real");
     let id = ui.wait_offers()[0];
