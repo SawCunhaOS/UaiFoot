@@ -1256,6 +1256,7 @@ pub struct ProgressoBrasfoot {
 /// Story 17.3: as opções do `data-builder brasfoot` para os países
 /// escolhidos (códigos separados por vírgula; vazio = todos) e com ou sem os
 /// escudos e camisas PNG.
+#[cfg(not(target_arch = "wasm32"))]
 pub fn args_brasfoot(paises: &str, imagens: bool) -> Vec<String> {
     let codigos: Vec<String> = paises
         .split(',')

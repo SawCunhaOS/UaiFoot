@@ -19,3 +19,10 @@ Países	Countries	Países
 todos	all	todos
 Sem escudos e camisas	Without crests and shirts	Sin escudos ni camisetas
 Com escudos e camisas	With crests and shirts	Con escudos y camisetas
+Os saves do navegador (IndexedDB) não abriram: {}	The browser saves (IndexedDB) did not open: {}	Los saves del navegador (IndexedDB) no abrieron: {}
+o navegador não tem IndexedDB	the browser has no IndexedDB	el navegador no tiene IndexedDB
+O navegador recusou abrir os saves (IndexedDB); o jogo segue sem eles.	The browser refused to open the saves (IndexedDB); the game goes on without them.	El navegador se negó a abrir los saves (IndexedDB); el juego sigue sin ellos.
+os saves ainda estão abrindo	the saves are still opening	los saves todavía se están abriendo
+Não deu para gravar {} no navegador (espaço cheio?)	Could not save {} in the browser (storage full?)	No se pudo guardar {} en el navegador (¿espacio lleno?)
+arquivo grande demais ({} bytes)	file too large ({} bytes)	archivo demasiado grande ({} bytes)
+{}: arquivo grande demais	{}: file too large	{}: archivo demasiado grande

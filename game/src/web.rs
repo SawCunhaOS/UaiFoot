@@ -64,7 +64,8 @@ fn window() -> Result<web_sys::Window, String> {
 /// terminou.
 pub fn open() {
     if let Err(e) = try_open() {
-        report(format!("IndexedDB indisponivel: {e}"));
+        // story 21.4: o que chega ao jogador sai no idioma escolhido
+        report(trf!("Os saves do navegador (IndexedDB) não abriram: {}", e));
         // segue sem saves gravados: o jogo ainda roda
         READY.set(true);
     }
@@ -74,7 +75,7 @@ fn try_open() -> Result<(), String> {
     let factory = window()?
         .indexed_db()
         .map_err(js_err)?
-        .ok_or("sem IndexedDB")?;
+        .ok_or(tr!("o navegador não tem IndexedDB"))?;
     let req = factory.open_with_u32(DB, 1).map_err(js_err)?;
     let r = req.clone();
     req.set_onupgradeneeded(Some(&once(move || {
@@ -90,12 +91,14 @@ fn try_open() -> Result<(), String> {
             .map_err(js_err)
             .and_then(load_all);
         if let Err(e) = loaded {
-            report(format!("IndexedDB: {e}"));
+            report(trf!("Os saves do navegador (IndexedDB) não abriram: {}", e));
             READY.set(true);
         }
     })));
     req.set_onerror(Some(&once(|| {
-        report("IndexedDB recusou abrir o banco".into());
+        report(
+            tr!("O navegador recusou abrir os saves (IndexedDB); o jogo segue sem eles.").into(),
+        );
         READY.set(true);
     })));
     Ok(())
@@ -133,7 +136,9 @@ fn load_all(db: IdbDatabase) -> Result<(), String> {
     // leitura abortada: segue sem saves, com o mesmo aviso de quando o banco
     // nao abre (a rodada nao cria texto novo)
     tx.set_onabort(Some(&once(|| {
-        report("IndexedDB recusou abrir o banco".into());
+        report(
+            tr!("O navegador recusou abrir os saves (IndexedDB); o jogo segue sem eles.").into(),
+        );
         READY.set(true);
     })));
     DB_HANDLE.with(|h| *h.borrow_mut() = Some(db));
@@ -163,7 +168,7 @@ fn persist(name: &str, value: Option<&[u8]>) -> io::Result<()> {
         let h = h.borrow();
         let db = h
             .as_ref()
-            .ok_or_else(|| fail("saves ainda abrindo".into()))?;
+            .ok_or_else(|| fail(tr!("os saves ainda estão abrindo").into()))?;
         let tx = db
             .transaction_with_str_and_mode(STORE, IdbTransactionMode::Readwrite)
             .map_err(|e| fail(js_err(e)))?;
@@ -176,8 +181,9 @@ fn persist(name: &str, value: Option<&[u8]>) -> io::Result<()> {
         .map_err(|e| fail(js_err(e)))?;
         // um erro vira `abort` em seguida (e a cota cheia so chega como
         // `abort`): os dois avisam, mas a mensagem sai uma vez so
-        let msg = std::rc::Rc::new(Cell::new(Some(format!(
-            "Nao deu para gravar {name} no navegador (espaco cheio?)"
+        let msg = std::rc::Rc::new(Cell::new(Some(trf!(
+            "Não deu para gravar {} no navegador (espaço cheio?)",
+            name
         ))));
         let m = msg.clone();
         tx.set_onerror(Some(&once(move || m.take().map_or((), report))));
@@ -198,7 +204,7 @@ impl Storage for IdbStorage {
         CACHE.with(|c| match c.borrow().get(name) {
             Some((_, b)) if b.len() as u64 > max => Err(io::Error::new(
                 io::ErrorKind::InvalidData,
-                format!("arquivo grande demais ({} bytes)", b.len()),
+                trf!("arquivo grande demais ({} bytes)", b.len()),
             )),
             // ponytail: a trait devolve `Vec`, entao cada leitura copia; quem le
             // o pack solta a copia logo depois (o assistente ao comecar a
@@ -319,7 +325,7 @@ pub fn pick(accept: &str, multiple: bool) -> Result<(), String> {
                 MAX_PICK_BYTES
             };
             if f.size() > max {
-                report(format!("{name}: arquivo grande demais"));
+                report(trf!("{}: arquivo grande demais", name));
                 continue;
             }
             wasm_bindgen_futures::spawn_local(async move {
