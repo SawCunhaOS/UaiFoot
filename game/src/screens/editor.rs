@@ -162,11 +162,38 @@ fn brasfoot(p: P, g: &Game, f: &Fonts) {
         })
         .with_children(|p| super::input_box_act(p, f, value, focused, Action::Ed(Ed::BfFocus)));
         match &st.bf_job {
-            Some(job) => label(
-                p,
-                f,
-                trf!("Importando… {} s (pode levar minutos)", job.shown),
-            ),
+            Some(job) => {
+                use std::sync::atomic::Ordering::Relaxed;
+                let etapa = job.prog.etapa.load(Relaxed);
+                let nome = match etapa {
+                    0 => tr!("lendo a base"),
+                    1 => tr!("montando o pack"),
+                    _ => tr!("validando e instalando"),
+                };
+                label(
+                    p,
+                    f,
+                    trf!(
+                        "Importando… etapa {} de 3: {} · {} s",
+                        etapa + 1,
+                        nome,
+                        job.shown
+                    ),
+                );
+                // a barra anda por etapa (o importador não conta registros)
+                p.spawn(Node {
+                    width: px(160),
+                    ..default()
+                })
+                .with_children(|p| ui::meter(p, (etapa + 1) * 33, ui::ACCENT()));
+                if job.prog.cancelar.load(Relaxed) {
+                    label(p, f, tr!("Cancelando…"));
+                } else {
+                    let esc = Some((KeyCode::Escape, tr!("Esc")));
+                    let a = Action::Ed(Ed::BfCancel);
+                    button(p, f, Kind::Secondary, tr!("Cancelar"), a, esc);
+                }
+            }
             None => {
                 let (kind, txt) = if st.bf_all {
                     (Kind::ChipOn, tr!("Todos os países"))

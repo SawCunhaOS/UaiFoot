@@ -917,12 +917,27 @@ fn pasta_da_base(dir: &std::path::Path) -> Option<std::path::PathBuf> {
     achadas.next().is_none().then_some(unica)
 }
 
+/// O andamento da importação do Brasfoot e o pedido de cancelar, entre a
+/// thread da tela e a da importação.
+#[derive(Debug, Default)]
+pub struct ProgressoBrasfoot {
+    /// `0` lendo a base, `1` montando o pack, `2` validando e instalando.
+    pub etapa: std::sync::atomic::AtomicU8,
+    /// O jogador pediu Cancelar: o importador é encerrado e nada se instala.
+    pub cancelar: std::sync::atomic::AtomicBool,
+}
+
 /// Story 17.3: converte a pasta do Brasfoot (so lida) num `.uaipack`, valida
 /// e instala; devolve o resumo para o aviso. `todos` = todos os paises, senao
-/// so o Brasil. Lento: roda fora da thread da tela.
+/// so o Brasil. Lento: roda fora da thread da tela, contando as etapas e
+/// atendendo o Cancelar em `prog`.
 #[cfg(not(target_arch = "wasm32"))]
-pub fn import_brasfoot(dir: &std::path::Path, todos: bool) -> Res<String> {
-    import_brasfoot_com(&data_builder_exe(), dir, todos).map(|(msg, _)| msg)
+pub fn import_brasfoot(
+    dir: &std::path::Path,
+    todos: bool,
+    prog: &ProgressoBrasfoot,
+) -> Res<String> {
+    import_brasfoot_com(&data_builder_exe(), dir, todos, prog).map(|(msg, _)| msg)
 }
 
 /// [`import_brasfoot`] com o `data-builder` dado; devolve tambem o nome do
@@ -932,7 +947,10 @@ fn import_brasfoot_com(
     exe: &std::path::Path,
     dir: &std::path::Path,
     todos: bool,
+    prog: &ProgressoBrasfoot,
 ) -> Res<(String, String)> {
+    use std::io::{BufRead, Read};
+    use std::sync::atomic::Ordering::Relaxed;
     let dir = &caminho_digitado(dir);
     // um .uaipack ja convertido (ex.: por `data-builder brasfoot`) so e
     // validado e instalado, sem passar pelo importador
@@ -957,7 +975,9 @@ fn import_brasfoot_com(
     if !todos {
         cmd.args(["--countries", "BRA"]);
     }
-    let out = cmd.output().map_err(|e| {
+    cmd.stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped());
+    let mut child = cmd.spawn().map_err(|e| {
         // o pacote de release traz o data-builder ao lado do jogo: faltar e
         // instalacao incompleta, nao erro do jogador
         if e.kind() == std::io::ErrorKind::NotFound {
@@ -973,14 +993,67 @@ fn import_brasfoot_com(
             )
         }
     })?;
-    if !out.status.success() {
+    let (saida, erro) = (child.stdout.take(), child.stderr.take());
+    // stdout e stderr lidos em threads próprias (o pipe cheio travaria o
+    // importador); a linha "Base lida" marca o fim da leitura
+    let (status, stdout, stderr) = std::thread::scope(|s| {
+        let out = s.spawn(|| {
+            let mut t = String::new();
+            for l in saida
+                .map(std::io::BufReader::new)
+                .into_iter()
+                .flat_map(BufRead::lines)
+                .map_while(Result::ok)
+            {
+                if l.starts_with("Base lida") {
+                    prog.etapa.store(1, Relaxed);
+                }
+                t.push_str(&l);
+                t.push('\n');
+            }
+            t
+        });
+        let err = s.spawn(|| {
+            let mut t = String::new();
+            if let Some(mut e) = erro {
+                let _ = e.read_to_string(&mut t);
+            }
+            t
+        });
+        // ponytail: espera em passos de 100 ms; o Cancelar leva até isso
+        let status = loop {
+            if prog.cancelar.load(Relaxed) {
+                let _ = child.kill();
+                let _ = child.wait();
+                break None;
+            }
+            match child.try_wait() {
+                Ok(Some(st)) => break Some(Ok(st)),
+                Ok(None) => std::thread::sleep(std::time::Duration::from_millis(100)),
+                Err(e) => break Some(Err(e)),
+            }
+        };
+        (
+            status,
+            out.join().unwrap_or_default(),
+            err.join().unwrap_or_default(),
+        )
+    });
+    let ok = match status {
+        None => {
+            let _ = std::fs::remove_file(&tmp);
+            return Err(tr!("cancelada").into());
+        }
+        Some(st) => st.map_err(err)?.success(),
+    };
+    if !ok {
         let _ = std::fs::remove_file(&tmp);
-        return Err(String::from_utf8_lossy(&out.stderr).trim().to_owned());
+        return Err(stderr.trim().to_owned());
     }
+    prog.etapa.store(2, Relaxed);
     let name = install_pack_file(&tmp);
     let _ = std::fs::remove_file(&tmp);
     let name = name?;
-    let stdout = String::from_utf8_lossy(&out.stdout);
     let linha = |k: &str| {
         stdout
             .lines()
@@ -2585,7 +2658,12 @@ mod side_tests {
             Some(base) => {
                 let todos = std::env::var_os("UAIFOOT_BASE_TODOS").is_some();
                 let (msg, nome) = etapa("data-builder da base AP", || {
-                    import_brasfoot_com(&exe, std::path::Path::new(&base), todos)
+                    import_brasfoot_com(
+                        &exe,
+                        std::path::Path::new(&base),
+                        todos,
+                        &ProgressoBrasfoot::default(),
+                    )
                 })?;
                 assert!(msg.contains("Importado"), "{msg}");
                 data_dir().join(nome)
@@ -2596,7 +2674,7 @@ mod side_tests {
         };
         // rota 1: "Importar do Brasfoot" com o .uaipack
         let (_, nome) = etapa("importar do Brasfoot (.uaipack)", || {
-            import_brasfoot_com(&exe, &pack, false)
+            import_brasfoot_com(&exe, &pack, false, &ProgressoBrasfoot::default())
         })?;
         // rota 2: "Importar .uaipack" (Saves), lendo de troca/
         std::fs::create_dir_all(exchange_dir()).map_err(err)?;
@@ -2666,7 +2744,7 @@ mod side_tests {
         let base =
             std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/brasfoot-mini");
         let exe = std::path::Path::new("/nao/existe/data-builder");
-        let e = import_brasfoot_com(exe, &base, false)
+        let e = import_brasfoot_com(exe, &base, false, &ProgressoBrasfoot::default())
             .err()
             .unwrap_or_default();
         assert!(e.contains("Não achei o importador do Brasfoot"), "{e}");
@@ -2708,7 +2786,7 @@ mod side_tests {
 
         // pasta errada: recusa antes de rodar
         assert!(
-            matches!(import_brasfoot_com(&exe, root, false), Err(e) if e.contains("não parece a base do Brasfoot"))
+            matches!(import_brasfoot_com(&exe, root, false, &ProgressoBrasfoot::default()), Err(e) if e.contains("não parece a base do Brasfoot"))
         );
         // a pasta de cima (o campo vem com ~/Downloads/Brasfoot) acha a base
         // na subpasta; aspas e `~/` de um caminho colado saem
@@ -2719,7 +2797,19 @@ mod side_tests {
         );
         let colado = format!("'{}'", base.display());
         assert_eq!(caminho_digitado(Path::new(&colado)), base);
-        let (msg, nome) = import_brasfoot_com(&exe, &base, false)?;
+        // Cancelar antes do fim: o importador para e nada se instala
+        let parar = ProgressoBrasfoot::default();
+        parar
+            .cancelar
+            .store(true, std::sync::atomic::Ordering::Relaxed);
+        let packs = installed_packs().len();
+        assert!(
+            matches!(import_brasfoot_com(&exe, &base, false, &parar), Err(e) if e == "cancelada")
+        );
+        assert_eq!(installed_packs().len(), packs);
+        let prog = ProgressoBrasfoot::default();
+        let (msg, nome) = import_brasfoot_com(&exe, &base, false, &prog)?;
+        assert_eq!(prog.etapa.load(std::sync::atomic::Ordering::Relaxed), 2);
         assert!(msg.contains("5 arquivo(s) ignorado(s)"), "{msg}");
         assert!(installed_packs().contains(&nome));
         // a base e so lida
@@ -2728,7 +2818,10 @@ mod side_tests {
         // o .uaipack ja convertido entra pela mesma tela, sem o importador
         let solto = data_dir().join("solto.uaipack");
         std::fs::write(&solto, read_pack(&nome)?).map_err(err)?;
-        assert_eq!(import_brasfoot_com(&exe, &solto, false)?.1, nome);
+        assert_eq!(
+            import_brasfoot_com(&exe, &solto, false, &ProgressoBrasfoot::default())?.1,
+            nome
+        );
 
         // editado: renomeia um clube e exporta como pack novo
         let mut ed = PackEditor::open(&read_pack(&nome)?).map_err(err)?;

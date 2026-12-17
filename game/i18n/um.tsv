@@ -105,3 +105,10 @@ Importar abre o seletor de arquivos .uaifoot e .uaipack (cada um é validado ant
 Exportar save	Export save	Exportar partida
 Importar saves e packs	Import saves and packs	Importar partidas y packs
 Exportação cancelada.	Export cancelled.	Exportación cancelada.
+lendo a base	reading the database	leyendo la base
+montando o pack	building the pack	armando el pack
+validando e instalando	validating and installing	validando e instalando
+Importando… etapa {} de 3: {} · {} s	Importing… step {} of 3: {} · {} s	Importando… paso {} de 3: {} · {} s
+Cancelando…	Cancelling…	Cancelando…
+Importação cancelada: nada foi instalado.	Import cancelled: nothing was installed.	Importación cancelada: no se instaló nada.
+cancelada	cancelled	cancelada

@@ -233,6 +233,9 @@ fn run_brasfoot(args: &[String]) -> Result<()> {
     let output = output.context("informe --output <SAIDA.uaipack>")?;
 
     let dataset = BrasfootDataset::load(&input)?;
+    // marca de andamento para o jogo (tela do editor): a leitura acabou e a
+    // conversao comecou; o stdout em pipe sai a cada linha
+    println!("Base lida: {} clubes", dataset.teams.len());
     let options = ConvertOptions {
         pack_name,
         pack_date,
