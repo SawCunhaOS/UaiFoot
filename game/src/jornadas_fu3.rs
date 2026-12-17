@@ -325,11 +325,11 @@ fn tarefas_do_dia_a_dia_pelos_botoes() {
     );
 }
 
-/// FR-50 (o que faltava): a aba Propostas, o ao vivo e o pós-jogo cabem em
-/// 1440x900, 1366x768, 1000x620 e 360x640 (nada sai da janela fora de uma
-/// área que rola).
+/// FR-50 (o que faltava): a aba Propostas, o ao vivo, o pós-jogo e o fim de
+/// temporada cabem em 1440x900, 1366x768, 1000x620 e 360x640 (nada sai da
+/// janela fora de uma área que rola).
 #[test]
-fn fr50_propostas_ao_vivo_e_pos_jogo_cabem() {
+fn fr50_propostas_ao_vivo_pos_jogo_e_fim_de_temporada_cabem() {
     let mut ui = Ui::com_mercado(32, "FR50");
     ui.proposta_recebida();
     let tamanhos = [(1440, 900), (1366, 768), (1000, 620), (360, 640)];
@@ -360,7 +360,45 @@ fn fr50_propostas_ao_vivo_e_pos_jogo_cabem() {
     click!(ui, Action::SkipMatch);
     ui.until(200, "pós-jogo", |g| g.screen == Screen::PostMatch);
     varre(&mut ui);
+    // 14B: o fim de temporada (tela 29) tambem cabe
+    click!(ui, Action::AfterMatch);
+    ate_a_virada(&mut ui);
+    assert_eq!(ui.g.screen, Screen::SeasonEnd);
+    varre(&mut ui);
     assert!(fora.is_empty(), "fora da janela:\n{}", fora.join("\n"));
+}
+
+/// Avanca direto na carreira (sem a tela, como o passo `Z` do roteiro) ate
+/// a virada e abre o fim de temporada: jogos simulados, pendencias na opcao
+/// padrao.
+fn ate_a_virada(ui: &mut Ui) {
+    use crate::career::Stop;
+    let c = ui.g.career.as_mut().expect("carreira aberta");
+    let mut virou = false;
+    for _ in 0..800 {
+        match c.advance_day() {
+            Ok(Stop::PreMatch) => {
+                c.finish_match().expect("simula o jogo");
+            }
+            Ok(Stop::Blocked) => {
+                for i in c.blocking() {
+                    if let Some(a) = i.actions.iter().find(|a| a.is_default) {
+                        c.respond(i.item_id, a.action_id).expect("responde");
+                    }
+                }
+            }
+            Ok(Stop::SeasonEnd) => {
+                virou = true;
+                break;
+            }
+            Err(e) => panic!("avanco: {e}"),
+            Ok(_) => {}
+        }
+    }
+    assert!(virou, "a temporada nao virou em 800 dias");
+    ui.g.advancing = None;
+    // a tela que o avanco abriria na virada (o `Stop::SeasonEnd`)
+    ui.g.handle(Action::Go(Screen::SeasonEnd));
 }
 
 /// FR-50 no celular (tela 216b): a tabela ordena pela faixa "Ordenar", que
