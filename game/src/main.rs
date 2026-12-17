@@ -272,7 +272,7 @@ pub enum Action {
     ChooseClub(u32),
     /// Tela 78: o clube escolhido na tabela, com o detalhe ao lado.
     EscolhaPick(u32),
-    /// Tela 78: mostra mais uma página da tabela de clubes.
+    /// Telas 78 e Clubes: mostra mais uma página da tabela de clubes.
     EscolhaMais,
     /// Novo jogo: marca (ou desmarca) todos os países de um continente.
     WizContinente(Option<uaifoot_engine::Confederation>),
@@ -675,7 +675,7 @@ pub const TOAST_SECS: f32 = 2.0;
 /// exportado, onde por os arquivos para importar): 6 s. O erro nao tem prazo:
 /// fica ate a proxima acao ou o clique nele ([`Game::fail`]).
 const TOAST_INFO_SECS: f32 = 6.0;
-/// Tela 78: linhas por página na tabela de clubes do modo livre.
+/// Linhas por página nas tabelas de clubes (tela 78 do modo livre e Clubes).
 pub const ESCOLHA_PAGINA: usize = 50;
 
 #[derive(Resource)]
@@ -735,8 +735,10 @@ pub struct Game {
     pub club: Option<u32>,
     pub club_division: Option<u8>,
     pub club_country: Option<String>,
-    /// Tela 78: o clube escolhido na tabela do modo livre e quantas linhas
-    /// a tabela mostra (uma página por vez: o pack completo tem milhares).
+    /// Tela 78: o clube escolhido na tabela do modo livre. `escolha_limite`:
+    /// quantas linhas as tabelas de clubes (tela 78 e Clubes) mostram, uma
+    /// página por vez (o pack completo tem milhares); volta à primeira ao
+    /// trocar de tela ou de filtro.
     pub escolha_pick: Option<u32>,
     pub escolha_limite: usize,
     /// Texto da busca global aberta.
@@ -889,6 +891,7 @@ impl Game {
             self.scroll = 0.0;
             self.cal_offset = 0;
             self.cal_day = 0;
+            self.escolha_limite = ESCOLHA_PAGINA;
         }
         self.screen = s;
         self.dirty = true;

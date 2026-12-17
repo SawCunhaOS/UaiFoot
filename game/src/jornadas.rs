@@ -1929,3 +1929,89 @@ fn novo_jogo_paises_agrupados_e_tabela_de_clubes() {
     assert!(ui.shows(&format!("Assumir {}", alvo.nome)));
     click!(ui, Action::ChooseClub(x) if *x == alvo.clube.0);
 }
+
+// ------------------------------------------------- plano perf E (pack cheio)
+
+/// Plano perf E: a tela Partidas le a temporada numa consulta e mostra os
+/// mesmos jogos que os 25 meses do Calendario mostravam; a tela Clubes
+/// mostra uma pagina por vez e, percorrendo as paginas, todos os clubes.
+#[test]
+fn partidas_numa_consulta_e_clubes_paginados() {
+    use uaifoot_engine::CalendarEntryKind as K;
+    let mut ui = Ui::new();
+    ui.new_career(7, "PerfE");
+    let id = ui.wait_offers()[0];
+    ui.sign(id);
+    let c = ui.career();
+    let year = c.session.sim_state().world.data.year();
+    // o jeito antigo: os meses de -12 a +12 que caem no ano
+    let mut antigo = Vec::new();
+    for off in -12..=12 {
+        let Some(cal) = c.calendar(off).shown() else {
+            continue;
+        };
+        if cal.year != year {
+            continue;
+        }
+        for day in &cal.days {
+            for ev in &day.events {
+                if let Some(m) = &ev.matchup {
+                    let comp = ev.competition.clone().unwrap_or_default();
+                    let lados = (
+                        m.home.id,
+                        m.home.name.clone(),
+                        m.away.id,
+                        m.away.name.clone(),
+                    );
+                    antigo.push((day.date.clone(), comp, lados, m.score));
+                }
+            }
+        }
+    }
+    let novo: Vec<_> = c
+        .season_matches()
+        .shown()
+        .expect("partidas da temporada")
+        .into_iter()
+        .filter_map(|x| {
+            let K::Match {
+                mandante,
+                visitante,
+                nomes: [h, a],
+                placar,
+                ..
+            } = x.kind
+            else {
+                return None;
+            };
+            let d = x.data;
+            let date = format!("{:04}-{:02}-{:02}", d.year(), d.month(), d.day());
+            let comp = x.competicao.unwrap_or_default();
+            Some((date, comp, (mandante.0, h, visitante.0, a), placar))
+        })
+        .collect();
+    assert!(!antigo.is_empty(), "carreira sem jogos na temporada");
+    assert_eq!(novo, antigo);
+
+    // Clubes: a primeira pagina e "Mostrar mais" ate o fim
+    let todos: std::collections::BTreeSet<u32> = c.clubs().iter().map(|r| r.id.0).collect();
+    click!(ui, Action::Go(Screen::Clubs));
+    click!(ui, Action::ClubDivision(None));
+    let linhas = |ui: &Ui| -> std::collections::BTreeSet<u32> {
+        ui.actions()
+            .iter()
+            .filter_map(|a| match a {
+                Action::OpenClub(id) if todos.contains(id) => Some(*id),
+                _ => None,
+            })
+            .collect()
+    };
+    let primeira = linhas(&ui).len();
+    assert!(todos.len() > crate::ESCOLHA_PAGINA, "pack pequeno demais");
+    // o clube do usuario pode ter link fora da tabela (+1)
+    assert!(primeira <= crate::ESCOLHA_PAGINA + 1, "{primeira} linhas");
+    while ui.has(|a| matches!(a, Action::EscolhaMais)) {
+        click!(ui, Action::EscolhaMais);
+    }
+    assert_eq!(linhas(&ui), todos);
+}

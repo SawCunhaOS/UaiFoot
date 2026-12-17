@@ -116,8 +116,9 @@ impl Imagens {
         };
     }
 
-    /// Depois do redesenho: le e decodifica os clubes pedidos e solta o que
-    /// saiu da tela (ao trocar de tela) ou passou do [`LIMITE`]. `true` se
+    /// Depois do redesenho: le e decodifica os clubes pedidos que cabem no
+    /// [`LIMITE`] e solta o que saiu da tela (ao trocar de tela, ou o mais
+    /// antigo para dar lugar aos novos). `true` se
     /// leu algo (a tela tem de ser montada de novo para mostrar).
     pub fn carregar(&mut self, images: &mut Assets<Image>, tela: Screen) -> bool {
         let Anotado {
@@ -140,11 +141,14 @@ impl Imagens {
             self.cache.retain(|_, e| e.uso == agora);
             self.tacas.clear();
         }
+        let cabe = self.abrir_espaco(pedidos.len(), agora);
         let Some(fonte) = &self.fonte else {
             return false;
         };
         let mut decode = |b: &[u8]| crate::decode_png(b).map(|i| images.add(i));
-        for &clube in &pedidos {
+        // o que nao coube fica com o escudo pelas cores: le-lo soltaria outro
+        // que esta na tela, e a tela pediria de novo a cada quadro
+        for &clube in pedidos.iter().take(cabe) {
             let pngs = fonte.ler(clube);
             let entrada = Entrada {
                 escudo: pngs.escudo.as_deref().and_then(&mut decode),
@@ -158,13 +162,69 @@ impl Imagens {
             self.tacas
                 .insert(comp, png.as_deref().and_then(&mut decode));
         }
-        if self.cache.len() > LIMITE {
-            let mut usos: Vec<u64> = self.cache.values().map(|e| e.uso).collect();
-            usos.sort_unstable();
-            let corte = usos[self.cache.len() - LIMITE];
-            // o que esta na tela agora (`uso == agora`) nunca sai
-            self.cache.retain(|_, e| e.uso >= corte);
+        cabe > 0 || !tacas.is_empty()
+    }
+
+    /// Abre espaco para `novos` clubes sem passar do [`LIMITE`]: solta os de
+    /// uso mais antigo que estao fora da tela (`uso < agora`) e devolve
+    /// quantos dos novos cabem. Antes a poda cortava por um valor de `uso`
+    /// e guardava todos os empatados nele: com a tela cheia (todos com
+    /// `uso == agora`) o cache passava do limite.
+    fn abrir_espaco(&mut self, novos: usize, agora: u64) -> usize {
+        let sobra = (self.cache.len() + novos).saturating_sub(LIMITE);
+        if sobra > 0 {
+            let mut velhos: Vec<(u64, u32)> = self
+                .cache
+                .iter()
+                .filter(|(_, e)| e.uso < agora)
+                .map(|(&k, e)| (e.uso, k))
+                .collect();
+            velhos.sort_unstable();
+            for (_, k) in velhos.into_iter().take(sobra) {
+                self.cache.remove(&k);
+            }
         }
-        !pedidos.is_empty() || !tacas.is_empty()
+        LIMITE.saturating_sub(self.cache.len()).min(novos)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Um cache com os clubes `ids` vistos no redesenho `uso`.
+    fn com(cache: &mut Imagens, ids: std::ops::Range<u32>, uso: u64) {
+        for id in ids {
+            let e = Entrada {
+                escudo: None,
+                camisas: Vec::new(),
+                uso,
+            };
+            cache.cache.insert(id, e);
+        }
+    }
+
+    /// Plano perf E: com a tela mais cheia que o espaco livre, a poda solta
+    /// so os de fora da tela e os novos entram ate o [`LIMITE`], nunca alem
+    /// (a poda antiga guardava todos os empatados no corte).
+    #[test]
+    fn poda_nao_passa_do_limite() {
+        let mut im = Imagens::default();
+        // 50 de uma tela antiga e 150 vistos agora (redesenho 2)
+        com(&mut im, 0..50, 1);
+        com(&mut im, 50..200, 2);
+        let cabe = im.abrir_espaco(100, 2);
+        assert_eq!(cabe, 50, "so cabe o lugar dos 50 de fora da tela");
+        assert!(im.cache.keys().all(|&k| k >= 50), "soltou um da tela");
+        com(&mut im, 1000..1000 + u32::try_from(cabe).expect("cabe"), 2);
+        assert_eq!(im.cache.len(), LIMITE);
+        // a tela toda no cache: nada mais entra nem sai
+        assert_eq!(im.abrir_espaco(10, 2), 0);
+        assert_eq!(im.cache.len(), LIMITE);
+        // no redesenho seguinte o mais antigo sai primeiro
+        im.cache.get_mut(&50).expect("50").uso = 1;
+        assert_eq!(im.abrir_espaco(1, 3), 1);
+        assert!(!im.cache.contains_key(&50));
+        assert_eq!(im.cache.len(), LIMITE - 1);
     }
 }

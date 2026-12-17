@@ -1412,6 +1412,25 @@ impl Career {
         uaifoot_engine::calendar_view(Some(self.session.sim_state()), req).map_err(err)
     }
 
+    /// Partidas: os jogos do clube do usuario na temporada atual, em ordem
+    /// de data (no mesmo dia, na ordem do Calendario), numa consulta so.
+    /// Plano perf E: antes a tela pedia 25 meses de [`Career::calendar`], e
+    /// cada um recalculava a agenda. Sem clube, vazio (como o Calendario).
+    pub fn season_matches(&self) -> Res<Vec<uaifoot_engine::CalendarEntryView>> {
+        let Some(clube) = self.my_club() else {
+            return Ok(Vec::new());
+        };
+        let filtro = uaifoot_engine::CalendarFilter {
+            clube: Some(clube),
+            ..Default::default()
+        };
+        let mut v = uaifoot_engine::agenda_view(self.session.sim_state(), filtro)
+            .map_err(err)?
+            .entradas;
+        v.retain(|e| matches!(e.kind, uaifoot_engine::CalendarEntryKind::Match { .. }));
+        Ok(v)
+    }
+
     pub fn tactics(&self) -> Res<uaifoot_engine::dto::TacticsBoardView> {
         uaifoot_engine::views::tactics::tactics_board_dto(Some(self.session.sim_state()))
             .map_err(err)
@@ -1473,8 +1492,10 @@ impl Career {
         Some((w.nomes.get(c.nome).ok()?.to_owned(), c.reputacao))
     }
 
-    pub fn clubs(&self, division: Option<u8>) -> Vec<uaifoot_engine::views::ClubRowView> {
-        uaifoot_engine::views::clubs_view(&self.session.sim_state().world, division, "")
+    /// Todos os clubes (sem as selecoes), por divisao e nome; a tela Clubes
+    /// filtra a divisao e o pais nela mesma (uma consulta por redesenho).
+    pub fn clubs(&self) -> Vec<uaifoot_engine::views::ClubRowView> {
+        uaifoot_engine::views::clubs_view(&self.session.sim_state().world, None, "")
             .map_err(err)
             .shown()
             .unwrap_or_default()
