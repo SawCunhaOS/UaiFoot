@@ -47,6 +47,7 @@ if [[ "${SKIP_APT}" -eq 0 ]]; then
       git
       libwayland-dev
       libxkbcommon-dev
+      libasound2-dev
       binaryen
     )
     sudo apt-get update

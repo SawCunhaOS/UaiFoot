@@ -6,6 +6,8 @@
 // apagar os caches antigos da propria versao (AD-13).
 const PREFIXO = "uaifoot-" + self.registration.scope + "-";
 const CACHE = PREFIXO + "__VERSION__";
+// a lista é conferida por `assets_testes::sw_guarda_todos_os_assets`: um
+// arquivo que falta derruba o `addAll` e o jogo não abre sem rede
 const FILES = [
   "./",
   "index.html",
@@ -13,12 +15,18 @@ const FILES = [
   "uaifoot.js",
   "uaifoot_bg.wasm",
   "manifest.webmanifest",
+  "favicon.svg",
+  "favicon-32.png",
   "icon-192.png",
   "icon-512.png",
-  "assets/fonts/NotoSans-Regular.ttf",
-  "assets/fonts/NotoSans-Bold.ttf",
-  "assets/fonts/NotoSansDisplay-Bold.ttf",
+  "icon-maskable-192.png",
+  "icon-maskable-512.png",
+  "assets/fonts/Inter-Bold.ttf",
+  "assets/fonts/Inter-Regular.ttf",
+  "assets/fonts/InterDisplay-ExtraBold.ttf",
   "assets/fonts/NotoSansMono-Bold.ttf",
+  "assets/campo/camisa-contorno.png",
+  "assets/campo/camisa.png",
   "assets/icons/buscar.png",
   "assets/icons/caixa.png",
   "assets/icons/calendario.png",
@@ -41,6 +49,23 @@ const FILES = [
   "assets/icons/tatica.png",
   "assets/icons/tecnicos.png",
   "assets/icons/treinos.png",
+  "assets/sfx/apito.ogg",
+  "assets/sfx/avanco.ogg",
+  "assets/sfx/cancelar.ogg",
+  "assets/sfx/cartao-vermelho.ogg",
+  "assets/sfx/cartao.ogg",
+  "assets/sfx/clique.ogg",
+  "assets/sfx/confirmar.ogg",
+  "assets/sfx/conquista.ogg",
+  "assets/sfx/erro.ogg",
+  "assets/sfx/fim.ogg",
+  "assets/sfx/gol-adversario.ogg",
+  "assets/sfx/gol.ogg",
+  "assets/sfx/intervalo.ogg",
+  "assets/sfx/lesao.ogg",
+  "assets/sfx/mensagem.ogg",
+  "assets/sfx/substituicao.ogg",
+  "assets/sfx/toast.ogg",
 ];
 
 self.addEventListener("install", (e) => {

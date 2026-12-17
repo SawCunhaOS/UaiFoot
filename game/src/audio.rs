@@ -1,212 +1,159 @@
-//! FR-55: sons curtos da partida (apito, intervalo, fim, gol a favor, gol do
-//! adversário e cartão),
-//! sintetizados aqui mesmo: nenhum arquivo de áudio no repositório nem no
-//! wasm. No navegador tocam pelo Web Audio; no desktop, por um WAV temporário
-//! entregue ao tocador do sistema (`paplay`/`aplay`, `afplay`, PowerShell),
-//! sem puxar ALSA para o build.
+//! FR-55 e fase 6 da seção 5.2: os 17 sons do jogo, arquivos Ogg Vorbis curtos
+//! em `assets/sfx/` (feitos no `soundcraft`; a sessão-fonte fica em
+//! `Docs/fontes-14c/uaifoot-sfx.session`), tocados pelo `bevy_audio` no
+//! desktop e na web (decisão 1 da 5.2: aceita a dependência ALSA no Linux).
+//!
+//! Quem quer um som chama [`crate::Game::som`]: o pedido entra na fila do
+//! `Game` e [`tocar_fila`] o toca no fim do quadro, no volume das
+//! Configurações (o da interface ou o da partida, 0 = mudo).
 
-/// Um som do jogo.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+use std::collections::BTreeMap;
+
+use bevy::audio::{AudioPlayer, AudioSource, PlaybackSettings, Volume};
+use bevy::prelude::*;
+
+/// Um som do jogo. Os oito primeiros são da interface (volume "Sons da
+/// interface"); os outros nove, da partida (volume "Som da partida").
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd)]
 pub enum Sfx {
+    /// Qualquer ação sem som próprio (botão, aba, atalho).
+    Clique,
+    /// O "Confirmar" de um diálogo de confirmação.
+    Confirmar,
+    /// Fechar sem fazer: "Cancelar" do diálogo, Voltar.
+    Cancelar,
+    /// Um erro na faixa de aviso.
+    Erro,
+    /// Um aviso de sucesso na faixa (toast).
+    Toast,
+    /// Mensagem nova na Caixa durante o avanço.
+    Mensagem,
+    /// O avanço parou e mostra o resumo dos dias.
+    Avanco,
+    /// O clube do usuário foi campeão.
+    Conquista,
+    /// Início de cada tempo.
     Apito,
     Intervalo,
+    /// Fim da partida.
     Fim,
     /// Gol do time do usuário: arpejo que sobe.
     Gol,
-    /// Gol do adversário (item 6 de 16/12/2026): duas notas graves que descem,
-    /// mais curto e mais baixo, para não soar como festa.
+    /// Gol do adversário (item 6 de 16/12/2026): duas notas que descem, mais
+    /// baixo, para não soar como festa.
     GolAdversario,
+    /// Cartão amarelo.
     Cartao,
+    CartaoVermelho,
+    Substituicao,
+    Lesao,
 }
 
-/// Taxa de amostragem dos sons.
-pub const TAXA: u32 = 22_050;
-
 impl Sfx {
-    // o nome e o WAV so servem ao tocador do desktop
-    #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
-    fn nome(self) -> &'static str {
+    /// Todos os sons, na ordem do enum (o teste confere os arquivos de cada).
+    pub const TODOS: [Sfx; 17] = [
+        Sfx::Clique,
+        Sfx::Confirmar,
+        Sfx::Cancelar,
+        Sfx::Erro,
+        Sfx::Toast,
+        Sfx::Mensagem,
+        Sfx::Avanco,
+        Sfx::Conquista,
+        Sfx::Apito,
+        Sfx::Intervalo,
+        Sfx::Fim,
+        Sfx::Gol,
+        Sfx::GolAdversario,
+        Sfx::Cartao,
+        Sfx::CartaoVermelho,
+        Sfx::Substituicao,
+        Sfx::Lesao,
+    ];
+
+    /// O nome do arquivo em `assets/sfx/`, sem o `.ogg`.
+    pub fn nome(self) -> &'static str {
         match self {
+            Self::Clique => "clique",
+            Self::Confirmar => "confirmar",
+            Self::Cancelar => "cancelar",
+            Self::Erro => "erro",
+            Self::Toast => "toast",
+            Self::Mensagem => "mensagem",
+            Self::Avanco => "avanco",
+            Self::Conquista => "conquista",
             Self::Apito => "apito",
             Self::Intervalo => "intervalo",
             Self::Fim => "fim",
             Self::Gol => "gol",
             Self::GolAdversario => "gol-adversario",
             Self::Cartao => "cartao",
+            Self::CartaoVermelho => "cartao-vermelho",
+            Self::Substituicao => "substituicao",
+            Self::Lesao => "lesao",
         }
     }
 
-    /// Notas `(frequência em Hz, segundos)`; 0 Hz é pausa.
-    fn notas(self) -> &'static [(f32, f32)] {
-        match self {
-            Self::Apito => &[(2_900.0, 0.35)],
-            Self::Intervalo => &[(2_900.0, 0.25), (0.0, 0.08), (2_900.0, 0.25)],
-            Self::Fim => &[
-                (2_900.0, 0.25),
-                (0.0, 0.08),
-                (2_900.0, 0.25),
-                (0.0, 0.08),
-                (2_900.0, 0.6),
-            ],
-            Self::Gol => &[(523.0, 0.12), (659.0, 0.12), (784.0, 0.12), (1_047.0, 0.4)],
-            Self::GolAdversario => &[(392.0, 0.16), (294.0, 0.32)],
-            Self::Cartao => &[(440.0, 0.12), (330.0, 0.2)],
-        }
+    /// O caminho do asset (relativo a `assets/`).
+    pub fn arquivo(self) -> String {
+        format!("sfx/{}.ogg", self.nome())
     }
 
-    /// As amostras em `-1.0..=1.0`, já no `volume` (`0..=100`).
-    pub fn amostras(self, volume: u32) -> Vec<f32> {
-        // o gol do adversario sai a 60% do volume: contido
-        let base = if self == Self::GolAdversario {
-            0.3
-        } else {
-            0.5
-        };
-        let ganho = volume.min(100) as f32 / 100.0 * base;
-        let apito = matches!(self, Self::Apito | Self::Intervalo | Self::Fim);
-        let mut out = Vec::new();
-        for &(hz, dur) in self.notas() {
-            let n = (dur * TAXA as f32) as usize;
-            for i in 0..n {
-                let t = i as f32 / TAXA as f32;
-                // envelope curto nas pontas para nao estalar
-                let env = (i.min(n - i) as f32 / 200.0).min(1.0);
-                let v = if hz == 0.0 {
-                    0.0
-                } else if apito {
-                    // apito: tom com trinado de 30 Hz
-                    let trinado = 1.0 + 0.03 * (std::f32::consts::TAU * 30.0 * t).sin();
-                    (std::f32::consts::TAU * hz * trinado * t).sin()
-                } else {
-                    (std::f32::consts::TAU * hz * t).sin()
-                };
-                out.push(v * env * ganho);
-            }
-        }
-        out
+    /// Som da interface (volume "Sons da interface") ou da partida.
+    pub fn da_interface(self) -> bool {
+        self <= Self::Conquista
     }
 }
 
-/// O WAV mono de 16 bits das amostras.
-#[cfg_attr(target_arch = "wasm32", allow(dead_code))]
-pub fn wav(amostras: &[f32]) -> Vec<u8> {
-    let dados = (amostras.len() * 2) as u32;
-    let mut b = Vec::with_capacity(44 + dados as usize);
-    b.extend_from_slice(b"RIFF");
-    b.extend_from_slice(&(36 + dados).to_le_bytes());
-    b.extend_from_slice(b"WAVEfmt ");
-    b.extend_from_slice(&16u32.to_le_bytes());
-    b.extend_from_slice(&1u16.to_le_bytes()); // PCM
-    b.extend_from_slice(&1u16.to_le_bytes()); // mono
-    b.extend_from_slice(&TAXA.to_le_bytes());
-    b.extend_from_slice(&(TAXA * 2).to_le_bytes());
-    b.extend_from_slice(&2u16.to_le_bytes());
-    b.extend_from_slice(&16u16.to_le_bytes());
-    b.extend_from_slice(b"data");
-    b.extend_from_slice(&dados.to_le_bytes());
-    for &a in amostras {
-        let v = (a.clamp(-1.0, 1.0) * f32::from(i16::MAX)) as i16;
-        b.extend_from_slice(&v.to_le_bytes());
-    }
-    b
+/// Os sons carregados no início (são ~140 KB ao todo: cabem na memória).
+#[derive(Resource)]
+pub struct Sons(BTreeMap<Sfx, Handle<AudioSource>>);
+
+/// Carrega os 17 sons.
+pub fn carregar(mut commands: Commands, assets: Res<AssetServer>) {
+    let mapa = Sfx::TODOS
+        .iter()
+        .map(|&s| (s, assets.load(s.arquivo())))
+        .collect();
+    commands.insert_resource(Sons(mapa));
 }
 
-/// Toca o som no `volume` (`0..=100`); 0 é mudo. Falha em silêncio: som é
-/// enfeite, nunca trava o jogo.
-pub fn tocar(som: Sfx, volume: u32) {
-    // os testes nao tocam nada
-    if volume == 0 || cfg!(test) {
+/// O ganho do volume `0..=100` das Configurações. O nível vai ao quadrado
+/// (skill `audio-design`): 30 dá -21 dB, 60 dá -9 dB, 100 dá 0 dB.
+pub fn ganho(volume: u32) -> Volume {
+    let x = volume.min(100) as f32 / 100.0;
+    Volume::Linear(x * x)
+}
+
+/// Toca o que entrou na fila do `Game` neste quadro, cada som uma vez só (o
+/// avanço instantâneo pode pedir dezenas de "mensagem" num quadro). Som é
+/// enfeite: sem o recurso ou no mudo, a fila só esvazia.
+pub fn tocar_fila(mut commands: Commands, mut game: ResMut<crate::Game>, sons: Option<Res<Sons>>) {
+    if game.sfx.is_empty() {
         return;
     }
-    plataforma::tocar(som, volume);
-}
-
-#[cfg(target_arch = "wasm32")]
-mod plataforma {
-    use super::{Sfx, TAXA};
-
-    thread_local! {
-        static CTX: Option<web_sys::AudioContext> = web_sys::AudioContext::new().ok();
-    }
-
-    pub fn tocar(som: Sfx, volume: u32) {
-        CTX.with(|ctx| {
-            let Some(ctx) = ctx else { return };
-            // o navegador so libera o som depois de um gesto do usuario
-            let _ = ctx.resume();
-            let a = som.amostras(volume);
-            let Ok(buf) = ctx.create_buffer(1, a.len() as u32, TAXA as f32) else {
-                return;
-            };
-            if buf.copy_to_channel(&a, 0).is_err() {
-                return;
-            }
-            let Ok(src) = ctx.create_buffer_source() else {
-                return;
-            };
-            src.set_buffer(Some(&buf));
-            if src.connect_with_audio_node(&ctx.destination()).is_ok() {
-                let _ = src.start();
-            }
-        });
-    }
-}
-
-#[cfg(not(target_arch = "wasm32"))]
-mod plataforma {
-    use std::process::{Command, Stdio};
-
-    use super::Sfx;
-
-    pub fn tocar(som: Sfx, volume: u32) {
-        let path = std::env::temp_dir().join(format!("uaifoot-{}-{volume}.wav", som.nome()));
-        if !path.exists() && std::fs::write(&path, super::wav(&som.amostras(volume))).is_err() {
-            return;
+    // esvaziar a fila nao e mudanca de tela: nao acorda o redesenho
+    let fila = std::mem::take(&mut game.bypass_change_detection().sfx);
+    let Some(sons) = sons else { return };
+    let mut tocados: Vec<Sfx> = Vec::new();
+    for s in fila {
+        if tocados.contains(&s) {
+            continue;
         }
-        // a thread espera o tocador acabar: sem processo zumbi
-        std::thread::spawn(move || {
-            for (cmd, args) in tocadores(&path) {
-                let mut c = Command::new(cmd);
-                c.args(&args)
-                    .stdin(Stdio::null())
-                    .stdout(Stdio::null())
-                    .stderr(Stdio::null());
-                #[cfg(windows)]
-                {
-                    use std::os::windows::process::CommandExt;
-                    // CREATE_NO_WINDOW: sem piscar um console
-                    c.creation_flags(0x0800_0000);
-                }
-                if let Ok(mut filho) = c.spawn() {
-                    let _ = filho.wait();
-                    return;
-                }
-            }
-        });
-    }
-
-    fn tocadores(path: &std::path::Path) -> Vec<(&'static str, Vec<String>)> {
-        let p = path.display().to_string();
-        if cfg!(target_os = "windows") {
-            let script = format!("(New-Object Media.SoundPlayer '{p}').PlaySync()");
-            vec![(
-                "powershell",
-                vec![
-                    "-NoProfile".into(),
-                    "-WindowStyle".into(),
-                    "Hidden".into(),
-                    "-Command".into(),
-                    script,
-                ],
-            )]
-        } else if cfg!(target_os = "macos") {
-            vec![("afplay", vec![p])]
+        tocados.push(s);
+        let volume = if s.da_interface() {
+            game.prefs.ui_volume
         } else {
-            vec![
-                ("paplay", vec![p.clone()]),
-                ("pw-play", vec![p.clone()]),
-                ("aplay", vec!["-q".into(), p]),
-            ]
+            game.prefs.volume
+        };
+        if volume == 0 {
+            continue;
+        }
+        if let Some(h) = sons.0.get(&s) {
+            commands.spawn((
+                AudioPlayer(h.clone()),
+                PlaybackSettings::DESPAWN.with_volume(ganho(volume)),
+            ));
         }
     }
 }
@@ -215,29 +162,86 @@ mod plataforma {
 mod tests {
     use super::*;
 
+    const ASSETS: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/assets");
+
     #[test]
-    fn sons_cabem_no_volume_e_o_wav_tem_cabecalho_certo() {
-        for s in [
-            Sfx::Apito,
-            Sfx::Intervalo,
-            Sfx::Fim,
-            Sfx::Gol,
-            Sfx::GolAdversario,
-            Sfx::Cartao,
-        ] {
-            let a = s.amostras(100);
-            assert!(!a.is_empty() && a.len() < TAXA as usize * 2);
-            assert!(a.iter().all(|v| v.abs() <= 0.5));
-            assert!(s.amostras(0).iter().all(|&v| v == 0.0));
-            let w = wav(&a);
-            assert_eq!(&w[..4], b"RIFF");
-            assert_eq!(w.len(), 44 + a.len() * 2);
+    fn todo_som_tem_arquivo_ogg_curto() {
+        let mut total = 0;
+        for s in Sfx::TODOS {
+            let path = format!("{ASSETS}/{}", s.arquivo());
+            let bytes = std::fs::read(&path).unwrap_or_default();
+            assert_eq!(
+                bytes.get(..4),
+                Some(&b"OggS"[..]),
+                "{path} sumiu ou não é Ogg"
+            );
+            // som curto: nenhum passa de 16 KB
+            assert!(bytes.len() < 16 * 1024, "{path} tem {} bytes", bytes.len());
+            total += bytes.len();
         }
+        // o build web baixa todos: o conjunto fica abaixo de 200 KB
+        assert!(total < 200 * 1024, "os sons somam {total} bytes");
     }
 
     #[test]
-    fn gol_do_adversario_soa_diferente_do_nosso() {
-        assert_ne!(Sfx::Gol.amostras(100), Sfx::GolAdversario.amostras(100));
-        assert_ne!(Sfx::Gol.nome(), Sfx::GolAdversario.nome());
+    fn nomes_sao_unicos_e_a_pasta_nao_tem_som_orfao() {
+        let mut nomes: Vec<_> = Sfx::TODOS.iter().map(|s| s.nome()).collect();
+        nomes.sort_unstable();
+        nomes.dedup();
+        assert_eq!(nomes.len(), 17);
+        let mut na_pasta: Vec<String> = std::fs::read_dir(format!("{ASSETS}/sfx"))
+            .into_iter()
+            .flatten()
+            .flatten()
+            .filter_map(|e| e.file_name().into_string().ok())
+            .collect();
+        na_pasta.sort_unstable();
+        let mut esperados: Vec<String> = nomes.iter().map(|n| format!("{n}.ogg")).collect();
+        esperados.sort_unstable();
+        assert_eq!(na_pasta, esperados);
+    }
+
+    #[test]
+    fn interface_e_partida_dividem_os_sons() {
+        let ui = Sfx::TODOS.iter().filter(|s| s.da_interface()).count();
+        assert_eq!(ui, 8);
+        assert!(!Sfx::Apito.da_interface() && Sfx::Clique.da_interface());
+    }
+
+    #[test]
+    fn volume_zero_e_mudo_e_cem_e_ganho_cheio() {
+        assert_eq!(ganho(0), Volume::Linear(0.0));
+        assert_eq!(ganho(100), Volume::Linear(1.0));
+        assert_eq!(ganho(300), Volume::Linear(1.0));
+    }
+
+    /// A fila toca cada som uma vez, no volume certo, e respeita o mudo.
+    #[test]
+    fn fila_toca_uma_vez_e_respeita_o_mudo() {
+        let mut app = App::new();
+        app.add_plugins(MinimalPlugins)
+            .insert_resource(crate::Game::new())
+            .insert_resource(Sons(
+                Sfx::TODOS.iter().map(|&s| (s, Handle::default())).collect(),
+            ))
+            .add_systems(Update, tocar_fila);
+        {
+            let mut g = app.world_mut().resource_mut::<crate::Game>();
+            g.prefs.ui_volume = 0;
+            g.prefs.volume = 100;
+            for s in [Sfx::Gol, Sfx::Gol, Sfx::Clique, Sfx::Apito] {
+                g.som(s);
+            }
+        }
+        app.update();
+        let tocando: Vec<f32> = app
+            .world_mut()
+            .query::<&PlaybackSettings>()
+            .iter(app.world())
+            .map(|p| p.volume.to_linear())
+            .collect();
+        // Gol e Apito (a partida a 100); o clique da interface fica mudo
+        assert_eq!(tocando, vec![1.0, 1.0]);
+        assert!(app.world().resource::<crate::Game>().sfx.is_empty());
     }
 }

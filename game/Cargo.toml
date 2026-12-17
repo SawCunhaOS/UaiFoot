@@ -22,8 +22,12 @@ uaifoot-core = { path = "../crates/core" }
 serde_json = "1"
 # `std::time::Instant` entra em panico no wasm; fora dele e o proprio `std`
 web-time = "1"
-# sem audio (alsa) nem gamepad (udev): o jogo e de mouse e teclado
+# sem gamepad (udev): o jogo e de mouse e teclado. Audio pelo `bevy_audio`
+# com Ogg Vorbis (fase 6 da 5.2, decisao 1: aceita o ALSA no Linux, pacote
+# `libasound2-dev` para compilar)
 bevy = { version = "0.20", default-features = false, features = [
+    "bevy_audio",
+    "vorbis",
     "default_app",
     "std",
     "bevy_winit",
@@ -52,6 +56,9 @@ rayon = "1"
 # Importar e exportar pelo diálogo nativo do sistema (no Linux pelo portal
 # XDG, sem GTK); o navegador segue com o seletor de arquivos da página
 rfd = "0.18"
+# o icone da janela (fase 6): o tipo `Icon` do winit que o Bevy ja usa (a
+# mesma versao do Cargo.lock; o `bevy::winit` nao o reexporta)
+winit = { version = "0.30", default-features = false }
 
 # Build web (scripts/build-web.sh): WebGL2 e a ponte com o navegador. As
 # versoes sao as que o Bevy ja traz no Cargo.lock.
@@ -80,14 +87,6 @@ web-sys = { version = "0.3", features = [
     "IdbRequest",
     "IdbTransaction",
     "IdbTransactionMode",
-    # FR-55: sons sintetizados pelo Web Audio
-    "AudioContext",
-    "AudioBuffer",
-    "AudioBufferSourceNode",
-    "AudioDestinationNode",
-    "AudioNode",
-    "AudioScheduledSourceNode",
-    "BaseAudioContext",
 ] }
 
 # Determinismo no navegador (story 1.9): `tests/determinismo_wasm.rs`

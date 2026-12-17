@@ -155,7 +155,7 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y pkg-config libwayland-dev libxkbcommon-dev
+          sudo apt-get install -y pkg-config libwayland-dev libxkbcommon-dev libasound2-dev
       - run: cargo fmt --manifest-path game/Cargo.toml --check
       - run: cargo clippy --manifest-path game/Cargo.toml --locked --all-targets -- -D warnings
       - run: cargo test --manifest-path game/Cargo.toml --locked

@@ -284,12 +284,18 @@ pub(super) fn settings(p: P, g: &Game, f: &Fonts) {
                     (60, tr!("Médio")),
                     (100, tr!("Alto")),
                 ];
-                setting(p, f, tr!("Sons da interface"), "", |p| {
-                    let items = levels.map(|(ui_volume, n)| {
-                        (n, Prefs { ui_volume, ..pr }, pr.ui_volume == ui_volume)
-                    });
-                    seg(p, items.into());
-                });
+                setting(
+                    p,
+                    f,
+                    tr!("Sons da interface"),
+                    tr!("cliques, avisos e mensagens"),
+                    |p| {
+                        let items = levels.map(|(ui_volume, n)| {
+                            (n, Prefs { ui_volume, ..pr }, pr.ui_volume == ui_volume)
+                        });
+                        seg(p, items.into());
+                    },
+                );
                 setting(
                     p,
                     f,
