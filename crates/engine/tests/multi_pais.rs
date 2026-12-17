@@ -744,8 +744,48 @@ fn copa_nacional_do_brasfoot_e_jogada() -> TestResult {
         }
     }
     // a virada renova a copa pelas tabelas finais das divisoes
-    ate(&mut s, 2027, 1, 10)?;
+    ate(&mut s, 2027, 2, 1)?;
     let (_, participantes) = competicao(&s, "bra-copa")?;
     assert_eq!(participantes.len(), 64);
+    // a supercopa de 2026 (os 2 primeiros do pack) e a de 2027 (campeoes)
+    assert_eq!(jogados(&s, "bra-supercopa")?, (2, 2));
+    Ok(())
+}
+
+/// Jogos da competicao `id` e quantos deles ja tem resultado.
+fn jogados(s: &GameSession, id: &str) -> Result<(usize, usize), Box<dyn Error>> {
+    let (cid, _) = competicao(s, id)?;
+    let jogos: Vec<bool> = s
+        .sim_state()
+        .world
+        .partidas
+        .iter()
+        .filter(|(_, f)| f.fase.is_some_and(|f| f.competicao == cid))
+        .map(|(_, f)| f.resultado.is_some())
+        .collect();
+    Ok((jogos.len(), jogos.iter().filter(|&&j| j).count()))
+}
+
+/// O pack completo do Brasfoot com a Inglaterra ativa: a copa e a supercopa
+/// seguem a temporada europeia (virada em 30/06). A copa de 2025/26 ja estava
+/// em andamento no comeco do jogo; a de 2026/27 e jogada inteira, e a
+/// supercopa de agosto de 2026 tambem.
+#[test]
+#[ignore = "pack real fora do repo"]
+fn copa_europeia_do_brasfoot_e_jogada() -> TestResult {
+    let pack =
+        std::fs::read(std::env::var_os("UAIFOOT_PACK_REAL").ok_or("defina UAIFOOT_PACK_REAL")?)?;
+    let recorte = Recorte {
+        paises_ativos: vec![pais(&pack, "Inglaterra")?],
+        grupos_desligados: Vec::new(),
+    };
+    let mut s = jogo(&pack, &recorte)?;
+    ate(&mut s, 2027, 6, 1)?;
+    let (_, participantes) = competicao(&s, "ing-copa")?;
+    let (jogos, feitos) = jogados(&s, "ing-copa")?;
+    assert!(feitos >= participantes.len() - 1);
+    assert_eq!(jogos, feitos);
+    let (jogos, feitos) = jogados(&s, "ing-supercopa")?;
+    assert!(feitos >= 1 && jogos == feitos);
     Ok(())
 }

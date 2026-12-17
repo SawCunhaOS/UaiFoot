@@ -17,7 +17,7 @@ use crate::brasfoot::{BfAssetIndex, BfLeagueConfig, BfPlayer, BfTeam, BrasfootDa
 use crate::build::copa_continental;
 use crate::competitions::{
     Simplified, VIRADA_EUROPEIA, copa_nacional, definicao, janela_estadual, janela_europeia,
-    janela_nacional,
+    janela_nacional, supercopa,
 };
 use crate::fallback_png::{generate_jersey_png, generate_shield_png};
 use crate::formulas::{
@@ -530,8 +530,31 @@ pub fn convert_to_pack(
                 let chaves = [format!("tr_copa_{}", code.to_lowercase())];
                 add_trofeu(&mut files, &mut stats, &dataset.assets, &id, &chaves)?;
             }
+            // a supercopa: o campeao da copa contra o da liga de elite
+            let nome = match code {
+                "BRA" => "Supercopa do Brasil".to_owned(),
+                _ => format!("Supercopa {}", nome_do_pais(code).unwrap_or(&pais_slug)),
+            };
+            let sid = unique_slug(&format!("{pais_slug}-supercopa"), &mut used_comp_slugs);
+            let elite = pecas.first().map(|&(div, _, ordem)| (div, ordem));
+            let sc = elite.and_then(|elite| {
+                supercopa(&sid, nome, base_year, &participantes, &id, elite, cruza)
+            });
             comp_ids.push(id);
             stats.competitions += 1;
+            if let Some(sc) = sc {
+                insert_competition(&mut files, &sc)?;
+                if options.with_assets {
+                    let code = code.to_lowercase();
+                    let chaves = [
+                        format!("tr_supercopa_{code}"),
+                        "tr_supercopa_generico".into(),
+                    ];
+                    add_trofeu(&mut files, &mut stats, &dataset.assets, &sid, &chaves)?;
+                }
+                comp_ids.push(sid);
+                stats.competitions += 1;
+            }
         }
     }
 

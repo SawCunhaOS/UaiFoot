@@ -603,7 +603,7 @@ fn importa_valida_e_aplica_patch() -> Result<()> {
 
     // Validar: o pack carrega e passa no validador
     let pack = load_bytes(&base_bytes)?;
-    ensure!(pack.competicoes.len() == 6, "{:?}", pack.competicoes.keys());
+    ensure!(pack.competicoes.len() == 7, "{:?}", pack.competicoes.keys());
     // a copa nacional que a base nao descreve: mata-mata com a maior potencia
     // de 2 de clubes das divisoes, renovada pelas tabelas delas; o SMR (2
     // clubes) fica sem
@@ -613,6 +613,10 @@ fn importa_valida_e_aplica_patch() -> Result<()> {
     ensure!(n >= 8 && n.is_power_of_two() && copa.participantes.len() == usize::from(n));
     ensure!(copa.renovacao.as_ref().is_some_and(|r| r.vagas() == n));
     ensure!(!pack.competicoes.contains_key("smr-copa"));
+    // a supercopa: o campeao da copa contra o da liga de elite
+    let sc = &pack.competicoes["bra-supercopa"];
+    ensure!(sc.nome == "Supercopa do Brasil" && sc.fases[0].clubes() == 2);
+    ensure!(sc.renovacao.as_ref().is_some_and(|r| r.vagas() == 2));
     // frente M2: a copa da Conmebol com as 4 vagas da liga de elite do BRA
     // (semifinal e final), antes das ligas no calendario; o SMR (2 clubes,
     // fora das siglas da Uefa) nao tem copa

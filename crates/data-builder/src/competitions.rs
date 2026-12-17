@@ -123,6 +123,48 @@ pub fn copa_nacional(
     Some(def)
 }
 
+/// A supercopa de um pais importado: jogo unico, mando sorteado, entre o
+/// campeao da copa nacional `copa` e o da liga de elite (na dobradinha, o vice
+/// da liga), antes da temporada do pais (`europeia`: no comeco de agosto). No
+/// primeiro ano, os dois primeiros de `participantes`.
+pub fn supercopa(
+    id: &str,
+    nome: String,
+    ano: u16,
+    participantes: &[String],
+    copa: &str,
+    elite: (&str, &[Peca]),
+    europeia: bool,
+) -> Option<CompetitionDef> {
+    let decisao = EliminationDef {
+        entrada: EntrySource::Fixed(2),
+        jogos: LegMode::Single,
+        mando: HomeRule::Draw,
+        sorteio: DrawConstraint::Open,
+        datas: vec![if europeia { dia(8, 4) } else { dia(1, 25) }],
+    };
+    let mut def = definicao(
+        id,
+        nome,
+        ano,
+        participantes.get(..2)?.to_vec(),
+        vec![StageDef::Final(decisao)],
+    );
+    let mut fontes = vec![EntrySource::FromOutcome {
+        comp_id: copa.to_owned(),
+        stage_idx: 0,
+        from_rank: 1,
+        to_rank: 1,
+    }];
+    // as duas primeiras posicoes: na dobradinha a vaga do campeao cai no vice
+    fontes.extend(fatia(elite.0, elite.1, 1, 1));
+    def.renovacao = Some(EntrySource::Combined(fontes));
+    if europeia {
+        def.virada = Some(VIRADA_EUROPEIA);
+    }
+    Some(def)
+}
+
 /// `densa`: rodadas a cada 2 dias em vez de 3, antes de cortar fases.
 fn janela(inicio: (u8, u8), fim: (u8, u8), fim_de_semana: bool, densa: bool) -> ScheduleWindow {
     ScheduleWindow {
