@@ -545,6 +545,49 @@ pub struct OffersView {
     pub states: Vec<String>,
 }
 
+/// O tecnico do usuario ja tem contrato de clube (vigente ou aguardando a posse).
+fn tem_clube(world: &World) -> bool {
+    let coach = world.tecnico_do_usuario();
+    world.contratos.iter().any(|(_, c)| {
+        Some(c.coach_id) == coach
+            && c.end_date > world.data
+            && matches!(c.employer, EmployerKind::Clube(_))
+    })
+}
+
+/// Respostas ainda na fila: a proposta ja saiu da mesa, so falta o dia rodar.
+fn respondidas(world: &World) -> Vec<InboxItemId> {
+    world
+        .comandos_do_usuario
+        .iter()
+        .filter_map(|c| match c {
+            UserCommand::Responder { id, .. } => Some(*id),
+            _ => None,
+        })
+        .collect()
+}
+
+/// Ha resposta aceita ou negociada na fila.
+fn resposta_pendente(world: &World) -> bool {
+    world.comandos_do_usuario.iter().any(|c| {
+        matches!(c, UserCommand::Responder { opcao, .. } if *opcao != uaifoot_core::OPCAO_RECUSAR)
+    })
+}
+
+/// O mesmo que `!v.has_club && !v.pending_response && !v.offers.is_empty()`
+/// sobre [`offers_view`], sem montar a view (medias, vagas e DTOs de clube
+/// custam centenas de ms no pack full): desempregado, com proposta pendente
+/// na mesa e nada respondido ainda.
+pub fn tem_proposta_a_escolher(world: &World) -> bool {
+    if tem_clube(world) || resposta_pendente(world) {
+        return false;
+    }
+    let respondidas = respondidas(world);
+    world.inbox.iter().any(|(id, i)| {
+        i.estado == InboxStatus::Pendente && i.proposta.is_some() && !respondidas.contains(&id)
+    })
+}
+
 /// Projecao pura da tela Propostas; sem RNG nem mutacao.
 pub fn offers_view(state: Option<&SimState>) -> Result<OffersView, CoreError> {
     let Some(sim) = state else {
@@ -562,23 +605,9 @@ pub fn offers_view(state: Option<&SimState>) -> Result<OffersView, CoreError> {
     };
     let world = &sim.world;
     let coach = world.tecnico_do_usuario();
-    let has_club = world.contratos.iter().any(|(_, c)| {
-        Some(c.coach_id) == coach
-            && c.end_date > world.data
-            && matches!(c.employer, EmployerKind::Clube(_))
-    });
-    // respostas ainda na fila: a proposta ja saiu da mesa, so falta o dia rodar
-    let respondidas: Vec<InboxItemId> = world
-        .comandos_do_usuario
-        .iter()
-        .filter_map(|c| match c {
-            UserCommand::Responder { id, .. } => Some(*id),
-            _ => None,
-        })
-        .collect();
-    let pending_response = world.comandos_do_usuario.iter().any(|c| {
-        matches!(c, UserCommand::Responder { opcao, .. } if *opcao != uaifoot_core::OPCAO_RECUSAR)
-    });
+    let has_club = tem_clube(world);
+    let respondidas = respondidas(world);
+    let pending_response = resposta_pendente(world);
     let cents = |m: Money| MoneyCents(m.0);
     let medias = media_salarial_por_divisao(world);
     let vagas_reais = uaifoot_core::career::clubes_com_vaga_real(world);
@@ -1607,6 +1636,42 @@ mod tests {
         }
         let v = offers_view(Some(s.sim_state()))?;
         assert!(v.offers.is_empty() && v.awaiting_next_batch);
+        Ok(())
+    }
+
+    #[test]
+    fn tem_proposta_a_escolher_bate_com_a_offers_view() -> Result<(), Box<dyn std::error::Error>> {
+        use crate::dto::{ModoJogoDto, UserCommandDto, apply_user_command_dto};
+        let pela_view = |s: &crate::GameSession| -> Result<bool, CoreError> {
+            let v = offers_view(Some(s.sim_state()))?;
+            Ok(!v.has_club && !v.pending_response && !v.offers.is_empty())
+        };
+        let mut s = jogo(ModoJogoDto::Carreira)?;
+        let mut vistos = Vec::new();
+        // sem leva, com leva, com uma recusada, com uma aceita e com clube
+        for passo in 0..5 {
+            let rapida = tem_proposta_a_escolher(&s.sim_state().world);
+            assert_eq!(rapida, pela_view(&s)?, "passo {passo}");
+            vistos.push(rapida);
+            let ofertas = offers_view(Some(s.sim_state()))?.offers;
+            match (passo, ofertas.first()) {
+                (1, Some(o)) => apply_user_command_dto(
+                    &mut s,
+                    UserCommandDto::RecusarProposta { item_id: o.item_id },
+                )?,
+                (2, Some(o)) => apply_user_command_dto(
+                    &mut s,
+                    UserCommandDto::AceitarProposta { item_id: o.item_id },
+                )?,
+                _ => {
+                    s.advance()?;
+                }
+            }
+        }
+        assert!(
+            vistos.contains(&true) && vistos.contains(&false),
+            "{vistos:?}"
+        );
         Ok(())
     }
 

@@ -131,6 +131,7 @@ struct Memo {
     ativo: bool,
     home: Option<HomeView>,
     blocking: Option<Vec<InboxItemDto>>,
+    offers: Option<OffersView>,
     digests: std::collections::BTreeMap<
         uaifoot_engine::Date,
         uaifoot_engine::views::home::DayDigestView,
@@ -1251,26 +1252,31 @@ impl Career {
     }
 
     pub fn offers(&self) -> OffersView {
-        let v = offers_view(Some(self.session.sim_state()))
-            .map_err(err)
-            .shown();
-        v.unwrap_or(OffersView {
-            mode: None,
-            current_date: None,
-            has_club: false,
-            offers: Vec::new(),
-            awaiting_next_batch: true,
-            pending_response: false,
-            free_clubs: Vec::new(),
-            divisions: Vec::new(),
-            states: Vec::new(),
-        })
+        self.lembrar(
+            |m| &mut m.offers,
+            || {
+                let v = offers_view(Some(self.session.sim_state()))
+                    .map_err(err)
+                    .shown();
+                v.unwrap_or(OffersView {
+                    mode: None,
+                    current_date: None,
+                    has_club: false,
+                    offers: Vec::new(),
+                    awaiting_next_batch: true,
+                    pending_response: false,
+                    free_clubs: Vec::new(),
+                    divisions: Vec::new(),
+                    states: Vec::new(),
+                })
+            },
+        )
     }
 
-    /// Desempregado, com proposta na mesa e nada respondido ainda.
+    /// Desempregado, com proposta na mesa e nada respondido ainda. Consulta
+    /// barata: nao monta a [`OffersView`] (centenas de ms no pack full).
     pub fn must_choose_offer(&self) -> bool {
-        let o = self.offers();
-        !o.has_club && !o.pending_response && !o.offers.is_empty()
+        uaifoot_engine::views::career::tem_proposta_a_escolher(&self.session.sim_state().world)
     }
 
     pub fn accept_offer(&mut self, item_id: u32) -> Res<()> {
