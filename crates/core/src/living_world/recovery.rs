@@ -77,11 +77,21 @@ impl System for PostMatchRecovery {
                     continue;
                 }
                 let pct = crate::career::cursos::efeito_no_time(world, clube).entrosamento_pct;
-                let entrosamento = crate::gestao::entrosamento::depois_do_jogo(
+                let ausentes = ausentes(world, &fixture.regras, clube, sumula);
+                let mut entrosamento = crate::gestao::entrosamento::depois_do_jogo(
                     world.gestao.entrosamento.get(&clube),
                     &titulares,
+                    &ausentes,
                     pct,
                 );
+                // so a satisfacao do elenco do usuario le as ausencias
+                if crate::gestao::clube_do_usuario(world) == Some(clube) {
+                    crate::gestao::entrosamento::registrar_ausencias(
+                        &mut entrosamento,
+                        world.data,
+                        &ausentes,
+                    );
+                }
                 commands.push(Command::Gestao(crate::gestao::ComandoGestao::Entrosar {
                     clube,
                     entrosamento,
@@ -242,6 +252,37 @@ fn recuperar(
         }
     }
     a
+}
+
+/// Item 7 de 17/12/2026: os atletas do `clube` que nao atuaram na partida
+/// da `sumula` porque nao podiam (lesao, suspensao, convocacao) ou estavam
+/// cansados (condicao abaixo da `condicao_rodizio` das Leis da partida, a
+/// mesma da escalacao automatica), em ordem de ID. Roda na `PostMatch`,
+/// antes da recuperacao do dia: a lesao e a suspensao cumpridas hoje e a
+/// condicao ainda sao as de antes do jogo.
+fn ausentes(world: &World, regras: &str, clube: ClubId, sumula: &crate::Sumula) -> Vec<PlayerId> {
+    let Ok(c) = world.clubes.get(clube) else {
+        return Vec::new();
+    };
+    let limite = world
+        .conjunto(regras)
+        .map_or(0, |r| r.tatica.condicao_rodizio);
+    let mut v: Vec<PlayerId> = c
+        .profissionais
+        .iter()
+        .chain(&c.juniores)
+        .copied()
+        .filter(|&id| sumula.atuacoes.iter().all(|a| a.jogador != id))
+        .filter(|&id| {
+            world.jogadores.get(id).is_ok_and(|p| {
+                !apto(p, world.data)
+                    || p.estado.condicao < limite
+                    || (c.selecao.is_none() && world.convocado(id, world.data))
+            })
+        })
+        .collect();
+    v.sort_unstable();
+    v
 }
 
 /// Um ajuste so de moral.
@@ -593,11 +634,61 @@ mod tests {
             Entrosamento {
                 valor: 80,
                 onze: vec![PlayerId(0)],
+                ausencias: Vec::new(),
             },
         );
         run_day(&mut alto, &[&PostMatchRecovery])?;
         let moral = |w: &World| w.jogadores.get(PlayerId(0)).map(|p| p.estado.moral);
         assert_eq!(moral(&alto)?, moral(&w)? + 1);
+        Ok(())
+    }
+
+    /// Item 7 de 17/12/2026: o titular que ficou de fora lesionado nao conta
+    /// troca pelo substituto; o barrado apto, sim.
+    #[test]
+    fn substituto_do_lesionado_nao_derruba_o_entrosamento() -> TestResult {
+        use crate::gestao::entrosamento::{Entrosamento, valor};
+        let jogo = |lesionado: bool| -> Result<World, CoreError> {
+            let mut w = world()?;
+            w.partidas.get_mut(MatchId(0))?.resultado = Some(MatchResult {
+                gols_mandante: 0,
+                gols_visitante: 0,
+                acrescimos: [0, 0],
+                penaltis: None,
+                vencedor_desempate: None,
+            });
+            if lesionado {
+                w.jogadores.get_mut(PlayerId(1))?.estado.lesao = 5;
+            }
+            w.gestao.entrosamento.insert(
+                ClubId(0),
+                Entrosamento {
+                    valor: 60,
+                    onze: vec![PlayerId(0), PlayerId(1)],
+                    ausencias: Vec::new(),
+                },
+            );
+            let titular = |j| Atuacao {
+                clube: ClubId(0),
+                titular: true,
+                minutos: 90,
+                ..Atuacao::nova(j)
+            };
+            w.pos_jogo = vec![Sumula {
+                partida: MatchId(0),
+                atuacoes: vec![titular(PlayerId(0)), titular(PlayerId(2))],
+            }];
+            run_day(&mut w, &[&PostMatchRecovery])?;
+            Ok(w)
+        };
+        let w = jogo(true)?;
+        assert_eq!(valor(&w, ClubId(0)), 63);
+        assert!(
+            w.gestao.entrosamento[&ClubId(0)]
+                .onze
+                .contains(&PlayerId(1))
+        );
+        assert_eq!(valor(&jogo(false)?, ClubId(0)), 62);
         Ok(())
     }
 

@@ -391,8 +391,10 @@ fn an_unhappy_player_asks_and_the_answer_moves_his_satisfaction() -> TestResult 
     let s = mercado_aberto()?;
     let mut st = s.sim_state().clone();
     let elenco = st.world.clubes.get(ClubId(0))?.profissionais.clone();
+    // abaixo da saída (20): no começo do jogo ninguém tem os 10 jogos que o
+    // pedido de aumento exige (item 7 de 17/12/2026)
     for &j in &elenco {
-        st.world.mercado.satisfacao.insert(j, 35);
+        st.world.mercado.satisfacao.insert(j, 15);
     }
     let mut s = GameSession::from_sim_state(st);
     let mut item = None;
@@ -824,7 +826,8 @@ fn the_acceptance_estimate_follows_the_club_answer_bands() -> TestResult {
 /// `UAIFOOT_TEMPORADAS` muda o número de temporadas (padrão 2). Pack de
 /// amostra, seed 3: eram 45 e 82 em 2027 e 2028; com a carência, os meses de
 /// insatisfação e a queda semanal menor, 3 e 16 (os outros viram pedidos de
-/// saída).
+/// saída). Item 7 de 17/12/2026 (frente SE): também a satisfação média do
+/// elenco e o entrosamento médio, nas segundas.
 #[test]
 #[ignore = "medida lenta: rodada à mão"]
 #[allow(clippy::print_stdout, reason = "a medida é impressa")]
@@ -849,6 +852,9 @@ fn rescisao_por_temporada() -> TestResult {
     s.send(UserCommand::EscolherClube { clube: ClubId(0) })?;
     let mut vistos = BTreeSet::new();
     let mut por_tipo = std::collections::BTreeMap::<(u16, String), u32>::new();
+    // por ano: segundas, soma das satisfações médias, soma do entrosamento e
+    // a menor satisfação vista
+    let mut medias = std::collections::BTreeMap::<u16, (u32, u32, u32, u32)>::new();
     let (desde, mut dias) = (s.sim_state().world.data, 0u32);
     while dias < 365 * u32::from(temporadas) {
         dias += 1;
@@ -873,6 +879,23 @@ fn rescisao_por_temporada() -> TestResult {
             _ => {}
         }
         let w = &s.sim_state().world;
+        // item 7 de 17/12/2026: a satisfação média do elenco e o
+        // entrosamento, medidos toda segunda depois da semana
+        if w.data.weekday() == uaifoot_core::Weekday::Segunda
+            && let Ok(c) = w.clubes.get(ClubId(0))
+        {
+            let ano = w.data.year() as u16;
+            let elenco: Vec<u32> = c
+                .profissionais
+                .iter()
+                .map(|&j| u32::from(uaifoot_core::mercado::satisfacao::atual(w, j)))
+                .collect();
+            let m = medias.entry(ano).or_insert((0, 0, 0, u32::MAX));
+            m.0 += 1;
+            m.1 += elenco.iter().sum::<u32>() / elenco.len().max(1) as u32;
+            m.2 += u32::from(uaifoot_core::gestao::entrosamento::valor(w, ClubId(0)));
+            m.3 = m.3.min(elenco.iter().copied().min().unwrap_or(0));
+        }
         for (id, a) in &w.mercado.itens {
             if let Assunto::Pedido { pedido, .. } = a
                 && vistos.insert(*id)
@@ -891,6 +914,14 @@ fn rescisao_por_temporada() -> TestResult {
     }
     let fim = s.sim_state().world.data;
     println!("{dias} dias de {desde:?} a {fim:?}; pedidos do usuário por ano: {por_tipo:?}");
+    for (ano, (n, sat, ent, min)) in medias {
+        let n = n.max(1);
+        println!(
+            "{ano}: satisfação média do elenco {}, entrosamento médio {}, menor satisfação {min}",
+            sat / n,
+            ent / n
+        );
+    }
     Ok(())
 }
 
