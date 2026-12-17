@@ -2,23 +2,16 @@
 //! `Game` fica sujo: nenhuma regra mora aqui. O layout segue o prototipo
 //! `Docs/prototipo-final-uaifoot.html`: barra lateral, topo com o Avancar,
 //! conteudo rolavel e ticker no rodape.
+//!
+//! Este arquivo so tem o despacho por [`Screen`] ([`build`]), o toast e os
+//! blocos comuns (tabelas ordenaveis, filtro, cartoes, pilulas, datas); cada
+//! tela ou area mora no seu modulo em `screens/` (casca, avanco, titulo,
+//! novo_jogo, ofertas, competicoes, partida, config...).
 
-use crate::career::Shown;
 use bevy::prelude::*;
-use uaifoot_engine::dto::{
-    LiveSideDto, MatchEventDto, MatchLiveDto, PlayStyleDto, PostureDto, RoleDto, SquadStatusDto,
-    StanceDto, TacticChangeDto, TacticsStarterDto,
-};
-use uaifoot_engine::views::inbox::{InboxItemDto, InboxKindDto};
-use uaifoot_engine::{
-    EventKind, EventPriority, Licenca, NivelPassado, PlayStyle, Position, Posture, Prelecao,
-};
 
-use crate::career::Career;
-use crate::ui::{
-    self, Fonts, Kind, body, button, card, col, crest, heading, label, overline, row, strong, txt,
-};
-use crate::{Action, Ball, Disc, Field, Game, GoalFlash, Screen, Toast};
+use crate::ui::{self, Fonts, card, col, heading, label, row, strong, txt};
+use crate::{Action, Field, Game, Screen, Toast};
 
 mod ao_vivo;
 mod avanco;

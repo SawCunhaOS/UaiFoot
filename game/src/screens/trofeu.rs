@@ -21,7 +21,7 @@ fn quadro(p: P, f: &Fonts, rotulo: &str, valor: String, detalhe: String, cor: Co
         padding: UiRect::all(px(if phone { 10 } else { 14 })),
         border: UiRect::all(px(1)),
         border_radius: BorderRadius::all(px(10)),
-        ..super::col(6)
+        ..ui::col(6)
     })
     .insert(BorderColor::all(ui::BORDER()))
     .with_children(|p| {
@@ -71,7 +71,7 @@ pub fn competition_end_overlay(p: P, g: &Game, f: &Fonts, v: &CompetitionEndView
                 ui::WARN()
             };
             p.spawn(spaced(16)).with_children(|p| {
-                p.spawn(super::col(6)).with_children(|p| {
+                p.spawn(ui::col(6)).with_children(|p| {
                     let over = trf!("{} encerrado · temporada {}", v.name, v.season);
                     txt(p, &f.bold, 12.0, destaque, over.to_uppercase());
                     let titulo = if v.user_champion {
@@ -94,7 +94,7 @@ pub fn competition_end_overlay(p: P, g: &Game, f: &Fonts, v: &CompetitionEndView
                 flex_wrap: FlexWrap::Wrap,
                 align_items: AlignItems::Stretch,
                 row_gap: px(10),
-                ..super::row(10)
+                ..ui::row(10)
             })
             .with_children(|p| {
                 let tecnico = v
@@ -125,7 +125,7 @@ pub fn competition_end_overlay(p: P, g: &Game, f: &Fonts, v: &CompetitionEndView
                 justify_content: JustifyContent::End,
                 flex_wrap: FlexWrap::Wrap,
                 row_gap: px(8),
-                ..super::row(10)
+                ..ui::row(10)
             })
             .with_children(|p| {
                 let ver = Action::TrophyOpen(v.competition.0);
