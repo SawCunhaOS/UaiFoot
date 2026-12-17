@@ -19,7 +19,8 @@
 //! `menu` abre ou fecha o "Mais" (trilho do compacto e barra do celular).
 //! `Y` avanca ate uma competicao do clube acabar e abre o cartao dela.
 //! `G:<semente>` cria a carreira da semente e vai ao pre-jogo do 1o mata-mata
-//! que decide (a 8 vai aos penaltis); `Z` joga a partida aberta ate a disputa.
+//! que decide (a 8 vai aos penaltis); `Z` joga a partida aberta ate a disputa
+//! (`Z:<min>` ate o minuto).
 
 use crate::career::Shown;
 use bevy::prelude::*;
@@ -400,9 +401,20 @@ fn run(
         // intervalo, como a sonda `career::sonda_disputa`
         "Z" => {
             let g = &mut *game;
+            // `Z:<min>` para no minuto dado
+            let ate: Option<u8> = arg.parse().ok();
             g.live.paused = false;
             for _ in 0..400 {
                 if g.screen != crate::Screen::Live || g.live.ext.shootout.is_some() {
+                    break;
+                }
+                let minuto = g
+                    .career
+                    .as_ref()
+                    .and_then(|c| c.live().shown().flatten())
+                    .map(|m| m.user_match.minute);
+                if ate.is_some() && minuto >= ate {
+                    g.live.paused = true;
                     break;
                 }
                 if g.live.halftime {

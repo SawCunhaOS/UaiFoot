@@ -45,8 +45,14 @@ pub fn strip(p: P, g: &Game, f: &Fonts, m: &MatchLiveDto) {
     let can = m.user_team.as_ref().is_some_and(|t| t.can_queue);
     p.spawn((
         Node {
-            margin: UiRect::new(px(22), px(22), px(10), px(0)),
-            padding: UiRect::axes(px(14), px(8)),
+            margin: if g.phone {
+                UiRect::new(px(12), px(12), px(8), px(0))
+            } else {
+                UiRect::new(px(22), px(22), px(10), px(0))
+            },
+            padding: UiRect::axes(px(if g.phone { 10 } else { 14 }), px(8)),
+            // celular: uma linha so, como a faixa da tela 64
+            flex_wrap: FlexWrap::NoWrap,
             border: UiRect::all(px(1)),
             border_radius: BorderRadius::all(px(10)),
             align_items: AlignItems::Center,
@@ -76,8 +82,14 @@ pub fn strip(p: P, g: &Game, f: &Fonts, m: &MatchLiveDto) {
             },
             BackgroundColor(a.color),
         ))
-        .with_children(|p| txt(p, &f.bold, 11.0, ui::BG(), a.tag));
-        txt(p, &f.bold, 13.0, ui::TEXT(), a.title.clone());
+        .with_children(|p| txt(p, &f.bold, 12.0, ui::BG(), a.tag));
+        p.spawn(Node {
+            flex_shrink: 1.0,
+            min_width: px(0),
+            overflow: Overflow::clip(),
+            ..default()
+        })
+        .with_children(|p| txt(p, &f.bold, 13.0, ui::TEXT(), a.title.clone()));
         // janela estreita: so o essencial cabe numa linha
         if !g.compact {
             txt(p, &f.regular, 12.0, ui::MUTED(), a.detail.clone());
@@ -122,7 +134,8 @@ pub fn strip(p: P, g: &Game, f: &Fonts, m: &MatchLiveDto) {
         } else {
             trf!("some em {} s", ALERT_SECS as u8)
         };
-        // o texto da fila e o Tab que a abre (tela 43: "Tab: fila de avisos")
+        // o texto da fila e o Tab que a abre (tela 43: "Tab: fila de avisos");
+        // no celular so o Tab, sem o texto (a faixa e uma linha)
         p.spawn((
             Node {
                 flex_shrink: 0.0,
@@ -131,7 +144,11 @@ pub fn strip(p: P, g: &Game, f: &Fonts, m: &MatchLiveDto) {
             ao(Edit::AlertList),
             ui::Hotkey(KeyCode::Tab),
         ))
-        .with_children(|p| txt(p, &f.regular, 11.0, ui::MUTED(), tail));
+        .with_children(|p| {
+            if !g.phone {
+                txt(p, &f.regular, 12.0, ui::MUTED(), tail);
+            }
+        });
         p.spawn((Node::default(), ao(Edit::AlertClose)))
             .with_children(|p| txt(p, &f.bold, 12.0, ui::MUTED(), "×"));
     });
@@ -1701,5 +1718,188 @@ fn shootout_order(p: P, f: &Fonts, s: &LiveShootoutDto, user_home: bool, done: u
                 }
             });
         }
+    });
+}
+
+/// O ao vivo no compacto (tela 55) e no celular (64): o campo na largura
+/// toda; a postura num segmentado, a formacao (abre a gaveta na Tatica) e
+/// "Substituir" numa linha; e um painel com abas no lugar da coluna da
+/// direita, com a narracao, os outros jogos, a classificacao ao vivo e as
+/// estatisticas. No celular o "Substituir" fica fixo embaixo.
+pub fn narrow(p: P, g: &Game, c: &Career, f: &Fonts, m: &MatchLiveDto) {
+    let team = m.user_team.as_ref();
+    let phone = g.phone;
+    p.spawn(Node {
+        flex_grow: 1.0,
+        flex_basis: px(0),
+        min_height: px(0),
+        flex_direction: FlexDirection::Column,
+        ..default()
+    })
+    .with_children(|p| {
+        p.spawn(Node {
+            flex_grow: 1.0,
+            flex_basis: px(0),
+            min_height: px(0),
+            padding: UiRect::axes(px(if phone { 12 } else { 16 }), px(10)),
+            overflow: Overflow::clip(),
+            ..col(10)
+        })
+        .with_children(|p| {
+            // o campo: no compacto fica com a sobra; no celular, em pe, dita
+            // a propria altura
+            p.spawn(Node {
+                flex_grow: if phone { 0.0 } else { 1.0 },
+                flex_shrink: if phone { 0.0 } else { 1.0 },
+                flex_basis: if phone { Val::Auto } else { px(0) },
+                min_height: px(0),
+                justify_content: JustifyContent::Center,
+                ..col(0)
+            })
+            .with_children(|p| super::pitch(p, f, g, m));
+            if let Some(t) = team {
+                narrow_controls(p, g, f, t);
+            }
+            narrow_panel(p, g, c, f, m);
+        });
+        if phone && let Some(t) = team {
+            p.spawn((
+                Node {
+                    padding: UiRect::axes(px(12), px(10)),
+                    border: UiRect::top(px(1)),
+                    flex_shrink: 0.0,
+                    ..col(0)
+                },
+                BackgroundColor(ui::SURFACE()),
+                BorderColor::all(ui::BORDER()),
+            ))
+            .with_children(|p| sub_button(p, f, t, true));
+        }
+        // G3: a gaveta "Editar time" abre por cima, como no desktop
+        if let (Some(t), Some(out)) = (team, g.live.subs) {
+            let out = out.or(g.live.injury);
+            drawer(p, g, f, m, t, out);
+        }
+    });
+}
+
+/// "Substituir": a gaveta, ou desabilitado com o motivo real.
+fn sub_button(p: P, f: &Fonts, t: &LiveTeamDto, wide: bool) {
+    let label = if wide {
+        tr!("Substituir").to_owned()
+    } else {
+        trf!("Substituir · {}", t.substitutions.max.saturating_sub(t.substitutions.used))
+    };
+    let key = if wide { None } else { Some((KeyCode::KeyT, "T")) };
+    let mut wrap = p.spawn(Node {
+        flex_grow: if wide { 1.0 } else { 0.0 },
+        ..col(0)
+    });
+    wrap.with_children(|p| {
+        if t.can_queue {
+            button(p, f, Kind::Primary, &label, Action::OpenSubs, key);
+        } else {
+            let why = crate::ao_vivo::motivo_sem_troca(t).unwrap_or_default();
+            ui::button_off(p, f, Kind::Primary, &label, key.map(|k| k.1), &why, "");
+        }
+    });
+    if wide {
+        wrap.insert(ui::Hotkey(KeyCode::KeyT));
+    }
+}
+
+/// A postura num segmentado (Q W E R Y seguem valendo), "Formação F" e
+/// "Substituir T" (o celular tem o botao fixo embaixo).
+fn narrow_controls(p: P, g: &Game, f: &Fonts, t: &LiveTeamDto) {
+    p.spawn(Node {
+        flex_shrink: 0.0,
+        align_items: AlignItems::Center,
+        ..super::spaced(8)
+    })
+    .with_children(|p| {
+        let items: Vec<(&str, Action, bool)> = super::postures()
+            .iter()
+            .map(|(posture, dto, name)| (*name, Action::Posture(*posture), t.posture == *dto))
+            .collect();
+        p.spawn(row(0)).with_children(|p| ui::segmented(p, f, &items));
+        for (k, (posture, ..)) in [
+            KeyCode::KeyQ,
+            KeyCode::KeyW,
+            KeyCode::KeyE,
+            KeyCode::KeyR,
+            KeyCode::KeyY,
+        ]
+        .into_iter()
+        .zip(super::postures())
+        {
+            p.spawn((Node::default(), ui::Hotkey(k), Action::Posture(posture)));
+        }
+        if !g.phone {
+            p.spawn(row(8)).with_children(|p| {
+                let fk = Some((KeyCode::KeyF, "F"));
+                let a = ao(Edit::OpenTactic);
+                button(p, f, Kind::Secondary, tr!("Formação"), a, fk);
+                sub_button(p, f, t, false);
+            });
+        }
+    });
+}
+
+/// O painel com abas sob o campo (55: Lance a lance, Jogos agora,
+/// Classificacao e Estatisticas; 64: Lances, Estatisticas e Tabela).
+fn narrow_panel(p: P, g: &Game, c: &Career, f: &Fonts, m: &MatchLiveDto) {
+    let on = g.live.ext.panel;
+    // (rotulo, aba): o celular junta os jogos agora a classificacao
+    let abas: &[(&str, u8)] = if g.phone {
+        &[(tr!("Lances"), 0), (tr!("Estatísticas"), 3), (tr!("Tabela"), 2)]
+    } else {
+        &[
+            (tr!("Lance a lance"), 0),
+            (tr!("Jogos agora"), 1),
+            (tr!("Classificação"), 2),
+            (tr!("Estatísticas"), 3),
+        ]
+    };
+    let items: Vec<(&str, Action, bool)> = abas
+        .iter()
+        .map(|&(t, i)| (t, ao(Edit::Panel(i)), on == i))
+        .collect();
+    sized_card(
+        p,
+        Node {
+            flex_grow: if g.phone { 1.0 } else { 0.0 },
+            flex_shrink: if g.phone { 1.0 } else { 0.0 },
+            height: if g.phone { Val::Auto } else { px(176) },
+            min_height: px(0),
+            padding: UiRect::axes(px(14), px(8)),
+            row_gap: px(6),
+            ..card_node()
+        },
+    )
+    .with_children(|p| {
+        ui::tabs(p, f, &items);
+        p.spawn((
+            super::Scrollable,
+            Node {
+                flex_grow: 1.0,
+                flex_basis: px(0),
+                min_height: px(0),
+                overflow: Overflow::scroll_y(),
+                ..col(8)
+            },
+            // o redesenho de cada minuto nao volta a lista ao topo
+            ScrollPosition(Vec2::new(0.0, g.scroll)),
+        ))
+        .with_children(|p| match on {
+            1 => super::round_scores(p, c, f, m, 12),
+            2 => {
+                super::live_table(p, c, f);
+                if g.phone {
+                    super::round_scores(p, c, f, m, 12);
+                }
+            }
+            3 => super::stats(p, f, m),
+            _ => super::ticker_live(p, f, m, 12),
+        });
     });
 }

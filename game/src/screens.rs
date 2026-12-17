@@ -6033,9 +6033,17 @@ fn live(p: P, g: &Game, f: &Fonts) {
     })
     .with_children(|p| {
         live_topbar(p, g, c, f, &m);
-        live_tabs(p, g, f, &m);
+        // compacto e celular (telas 55 e 64): sem as abas de cima; os
+        // outros jogos viram uma aba do painel de baixo
+        if !g.compact && !g.phone {
+            live_tabs(p, g, f, &m);
+        }
         // G2: a faixa de avisos fica sob o placar, na propria linha
         ao_vivo::strip(p, g, f, &m);
+        if g.compact || g.phone {
+            ao_vivo::narrow(p, g, c, f, &m);
+            return;
+        }
         // a area do jogo: a gaveta "Editar time" abre aqui dentro, sob o placar
         p.spawn(Node {
             flex_grow: 1.0,
@@ -6357,6 +6365,7 @@ fn live_topbar(p: P, g: &Game, c: &Career, f: &Fonts, m: &MatchLiveDto) {
         p.spawn(Node {
             flex_shrink: 0.0,
             align_items: AlignItems::Center,
+            flex_wrap: FlexWrap::NoWrap,
             ..row(if g.phone { 8 } else { 12 })
         })
         .with_children(|p| {

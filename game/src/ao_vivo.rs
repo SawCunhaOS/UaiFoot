@@ -67,6 +67,8 @@ pub enum Edit {
     ShootoutMove(u32, bool),
     /// "Ver pos-jogo": fecha a disputa encerrada.
     ShootoutEnd,
+    /// A aba do painel de baixo no compacto e no celular (telas 55 e 64).
+    Panel(u8),
 }
 
 /// Um aviso na faixa: a etiqueta da classe, a cor, o texto e, se houver, o
@@ -153,6 +155,9 @@ pub struct Estado {
     pub red: Option<(u32, usize)>,
     /// A disputa de penaltis (tela 74).
     pub shootout: Option<Disputa>,
+    /// A aba do painel de baixo no compacto e no celular: 0 lances, 1 jogos
+    /// agora, 2 classificacao, 3 estatisticas.
+    pub panel: u8,
 }
 
 impl Estado {
@@ -561,6 +566,10 @@ pub fn act(g: &mut Game, e: Edit) {
         }
         Edit::ShootoutMove(id, up) => shootout_move(g, id, up),
         Edit::ShootoutEnd => shootout_end(g),
+        Edit::Panel(i) => {
+            g.live.ext.panel = i;
+            g.scroll = 0.0;
+        }
         Edit::InjuryLater(player_id) => {
             let command = LiveCommandDto::SairSemReposicao { player_id };
             if live_cmd(g, command, tr!("Ele sai e o time fica com um a menos.")) {
