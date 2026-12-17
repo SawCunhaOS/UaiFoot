@@ -11,6 +11,13 @@ use crate::{Game, Screen};
 pub struct Estado {
     /// Story 8.1: a escolha de colunas da tabela aberta.
     pub colunas: bool,
+    /// Story 10.6 (tela 10b): o amistoso em montagem: a página das datas
+    /// livres, a data, o mando e o adversário escolhidos (`None`: o primeiro
+    /// da lista; uma escolha que saiu da lista volta ao primeiro).
+    pub am_pagina: usize,
+    pub am_data: Option<uaifoot_core::Date>,
+    pub am_fora: bool,
+    pub am_rival: Option<u32>,
 }
 
 /// As ações da FU3.
@@ -22,6 +29,12 @@ pub enum Acao {
     Coluna(u8),
     /// Story 8.1: volta a tabela da tela ao padrão (ordem, filtro, colunas).
     Restaurar,
+    /// Story 10.6: anda as páginas de datas livres (`-1` ou `+1`).
+    AmPagina(i8),
+    AmData(uaifoot_core::Date),
+    /// Story 10.6: `true` = fora de casa.
+    AmFora(bool),
+    AmRival(u32),
 }
 
 /// O nome de uma tela nas preferências das tabelas.
@@ -61,6 +74,12 @@ pub fn act(g: &mut Game, a: Acao) {
             g.sort = t.sort;
             g.guardar_tabela(t);
         }
+        Acao::AmPagina(d) => {
+            g.fu3.am_pagina = g.fu3.am_pagina.saturating_add_signed(isize::from(d));
+        }
+        Acao::AmData(d) => g.fu3.am_data = Some(d),
+        Acao::AmFora(f) => g.fu3.am_fora = f,
+        Acao::AmRival(r) => g.fu3.am_rival = Some(r),
         Acao::Restaurar => {
             g.sort = None;
             g.filter.clear();

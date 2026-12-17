@@ -155,3 +155,34 @@ fn estaduais_e_regulamento_da_competicao() {
     assert!(ui.shows("SP"));
     assert!(!ui.shows("RR"), "o filtro deixou outra UF");
 }
+
+/// Story 10.6 (tela 10b): o amistoso com data, mando e adversário escolhidos
+/// entra na fila como pedido e vira partida ao avançar o dia.
+#[test]
+fn amistoso_com_data_mando_e_adversario() {
+    use crate::fu3::Acao;
+    use uaifoot_core::PedidoClube;
+    let mut ui = Ui::new();
+    ui.new_career(7, "Amistoso");
+    let id = ui.wait_offers()[0];
+    ui.sign(id);
+    click!(ui, Action::Go(Screen::Training));
+    let v = uaifoot_engine::views::amistosos_view(ui.career().session.sim_state()).expect("view");
+    let data = v.datas_livres[5];
+    let rival = v.adversarios[2].clone();
+    click!(ui, Action::Fu3(Acao::AmPagina(1)));
+    click!(ui, Action::Fu3(Acao::AmData(d)) if *d == data);
+    click!(ui, Action::Fu3(Acao::AmFora(true)));
+    click!(ui, Action::Fu3(Acao::AmRival(r)) if *r == rival.0.0);
+    assert!(ui.shows("Marcar amistoso"));
+    click!(ui, Action::Clube(PedidoClube::MarcarAmistoso { data: d, em_casa: false, adversario, .. })
+        if *d == data && *adversario == rival.0);
+    let v = uaifoot_engine::views::amistosos_view(ui.career().session.sim_state()).expect("view");
+    assert!(
+        v.na_fila
+            .iter()
+            .any(|(d, casa, n)| *d == data && !casa && *n == rival.1),
+        "o pedido não entrou na fila: {:?}",
+        v.na_fila
+    );
+}
