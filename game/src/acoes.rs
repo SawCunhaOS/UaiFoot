@@ -1725,7 +1725,6 @@ impl Game {
                 }
             }
             Action::AfterMatch => {
-                self.up.banco = None;
                 if let Some(Err(e)) = self.career.as_mut().map(Career::save) {
                     self.autosave_falhou = Some(e);
                 }

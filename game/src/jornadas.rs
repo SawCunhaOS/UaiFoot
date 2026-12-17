@@ -2470,9 +2470,17 @@ fn dia_de_jogo_nomeia_o_clube_da_chance_sem_falar_do_motor() {
     let id = ui.wait_offers()[0];
     ui.sign(id);
     assert!(ui.ate_o_jogo());
-    let m = ui.career().pre_match().ok().flatten().expect("sem pré-jogo");
+    let m = ui
+        .career()
+        .pre_match()
+        .ok()
+        .flatten()
+        .expect("sem pré-jogo");
     let meu = if m.home.is_user { &m.home } else { &m.away };
-    let titulo = format!("A pesquisa mostra as seguintes chances do {}:", meu.club.name);
+    let titulo = format!(
+        "A pesquisa mostra as seguintes chances do {}:",
+        meu.club.name
+    );
     let t = texts(&ui.g);
     assert!(t.contains(&titulo), "a chance não nomeia o clube: {titulo}");
     // o menu "Saves" da casca é o nome da tela dos arquivos e fica
@@ -2481,4 +2489,30 @@ fn dia_de_jogo_nomeia_o_clube_da_chance_sem_falar_do_motor() {
         s.contains("motor") || s.contains("save") || s.contains("salvo")
     });
     assert_eq!(tecnico, None, "texto técnico no Dia de Jogo");
+}
+
+/// Frente 14A, achado 5 de 17/12/2026: o Dia de Jogo mostra titulares e
+/// reservas dos dois times sem clique nenhum.
+#[test]
+fn dia_de_jogo_mostra_os_reservas_dos_dois_times() {
+    let mut ui = Ui::new();
+    ui.new_career(7, "RS");
+    let id = ui.wait_offers()[0];
+    ui.sign(id);
+    assert!(ui.ate_o_jogo());
+    let m = ui
+        .career()
+        .pre_match()
+        .ok()
+        .flatten()
+        .expect("sem pré-jogo");
+    let x = ui.career().pre_match_extras().expect("sem extras");
+    let t = texts(&ui.g);
+    for (lado, l) in [&m.home, &m.away].iter().zip(&x.lados) {
+        assert!(!l.banco.is_empty(), "{} sem banco", lado.club.name);
+        let nomes = lado.lineup.iter().map(|p| &p.player.name);
+        for n in nomes.chain(l.banco.iter().map(|r| &r.nome)) {
+            assert!(t.contains(n), "{n} ({}) não aparece", lado.club.name);
+        }
+    }
 }

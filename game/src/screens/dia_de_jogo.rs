@@ -191,49 +191,29 @@ pub fn centro(p: P, f: &Fonts, x: &PreJogoExtrasView, cores: [Color; 2], clube: 
     }
 }
 
-/// Tela 25: "Banco (7) nomes..." no pe do cartao de cada time; aberto, a
-/// lista com a posicao e a forca.
-pub fn banco(p: P, g: &Game, f: &Fonts, l: &LadoExtrasView, lado: usize) {
-    let aberto = g.up.banco == Some(lado);
-    p.spawn((
-        Node {
-            justify_content: JustifyContent::SpaceBetween,
-            align_items: AlignItems::Center,
-            width: Val::Percent(100.0),
-            padding: UiRect::axes(px(10), px(8)),
-            border_radius: BorderRadius::all(px(6)),
-            ..row(8)
-        },
-        BackgroundColor(ui::ELEVATED()),
-        ui::BtnStyle {
-            idle: ui::ELEVATED(),
-            hover: ui::SUBTLE(),
-        },
-        bevy::picking::hover::Hovered::default(),
-        Action::Up(Up::Banco(lado)),
-    ))
+/// Tela 25: o banco no pe do cartao de cada time, sempre aberto (achado 5
+/// de 17/12/2026: titulares e reservas dos dois lados a vista, sem clique):
+/// "Banco (7)" e uma linha por reserva com a posicao e a forca.
+pub fn banco(p: P, f: &Fonts, l: &LadoExtrasView) {
+    p.spawn(Node {
+        width: Val::Percent(100.0),
+        padding: UiRect::axes(px(10), px(6)),
+        border_radius: BorderRadius::all(px(6)),
+        ..row(8)
+    })
+    .insert(BackgroundColor(ui::ELEVATED()))
     .with_children(|p| {
-        p.spawn(row(8)).with_children(|p| {
-            strong(p, f, trf!("Banco ({})", l.banco.len()));
-            if !aberto {
-                let nomes: Vec<&str> = l.banco.iter().take(4).map(|r| r.nome.as_str()).collect();
-                let mais = if l.banco.len() > 4 { "..." } else { "" };
-                label(p, f, format!("{}{mais}", nomes.join(", ")));
-            }
-        });
-        let acao = if aberto { tr!("fechar") } else { tr!("abrir") };
-        txt(p, &f.bold, 13.0, ui::ACCENT(), acao);
+        strong(p, f, trf!("Banco ({})", l.banco.len()));
     });
-    if aberto {
-        for r in &l.banco {
-            p.spawn(spaced(8)).with_children(|p| {
-                p.spawn(row(8)).with_children(|p| {
-                    super::pill(p, f, crate::i18n::td(&r.pos), ui::MUTED());
-                    super::player_link(p, f, r.jogador.0, &r.nome);
-                });
-                txt(p, &f.mono, 13.0, ui::TEXT(), r.forca.to_string());
+    for r in &l.banco {
+        p.spawn(spaced(8)).with_children(|p| {
+            p.spawn(row(8)).with_children(|p| {
+                p.spawn(cell(44.0))
+                    .with_children(|p| super::pill(p, f, crate::i18n::td(&r.pos), ui::MUTED()));
+                super::player_link(p, f, r.jogador.0, &r.nome);
             });
-        }
+            txt(p, &f.mono, 13.0, ui::MUTED(), r.forca.to_string());
+        });
     }
 }
 
@@ -777,7 +757,7 @@ pub(super) fn pre_match(p: P, g: &Game, f: &Fonts) {
                         );
                     }
                     if let Some(x) = &extras {
-                        dia_de_jogo::banco(p, g, f, &x.lados[i], i);
+                        dia_de_jogo::banco(p, f, &x.lados[i]);
                     }
                 });
             }
