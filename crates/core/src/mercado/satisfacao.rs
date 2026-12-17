@@ -197,7 +197,10 @@ pub(crate) fn semana(world: &World, out: &mut Vec<Command>) {
     let Ok(c) = world.clubes.get(clube) else {
         return;
     };
-    let Ok(mes) = world.data.add_days(-28) else {
+    let Ok(mes) = world
+        .data
+        .add_days(-crate::gestao::entrosamento::JANELA_AUSENCIAS)
+    else {
         return;
     };
     let Ok(semana) = world.data.add_days(-7) else {
@@ -227,10 +230,15 @@ pub(crate) fn semana(world: &World, out: &mut Vec<Command>) {
         .map(|s| s.jogador)
         .collect();
     let mut novos = Vec::new();
-    let (jogos, atuacoes) = minutos_do_elenco(world, clube, mes);
+    let (jogos_do_clube, atuacoes) = minutos_do_elenco(world, clube, mes);
+    let ausencias = crate::gestao::entrosamento::ausencias_desde(world, clube, mes);
+    let neutro = i32::from(regras(world).satisfacao_inicial);
     for (i, &id) in ranking.iter().enumerate() {
         let estrela = super::estrela(world, id);
         let jogou = atuacoes.get(&id).copied().unwrap_or(0);
+        // item 7 de 17/12/2026: os jogos em que ele estava lesionado,
+        // suspenso, convocado ou cansado não contam no esperado dele
+        let jogos = jogos_do_clube.saturating_sub(ausencias.get(&id).copied().unwrap_or(0));
         let esperado = if estrela || i < 11 {
             6_000
         } else if i < 18 {
@@ -273,7 +281,13 @@ pub(crate) fn semana(world: &World, out: &mut Vec<Command>) {
             // 5% de alívio por ponto de Gestão de elenco acima de 10
             delta = delta * (100 - (gestao - 10) * 5).clamp(0, 200) / 100;
         }
-        let s = (i32::from(atual(world, id)) + delta).clamp(0, 100) as u8;
+        // item 7 de 17/12/2026: a semana puxa devagar ao neutro e nunca
+        // derruba mais que `QUEDA_MAXIMA_SEMANA` (somadas, as quedas chegavam
+        // a 5 a 7 pontos num titular mal pago numa fase ruim)
+        let antes = i32::from(atual(world, id));
+        delta += (neutro - antes).signum() * ANCORA_SEMANA;
+        delta = delta.max(-QUEDA_MAXIMA_SEMANA);
+        let s = (antes + delta).clamp(0, 100) as u8;
         novos.push((id, s));
         if let Some(pedido) = gatilho(world, clube, id, s, jogos, jogou, i) {
             out.push(cmd(ComandoMercado::AbrirItem {
@@ -295,6 +309,11 @@ pub(crate) fn semana(world: &World, out: &mut Vec<Command>) {
     out.push(cmd(ComandoMercado::Satisfacao(novos)));
 }
 
+/// Item 7 de 17/12/2026: o máximo que a satisfação cai numa semana.
+pub const QUEDA_MAXIMA_SEMANA: i32 = 3;
+/// Item 7 de 17/12/2026: o quanto a semana puxa a satisfação ao neutro
+/// (`satisfacao_inicial`).
+pub const ANCORA_SEMANA: i32 = 1;
 /// Story 11.10: o elenco do usuário contra o técnico: a satisfação média dos
 /// 11 mais fortes abaixo do limiar de motim. Derruba a moral do grupo toda
 /// segunda (etapa `Club`) e a confiança da diretoria no domingo.
@@ -479,7 +498,8 @@ pub(crate) fn responder(
     }
 }
 
-/// O pedido que a semana dispara, um por atleta a cada 30 dias.
+/// O pedido que a semana dispara, um por atleta a cada 30 dias. `jogos` são
+/// os do clube em que o atleta podia jogar.
 fn gatilho(
     world: &World,
     clube: ClubId,

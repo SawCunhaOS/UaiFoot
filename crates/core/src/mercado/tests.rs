@@ -146,3 +146,131 @@ fn proximo_lance_e_a_conta_exata_ou_satura() -> Result<(), CoreError> {
     }
     Ok(())
 }
+
+/// Item 7 de 17/12/2026: o elenco do usuário (clube 0) numa segunda-feira,
+/// com contratos assentados (400 dias) longe do fim, satisfação `s` e
+/// `jogos` partidas do clube nos últimos dias, todas com os 11 em campo.
+mod semana_do_usuario {
+    use super::*;
+    use crate::gestao::entrosamento::Entrosamento;
+    use crate::{ClubId, Fixture, MatchId, MatchResult, PlayerMatchRating, TipoPartida};
+
+    const CLUBE: ClubId = ClubId(0);
+
+    fn cenario(s: u8, jogos: u32) -> Result<World, CoreError> {
+        let (mut w, _) = crate::career::confidence::tests::mundo()?;
+        while w.data.weekday() != crate::Weekday::Segunda {
+            w.data = w.data.add_days(1)?;
+        }
+        w.mercado.contratos = contratos_iniciais(&w);
+        let elenco = w.clubes.get(CLUBE)?.profissionais.clone();
+        for &j in &elenco {
+            let k = w
+                .mercado
+                .contratos
+                .get_mut(&j)
+                .ok_or(CoreError::InvalidRange)?;
+            k.inicio = w.data.add_days(-400)?;
+            k.fim = w.data.add_days(1_000)?;
+            // todos iguais: ninguém ganha menos que a média dos colegas
+            k.salario = Money(100_000);
+            w.mercado.satisfacao.insert(j, s);
+        }
+        for n in 0..jogos {
+            let fixture = Fixture {
+                // um jogo a cada 3 dias, o mais recente ontem
+                data: w.data.add_days(-1 - 3 * i32::try_from(n).unwrap_or(0))?,
+                mandante: CLUBE,
+                visitante: ClubId(1),
+                tipo: TipoPartida::Amistoso,
+                regras: "padrao".to_owned(),
+                fase: None,
+                resultado: Some(MatchResult {
+                    gols_mandante: 1,
+                    gols_visitante: 1,
+                    acrescimos: [0, 0],
+                    penaltis: None,
+                    vencedor_desempate: None,
+                }),
+                notas: elenco
+                    .iter()
+                    .map(|&player_id| PlayerMatchRating {
+                        player_id,
+                        half_stars: Some(12),
+                        items: Vec::new(),
+                        is_man_of_the_match: false,
+                    })
+                    .collect(),
+                publico: 0,
+            };
+            w.partidas.insert(MatchId(n), fixture)?;
+        }
+        Ok(w)
+    }
+
+    fn semana(w: &World) -> Vec<Command> {
+        let mut out = Vec::new();
+        satisfacao::semana(w, &mut out);
+        out
+    }
+
+    fn satisfacao_nova(out: &[Command], jogador: PlayerId) -> Option<u8> {
+        out.iter().rev().find_map(|c| match c {
+            Command::Mercado(ComandoMercado::Satisfacao(v)) => {
+                v.iter().find(|(id, _)| *id == jogador).map(|&(_, s)| s)
+            }
+            _ => None,
+        })
+    }
+
+    #[test]
+    fn titular_fora_por_lesao_nao_perde_satisfacao_pelos_jogos() -> Result<(), CoreError> {
+        let mut w = cenario(70, 4)?;
+        let elenco = w.clubes.get(CLUBE)?.profissionais.clone();
+        let (lesionado, barrado) = (elenco[0], elenco[1]);
+        // nenhum dos dois atuou nos 4 jogos; só o lesionado estava fora
+        // sem poder jogar
+        let mut ausencias = Vec::new();
+        for (_, f) in w.partidas.iter_mut() {
+            f.notas
+                .retain(|n| n.player_id != lesionado && n.player_id != barrado);
+            ausencias.push((f.data, lesionado));
+        }
+        ausencias.sort_unstable();
+        w.gestao.entrosamento.insert(
+            CLUBE,
+            Entrosamento {
+                valor: 50,
+                onze: Vec::new(),
+                ausencias,
+            },
+        );
+        let out = semana(&w);
+        let s = |j| satisfacao_nova(&out, j).ok_or(CoreError::InvalidRange);
+        // sem o −2 de quem joga menos que o esperado
+        assert!(s(lesionado)? >= 70, "lesionado caiu: {}", s(lesionado)?);
+        assert!(s(barrado)? < 70);
+        Ok(())
+    }
+
+    #[test]
+    fn queda_semanal_da_satisfacao_e_limitada() -> Result<(), CoreError> {
+        let mut w = cenario(50, 4)?;
+        let estrela = w.clubes.get(CLUBE)?.profissionais[0];
+        // estrela sem jogar (−4), mal paga (−2), sem o número (−2) e com o
+        // técnico de Gestão de elenco baixa: bem mais que 3 somados
+        w.mercado.estrelas.insert(estrela);
+        for (_, f) in w.partidas.iter_mut() {
+            f.notas.retain(|n| n.player_id != estrela);
+        }
+        if let Some(k) = w.mercado.contratos.get_mut(&estrela) {
+            k.salario = Money(1_000);
+        }
+        let out = semana(&w);
+        assert_eq!(
+            satisfacao_nova(&out, estrela),
+            Some(50 - satisfacao::QUEDA_MAXIMA_SEMANA as u8)
+        );
+        Ok(())
+    }
+}
