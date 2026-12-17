@@ -197,3 +197,58 @@ fn emprestimo_mostra_a_tabela_do_mes() {
     assert!(mostra(&ui, "Resultado com a parcela ("));
     assert!(mostra(&ui, "Saldo de "));
 }
+
+/// Tela 48: um titular lesionado trava o apito; a faixa vermelha diz o
+/// motivo, oferece a troca do auxiliar e "Corrigir na Tática", e o Simular
+/// direto fica desabilitado.
+#[test]
+fn pre_jogo_invalido_mostra_a_faixa_e_trava_o_simular() {
+    let mut ui = assinada(66, "Invalido48");
+    assert!(ui.ate_o_jogo(), "sem jogo");
+    // a escalação definida (a automática já desvia de quem está impedido)
+    ui.g.handle(Action::AutoLineup);
+    let titular = {
+        let w = &ui.career().session.sim_state().world;
+        let clube = ui.career().my_club().expect("clube");
+        let e = w.clubes.get(clube).expect("clube").escalacao.clone();
+        e.expect("escalação definida")
+            .starters
+            .last()
+            .expect("titulares")
+            .jogador
+            .0
+    };
+    {
+        let c = ui.g.career.as_mut().expect("carreira");
+        let mut st = c.session.sim_state().clone();
+        let p = st
+            .world
+            .jogadores
+            .get_mut(uaifoot_core::PlayerId(titular))
+            .expect("atleta");
+        p.estado.lesao = 10;
+        c.session = uaifoot_engine::GameSession::from_sim_state(st);
+    }
+    ui.g.go(Screen::PreMatch);
+    let t = texts(&ui.g);
+    assert!(
+        t.iter()
+            .any(|x| x == "Não dá para começar com esta escalação"),
+        "{t:?}"
+    );
+    assert!(t.iter().any(|x| x == "lesionado"));
+    assert!(
+        !ui.has(|a| matches!(a, Action::SkipMatch)),
+        "Simular direto ativo"
+    );
+    assert!(!ui.has(|a| matches!(a, Action::StartMatch)), "Apito ativo");
+    assert!(ui.has(|a| matches!(a, Action::Go(Screen::Tactics))));
+    // a troca do auxiliar resolve num clique
+    if ui.has(|a| matches!(a, Action::SwapLineup(..))) {
+        click!(ui, Action::SwapLineup(..));
+        assert!(
+            ui.has(|a| matches!(a, Action::SkipMatch)),
+            "a troca não destravou"
+        );
+    }
+}

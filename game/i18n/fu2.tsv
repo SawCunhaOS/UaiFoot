@@ -99,3 +99,14 @@ Base {}/{}	Youth {}/{}	Cantera {}/{}
 Iniciar {}?	Start {}?	¿Iniciar {}?
 {} dias de obra · termina em {}	{} days of works · ends on {}	{} días de obra · termina el {}
 Iniciar · {}	Start · {}	Iniciar · {}
+Não dá para começar com esta escalação	You cannot kick off with this line-up	No se puede empezar con esta alineación
+Corrigir na Tática	Fix it in Tactics	Corregir en Táctica
+Perda de encaixe	Position fit loss	Pérdida de encaje
+−N% = fora da posição natural · passe o mouse para ver a classe	−N% = out of natural position · hover to see the class	−N% = fuera de la posición natural · pasa el ratón para ver la clase
+{}. Apito inicial e Simular direto ficam travados até corrigir.	{}. Kick-off and Simulate stay locked until fixed.	{}. Pitido inicial y Simular quedan bloqueados hasta corregir.
+Trocar por {} ({})	Swap for {} ({})	Cambiar por {} ({})
+{} · −{}%	{} · −{}%	{} · −{}%
+Boa	Good	Buena
+Aceitável	Acceptable	Aceptable
+Ruim	Poor	Mala
+Emergência	Emergency	Emergencia
