@@ -121,7 +121,7 @@ pub fn preview_new_game(
     pack_bytes: &[u8],
     req: &NewGameRequest,
 ) -> Result<NewGamePreview, EngineError> {
-    let pack = uaifoot_pack::load_bytes(pack_bytes)?;
+    let pack = uaifoot_pack::load_reader(pack_bytes)?;
     let competicoes = pack
         .competicoes
         .values()
@@ -335,17 +335,21 @@ impl PackDoAssistente {
 
 /// Le e valida o pack uma vez e monta o [`PackDoAssistente`].
 pub fn pack_do_assistente(pack_bytes: &[u8]) -> Result<PackDoAssistente, EngineError> {
-    let pack = uaifoot_pack::load_bytes(pack_bytes)?;
+    pack_do_assistente_de(&uaifoot_pack::load_reader(pack_bytes)?)
+}
+
+/// [`pack_do_assistente`] de um pack ja lido (por [`crate::abrir_pack`]).
+pub fn pack_do_assistente_de(pack: &uaifoot_pack::Pack) -> Result<PackDoAssistente, EngineError> {
     Ok(PackDoAssistente {
-        nations: nations_de(&pack),
-        countries: countries_de(&pack)?,
-        groups: groups_de(&pack),
-        formations: formations_de(&pack),
+        nations: nations_de(pack),
+        countries: countries_de(pack)?,
+        groups: groups_de(pack),
+        formations: formations_de(pack),
         regras_reputacao: pack
             .regras
             .get(REGRAS_PADRAO)
             .map(|r| r.carreira.reputacao_inicial.clone()),
-        pack_id: pack.manifest.pack_id,
+        pack_id: pack.manifest.pack_id.clone(),
     })
 }
 

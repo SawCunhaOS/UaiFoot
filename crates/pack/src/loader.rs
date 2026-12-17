@@ -13,8 +13,9 @@ use uaifoot_core::{
 use uaifoot_rules::{Calendario, CompetitionDef, PlayerRulesDef, RuleSet};
 
 use crate::archive::{self, MAX_UNPACKED_BYTES};
+use crate::manifest::{MANIFEST_PATH, hash_entry};
 use crate::schema::{self, Amistoso, Arbitro, Estadio, Jogador, Pessoa, Selecao};
-use crate::validate::{Records, validate};
+use crate::validate::{PNG_MAGIC, Parser, Records, check, validate};
 use crate::{Files, PackError, PackManifest};
 
 /// Clube com as referencias resolvidas. `id` continua sendo o textual.
@@ -74,6 +75,74 @@ impl Pack {
 /// Le um `.uaipack`.
 pub fn load_bytes(bytes: &[u8]) -> Result<Pack, PackError> {
     load(&archive::read(bytes, MAX_UNPACKED_BYTES)?)
+}
+
+/// Le e valida um `.uaipack` de `r` sem ter o arquivo inteiro na memoria: as
+/// entradas chegam uma por vez ([`archive::read_stream`]) e cada uma e lida
+/// e solta antes da proxima; o `pack_id` e calculado no caminho e dos PNGs
+/// fica so a assinatura, que a validacao confere. Recusa o mesmo que o
+/// [`load_bytes`], com o mesmo erro: os de leitura de registro esperam o fim
+/// do arquivo, para o `pack_id` errado vir antes, como no [`load`]. O
+/// [`Pack::assets`] volta vazio: o jogo le cada PNG sob demanda pelo indice
+/// (fase 0d).
+pub fn load_reader(r: impl std::io::Read) -> Result<Pack, PackError> {
+    let mut parser = Parser::default();
+    let mut hasher = blake3::Hasher::new();
+    let mut manifest = None;
+    let mut adiado: Option<PackError> = None;
+    let mut total = 0u64;
+    archive::read_stream(r, MAX_UNPACKED_BYTES, |path, content| {
+        total += content.len() as u64;
+        if total > MAX_UNPACKED_BYTES {
+            return Err(PackError::TooLarge {
+                limite: MAX_UNPACKED_BYTES,
+            });
+        }
+        if path == MANIFEST_PATH {
+            // o manifesto entra no hash sem o `pack_id` (o mesmo do `load`)
+            let lido =
+                PackManifest::read(&Files::from([(path.to_owned(), content)])).and_then(|m| {
+                    hash_entry(&mut hasher, path, &m.unsigned_bytes()?);
+                    Ok(m)
+                });
+            manifest = Some(lido);
+            return Ok(());
+        }
+        hash_entry(&mut hasher, path, &content);
+        if adiado.is_none() {
+            // a validacao do asset so olha a assinatura do PNG
+            let lido = if path.starts_with("assets/") {
+                &content[..content.len().min(PNG_MAGIC.len())]
+            } else {
+                &content
+            };
+            adiado = parser.entry(path, lido).err();
+        }
+        Ok(())
+    })?;
+    // a ordem de erros do `load`: manifesto, `pack_id`, registros
+    let manifest = match manifest {
+        Some(Ok(m)) => m,
+        Some(Err(e)) => return Err(e),
+        None => {
+            return Err(PackError::MissingFile {
+                caminho: MANIFEST_PATH,
+            });
+        }
+    };
+    let computed = manifest.pack_id_of(&hasher);
+    if manifest.pack_id != computed {
+        return Err(PackError::PackIdMismatch {
+            declarado: manifest.pack_id,
+            calculado: computed,
+        });
+    }
+    if let Some(e) = adiado {
+        return Err(e);
+    }
+    let mut pack = index(manifest, check(parser.finish()?)?)?;
+    pack.assets.clear();
+    Ok(pack)
 }
 
 /// Le os arquivos de um pack ja desempacotado.
@@ -264,7 +333,18 @@ pub fn instantiate_recortado(
     opcoes_fixas: FixedSaveOptions,
     recorte: &Recorte,
 ) -> Result<SimState, PackError> {
-    let pack = crate::recorte::recortar(load_bytes(pack_bytes)?, recorte)?;
+    instantiate_pack(load_bytes(pack_bytes)?, seed, opcoes_fixas, recorte)
+}
+
+/// Como [`instantiate_recortado`], com o pack ja lido (por [`load_reader`],
+/// sem os bytes do arquivo inteiro na memoria).
+pub fn instantiate_pack(
+    pack: Pack,
+    seed: u64,
+    opcoes_fixas: FixedSaveOptions,
+    recorte: &Recorte,
+) -> Result<SimState, PackError> {
+    let pack = crate::recorte::recortar(pack, recorte)?;
     let data = schema::parse_date(&pack.manifest.date).ok_or_else(|| PackError::InvalidRecord {
         caminho: crate::manifest::MANIFEST_PATH.to_owned(),
         registro: pack.manifest.name.clone(),

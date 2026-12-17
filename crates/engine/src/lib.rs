@@ -29,13 +29,14 @@ pub use error::{
 pub use pack_editor::{
     ClubeFonte, ClubeLinha, CompeticaoLinha, CompetitionDef, EntrySource, JogadorFonte,
     JogadorLinha, LeagueDef, MAX_PACK_BYTES, PackEdit, PackEditor, PackFiles, PackSummary, Pagina,
-    StageDef, Tiebreaker, Turnos, Uniforme, ZoneKind, build_pack, unpack_pack, validate_pack,
+    StageDef, Tiebreaker, Turnos, Uniforme, ZoneKind, abrir_pack, build_pack, unpack_pack,
+    validate_pack,
 };
 pub use session::{
     AdvanceOutcome, CALIBRATION_MIN_XI_DIFF_BPS, CalibrationBands, CalibrationMetric,
     CalibrationReport, CalibrationViolation, GameSession, MatchReport, MatchStepOutcome,
     ModoAvanco, Progresso, ReferenceSessionSpec, ReferenceStep, load, new_game,
-    new_game_com_dificuldade, new_game_com_ficha, new_game_recortado, replay,
+    new_game_com_dificuldade, new_game_com_ficha, new_game_do_pack, new_game_recortado, replay,
     run_reference_session, run_until, simulate_match_batch,
 };
 pub use uaifoot_core::career::offers::{MotivoExclusividade, RespostaExclusividade};
@@ -70,6 +71,7 @@ pub use uaifoot_core::{
 pub use uaifoot_core::{Escalacao, GridSlotAssignment, Instrucao, Rodizio, SetPieceTakers};
 /// Indice do `.uaipack` (caminho -> posicao e tamanho) para ler os PNGs sob
 /// demanda (fase 0d).
+pub use uaifoot_pack::Pack;
 pub use uaifoot_pack::archive::{Indice as PackIndex, index as index_pack};
 pub use uaifoot_save::LIMITE_DESCOMPRIMIDO as MAX_SAVE_BYTES;
 pub use uaifoot_save::{

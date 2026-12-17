@@ -474,6 +474,18 @@ mod tests {
     }
 
     #[test]
+    fn eliminatoria_com_numero_impar_de_selecoes_joga_com_folga() {
+        let n = nacoes(Confederation::Afc, "afc", 15);
+        let lista: Vec<&Nacao> = n.iter().collect();
+        // pontos corridos (5) e grupos (15 / 4 vagas = 3 por grupo): todas
+        // jogam, com folga, e a fase passa na validacao do motor
+        let (quem, fase) = eliminatoria(&lista[..5], 2);
+        assert_eq!((quem.len(), fase.validate()), (5, Ok(())));
+        let (quem, fase) = eliminatoria(&lista, 4);
+        assert_eq!((quem.len(), fase.validate()), (12, Ok(())));
+    }
+
+    #[test]
     fn copa_de_32_com_as_vagas_de_cada_confederacao() {
         let defs = competicoes(&mundo(), 2026);
         let copa = defs

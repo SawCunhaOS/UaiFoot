@@ -11,7 +11,10 @@ pub mod writer;
 
 pub use archive::MAX_UNPACKED_BYTES;
 pub use error::PackError;
-pub use loader::{Pack, instantiate_recortado, instantiate_sim_state, load, load_bytes};
+pub use loader::{
+    Pack, instantiate_pack, instantiate_recortado, instantiate_sim_state, load, load_bytes,
+    load_reader,
+};
 pub use manifest::{PackManifest, SCHEMA_VERSION};
 pub use recorte::grupo_da_competicao;
 // o `data-builder` so depende do pack (AD-1) e sorteia pelo `SeedTree`

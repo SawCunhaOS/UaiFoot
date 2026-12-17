@@ -66,7 +66,11 @@ pub struct Records {
 
 /// Le todos os arquivos (menos o manifesto) e valida o conjunto.
 pub fn validate(files: &Files) -> Result<Records, PackError> {
-    let records = parse(files)?;
+    check(parse(files)?)
+}
+
+/// Valida o conjunto ja lido por um [`Parser`].
+pub(crate) fn check(records: Records) -> Result<Records, PackError> {
     check_player_rules(&records.regras_jogadores)?;
     for (id, regras) in &records.regras {
         let path = format!("regras/{id}.ron");
@@ -96,20 +100,37 @@ pub fn validate(files: &Files) -> Result<Records, PackError> {
 }
 
 fn parse(files: &Files) -> Result<Records, PackError> {
-    let mut r = Records::default();
-    let mut calendario = None;
-    let mut regras_jogadores = None;
+    let mut p = Parser::default();
     for (path, bytes) in files {
+        p.entry(path, bytes)?;
+    }
+    p.finish()
+}
+
+/// Le os arquivos do pack um por vez, em ordem de caminho, sem precisar de
+/// todos juntos na memoria (o `load_reader` le o `.uaipack` por streaming).
+#[derive(Default)]
+pub(crate) struct Parser {
+    r: Records,
+    calendario: Option<Calendario>,
+    regras_jogadores: Option<PlayerRulesDef>,
+}
+
+impl Parser {
+    /// Le um arquivo (o manifesto e ignorado: quem le e o `PackManifest`).
+    pub(crate) fn entry(&mut self, path: &str, bytes: &[u8]) -> Result<(), PackError> {
+        let path = &path.to_owned();
+        let r = &mut self.r;
         if path == MANIFEST_PATH {
-            continue;
+            return Ok(());
         }
         if path == CALENDAR_PATH {
-            calendario = Some(from_ron(path, bytes)?);
-            continue;
+            self.calendario = Some(from_ron(path, bytes)?);
+            return Ok(());
         }
         if path == PLAYER_RULES_PATH {
-            regras_jogadores = Some(from_ron(path, bytes)?);
-            continue;
+            self.regras_jogadores = Some(from_ron(path, bytes)?);
+            return Ok(());
         }
         if path == REFEREES_PATH {
             for arbitro in from_json::<Vec<Arbitro>>(path, bytes)? {
@@ -123,7 +144,7 @@ fn parse(files: &Files) -> Result<Records, PackError> {
                     });
                 }
             }
-            continue;
+            return Ok(());
         }
         let unknown = || PackError::InvalidPath {
             caminho: path.clone(),
@@ -134,16 +155,16 @@ fn parse(files: &Files) -> Result<Records, PackError> {
                 caminho: path.clone(),
                 motivo: "a atribuicao precisa ser texto UTF-8",
             })?;
-            continue;
+            return Ok(());
         }
         if let Some(ano) = calendar_year(path) {
             let calendario: CalendarioAno = from_ron(path, bytes)?;
             r.amistosos.insert(ano, calendario.amistosos);
-            continue;
+            return Ok(());
         }
         if let Some(subpath) = path.strip_prefix("assets/") {
             parse_asset(&mut r.assets, path, subpath, bytes)?;
-            continue;
+            return Ok(());
         }
         let (dir, file) = path.split_once('/').ok_or_else(unknown)?;
         let (stem, ext) = file.rsplit_once('.').ok_or_else(unknown)?;
@@ -170,24 +191,29 @@ fn parse(files: &Files) -> Result<Records, PackError> {
                 &x.id
             }),
             _ => Err(unknown()),
-        }?;
+        }
     }
-    r.calendario = calendario.ok_or(PackError::MissingFile {
-        caminho: CALENDAR_PATH,
-    })?;
-    r.regras_jogadores = regras_jogadores.ok_or(PackError::MissingFile {
-        caminho: PLAYER_RULES_PATH,
-    })?;
-    if r.regras.is_empty() {
-        return Err(PackError::MissingFile {
-            caminho: "regras/<id>.ron",
-        });
+
+    /// Os registros lidos, se nao faltar arquivo obrigatorio.
+    pub(crate) fn finish(self) -> Result<Records, PackError> {
+        let mut r = self.r;
+        r.calendario = self.calendario.ok_or(PackError::MissingFile {
+            caminho: CALENDAR_PATH,
+        })?;
+        r.regras_jogadores = self.regras_jogadores.ok_or(PackError::MissingFile {
+            caminho: PLAYER_RULES_PATH,
+        })?;
+        if r.regras.is_empty() {
+            return Err(PackError::MissingFile {
+                caminho: "regras/<id>.ron",
+            });
+        }
+        Ok(r)
     }
-    Ok(r)
 }
 
 /// Assinatura de arquivo PNG.
-const PNG_MAGIC: &[u8; 8] = b"\x89PNG\r\n\x1a\n";
+pub(crate) const PNG_MAGIC: &[u8; 8] = b"\x89PNG\r\n\x1a\n";
 
 /// Valida o caminho e o cabecalho PNG de um asset opcional em `assets/`.
 fn parse_asset(

@@ -5,6 +5,7 @@
 //! implementar se algum asset precisar de mais.
 
 use std::collections::BTreeMap;
+use std::io::Read;
 use std::ops::Range;
 
 use crate::{Files, PackError};
@@ -70,37 +71,76 @@ pub fn read(bytes: &[u8], limit: u64) -> Result<Files, PackError> {
         return Err(too_large(limit));
     }
     let mut files = Files::new();
-    let mut at = 0;
+    read_stream(bytes, limit, |name, content| {
+        files.insert(name.to_owned(), content);
+        Ok(())
+    })?;
+    Ok(files)
+}
+
+/// Le o tar de `r` uma entrada por vez e entrega cada `(caminho, conteudo)` a
+/// `entrada`, em ordem: so a entrada da vez fica na memoria, entao validar ou
+/// instalar um pack de 370 MB nao pede 370 MB de RAM (teto de 512 MB na web).
+/// Recusa o mesmo que o [`read`]: arquivo truncado, cabecalho invalido,
+/// entradas fora de ordem, conteudo acima de `limit` e lixo depois do fim.
+/// O conteudo cresce com o que chega, nunca pelo tamanho declarado.
+pub fn read_stream(
+    mut r: impl Read,
+    limit: u64,
+    mut entrada: impl FnMut(&str, Vec<u8>) -> Result<(), PackError>,
+) -> Result<(), PackError> {
+    let mut at = 0usize;
+    let mut last: Option<String> = None;
+    let mut header = [0; BLOCK];
     loop {
         let bad = |motivo| PackError::Archive {
             posicao: at,
             motivo,
         };
-        let (header, rest) = bytes
-            .get(at..)
-            .and_then(|tail| tail.split_first_chunk::<BLOCK>())
-            .ok_or_else(|| bad("arquivo truncado"))?;
-        let Some((name, size)) = entry(header, at)? else {
-            // fim: pelo menos mais um bloco, e so zeros
-            return if rest.len() >= BLOCK && rest.iter().all(|&b| b == 0) {
-                Ok(files)
+        if at as u64 > limit {
+            return Err(too_large(limit));
+        }
+        r.read_exact(&mut header)
+            .map_err(|_| bad("arquivo truncado"))?;
+        let Some((name, size)) = entry(&header, at)? else {
+            // fim: pelo menos mais um bloco, e tudo dali ate o fim so zeros
+            let mut resto = Vec::new();
+            let lidos = r
+                .take(limit.saturating_sub(at as u64) + 1)
+                .read_to_end(&mut resto)
+                .map_err(|_| bad("marcador de fim invalido"))?;
+            return if lidos >= BLOCK && resto.iter().all(|&b| b == 0) {
+                Ok(())
             } else {
                 Err(bad("marcador de fim invalido"))
             };
         };
-        if files
-            .last_key_value()
-            .is_some_and(|(last, _)| **last >= *name)
-        {
+        if last.as_deref().is_some_and(|l| l >= name) {
             return Err(bad("entradas repetidas ou fora de ordem"));
         }
         if size > limit {
             return Err(too_large(limit));
         }
+        let mut content = Vec::new();
+        (&mut r)
+            .take(size)
+            .read_to_end(&mut content)
+            .map_err(|_| bad("conteudo truncado"))?;
+        if content.len() as u64 != size {
+            return Err(bad("conteudo truncado"));
+        }
+        let name = name.to_owned();
         let size = usize::try_from(size).map_err(|_| too_large(limit))?;
-        let content = rest.get(..size).ok_or_else(|| bad("conteudo truncado"))?;
-        files.insert(name.to_owned(), content.to_vec());
         at += BLOCK + size.next_multiple_of(BLOCK);
+        // o enchimento ate o bloco: se faltar, o proximo cabecalho esta truncado
+        let mut enchimento = [0; BLOCK];
+        r.read_exact(&mut enchimento[..size.next_multiple_of(BLOCK) - size])
+            .map_err(|_| PackError::Archive {
+                posicao: at,
+                motivo: "arquivo truncado",
+            })?;
+        entrada(&name, content)?;
+        last = Some(name);
     }
 }
 
