@@ -875,6 +875,65 @@ fn sem_contrato_fica_fora_do_pack() -> Result<()> {
     Ok(())
 }
 
+/// Frente DP: com `--countries BRA`, a Libertadores tem o tamanho do pack
+/// com todos os paises (BRA e ARG: 8 vagas) e a Argentina, fora do recorte,
+/// gera os clubes das vagas que o Brasil nao enche.
+#[test]
+fn recorte_completa_a_continental_com_gerados() -> Result<()> {
+    const ARG: i32 = 3;
+    let dir = workdir("recorte-continental")?;
+    let base = write_base(&dir)?;
+    fs::write(
+        base.join("conf_ligas_nacionais").join("ARG.cfg"),
+        cfg(vec![league(ARG, 1, "Argentina", 4, 0, 0)]),
+    )?;
+    for (k, file) in (1..).zip(["arg1", "arg2", "arg3", "arg4"]) {
+        let t = T {
+            file,
+            nome: file,
+            pais: ARG,
+            estado: 0,
+            nivel: 15,
+            vid: 185,
+            jogadores: squad(ARG, 7000 + k * 100),
+            juniores: juniors(ARG),
+        };
+        fs::write(
+            base.join("teams").join(format!("{file}.ban")),
+            serialize(&team(&t)),
+        )?;
+    }
+    let saida = dir.join("bra.uaipack");
+    data_builder(&[
+        "brasfoot",
+        "--input",
+        path_str(&base)?,
+        "--countries",
+        "BRA",
+        "--output",
+        path_str(&saida)?,
+    ])?;
+    let pack = load_bytes(&fs::read(&saida)?)?;
+    let lib = pack
+        .competicoes
+        .get("libertadores")
+        .context("libertadores")?;
+    ensure!(
+        lib.fases.first().map(|f| f.entrada().vagas()) == Some(8),
+        "{:?}",
+        lib.fases.first()
+    );
+    let (arg_id, arg) = pack
+        .selecoes
+        .iter()
+        .find(|(_, s)| s.id == "arg")
+        .context("selecao arg")?;
+    let gera = arg.geracao.as_ref().map_or(0, |g| g.clubes);
+    ensure!(gera == 8, "arg gera {gera} clubes");
+    ensure!(pack.clubes.iter().all(|(_, c)| c.pais != arg_id));
+    Ok(())
+}
+
 /// Importa `base` para `<dir>/base.uaipack` e devolve o pack lido.
 fn importa(dir: &Path, base: &Path) -> Result<(String, uaifoot_pack::Pack)> {
     let pack = dir.join("base.uaipack");
