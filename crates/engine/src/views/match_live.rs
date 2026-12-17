@@ -530,7 +530,7 @@ fn disputa(
     });
     let user_kicked = lado.is_some_and(|l| {
         let clube = estado.times[l].clube;
-        kicks.iter().any(|k| (k.home == (clube == clube_da_casa)))
+        kicks.iter().any(|k| k.home == (clube == clube_da_casa))
     });
     let next_home = estado
         .penaltis
@@ -1616,6 +1616,10 @@ mod tests {
                 stoppage: 0,
                 scored: Some(false),
                 shootout: Some((3, 2)),
+                // o goleiro vai no outro atleta do lance, para a narracao
+                other_id: Some(entra.0),
+                other_name: Some(nome_jogador(world, entra)),
+                shootout_outcome: Some(crate::dto::ShootoutOutcomeDto::Saved),
                 ..com_lance("penaltyShootoutKick")
             }
         );
