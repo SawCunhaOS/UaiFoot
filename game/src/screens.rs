@@ -49,7 +49,7 @@ mod trofeu;
 
 pub use avanco::day_log;
 use avanco::*;
-pub use caixa::{InboxSel, cota_sel};
+pub use caixa::{InboxSel, cota_sel, resposta_enviada};
 use caixa::{action_name, inbox_text};
 use calendario::*;
 use carreira::{career, exclusivity_hint, exclusivity_reason};

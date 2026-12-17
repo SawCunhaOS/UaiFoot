@@ -660,6 +660,9 @@ fn uj2_uma_semana_com_jogo_ao_vivo() {
             // lesao: troca, ou segue no sacrificio sem trocas
             if ui.has(|a| matches!(a, Action::Sub(o, _) if *o == hurt)) {
                 click!(ui, Action::Sub(o, _) if *o == hurt);
+                // F9 de 16/12: o aviso nomeia quem saiu e quem entrou
+                let aviso = ui.g.toast.clone().map(|t| t.0).unwrap_or_default();
+                assert!(aviso.starts_with("Saiu "), "aviso genérico: {aviso:?}");
             } else {
                 // sem troca: "Ver todo o banco" e "Seguir no sacrificio"
                 click!(ui, Action::PickOut(p) if *p == hurt);
@@ -1461,6 +1464,44 @@ impl Ui {
     }
 }
 
+/// F9 de 16/12: a troca ao vivo avisa "Saiu X, entrou Y.", não só
+/// "Substituição feita.".
+#[test]
+fn substituicao_avisa_quem_saiu_e_quem_entrou() {
+    let mut ui = Ui::new();
+    ui.new_career(5, "Aviso Troca");
+    let id = ui.wait_offers()[0];
+    ui.sign(id);
+    assert!(ui.ate_o_jogo());
+    click!(ui, Action::StartMatch);
+    for _ in 0..3 {
+        ui.frame();
+    }
+    let time = ui
+        .career()
+        .live()
+        .ok()
+        .flatten()
+        .and_then(|m| m.user_team)
+        .expect("sem o time ao vivo");
+    let sai = time
+        .players
+        .iter()
+        .find(|x| x.player.slot.is_some())
+        .expect("sem titular");
+    let entra = time
+        .players
+        .iter()
+        .find(|x| x.player.slot.is_none() && x.player.block.is_none() && x.left.is_none())
+        .expect("sem reserva");
+    ui.g.handle(Action::Sub(sai.player.id, entra.player.id));
+    let aviso = ui.g.toast.clone().map(|t| t.0).unwrap_or_default();
+    assert_eq!(
+        aviso,
+        format!("Saiu {}, entrou {}.", sai.player.name, entra.player.name)
+    );
+}
+
 /// Bug 16/12: responder um item da Caixa deixa o jogador na Caixa, com o
 /// item marcado como respondido (antes, sem urgente sobrando, ia ao Início).
 #[test]
@@ -1472,6 +1513,12 @@ fn responder_a_caixa_mantem_a_tela() {
     click!(ui, Action::InboxPick(Some(crate::screens::InboxSel::Item(x))) if *x == item);
     click!(ui, Action::Respond(i, 0) if *i == item);
     assert_eq!(ui.g.screen, Screen::Inbox);
+    // F9 de 16/12: o aviso nomeia a decisão e o assunto
+    let aviso = ui.g.toast.clone().map(|t| t.0).unwrap_or_default();
+    assert!(
+        aviso.starts_with("Resposta enviada: ") && aviso.contains(" · "),
+        "aviso genérico: {aviso:?}"
+    );
     // nada urgente sobrou: era o caso que levava ao Início
     assert!(ui.career().blocking().is_empty());
     let status = ui

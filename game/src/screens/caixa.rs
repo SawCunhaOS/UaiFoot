@@ -726,6 +726,23 @@ pub(super) fn inbox_text(c: &Career, item: &InboxItemDto) -> (&'static str, Stri
     }
 }
 
+/// F9 de 16/12: o aviso da resposta nomeia a decisão e o assunto ("Resposta
+/// enviada: Aceitar · Proposta de clube."), em vez de só "Resposta enviada.".
+/// Lido antes de responder: depois o item já mudou de estado.
+pub fn resposta_enviada(c: &Career, item_id: u32, opcao: u8) -> String {
+    let Some(item) = c.inbox().into_iter().find(|i| i.item_id == item_id) else {
+        return tr!("Resposta enviada.").into();
+    };
+    let Some(acao) = item.actions.iter().find(|a| a.action_id == opcao) else {
+        return tr!("Resposta enviada.").into();
+    };
+    trf!(
+        "Resposta enviada: {} · {}.",
+        action_name(&acao.label_key),
+        inbox_text(c, &item).0
+    )
+}
+
 pub(super) fn action_name(key: &str) -> &'static str {
     match key {
         "accept" => tr!("Aceitar"),

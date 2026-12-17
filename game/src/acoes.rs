@@ -1535,8 +1535,9 @@ impl Game {
                 // Contratações); o item mostra a resposta na fila e o foco
                 // posicional cai no item seguinte
                 let Some(c) = &mut self.career else { return };
+                let aviso = screens::resposta_enviada(c, item, opt);
                 let r = c.respond(item, opt);
-                self.done(r, tr!("Resposta enviada."));
+                self.done(r, aviso);
             }
             _ => {}
         }
@@ -1806,6 +1807,20 @@ impl Game {
             }
             Action::Sub(sai, entra) => {
                 let Some(c) = &mut self.career else { return };
+                // F9 de 16/12: o aviso nomeia quem saiu e quem entrou
+                let nome = |t: &uaifoot_engine::dto::LiveTeamDto, id: u32| {
+                    t.players
+                        .iter()
+                        .find(|x| x.player.id == id)
+                        .map(|x| x.player.name.clone())
+                };
+                let aviso = match c.live().ok().flatten().and_then(|m| m.user_team) {
+                    Some(t) => match (nome(&t, sai), nome(&t, entra)) {
+                        (Some(s), Some(e)) => trf!("Saiu {}, entrou {}.", s, e),
+                        _ => tr!("Substituição feita.").into(),
+                    },
+                    None => tr!("Substituição feita.").into(),
+                };
                 let r = c.substitute(sai, entra);
                 if r.is_ok() {
                     // na lesao a troca resolve e o jogo segue; senao a tela
@@ -1817,7 +1832,7 @@ impl Game {
                         self.live.subs = Some(None);
                     }
                 }
-                self.done(r, tr!("Substituição feita."));
+                self.done(r, aviso);
             }
             Action::PlayHurt(p) => {
                 let Some(c) = &mut self.career else { return };
