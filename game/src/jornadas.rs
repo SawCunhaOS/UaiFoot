@@ -111,6 +111,10 @@ impl Ui {
             );
         };
         self.g.handle(a);
+        // tela 85b: o save abre em etapas, uma por quadro
+        while self.g.abrindo.is_some() {
+            self.g.abrir_passo();
+        }
         if let Some((msg, t)) = &self.g.toast {
             assert!(t.is_finite(), "{what} falhou: {msg}");
         }

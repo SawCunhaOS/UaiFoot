@@ -149,3 +149,8 @@ Abrir a cópia perde só o que aconteceu depois de {}.	Opening the copy loses on
 {} · {} dia(s) de jogo atrás	{} · {} game day(s) ago	{} · hace {} día(s) de juego
 Avançar continua, mas o que aconteceu depois de {} só fica na memória até um save dar certo.	Advancing still works, but what happened after {} stays only in memory until a save succeeds.	Avanzar sigue, pero lo que pasó después del {} solo queda en memoria hasta que un guardado funcione.
 Aberta a cópia .bak de {}.	Opened the .bak copy from {}.	Abierta la copia .bak del {}.
+Lendo o save	Reading the save	Leyendo la partida
+Montando o mundo	Building the world	Montando el mundo
+Abrindo o Início	Opening Home	Abriendo el Inicio
+Esc volta sem abrir.	Esc goes back without opening.	Esc vuelve sin abrir.
+Abrindo {}	Opening {}	Abriendo {}

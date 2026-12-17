@@ -119,6 +119,8 @@ pub enum Action {
     AbrirBak,
     /// Tela 84: fecha o aviso do autosave que falhou.
     FecharAutosave,
+    /// Tela 85b: desiste de abrir o save (Esc).
+    CancelarAbrir,
     Accept(u32),
     /// Abre o dialogo que confirma a proposta.
     AskAccept(u32),
@@ -732,6 +734,16 @@ const TOAST_INFO_SECS: f32 = 6.0;
 /// Linhas por página nas tabelas de clubes (tela 78 do modo livre e Clubes).
 pub const ESCOLHA_PAGINA: usize = 50;
 
+/// Tela 85b: o save que está abrindo. `etapa` 0 mostra o modal, 1 lê os
+/// bytes, 2 monta o mundo; cada uma num quadro, para o modal andar.
+pub struct Abrindo {
+    pub slot: String,
+    pub etapa: u8,
+    pub bytes: Option<Vec<u8>>,
+    /// O `.meta` do save (clube, data, técnico e cores).
+    pub info: crate::career::SaveSlot,
+}
+
 #[derive(Resource)]
 pub struct Game {
     pub career: Option<Career>,
@@ -774,6 +786,8 @@ pub struct Game {
     pub bak: Option<Box<crate::career::Career>>,
     /// Tela 84: o motivo do último autosave que falhou, até salvar ou fechar.
     pub autosave_falhou: Option<String>,
+    /// Tela 85b: o save sendo aberto, uma etapa por quadro.
+    pub abrindo: Option<Abrindo>,
     /// Jogador com a ficha aberta.
     pub drawer: Option<u32>,
     pub help: bool,

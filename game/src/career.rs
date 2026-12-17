@@ -475,6 +475,16 @@ fn slug(base: &str) -> String {
 /// original fica em `<nome>.v<N>.bak` antes de o migrado o substituir; se a
 /// migracao falha, nada e gravado.
 fn read_save(store: &dyn Storage, name: &str) -> Res<GameSession> {
+    uaifoot_engine::load(&ler_bytes(store, name)?).map_err(err)
+}
+
+/// Os bytes do save `slot`, já migrados para o formato atual (tela 85b:
+/// "Lendo o save", um quadro antes de montar o mundo).
+pub fn ler_save(slot: &str) -> Res<Vec<u8>> {
+    ler_bytes(store(), &save_name(slot))
+}
+
+fn ler_bytes(store: &dyn Storage, name: &str) -> Res<Vec<u8>> {
     let bytes = store.read(name, MAX_FILE_BYTES).map_err(err)?;
     let bytes = match uaifoot_engine::migrar_save(&bytes).map_err(err)? {
         None => bytes,
@@ -487,7 +497,7 @@ fn read_save(store: &dyn Storage, name: &str) -> Res<GameSession> {
             migrado
         }
     };
-    uaifoot_engine::load(&bytes).map_err(err)
+    Ok(bytes)
 }
 
 pub fn delete_save(slot: &str) -> Res<()> {
@@ -1199,7 +1209,13 @@ impl Career {
     /// Abre só o save principal, sem cair na cópia (tela 85: o jogador
     /// decide se abre a `.bak`).
     pub fn load_main(slot: &str) -> Res<Self> {
-        let session = read_save(store(), &save_name(slot))?;
+        Self::de_bytes(slot, &ler_save(slot)?)
+    }
+
+    /// Monta a carreira do `slot` com os bytes de [`ler_save`] (tela 85b:
+    /// "Montando o mundo").
+    pub fn de_bytes(slot: &str, bytes: &[u8]) -> Res<Self> {
+        let session = uaifoot_engine::load(bytes).map_err(err)?;
         Ok(Self::aberta(slot, session, false))
     }
 

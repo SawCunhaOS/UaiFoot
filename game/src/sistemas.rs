@@ -382,6 +382,10 @@ pub(super) fn focus_nav(
 
 /// Avanca dias enquanto o automatico esta ligado, ate ~12 ms por quadro.
 pub(super) fn advance_days(time: Res<Time>, mut game: ResMut<Game>) {
+    // tela 85b: o save que está abrindo anda uma etapa por quadro
+    if game.abrindo.is_some() {
+        game.abrir_passo();
+    }
     advance_frame(&mut game, time.delta_secs(), Duration::from_millis(12));
 }
 

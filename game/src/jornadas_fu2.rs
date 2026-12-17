@@ -299,6 +299,11 @@ fn save_estragado_pergunta_antes_de_abrir_a_bak() {
     crate::career::gravar_arquivo(&format!("{slot}.uaifoot"), b"lixo").expect("gravar");
     ui.g.career = None;
     ui.g.handle(Action::LoadSave(slot.clone()));
+    // 85b: o modal de abertura aparece antes de ler
+    assert!(mostra(&ui, "Lendo o save"), "{:?}", texts(&ui.g));
+    while ui.g.abrindo.is_some() {
+        ui.g.abrir_passo();
+    }
     assert!(ui.g.career.is_none(), "abriu a cópia sem perguntar");
     assert!(matches!(ui.g.confirmar, Some(Confirmar::AbrirBak { .. })));
     assert!(

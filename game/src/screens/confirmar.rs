@@ -1088,7 +1088,10 @@ fn abrir_bak(g: &Game, slot: &str, motivo: &str) -> Option<Dialogo> {
         .as_ref()
         .map(|c| bak.club_colors(c.id))
         .or(meta.colors.clone())
-        .unwrap_or_else(|| ("#2563eb".into(), "#ffffff".into()));
+        .unwrap_or_else(|| {
+            let (a, b) = ui::CLUB_FALLBACK;
+            (a.into(), b.into())
+        });
     let (nome, id) = clube.map_or((String::new(), None), |c| (c.name, Some(c.id)));
     let (sub, perde) = (
         trf!("{}/{} · confere", data, ano),
@@ -1689,6 +1692,113 @@ pub fn autosave_falhou(p: P, g: &Game, f: &Fonts) {
             button(p, f, Kind::Ghost, tr!("Fechar"), Action::FecharAutosave, None);
             // o F5 já é o "Salvar" da barra; aqui só o clique
             button(p, f, Kind::Primary, tr!("Tentar de novo"), Action::Save, None);
+        });
+    });
+}
+
+/// Tela 85b: "Abrindo {clube}", com a barra e as etapas (✓ nas feitas, anel
+/// na atual); Esc volta sem abrir.
+pub fn abrindo(p: P, g: &Game, f: &Fonts) {
+    let Some(ab) = &g.abrindo else {
+        return;
+    };
+    let i = &ab.info;
+    let mb = ab.bytes.as_ref().map(|b| {
+        format!(
+            "{},{} MB",
+            b.len() / 1_000_000,
+            b.len() % 1_000_000 / 100_000
+        )
+    });
+    let etapas = [
+        (tr!("Lendo o save"), mb.unwrap_or_default()),
+        (
+            tr!("Montando o mundo"),
+            i.pack.split('@').next().unwrap_or_default().to_owned(),
+        ),
+        (tr!("Abrindo o Início"), String::new()),
+    ];
+    overlay(p).with_children(|p| {
+        p.spawn((
+            Node {
+                width: px(480),
+                max_width: Val::Percent(94.0),
+                padding: UiRect::all(px(22)),
+                border: UiRect::all(px(1)),
+                border_radius: BorderRadius::all(px(14)),
+                ..col(14)
+            },
+            BackgroundColor(ui::SURFACE()),
+            BorderColor::all(ui::BORDER()),
+            modal_shadow(),
+        ))
+        .with_children(|p| {
+            p.spawn(row(12)).with_children(|p| {
+                super::titulo::save_crest(p, f, i, 44.0);
+                p.spawn(col(2)).with_children(|p| {
+                    let t = trf!("Abrindo {}", i.club);
+                    txt(p, &f.bold, 17.0, ui::TEXT(), t);
+                    let sub = format!("{} · {}", i.date, i.coach);
+                    txt(p, &f.regular, 13.0, ui::MUTED(), sub);
+                });
+            });
+            ui::meter(
+                p,
+                ab.etapa.saturating_mul(33).saturating_add(10),
+                ui::ACCENT(),
+            );
+            for (n, (nome, extra)) in etapas.iter().enumerate() {
+                let feita = usize::from(ab.etapa) > n + 1 || (ab.etapa == 2 && n == 0);
+                let atual = !feita && (n == 0 && ab.etapa < 2 || n == 1 && ab.etapa == 2);
+                p.spawn(Node {
+                    align_items: AlignItems::Center,
+                    ..row(10)
+                })
+                .with_children(|p| {
+                    let (marca, cor) = if feita {
+                        ("✓", ui::ACCENT())
+                    } else if atual {
+                        ("○", ui::ACCENT())
+                    } else {
+                        ("○", ui::MUTED())
+                    };
+                    txt(p, &f.bold, 14.0, cor, marca);
+                    let tinta = if feita || atual {
+                        ui::TEXT()
+                    } else {
+                        ui::MUTED()
+                    };
+                    let fonte = if feita || atual { &f.bold } else { &f.regular };
+                    txt(p, fonte, 14.0, tinta, *nome);
+                    if !extra.is_empty() && (feita || atual) {
+                        txt(p, &f.regular, 13.0, ui::MUTED(), extra.clone());
+                    }
+                });
+            }
+            p.spawn(Node {
+                justify_content: JustifyContent::SpaceBetween,
+                align_items: AlignItems::Center,
+                width: Val::Percent(100.0),
+                ..row(10)
+            })
+            .with_children(|p| {
+                txt(
+                    p,
+                    &f.regular,
+                    13.0,
+                    ui::MUTED(),
+                    tr!("Esc volta sem abrir."),
+                );
+                let esc = Some((KeyCode::Escape, "Esc"));
+                button(
+                    p,
+                    f,
+                    Kind::Ghost,
+                    tr!("Cancelar"),
+                    Action::CancelarAbrir,
+                    esc,
+                );
+            });
         });
     });
 }

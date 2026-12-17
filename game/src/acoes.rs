@@ -39,6 +39,7 @@ impl Game {
             confirmar: None,
             bak: None,
             autosave_falhou: None,
+            abrindo: None,
             drawer: None,
             help: false,
             cal_day: 0,
@@ -135,20 +136,62 @@ impl Game {
     }
 
     /// Para onde ir quando nada pede atencao.
-    /// Abre o save do `slot`; estragado, lê a cópia `.bak` e pergunta na
-    /// tela 85 em vez de abrir a cópia calado (FR-20).
+    /// Começa a abrir o save do `slot` (tela 85b): o modal aparece neste
+    /// quadro e [`Self::abrir_passo`] faz uma etapa por quadro.
     fn abrir_save(&mut self, slot: String) {
-        match Career::load_main(&slot) {
+        let info = career::list_saves()
+            .into_iter()
+            .find(|s| s.slot == slot)
+            .unwrap_or_default();
+        self.abrindo = Some(crate::Abrindo {
+            slot,
+            etapa: 0,
+            bytes: None,
+            info,
+        });
+    }
+
+    /// Uma etapa da abertura do save (tela 85b): lê os bytes, depois monta o
+    /// mundo. Estragado, lê a cópia `.bak` e pergunta na tela 85 em vez de
+    /// abrir a cópia calado (FR-20).
+    pub fn abrir_passo(&mut self) {
+        let Some(ab) = &mut self.abrindo else {
+            return;
+        };
+        self.dirty = true;
+        let r = match ab.etapa {
+            // o quadro do modal parado, antes do trabalho pesado
+            0 => {
+                ab.etapa = 1;
+                return;
+            }
+            1 => match career::ler_save(&ab.slot) {
+                Ok(b) => {
+                    ab.bytes = Some(b);
+                    ab.etapa = 2;
+                    return;
+                }
+                Err(e) => Err(e),
+            },
+            _ => Career::de_bytes(&ab.slot, ab.bytes.as_deref().unwrap_or_default()),
+        };
+        let Some(ab) = self.abrindo.take() else {
+            return;
+        };
+        match r {
             Ok(c) => {
                 self.career = Some(c);
                 self.auto = false;
                 let s = self.rest_screen();
                 self.go(s);
             }
-            Err(motivo) => match Career::load_bak(&slot) {
+            Err(motivo) => match Career::load_bak(&ab.slot) {
                 Ok(b) => {
                     self.bak = Some(Box::new(b));
-                    self.confirmar = Some(screens::Confirmar::AbrirBak { slot, motivo });
+                    self.confirmar = Some(screens::Confirmar::AbrirBak {
+                        slot: ab.slot,
+                        motivo,
+                    });
                 }
                 Err(_) => self.fail(trf!("Não deu para abrir o save: {}", motivo)),
             },
@@ -683,6 +726,7 @@ impl Game {
             | Action::AskExit
             | Action::ExitNoSave
             | Action::AbrirBak
+            | Action::CancelarAbrir
             | Action::FecharAutosave => self.act_saves(a),
             Action::ChooseClub(..)
             | Action::Accept(..)
@@ -1096,6 +1140,7 @@ impl Game {
                 self.abrir_save(slot);
             }
             Action::FecharAutosave => self.autosave_falhou = None,
+            Action::CancelarAbrir => self.abrindo = None,
             Action::AbrirBak => {
                 self.confirmar = None;
                 if let Some(c) = self.bak.take() {

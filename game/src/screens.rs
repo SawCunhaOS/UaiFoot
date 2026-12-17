@@ -210,6 +210,7 @@ pub fn build(p: P, g: &Game, f: &Fonts) {
     }
     confirmar::confirmacao(p, g, f);
     confirmar::autosave_falhou(p, g, f);
+    confirmar::abrindo(p, g, f);
     if g.screen == Screen::Dismissal {
         dia_de_jogo::demissao(p, g, f);
     }
