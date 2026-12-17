@@ -1768,6 +1768,37 @@ fn inicio_largo_mostra_o_proximo_jogo_acima_da_dobra() {
     );
 }
 
+/// N7 da 14D: a 360x640 a faixa "Ordenar" que rola de lado (Contratações,
+/// Clubes) mostra o degradê na borda direita enquanto há mais
+/// colunas para lá, como a rolagem vertical.
+#[test]
+fn faixa_que_rola_de_lado_avisa_que_ha_mais() {
+    use bevy::ecs::system::RunSystemOnce;
+    let mut ui = Ui::new();
+    ui.new_career(1, "Faixa");
+    let id = ui.wait_offers()[0];
+    ui.sign(id);
+    // Técnicos saiu da lista: no cartão da tela 218 a faixa cabe inteira
+    for tela in [Screen::Contratacoes, Screen::Clubs] {
+        ui.g.go(tela);
+        let visiveis = com_layout(&mut ui.g, 360, 640, |world| {
+            // a primeira passada cria o degradê; a segunda o mostra pelo
+            // tamanho da faixa já medido
+            for _ in 0..2 {
+                world
+                    .run_system_once(crate::ui::scroll_x_fades)
+                    .expect("scroll_x_fades roda");
+            }
+            world
+                .query_filtered::<&Node, With<crate::ui::ScrollXFade>>()
+                .iter(world)
+                .filter(|n| n.display == Display::Flex)
+                .count()
+        });
+        assert!(visiveis >= 1, "{tela:?}: a faixa cortada não avisa");
+    }
+}
+
 /// 14D: no titulo a 360x640 o "1.0" fica na linha do "UaiFoot", nao por
 /// cima do subtitulo.
 #[test]

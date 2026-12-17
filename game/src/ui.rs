@@ -1165,6 +1165,73 @@ pub fn scrollbars(
     }
 }
 
+/// N7 da 14D: o degrade da borda direita de uma faixa que rola de lado
+/// ([`crate::screens::ScrollX`]), enquanto ha mais a direita; o mesmo aviso
+/// do [`ScrollFade`] vertical.
+#[derive(Component)]
+pub struct ScrollXFade;
+
+/// Largura do degrade da faixa que rola de lado (como o [`FADE_H`]).
+const FADE_W: f32 = 24.0;
+
+/// Toda faixa [`crate::screens::ScrollX`] ganha o [`ScrollXFade`] como filho
+/// absoluto. O degrade vai para a cor do fundo de quem esta atras (o cartao
+/// da tabela, a barra do ao vivo), achada subindo pelos pais.
+pub fn scroll_x_fades(
+    mut commands: Commands,
+    added: Query<Entity, Added<crate::screens::ScrollX>>,
+    parents: Query<&ChildOf>,
+    colors: Query<&BackgroundColor>,
+    strips: Query<(&ComputedNode, &ScrollPosition, &Children), With<crate::screens::ScrollX>>,
+    mut fades: Query<&mut Node, With<ScrollXFade>>,
+) {
+    for e in &added {
+        let mut back = BG();
+        let mut cur = Some(e);
+        while let Some(x) = cur {
+            if let Ok(c) = colors.get(x)
+                && c.0.alpha() > 0.99
+            {
+                back = c.0;
+                break;
+            }
+            cur = parents.get(x).ok().map(ChildOf::parent);
+        }
+        commands.entity(e).with_children(|p| {
+            p.spawn((
+                ScrollXFade,
+                Node {
+                    display: Display::None,
+                    position_type: PositionType::Absolute,
+                    top: px(0),
+                    bottom: px(0),
+                    width: px(FADE_W),
+                    ..default()
+                },
+                bevy::ui::BackgroundGradient::from(bevy::ui::LinearGradient::to_right(vec![
+                    bevy::ui::ColorStop::new(back.with_alpha(0.0), Val::Percent(0.0)),
+                    bevy::ui::ColorStop::new(back, Val::Percent(100.0)),
+                ])),
+                GlobalZIndex(4),
+                Pickable::IGNORE,
+            ));
+        });
+    }
+    for (node, scroll, kids) in &strips {
+        let k = node.inverse_scale_factor();
+        let view = node.size().x * k;
+        let over = node.content_size().x * k - view;
+        // como no vertical: o filho absoluto anda com a rolagem
+        let more = over > 1.0 && scroll.x < over - 1.0;
+        for kid in kids.iter() {
+            if let Ok(mut fade) = fades.get_mut(kid) {
+                fade.display = if more { Display::Flex } else { Display::None };
+                fade.left = px(scroll.x + view - FADE_W);
+            }
+        }
+    }
+}
+
 /// Celular (decisao 7 da secao 5.0, telas 2xx): todo dialogo centrado vira a
 /// folha que sobe de baixo, com a alca no topo, cantos de baixo retos e as
 /// acoes do pe em largura total, a principal em cima. Vale para toda camada

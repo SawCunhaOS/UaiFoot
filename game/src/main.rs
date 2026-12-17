@@ -1060,7 +1060,13 @@ fn main() {
                 ui::button_states,
                 ui::row_hover,
                 ui::hand_cursor,
-                (ui::scrollbars, fixed_heads, sistemas::linhas_inteiras).chain(),
+                (
+                    ui::scrollbars,
+                    ui::scroll_x_fades,
+                    fixed_heads,
+                    sistemas::linhas_inteiras,
+                )
+                    .chain(),
                 ui::show_tips,
                 animate,
                 quadros,
