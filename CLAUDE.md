@@ -42,7 +42,7 @@ cargo deny check        # install: cargo install cargo-deny --version 0.22.2 --l
 
 - Closed dependency graph (AD-1), under `crates/`: `core -> rules`; `pack -> core, rules`; `save -> core`; `engine -> core, pack, save`; `cli -> engine`; `data-builder -> pack`. A new internal edge requires changing the architecture decision first.
 - Determinism: no floats, `std::{fs,net,time,thread}`, `Rc`/`RefCell`/`Mutex`/`RwLock` or clocks in `uaifoot-core`; no `HashMap`/`HashSet`/`hashbrown`/`ahash` in `core`, `pack`, `save`, `engine`. Enforced by `clippy.toml`, `[workspace.lints]` and `tests/architecture_lints.rs`.
-- Hosts (`cli`, `data-builder`) that need an API banned by `clippy.toml` or terminal output opt out with a narrow `#[allow]` at the imperative edge.
+- Hosts (`cli`, `data-builder`) that need an API banned by `clippy.toml` or terminal output opt out with a narrow `#[expect(..)]` at the imperative edge (`#[allow]` is denied by `allow_attributes`).
 - Full design: `_bmad-output/planning-artifacts/architecture/`.
 
 ## Code comments
