@@ -8,10 +8,10 @@ use std::process::{Command, Output};
 use uaifoot_engine::dto::{ModoJogoDto, NewGameRequest};
 use uaifoot_engine::novo_jogo::new_game_from_request;
 use uaifoot_engine::{
-    AdvanceOutcome, ClubId, EngineError, EventKind, FORMAT_VERSION, FixedSaveOptions, GameSession,
-    MatchResult, ModoJogo, OpcaoAjustavel, PackFiles, ReplayAction, SaveError, SaveFile, Stage,
-    TipoPartida, UserCommand, build_pack, cbf_ranking_view, decode_save, encode_save, load,
-    new_game, replay,
+    AdvanceOutcome, ClubId, EngineError, EventKind, FORMAT_1_0_0, FORMAT_VERSION, FixedSaveOptions,
+    GameSession, MatchResult, ModoJogo, OpcaoAjustavel, PackFiles, ReplayAction, SaveError,
+    SaveFile, Stage, TipoPartida, UserCommand, build_pack, cbf_ranking_view, decode_save,
+    encode_save, formato_semver, load, new_game, replay,
 };
 
 type TestResult = Result<(), Box<dyn Error>>;
@@ -378,6 +378,21 @@ fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
 
+/// O dourado do formato liberado `semver` (`save-<semver>.uaifoot` e o
+/// `.hash` com o `content_hash` dele).
+fn dourado(semver: &str) -> (PathBuf, PathBuf) {
+    let dir = root().join("tests/golden");
+    (
+        dir.join(format!("save-{semver}.uaifoot")),
+        dir.join(format!("save-{semver}.hash")),
+    )
+}
+
+/// Formato `1.0.0` (Epico 9, o release): a versao 74 congelada. Daqui em
+/// diante uma mudanca de layout sobe `FORMAT_VERSION`, ganha uma versao
+/// semantica nova em `FORMATOS`, um passo de migracao e o dourado dela;
+/// o `save-1.0.0` nunca e regenerado.
+///
 /// Versao 74 (frente S7): os grupos por potes, pela ordem da entrada
 /// (`GroupConstraint::potes`, os estaduais do Brasfoot), e a classificacao
 /// pela tabela geral da fase de grupos (`GroupsDef::classificacao_geral`, o
@@ -627,20 +642,24 @@ fn hex(bytes: &[u8]) -> String {
 /// Versao 15 (Story 3.2): `World::chaves` e as fases eliminatorias mudaram o
 /// layout; o dourado foi regenerado de proposito.
 ///
-/// Falhou? O layout mudou: incremente `FORMAT_VERSION` e gere os arquivos da
-/// nova versao com `UAIFOOT_GERAR_DOURADO=1 cargo test --test golden_save`.
-/// So gera com os dois arquivos ausentes: nada e sobrescrito.
+/// Falhou? O layout mudou: incremente `FORMAT_VERSION`, de a ela uma versao
+/// semantica nova em `FORMATOS`, escreva o passo de migracao e gere o
+/// dourado do formato novo com
+/// `UAIFOOT_GERAR_DOURADO=1 cargo test --test golden_save`. So gera com os
+/// dois arquivos ausentes: nada e sobrescrito, e o de um formato liberado
+/// nunca e apagado.
 #[test]
 fn golden_save_is_frozen() -> TestResult {
-    let dir = root().join("tests/golden");
-    let save_path = dir.join(format!("save-v{FORMAT_VERSION}.uaifoot"));
-    let hash_path = dir.join(format!("save-v{FORMAT_VERSION}.hash"));
+    let semver = formato_semver(FORMAT_VERSION).ok_or("formato atual sem versao semantica")?;
+    let (save_path, hash_path) = dourado(semver);
     let session = golden_session()?;
     let fresh = session.save()?;
     let hash = hex(&session.content_hash()?);
     let absent = !save_path.exists() && !hash_path.exists();
     if std::env::var_os("UAIFOOT_GERAR_DOURADO").is_some() && absent {
-        fs::create_dir_all(&dir)?;
+        if let Some(dir) = save_path.parent() {
+            fs::create_dir_all(dir)?;
+        }
         fs::write(&save_path, &fresh)?;
         fs::write(&hash_path, format!("{hash}\n"))?;
     }
@@ -672,16 +691,23 @@ fn golden_save_is_frozen() -> TestResult {
     Ok(())
 }
 
-/// Ultimo dourado antigo versionado. Os de 1 a 54 seguem para a recusa; o 55
-/// da frente K (o `1.1.0` artificial) saiu.
-const ULTIMO_DOURADO_ANTIGO: u32 = 54;
-
-/// Ate o release a cadeia de migracao e vazia: todo formato anterior e
-/// recusado.
+/// Os dourados `save-v<N>` sao todos de antes do `1.0.0`: recusados pela
+/// leitura e pela cadeia, que comeca no `1.0.0`.
 #[test]
-fn old_golden_saves_are_refused() -> TestResult {
-    for version in 1..=ULTIMO_DOURADO_ANTIGO {
-        let bytes = fs::read(root().join(format!("tests/golden/save-v{version}.uaifoot")))?;
+fn pre_1_0_golden_saves_are_refused() -> TestResult {
+    let mut vistos = 0;
+    for entry in fs::read_dir(root().join("tests/golden"))? {
+        let path = entry?.path();
+        let nome = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
+        let Some(version) = nome
+            .strip_prefix("save-v")
+            .and_then(|n| n.strip_suffix(".uaifoot"))
+        else {
+            continue;
+        };
+        let version: u32 = version.parse()?;
+        assert!(version < FORMAT_1_0_0, "{nome} nao e anterior ao 1.0.0");
+        let bytes = fs::read(&path)?;
         let result = load(&bytes);
         assert!(
             matches!(
@@ -691,24 +717,41 @@ fn old_golden_saves_are_refused() -> TestResult {
                     esperada: FORMAT_VERSION,
                 })) if encontrada == version
             ),
-            "{result:?}"
+            "{nome}: {result:?}"
         );
+        assert!(
+            matches!(
+                uaifoot_engine::migrar_save(&bytes),
+                Err(SaveError::VersaoIncompativel { .. })
+            ),
+            "{nome}"
+        );
+        vistos += 1;
     }
+    assert!(vistos > 0);
     Ok(())
 }
 
-/// Story 15.5: a cadeia de migracao deixa o save dourado atual como esta e
-/// nao cobre os formatos anteriores ao release (ela comeca nele).
+/// O `uaifoot sim` sobre o dourado `1.0.0` joga e grava o save (migrado,
+/// com o original em `.v<N>.bak`, quando o formato atual for outro).
 #[test]
-fn migration_keeps_the_current_golden_and_refuses_pre_1_0() -> TestResult {
-    let dir = root().join("tests/golden");
-    let atual = fs::read(dir.join(format!("save-v{FORMAT_VERSION}.uaifoot")))?;
-    assert_eq!(uaifoot_engine::migrar_save(&atual)?, None);
-    let antigo = fs::read(dir.join(format!("save-v{ULTIMO_DOURADO_ANTIGO}.uaifoot")))?;
-    assert!(matches!(
-        uaifoot_engine::migrar_save(&antigo),
-        Err(SaveError::VersaoIncompativel { .. })
-    ));
+fn cli_sim_plays_a_1_0_0_save() -> TestResult {
+    let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join("sim-1.0.0");
+    if dir.exists() {
+        fs::remove_dir_all(&dir)?;
+    }
+    fs::create_dir_all(&dir)?;
+    let original = fs::read(dourado("1.0.0").0)?;
+    fs::write(dir.join("velho.uaifoot"), &original)?;
+    let output = sim(&dir, "velho.uaifoot", "2")?;
+    assert!(output.status.success(), "{output:?}");
+    let antes = load(&original)?.sim_state().world.data;
+    let novo = load(&fs::read(dir.join("velho.uaifoot"))?)?;
+    assert_eq!(novo.sim_state().world.data, antes.add_days(2)?);
+    if FORMAT_VERSION != FORMAT_1_0_0 {
+        let bak = format!("velho.uaifoot.v{FORMAT_1_0_0}.bak");
+        assert_eq!(fs::read(dir.join(bak))?, original);
+    }
     Ok(())
 }
 

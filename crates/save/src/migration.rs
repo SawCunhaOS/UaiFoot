@@ -24,14 +24,14 @@
 //! o passo daquela versao tambem precisa le-lo (aqui a cadeia ainda nao cobre
 //! isso).
 //!
-//! A cadeia real comeca no formato do release (o `1.0.0` e a primeira versao
-//! liberada, a do Epico 9; decisao de 16/12/2026). Ate la [`PASSOS`] fica
-//! vazio: cada mudanca de formato so sobe [`FORMAT_VERSION`] e regenera os
-//! dourados, e saves de formatos anteriores sao recusados com
-//! [`SaveError::VersaoIncompativel`]. No release, congele o dourado daquele
-//! formato; o primeiro passo sai dele, na primeira mudanca de formato depois.
-//! A infraestrutura (cadeia, conferencia do hash, backup no host) e coberta
-//! pelos testes abaixo com uma cadeia sintetica.
+//! A cadeia real comeca no formato do `1.0.0` ([`FORMAT_1_0_0`](crate::FORMAT_1_0_0), a primeira
+//! versao liberada; decisao de 16/12/2026): o primeiro passo sai dele, na
+//! primeira mudanca de formato depois do release, junto com uma versao
+//! semantica nova em [`FORMATOS`](crate::FORMATOS) e o dourado dela. Saves
+//! anteriores ao `1.0.0` sao recusados com [`SaveError::VersaoIncompativel`].
+//! Enquanto o `1.0.0` for o atual, [`PASSOS`] fica vazio; a infraestrutura
+//! (cadeia, conferencia do hash, backup no host) e coberta pelos testes abaixo
+//! com uma cadeia sintetica.
 
 use crate::format::{self, MAGIC};
 use crate::{FORMAT_VERSION, SaveError, SaveFile, SaveHeader};
@@ -44,8 +44,8 @@ pub type Degrau = (Vec<u8>, usize);
 pub type Passo = fn(&[u8]) -> Result<Degrau, SaveError>;
 
 /// `(versao de origem, passo)`, em ordem crescente e sem buracos; a ultima
-/// sai da `FORMAT_VERSION - 1`. A primeira versao daqui e a mais antiga que
-/// ainda abre. Vazia ate o release (veja o modulo).
+/// sai da `FORMAT_VERSION - 1`. A primeira e sempre [`FORMAT_1_0_0`](crate::FORMAT_1_0_0). Vazia
+/// enquanto o `1.0.0` for o formato atual (veja o modulo).
 pub const PASSOS: &[(u32, Passo)] = &[];
 
 pub fn checar_versao(versao: u32) -> Result<(), SaveError> {
@@ -151,6 +151,7 @@ mod tests {
     use std::error::Error;
 
     use super::*;
+    use crate::FORMAT_1_0_0;
     use crate::format::tests::full_state;
 
     type TestResult = Result<(), Box<dyn Error>>;
@@ -221,13 +222,12 @@ mod tests {
         Ok(())
     }
 
-    /// A cadeia real e crescente, sem buracos e chega na atual (vazia ate o
-    /// release).
+    /// A cadeia real sai do `1.0.0` e chega na atual, crescente e sem
+    /// buracos: subir [`FORMAT_VERSION`] sem o passo novo falha aqui.
     #[test]
-    fn cadeia_real_sem_buracos_ate_a_atual() {
+    fn cadeia_real_vai_do_1_0_0_ate_a_atual() {
         let origens: Vec<u32> = PASSOS.iter().map(|p| p.0).collect();
-        let primeira = origens.first().copied().unwrap_or(FORMAT_VERSION);
-        assert_eq!(origens, (primeira..FORMAT_VERSION).collect::<Vec<_>>());
+        assert_eq!(origens, (FORMAT_1_0_0..FORMAT_VERSION).collect::<Vec<_>>());
     }
 
     #[test]
