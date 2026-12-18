@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.0.1](https://github.com/SawCunhaOS/UaiFoot/compare/v1.0.0...v1.0.1) (2026-12-18)
+
+
+### Bug Fixes
+
+* **release:** Cargo.lock 1.0.0 e lock sincronizado no build do desktop ([bdbd8fe](https://github.com/SawCunhaOS/UaiFoot/commit/bdbd8fe6af37f268f5307a681c7458c0c901959d))
+* **release:** Cargo.lock com a versão 1.0.0 e lock sincronizado no build do desktop ([fcf523e](https://github.com/SawCunhaOS/UaiFoot/commit/fcf523e108d26a29463dccff9a314efc933330da))
+
 ## [1.0.0](https://github.com/SawCunhaOS/UaiFoot/compare/v0.2.0...v1.0.0) (2026-12-18)
 
 
