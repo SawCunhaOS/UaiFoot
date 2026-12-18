@@ -6,7 +6,7 @@ resolver = "3"
 
 [package]
 name = "uaifoot-game"
-version = "1.0.1" # x-release-please-version
+version = "1.0.2" # x-release-please-version
 edition = "2024"
 rust-version = "1.100.1"
 license = "MIT OR Apache-2.0"

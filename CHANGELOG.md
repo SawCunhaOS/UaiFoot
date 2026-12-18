@@ -1,5 +1,14 @@
 # Changelog
 
+## [1.0.2](https://github.com/SawCunhaOS/UaiFoot/compare/v1.0.1...v1.0.2) (2026-12-18)
+
+
+### Bug Fixes
+
+* **game:** título mostra a versão do jogo ([096fe9f](https://github.com/SawCunhaOS/UaiFoot/commit/096fe9f4524f62f7a9bc736a30d9bcbefb81409e))
+* **web:** teclado virtual abre no celular ([aae5ba3](https://github.com/SawCunhaOS/UaiFoot/commit/aae5ba3cec2d7a2fe2c1f79cd14e45b880faf4d4))
+* **web:** teclado virtual no celular e versão real no título ([e938809](https://github.com/SawCunhaOS/UaiFoot/commit/e938809537fadbaee3456a900068d2aaade87bef))
+
 ## [1.0.1](https://github.com/SawCunhaOS/UaiFoot/compare/v1.0.0...v1.0.1) (2026-12-18)
 
 
