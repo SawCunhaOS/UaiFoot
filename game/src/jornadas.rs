@@ -1671,6 +1671,9 @@ fn com_layout<T>(g: &mut Game, w: u32, h: u32, ver: impl FnOnce(&mut World) -> T
             .build()
             .disable::<bevy::winit::WinitPlugin>()
             .disable::<bevy::log::LogPlugin>()
+            // a varredura so mede o layout: sem dispositivo de som no runner do
+            // Windows, abrir o WASAPI derrubava o processo de teste
+            .disable::<bevy::audio::AudioPlugin>()
             .set(WindowPlugin {
                 primary_window: Some(Window {
                     resolution: WindowResolution::new(w, h).with_scale_factor_override(1.0),

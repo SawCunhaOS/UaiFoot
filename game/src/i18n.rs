@@ -298,7 +298,9 @@ mod tests {
             if p.is_dir() {
                 sources(&p, out);
             } else if p.extension().is_some_and(|x| x == "rs") && !p.ends_with("i18n.rs") {
-                out.push(std::fs::read_to_string(&p).unwrap());
+                // no Windows o checkout vem em CRLF: a continuacao de linha
+                // ("\\" + quebra) leria o `\r` como parte da chave
+                out.push(std::fs::read_to_string(&p).unwrap().replace("\r\n", "\n"));
             }
         }
     }
