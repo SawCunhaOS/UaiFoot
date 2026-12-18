@@ -362,3 +362,74 @@ pub fn recarregar() {
         let _ = f.call0(&JsValue::NULL);
     }
 }
+
+/// Teclado virtual do celular: a fila do `main.js` (`window.uaifootTeclas`)
+/// em teclas para o `type_text`. Cada item é a edição do `<input>` escondido,
+/// `[antes, depois]`, ou o nome de uma tecla do `keydown` (Enter, Esc, Tab).
+pub fn teclas() -> Vec<bevy::input::keyboard::Key> {
+    let Some(w) = web_sys::window() else {
+        return Vec::new();
+    };
+    let Ok(fila) = js_sys::Reflect::get(&w, &"uaifootTeclas".into()) else {
+        return Vec::new();
+    };
+    let Ok(fila) = fila.dyn_into::<Array>() else {
+        return Vec::new();
+    };
+    if fila.length() == 0 {
+        return Vec::new();
+    }
+    // troca a fila por uma vazia: o main.js sempre empurra em
+    // `window.uaifootTeclas`, e o wasm roda na mesma thread
+    let _ = js_sys::Reflect::set(&w, &"uaifootTeclas".into(), &Array::new());
+    let mut teclas = Vec::new();
+    for item in fila.iter() {
+        if let Some(nome) = item.as_string() {
+            teclas.extend(crate::teclado::tecla_nomeada(&nome));
+        } else if let Ok(par) = item.dyn_into::<Array>() {
+            let (Some(antes), Some(depois)) = (par.get(0).as_string(), par.get(1).as_string())
+            else {
+                continue;
+            };
+            teclas.extend(crate::teclado::teclas_da_edicao(&antes, &depois));
+        }
+    }
+    teclas
+}
+
+thread_local! {
+    /// O toque apertou um campo de texto e o `main.js` foi avisado.
+    static ARMADO: Cell<bool> = const { Cell::new(false) };
+}
+
+/// O dedo apertou um campo de texto: o `touchend` do `main.js` foca o input
+/// já no gesto, com este `inputmode` (o iOS só abre o teclado assim).
+pub fn armar_teclado(modo: &str) {
+    if let Some(w) = web_sys::window() {
+        ARMADO.set(true);
+        let _ = js_sys::Reflect::set(&w, &"uaifootTecladoArmado".into(), &modo.into());
+    }
+}
+
+/// Desfaz o [`armar_teclado`]; `true` se estava armado.
+pub fn desarmar_teclado() -> bool {
+    if !ARMADO.replace(false) {
+        return false;
+    }
+    if let Some(w) = web_sys::window() {
+        let _ = js_sys::Reflect::set(&w, &"uaifootTecladoArmado".into(), &JsValue::NULL);
+    }
+    true
+}
+
+/// Avisa o `main.js` (`window.uaifootTeclado`) do campo focado: o
+/// `inputmode` dele, ou `None` para fechar o teclado.
+pub fn teclado(modo: Option<&str>) {
+    let f = web_sys::window()
+        .and_then(|w| js_sys::Reflect::get(&w, &"uaifootTeclado".into()).ok())
+        .and_then(|f| f.dyn_into::<js_sys::Function>().ok());
+    if let Some(f) = f {
+        let modo = modo.map_or(JsValue::NULL, JsValue::from);
+        let _ = f.call1(&JsValue::NULL, &modo);
+    }
+}

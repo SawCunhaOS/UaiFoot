@@ -22,23 +22,29 @@ pub(super) fn on_click(
 }
 
 /// Digitacao nos campos do assistente; Enter/Esc/Tab saem do campo.
+/// No navegador, as teclas do teclado virtual do celular (`web::teclas`)
+/// entram aqui depois das do teclado físico.
 pub(super) fn type_text(mut input: MessageReader<KeyboardInput>, mut game: ResMut<Game>) {
+    let keys: Vec<Key> = input
+        .read()
+        .filter(|ev| ev.state.is_pressed())
+        .map(|ev| ev.logical_key.clone())
+        .collect();
+    // lido sempre: o que chegou sem campo focado não fica para o próximo
+    #[cfg(target_arch = "wasm32")]
+    let keys = [keys, web::teclas()].concat();
     let Some(field) = game.wizard.focus else {
-        input.clear();
         return;
     };
     let mut commit = false;
     let mut salvar_filtro = false;
-    for ev in input.read() {
-        if !ev.state.is_pressed() {
-            continue;
-        }
+    for key in keys {
         if field == Field::Search {
             let Some(q) = &mut game.search else {
                 game.wizard.focus = None;
                 continue;
             };
-            match &ev.logical_key {
+            match &key {
                 Key::Backspace => {
                     q.pop();
                 }
@@ -69,7 +75,7 @@ pub(super) fn type_text(mut input: MessageReader<KeyboardInput>, mut game: ResMu
                 .get_or_insert_with(|| editor::BF_PAISES_PADRAO.to_owned()),
             Field::Search => continue,
         };
-        match &ev.logical_key {
+        match &key {
             Key::Backspace => {
                 text.pop();
             }
@@ -1029,6 +1035,19 @@ pub(super) fn fit_ui(
 #[cfg(target_arch = "wasm32")]
 pub(super) fn host_plugin(app: &mut App) {
     web::open();
+    // teclado virtual do celular (main.js): o apertar arma, o foco abre e fecha
+    app.add_observer(
+        |press: On<bevy::picking::events::PointerPress>, actions: Query<&Action>| {
+            if let Some(campo) = actions
+                .get(press.event_target())
+                .ok()
+                .and_then(teclado::campo_do_toque)
+            {
+                web::armar_teclado(teclado::modo(campo));
+            }
+        },
+    );
+    app.add_systems(Update, sincronizar_teclado.after(type_text));
     app.add_systems(Update, |mut game: ResMut<Game>| {
         let errors = web::take_errors();
         if !errors.is_empty() {
@@ -1061,6 +1080,24 @@ pub(super) fn host_plugin(app: &mut App) {
             game.imported(ok, bad);
         }
     });
+}
+
+/// Abre e fecha o teclado virtual quando o campo focado do jogo muda. Ao
+/// soltar o dedo, um toque armado que não focou campo (arrastou para rolar)
+/// fecha o teclado que o `touchend` abriu.
+#[cfg(target_arch = "wasm32")]
+fn sincronizar_teclado(
+    game: Res<Game>,
+    pointers: Query<&bevy::picking::pointer::PointerPressState>,
+    mut antes: Local<Option<Option<Field>>>,
+) {
+    let campo = game.wizard.focus;
+    let solto = !pointers.iter().any(|p| p.is_any_pressed());
+    let desarmou = solto && web::desarmar_teclado();
+    if *antes != Some(campo) || desarmou {
+        *antes = Some(campo);
+        web::teclado(campo.map(teclado::modo));
+    }
 }
 
 #[cfg(not(target_arch = "wasm32"))]

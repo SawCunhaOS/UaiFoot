@@ -31,6 +31,15 @@ mod playtest;
 mod relatorio;
 mod screens;
 mod sistemas;
+// no desktop so os testes usam: a ponte com o teclado virtual e do navegador
+#[cfg_attr(
+    all(not(target_arch = "wasm32"), not(test)),
+    expect(
+        dead_code,
+        reason = "a ponte com o teclado virtual so existe no navegador"
+    )
+)]
+mod teclado;
 mod ui;
 mod um;
 mod up;

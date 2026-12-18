@@ -448,7 +448,7 @@ fn full_sidebar(p: P, g: &Game, f: &Fonts) {
             })
             .with_children(|p| {
                 txt(p, &f.display, 20.0, ui::ACCENT(), "UaiFoot");
-                txt(p, &f.bold, 12.0, ui::MUTED(), "1.0");
+                txt(p, &f.bold, 12.0, ui::MUTED(), ui::VERSAO);
             });
             let year = c.date().rsplit('/').next().unwrap_or_default().to_owned();
             txt(p, &f.regular, 12.0, ui::MUTED(), trf!("Temporada {}", year));

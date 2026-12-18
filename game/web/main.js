@@ -24,6 +24,74 @@ for (const ev of ["pointerdown", "keydown", "touchend"]) {
   document.addEventListener(ev, retomar, { capture: true });
 }
 
+// Teclado virtual do celular: o jogo e um <canvas> e o celular so abre o
+// teclado com um campo HTML focado. O jogo avisa quando um campo de texto
+// dele ganha ou perde o foco (`uaifootTeclado`, web.rs) e este <input>
+// escondido recebe o foco; o que se digita nele vai para a fila
+// `uaifootTeclas` como a edicao [antes, depois] do valor (o jogo traduz em
+// teclas, teclado.rs), sem depender do `keydown`, que no Android chega como
+// "Unidentified". O sentinela mantem o valor nunca vazio: o Backspace sempre
+// muda o valor e chega ao jogo. So o toque abre: no PC o canvas segue com o
+// foco e o teclado fisico vai direto ao jogo, sem letra duplicada.
+window.uaifootTeclas = [];
+{
+  const campo = document.getElementById("teclado");
+  const canvas = document.getElementById("uaifoot");
+  const SENTINELA = "\u200b";
+  let anterior = SENTINELA;
+  let toque = false;
+  const zerar = () => {
+    campo.value = SENTINELA;
+    anterior = SENTINELA;
+    campo.setSelectionRange(SENTINELA.length, SENTINELA.length);
+  };
+  const abrir = (modo) => {
+    campo.inputMode = modo;
+    if (document.activeElement === campo) return;
+    campo.focus({ preventScroll: true });
+    zerar();
+  };
+  const enviar = () => {
+    if (campo.value !== anterior) window.uaifootTeclas.push([anterior, campo.value]);
+    anterior = campo.value;
+  };
+  document.addEventListener("pointerdown", (e) => (toque = e.pointerType !== "mouse"), {
+    capture: true,
+  });
+  // o iOS so abre o teclado com `focus()` dentro do gesto: o jogo arma o
+  // input ao apertar o campo (`uaifootTecladoArmado`) e o soltar foca aqui
+  canvas.addEventListener("touchend", () => {
+    const modo = window.uaifootTecladoArmado;
+    if (modo) abrir(modo);
+  });
+  // o Android abre tambem com o foco pedido pelo jogo, um quadro depois
+  window.uaifootTeclado = (modo) => {
+    if (modo) {
+      if (toque) abrir(modo);
+    } else if (document.activeElement === campo) {
+      campo.blur();
+      canvas.focus({ preventScroll: true });
+    }
+  };
+  // a composicao (Gboard, autocorrecao) troca a palavra no meio: so volta ao
+  // sentinela quando ela termina
+  campo.addEventListener("input", (e) => {
+    enviar();
+    if (!e.isComposing) zerar();
+  });
+  campo.addEventListener("compositionend", () => {
+    enviar();
+    zerar();
+  });
+  // Enter, Esc e Tab nao mudam o valor: vao pelo nome
+  campo.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" || e.key === "Escape" || e.key === "Tab") {
+      e.preventDefault();
+      window.uaifootTeclas.push(e.key);
+    }
+  });
+}
+
 const aviso = document.getElementById("carregando");
 // o winit sai do `run_app` por uma excecao de controle de fluxo: nao e erro
 init().then(() => aviso.remove(), (e) => {

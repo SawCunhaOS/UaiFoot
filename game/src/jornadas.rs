@@ -1916,7 +1916,7 @@ fn dica_do_calendario_segue_o_arranjo() {
     }
 }
 
-/// 14D: no titulo a 360x640 o "1.0" fica na linha do "UaiFoot", nao por
+/// 14D: no titulo a 360x640 a versao ("1.0.2") fica na linha do "UaiFoot", nao por
 /// cima do subtitulo.
 #[test]
 fn titulo_no_celular_tem_o_nome_numa_linha() {
@@ -1924,12 +1924,13 @@ fn titulo_no_celular_tem_o_nome_numa_linha() {
     g.go(Screen::Title);
     let textos = com_layout(&mut g, 360, 640, centros_dos_textos);
     let y = |s: &str| textos.iter().find(|(t, _)| t == s).map(|x| x.1);
-    let (Some(nome), Some(versao)) = (y("UaiFoot"), y("1.0")) else {
+    let (Some(nome), Some(versao)) = (y("UaiFoot"), y(crate::ui::VERSAO)) else {
         panic!("sem o nome: {textos:?}");
     };
     assert!(
         (nome - versao).abs() < 4.0,
-        "UaiFoot em {nome}, 1.0 em {versao}"
+        "UaiFoot em {nome}, {} em {versao}",
+        crate::ui::VERSAO
     );
 }
 

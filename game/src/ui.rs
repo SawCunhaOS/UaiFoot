@@ -159,6 +159,11 @@ pub fn elevation(level: u8) -> BoxShadow {
     BoxShadow::new(pal().shadow, px(0), px(y), px(0), px(blur))
 }
 
+/// A versão do jogo no título e na barra lateral: a do `game/Cargo.toml`,
+/// que o release-please atualiza. Texto puro, sem formatação decimal
+/// (um "1.0" fixo aparecia como "1,0" e não acompanhava a release).
+pub const VERSAO: &str = env!("CARGO_PKG_VERSION");
+
 /// Gramado, faixa clara e linhas do campo (`PITCH`, `STRIPE` e `LINE` de
 /// `gerador/comps.py`): iguais nos dois temas.
 pub const PITCH: Color = Color::srgb(0.165, 0.388, 0.220);
