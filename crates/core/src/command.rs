@@ -1,15 +1,19 @@
 //! Contrato de escrita unica (AD-2): sistemas leem `&World` e devolvem
 //! [`Command`]; so [`apply`](crate::apply()) escreve.
 
+use std::collections::BTreeMap;
+
 use serde::{Deserialize, Serialize};
+use uaifoot_rules::TabelaContinental;
 
 use crate::{
-    Atuacao, BoardPressureState, CallupAssignment, ClubId, Coach, CoachId, ComandoAoVivo,
-    CompetitionId, ContractId, CoreError, Date, Delegacoes, DiaAberto, EntityId, Escalacao,
-    EventPriority, FaseId, Ficha, Fixture, FullSeasonHistory, GameEvent, GameEventKind, InboxItem,
-    InboxItemId, InboxOptionId, LeagueRecord, MatchId, MatchResult, Money, NationId, Negociacao,
-    OpcaoAjustavel, Player, PlayerId, PlayerMatchRating, SeasonReport, Stadium, StadiumId,
-    SystemTag, Termos, TmpRef, VacancyReason, VagasContinentais, World,
+    Attributes, Atuacao, BoardPressureState, CallupAssignment, ClubId, Coach, CoachId,
+    ComandoAoVivo, CompetitionId, ContractId, CoreError, Date, Delegacoes, DiaAberto, EmployerKind,
+    EntityId, Escalacao, EventPriority, FaseId, Ficha, Fixture, FullSeasonHistory, GameEvent,
+    GameEventKind, InboxItem, InboxItemId, InboxOptionId, LeagueRecord, MatchId, MatchResult,
+    Money, NationId, Negociacao, OpcaoAjustavel, OrigemLancamento, Player, PlayerId,
+    PlayerMatchRating, Premio, SeasonReport, Stadium, StadiumId, SystemTag, TaxaPendente,
+    TemporadaCarreira, Termos, TmpRef, VacancyReason, VagasContinentais, World,
 };
 
 /// Etapas-barreira do dia, na ordem de execucao.
@@ -72,6 +76,30 @@ pub enum UserCommand {
     /// Intervencao na partida aberta, aplicada no minuto atual; nunca entra na
     /// fila.
     AoVivo(ComandoAoVivo),
+    /// Story 14.2: inscreve o tecnico no curso da proxima licenca, pago do
+    /// patrimonio. Variante nova vai no fim.
+    InscreverCurso,
+    /// FR-53: candidata o tecnico ao cargo vago; a resposta chega na Caixa de
+    /// entrada.
+    Candidatar(EmployerKind),
+    /// Épico 10: pedido à gestão do clube (treino, base, finanças).
+    Clube(crate::gestao::PedidoClube),
+    /// Épico 11: pedido ao mercado de jogadores.
+    Mercado(crate::mercado::PedidoMercado),
+    /// K3: distribui os pontos livres do tecnico do usuario (o Aplicar da tela
+    /// de Carreira).
+    Carreira(crate::career::painel::PedidoCarreira),
+    /// Item 6 de 16/12/2026: pede a diretoria que tire a exclusividade do
+    /// contrato de clube; a resposta chega no dia seguinte, na caixa de
+    /// entrada.
+    PedirFimExclusividade,
+    /// Itens 9 e 10 da 4.3: inscreve o tecnico no curso, pago do patrimonio;
+    /// `Curso(Licenca)` vale o mesmo que `InscreverCurso`. Recusa com
+    /// `CoreError::CursoRecusado`.
+    Curso(crate::career::cursos::CursoTecnico),
+    /// Item 12 da 4.3: contrata (ou troca) o auxiliar, pago do patrimonio.
+    /// Variante nova vai no fim.
+    EscolherAuxiliar(crate::career::cursos::PerfilAuxiliar),
 }
 
 /// Entidade existente ou criada antes no mesmo lote pelo mesmo [`SystemTag`].
@@ -110,6 +138,11 @@ pub enum Command {
     DeltaMoral { jogador: Ref<PlayerId>, delta: i64 },
     /// Soma a condicao fisica, saturada em `0..=100`.
     DeltaCondicao { jogador: Ref<PlayerId>, delta: i64 },
+    /// Perf item M: os ajustes do dia de um lote de atletas (o elenco de um
+    /// clube no treino, os da partida na recuperacao pos-jogo, uma faixa de
+    /// IDs na recuperacao diaria) num comando so, em vez de um por atleta e
+    /// por campo. As entradas valem na ordem; um atleta pode repetir.
+    AjustarJogadores(Vec<(PlayerId, AjusteJogador)>),
     /// Soma a capacidade, presa em `0..=u32::MAX`.
     DeltaCapacidade { estadio: Ref<StadiumId>, delta: i64 },
     /// Grava uma opcao ajustavel; opcao fixa ou valor invalido e erro.
@@ -225,6 +258,9 @@ pub enum Command {
     /// O Ranking CBF recalculado, do melhor para o pior, cada clube com os
     /// pontos brutos da janela (a temporada mais recente primeiro).
     SetCbfRanking(Vec<(ClubId, Vec<u32>)>),
+    /// Story 20.1: as tabelas finais das ligas que viram, por `id` logico, que
+    /// passam a dar as vagas da confederacao.
+    SetTabelasContinentais(BTreeMap<String, TabelaContinental>),
     /// Os participantes da competicao na temporada que comeca.
     SetSeasonParticipants {
         competicao: CompetitionId,
@@ -240,6 +276,19 @@ pub enum Command {
     AdvanceSeason { temporada: u16 },
     /// Guarda a temporada encerrada (a de `summary.year`) no historico.
     ArquivarTemporada(Box<FullSeasonHistory>),
+    /// Frente C1: a competicao acabou hoje; o resumo fica no historico ate a
+    /// virada arquivar a temporada.
+    EncerrarCompeticao {
+        temporada: u16,
+        competicao: CompetitionId,
+        resumo: Box<crate::CompetitionSummary>,
+    },
+    /// Frente C1: o lider do `grupo` da fase ja nao pode ser alcancado.
+    MarcarLiderGarantido {
+        temporada: u16,
+        fase: crate::FaseId,
+        grupo: u16,
+    },
     /// Reduz uma temporada arquivada ao resumo e poda as partidas, ligas e
     /// chaves ate ela.
     CompactarTemporada { temporada: u16 },
@@ -338,6 +387,82 @@ pub enum Command {
     GravarDiaAberto(Option<Box<DiaAberto>>),
     /// Aplica a intervencao do usuario na partida aberta.
     Intervir { seed: u64, comando: ComandoAoVivo },
+    /// Story 10.1: os atributos do atleta depois da evolucao anual.
+    EvoluirJogador {
+        jogador: PlayerId,
+        atributos: Box<Attributes>,
+    },
+    /// Story 10.2: tira o atleta de clubes e convocacoes para sempre.
+    AposentarJogador { jogador: PlayerId },
+    /// Story 10.2: cria o jovem que repoe um aposentado; `clube` `None` =
+    /// no exterior ou, fora dele, agente livre do mercado. O nome e internado
+    /// na aplicacao.
+    CriarRegen {
+        clube: Option<ClubId>,
+        profissional: bool,
+        nome: String,
+        jogador: Box<Player>,
+    },
+    /// Sobe um junior ao elenco profissional.
+    PromoverJunior { clube: ClubId, jogador: PlayerId },
+    /// Lanca no patrimonio do tecnico do usuario; debito que o saldo nao
+    /// cobre e `SaldoInsuficiente`.
+    LancarPatrimonio {
+        origem: OrigemLancamento,
+        valor: Money,
+    },
+    /// Taxa anual sem saldo: a licenca fica suspensa ate o pagamento.
+    SuspenderLicenca(TaxaPendente),
+    /// Debita o curso da proxima licenca e o inicia; sem saldo e erro.
+    IniciarCurso,
+    /// O curso acabou: sobe a licenca, os atributos e a reputacao.
+    ConcluirCurso,
+    /// Grava os recordes historicos ja atualizados pelo `PostMatch`.
+    DefinirRecordes(Box<crate::RecordsBook>),
+    /// Story 13.5: um titulo continental no ranking do tecnico campeao.
+    CreditarTitulo { coach: CoachId, temporada: u16 },
+    /// Story 14.1: pontos de atributo da temporada, cada um no atributo mais
+    /// baixo abaixo do teto.
+    EvoluirTecnico { coach: CoachId, pontos: u16 },
+    /// Story 14.3: grava o premio no historico permanente.
+    RegistrarPremio(Premio),
+    /// Story 14.3: o titulo permanente de Craque.
+    ConcederCraque { jogador: PlayerId },
+    /// Story 14.4: o resumo da temporada no historico de carreira.
+    RegistrarTemporadaCarreira(Box<TemporadaCarreira>),
+    /// Épico 10: escrita nos campos de gestão do mundo.
+    Gestao(crate::gestao::ComandoGestao),
+    /// Épico 11: escrita nos campos do mercado.
+    Mercado(crate::mercado::ComandoMercado),
+    /// Auditoria 16/12: escrita na carreira do usuario (K3 a K6).
+    Carreira(crate::ComandoCarreira),
+}
+
+/// Os ajustes de um atleta num [`Command::AjustarJogadores`]; zero (ou
+/// `None`) e sem efeito. Cada campo e independente dos outros, entao a ordem
+/// entre eles nao importa.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct AjusteJogador {
+    /// Soma a moral, saturada em `0..=100` (como [`Command::DeltaMoral`]).
+    pub moral: i64,
+    /// Soma a condicao, saturada em `0..=100` (como [`Command::DeltaCondicao`]).
+    pub condicao: i64,
+    /// Pontos de treino da temporada, por grupo (como o `Treinar` da gestao).
+    pub pontos: [u16; 3],
+    /// Dias descontados da lesao ativa (como [`Command::DecrementarLesao`]).
+    pub lesao: u16,
+    /// Jogos descontados da suspensao ativa (como
+    /// [`Command::DecrementarSuspensao`]).
+    pub suspensao: u8,
+    /// A nova forma recente (como [`Command::AtualizarForma`]).
+    pub forma: Option<u8>,
+}
+
+impl AjusteJogador {
+    /// Sem nenhum efeito: nao precisa entrar no lote.
+    pub fn vazio(&self) -> bool {
+        *self == Self::default()
+    }
 }
 
 /// Tipo do comando na ordenacao. `Create` vem primeiro para que as
@@ -348,6 +473,9 @@ pub enum CommandKindTag {
     CriarTecnico,
     DeltaMoral,
     DeltaCondicao,
+    // logo depois dos deltas avulsos: o lote vem do ultimo emissor que mexe
+    // nesses campos em cada etapa, entao o resultado e o do caminho avulso
+    AjustarJogadores,
     DeltaCapacidade,
     DefinirOpcao,
     Enqueue,
@@ -375,10 +503,13 @@ pub enum CommandKindTag {
     AvancarVencedor,
     SetContinentalSlots,
     SetCbfRanking,
+    SetTabelasContinentais,
     SetSeasonParticipants,
     ActivateCompetitionDef,
     AdvanceSeason,
     ArquivarTemporada,
+    EncerrarCompeticao,
+    MarcarLiderGarantido,
     CompactarTemporada,
     ResponderInbox,
     ExpirarInbox,
@@ -406,6 +537,23 @@ pub enum CommandKindTag {
     RegistrarConvocacao,
     GravarDiaAberto,
     Intervir,
+    EvoluirJogador,
+    AposentarJogador,
+    CriarRegen,
+    PromoverJunior,
+    LancarPatrimonio,
+    SuspenderLicenca,
+    IniciarCurso,
+    ConcluirCurso,
+    DefinirRecordes,
+    CreditarTitulo,
+    EvoluirTecnico,
+    RegistrarPremio,
+    ConcederCraque,
+    RegistrarTemporadaCarreira,
+    Gestao,
+    Mercado,
+    Carreira,
 }
 
 impl Command {
@@ -415,6 +563,7 @@ impl Command {
             Self::CriarTecnico { .. } => CommandKindTag::CriarTecnico,
             Self::DeltaMoral { .. } => CommandKindTag::DeltaMoral,
             Self::DeltaCondicao { .. } => CommandKindTag::DeltaCondicao,
+            Self::AjustarJogadores(_) => CommandKindTag::AjustarJogadores,
             Self::DeltaCapacidade { .. } => CommandKindTag::DeltaCapacidade,
             Self::DefinirOpcao(_) => CommandKindTag::DefinirOpcao,
             Self::Enqueue(_) => CommandKindTag::Enqueue,
@@ -443,9 +592,12 @@ impl Command {
             Self::SetSeasonParticipants { .. } => CommandKindTag::SetSeasonParticipants,
             Self::SetContinentalSlots(_) => CommandKindTag::SetContinentalSlots,
             Self::SetCbfRanking(_) => CommandKindTag::SetCbfRanking,
+            Self::SetTabelasContinentais(_) => CommandKindTag::SetTabelasContinentais,
             Self::ActivateCompetitionDef { .. } => CommandKindTag::ActivateCompetitionDef,
             Self::AdvanceSeason { .. } => CommandKindTag::AdvanceSeason,
             Self::ArquivarTemporada(_) => CommandKindTag::ArquivarTemporada,
+            Self::EncerrarCompeticao { .. } => CommandKindTag::EncerrarCompeticao,
+            Self::MarcarLiderGarantido { .. } => CommandKindTag::MarcarLiderGarantido,
             Self::CompactarTemporada { .. } => CommandKindTag::CompactarTemporada,
             Self::ResponderInbox { .. } => CommandKindTag::ResponderInbox,
             Self::ExpirarInbox { .. } => CommandKindTag::ExpirarInbox,
@@ -473,6 +625,23 @@ impl Command {
             Self::RegistrarConvocacao(_) => CommandKindTag::RegistrarConvocacao,
             Self::GravarDiaAberto(_) => CommandKindTag::GravarDiaAberto,
             Self::Intervir { .. } => CommandKindTag::Intervir,
+            Self::EvoluirJogador { .. } => CommandKindTag::EvoluirJogador,
+            Self::AposentarJogador { .. } => CommandKindTag::AposentarJogador,
+            Self::CriarRegen { .. } => CommandKindTag::CriarRegen,
+            Self::PromoverJunior { .. } => CommandKindTag::PromoverJunior,
+            Self::LancarPatrimonio { .. } => CommandKindTag::LancarPatrimonio,
+            Self::SuspenderLicenca(_) => CommandKindTag::SuspenderLicenca,
+            Self::IniciarCurso => CommandKindTag::IniciarCurso,
+            Self::ConcluirCurso => CommandKindTag::ConcluirCurso,
+            Self::DefinirRecordes(_) => CommandKindTag::DefinirRecordes,
+            Self::CreditarTitulo { .. } => CommandKindTag::CreditarTitulo,
+            Self::EvoluirTecnico { .. } => CommandKindTag::EvoluirTecnico,
+            Self::RegistrarPremio(_) => CommandKindTag::RegistrarPremio,
+            Self::ConcederCraque { .. } => CommandKindTag::ConcederCraque,
+            Self::RegistrarTemporadaCarreira(_) => CommandKindTag::RegistrarTemporadaCarreira,
+            Self::Gestao(_) => CommandKindTag::Gestao,
+            Self::Mercado(_) => CommandKindTag::Mercado,
+            Self::Carreira(_) => CommandKindTag::Carreira,
         }
     }
 
@@ -497,7 +666,9 @@ impl Command {
             | Self::AvancarVencedor { partida, .. } => partida.0,
             Self::AbrirFase { fase, .. } | Self::AbrirRodada { fase, .. } => fase.competicao.0,
             Self::SetSeasonParticipants { competicao, .. }
-            | Self::ActivateCompetitionDef { competicao, .. } => competicao.0,
+            | Self::ActivateCompetitionDef { competicao, .. }
+            | Self::EncerrarCompeticao { competicao, .. } => competicao.0,
+            Self::MarcarLiderGarantido { fase, .. } => fase.competicao.0,
             Self::CompactarTemporada { temporada } => u32::from(*temporada),
             Self::ResponderInbox { id, .. } | Self::ExpirarInbox { id, .. } => id.0,
             Self::AceitarProposta { item } | Self::EncerrarProposta { item } => item.0,
@@ -512,14 +683,27 @@ impl Command {
             Self::RegistrarRelatorioTemporada { coach, .. }
             | Self::RegistrarRankingTecnico { coach, .. }
             | Self::DeltaReputacaoTecnico { coach, .. }
-            | Self::DeltaSalarioMercado { coach, .. } => coach.0,
+            | Self::DeltaSalarioMercado { coach, .. }
+            | Self::CreditarTitulo { coach, .. } => coach.0,
+            | Self::EvoluirTecnico { coach, .. } => coach.0,
             Self::DefinirConfiancaDiretoria { contrato, .. } => contrato.0,
             Self::AbrirVagaSelecao { nacao, .. }
             | Self::ContratarTecnicoSelecao { nacao, .. }
             | Self::RegistrarResfriamento { nacao, .. } => nacao.0,
             Self::EscolherClube { clube } => clube.0,
+            Self::EvoluirJogador { jogador, .. }
+            | Self::AposentarJogador { jogador }
+            | Self::PromoverJunior { jogador, .. }
+            | Self::ConcederCraque { jogador } => jogador.0,
+            Self::CriarRegen { clube, .. } => clube.map_or(0, |c| c.0),
             Self::RegistrarConvocacao(a) => a.nation.0,
+            Self::Gestao(g) => g.entidade(),
+            Self::Mercado(m) => m.entidade(),
+            Self::Carreira(c) => c.entidade(),
+            // sem entidade na chave: os lotes valem na ordem em que o sistema
+            // os emitiu
             Self::DefinirOpcao(_)
+            | Self::AjustarJogadores(_)
             | Self::DefinirDelegacoes(_)
             | Self::Enqueue(_)
             | Self::Dequeue { .. }
@@ -529,15 +713,23 @@ impl Command {
             | Self::AdvanceDate
             | Self::ZerarDiasDesdeAutosave
             | Self::EncerrarPosJogo
+            | Self::DefinirRecordes(_)
             // sem entidade na chave: a ordem da fila do usuario se mantem
             | Self::DefinirEscalacao { .. }
             | Self::DefinirNumero { .. }
             | Self::SetContinentalSlots(_)
             | Self::SetCbfRanking(_)
+            | Self::SetTabelasContinentais(_)
             | Self::AdvanceSeason { .. }
             | Self::ArquivarTemporada(_)
             | Self::GravarDiaAberto(_)
-            | Self::Intervir { .. } => 0,
+            | Self::Intervir { .. }
+            | Self::LancarPatrimonio { .. }
+            | Self::SuspenderLicenca(_)
+            | Self::IniciarCurso
+            | Self::ConcluirCurso
+            | Self::RegistrarPremio(_)
+            | Self::RegistrarTemporadaCarreira(_) => 0,
         }
     }
 }

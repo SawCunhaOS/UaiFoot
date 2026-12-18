@@ -1,8 +1,5 @@
 //! Eventos, prioridade e feed (Story 4.3).
 
-// o teste le os fontes do pack
-#![allow(clippy::disallowed_types, clippy::disallowed_methods)]
-
 use std::error::Error;
 use std::fs;
 use std::ops::ControlFlow;
@@ -530,6 +527,7 @@ fn advance_step_detects_season_end_and_club_dismissal_only() -> TestResult {
                             vencedor_desempate: None,
                         }),
                         notas: Vec::new(),
+                        publico: 0,
                     },
                 )?;
                 st.world.ids.match_ += 1;

@@ -93,6 +93,7 @@ fn empates(w: &mut World, n: u32) -> TestResult {
                 vencedor_desempate: None,
             }),
             notas: Vec::new(),
+            publico: 0,
         };
         w.partidas.insert(id, fixture)?;
     }
@@ -246,6 +247,7 @@ fn usuario() -> Coach {
             gestao_de_elenco: 5,
             desenvolvimento: 5,
             negociacao: 5,
+            lideranca: 5,
         },
     });
     c
@@ -371,6 +373,10 @@ fn contratar_encerra_a_proposta_ainda_aberta() -> TestResult {
     rodar(&mut w, 1)?;
     assert!(ativo(&w, ClubId(0)).is_some());
     assert!(!aberta(&w));
+    // e sai da mesa: pendente, ficava na tela sem poder ser aceita
+    assert!(!w.inbox.iter().any(|(_, i)| {
+        i.proposta.is_some_and(|p| p.clube == ClubId(0)) && i.estado == InboxStatus::Pendente
+    }));
     Ok(())
 }
 
@@ -475,7 +481,167 @@ fn criar_tecnico_com_nome_fora_da_tabela_e_erro() -> TestResult {
             entity: NewEntity::Coach(c),
         },
     );
-    assert!(r.is_err());
+    assert!(matches!(
+        r,
+        Err(crate::CoreError::NotFound {
+            kind: "NameId",
+            id: 9_999
+        })
+    ));
     assert_eq!(w.ids.coach, 8);
+    Ok(())
+}
+
+/// O carrossel antes do perf item 2 (Fase 4): `find`/`max` por clube em todos
+/// os contratos, laco serial. So para comparar com o atual.
+fn carrossel_antigo(world: &World, seed: u64) -> Result<Vec<Command>, CoreError> {
+    let Ok(carreira) = world.regras_carreira() else {
+        return Ok(Vec::new());
+    };
+    let (r, ia) = (&carreira.ofertas, &carreira.ia);
+    let hoje = world.data;
+    let mut comandos = Vec::new();
+    let mut vagas = Vec::new();
+    let indice = jogos_por_clube(world);
+    for (clube_id, clube) in world.clubes.iter() {
+        if clube.selecao.is_some() || world.clubes_estrangeiros.contains(&clube_id) {
+            continue;
+        }
+        let Ok(tecnico) = world.tecnicos.get(clube.tecnico) else {
+            continue;
+        };
+        let vigente = world
+            .contratos
+            .iter()
+            .find(|(_, c)| c.end_date > hoje && c.employer == EmployerKind::Clube(clube_id));
+        if let Some((id, c)) = vigente {
+            if c.coach_id != clube.tecnico
+                || c.start_date > hoje
+                || tecnico.controle != Controle::Ia
+            {
+                continue;
+            }
+            let regras = confianca_do_contrato(world, &indice, id, c, clube_id, true)?;
+            if regras
+                .iter()
+                .any(|c| matches!(c, Command::SackCoach { .. }))
+            {
+                vagas.push(Vaga {
+                    clube: clube_id,
+                    desde: hoje,
+                });
+            }
+            comandos.extend(regras);
+            continue;
+        }
+        let ultimo_fim = world
+            .contratos
+            .iter()
+            .filter(|(_, c)| c.employer == EmployerKind::Clube(clube_id))
+            .map(|(_, c)| c.end_date)
+            .max();
+        match ultimo_fim {
+            Some(desde) => vagas.push(Vaga {
+                clube: clube_id,
+                desde,
+            }),
+            None if tecnico.controle == Controle::Ia => {
+                let divisao = divisao_do_clube(world, clube, r);
+                if let Some(f) = faixa(r, divisao) {
+                    comandos.push(Command::ContratarTecnicoIa {
+                        tecnico: Ref::Id(clube.tecnico),
+                        clube: clube_id,
+                        termos: termos_de(
+                            r,
+                            divisao,
+                            salario_de(r, f, tecnico.reputacao),
+                            r.duracao_padrao,
+                            Money(f.orcamento_transferencias),
+                        ),
+                    });
+                }
+            }
+            None => {}
+        }
+    }
+    comandos.extend(preencher_vagas(world, seed, &vagas, r, ia)?);
+    Ok(comandos)
+}
+
+/// `livres` antes do perf item 2: um `any` em todos os contratos por tecnico.
+fn livres_antigo(world: &World) -> Vec<CoachId> {
+    let empregados: BTreeSet<CoachId> = world.clubes.iter().map(|(_, c)| c.tecnico).collect();
+    world
+        .tecnicos
+        .iter()
+        .filter(|(id, t)| {
+            t.controle == Controle::Ia
+                && !empregados.contains(id)
+                && !world
+                    .contratos
+                    .iter()
+                    .any(|(_, c)| c.coach_id == *id && c.end_date > world.data)
+        })
+        .map(|(id, _)| id)
+        .collect()
+}
+
+/// Perf item 2: contratos indexados por clube, laco por clube em paralelo e a
+/// lista de jogos so quando precisa dao os mesmos comandos da versao antiga,
+/// com confianca de todas as faixas, jogo hoje ou nao, contrato vencido,
+/// futuro, de outro tecnico e tecnico do pack sem contrato.
+#[test]
+fn carrossel_igual_ao_antigo() -> TestResult {
+    for confianca in [0u8, 5, 15, 25, 35, 45, 60] {
+        for jogos in [0u32, 3, 7] {
+            for hoje_joga in [false, true] {
+                let mut w = mundo(confianca)?;
+                for i in 1..8 {
+                    w.contratos.get_mut(ContractId(i))?.board_confidence =
+                        confianca.saturating_add(u8::try_from(i * 7).unwrap_or(0));
+                }
+                // recem-assinado: as rodadas protegidas contam
+                w.contratos.get_mut(ContractId(0))?.start_date = w.data.add_days(-20)?;
+                empates(&mut w, jogos)?;
+                if hoje_joga {
+                    let id = crate::MatchId(w.ids.match_);
+                    w.ids.match_ += 1;
+                    let mut f = w.partidas.iter().next().map(|(_, f)| f.clone());
+                    if f.is_none() {
+                        empates(&mut w, 1)?;
+                        f = w.partidas.iter().last().map(|(_, f)| f.clone());
+                    }
+                    if let Some(mut f) = f {
+                        f.data = w.data;
+                        w.partidas.insert(id, f)?;
+                    }
+                }
+                // clube 2: so contrato vencido (vaga); clube 3: contrato futuro
+                // de outro tecnico; clube 4: sem contrato (padrao do pack)
+                w.contratos.get_mut(ContractId(2))?.end_date = w.data.add_days(-3)?;
+                let c3 = w.contratos.get_mut(ContractId(3))?;
+                c3.start_date = w.data.add_days(5)?;
+                c3.coach_id = CoachId(6);
+                w.contratos.get_mut(ContractId(4))?.employer = EmployerKind::Clube(ClubId(60));
+                w.tecnicos.insert(CoachId(20), coach_ia(2_500))?;
+                for seed in [1, 9] {
+                    let novo = run_ai_coach_carousel(&w, seed)?;
+                    assert_eq!(
+                        novo,
+                        carrossel_antigo(&w, seed)?,
+                        "confianca {confianca}, {jogos} jogos, hoje {hoje_joga}"
+                    );
+                    #[cfg(feature = "parallel")]
+                    for n in [1, 8] {
+                        let com_n =
+                            crate::parallel::com_threads(n, || run_ai_coach_carousel(&w, seed))
+                                .map_err(|_| CoreError::InvalidRange)??;
+                        assert_eq!(com_n, novo, "{n} threads");
+                    }
+                }
+                assert_eq!(livres(&w), livres_antigo(&w));
+            }
+        }
+    }
     Ok(())
 }

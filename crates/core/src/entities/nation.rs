@@ -2,17 +2,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::{Cores, Date, NameId, NationId, Slug};
 
-/// Confederacao continental da selecao.
-// INVARIANTE: variante nova vai no fim (o serde grava a posicao).
-#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd, Serialize, Deserialize)]
-pub enum Confederation {
-    Conmebol,
-    Uefa,
-    Concacaf,
-    Caf,
-    Afc,
-    Ofc,
-}
+pub use uaifoot_rules::Confederation;
 
 /// Por que o cargo de uma selecao vagou. Variante nova vai no fim (o serde
 /// grava a posicao).
@@ -66,4 +56,6 @@ pub struct NationDef {
     pub forca: u8,
     pub nomes: Vec<String>,
     pub sobrenomes: Vec<String>,
+    /// Clubes gerados no `new_game` para as continentais (Story 13.1).
+    pub clubes: u16,
 }

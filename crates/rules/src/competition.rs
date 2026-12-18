@@ -53,6 +53,17 @@ pub struct CompetitionDef {
     /// regionais).
     #[serde(default)]
     pub exclude_continental: bool,
+    /// Story 18.2: o dia em que a temporada desta competicao vira, quando
+    /// difere do [`Calendario::virada`] (ligas europeias, de agosto a maio). Os
+    /// dias depois dele sao do ano anterior ao da temporada. `None` = a do
+    /// calendario.
+    #[serde(default)]
+    pub virada: Option<DiaDoAno>,
+    /// Story 18.3: a divisao da liga no pais (`1` = elite), para as propostas
+    /// e as faixas de salario; `None` = a de
+    /// `OfertasRules::divisao_por_serie`.
+    #[serde(default)]
+    pub divisao: Option<u8>,
     /// Fases na ordem de disputa; sem fases a competicao nao gera jogos.
     #[serde(default)]
     pub fases: Vec<StageDef>,
@@ -64,10 +75,38 @@ impl CompetitionDef {
         self.valid_from <= ano && self.valid_until.is_none_or(|ate| ano <= ate)
     }
 
+    /// Torneio continental: alguma fase recebe uma fonte
+    /// [`EntrySource::continental`]. Joga nas datas que
+    /// [`Calendario::continental_reserve`] guarda para os classificados.
+    pub fn continental(&self) -> bool {
+        self.fases
+            .iter()
+            .flat_map(|f| f.entrada().fontes())
+            .any(EntrySource::continental)
+    }
+
+    /// O dia `d` cai no ano anterior ao da temporada (depois da virada
+    /// propria)?
+    pub fn ano_anterior(&self, d: DiaDoAno) -> bool {
+        self.virada.is_some_and(|v| d > v)
+    }
+
     /// O `id` logico: o da [`serie`](Self::serie) ou o proprio.
     pub fn serie_id(&self) -> &str {
         self.serie.as_deref().unwrap_or(&self.id)
     }
+}
+
+/// Confederacao continental de uma selecao e dos seus clubes.
+// INVARIANTE: variante nova vai no fim (o serde grava a posicao).
+#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd, Serialize, Deserialize)]
+pub enum Confederation {
+    Conmebol,
+    Uefa,
+    Concacaf,
+    Caf,
+    Afc,
+    Ofc,
 }
 
 /// Competicoes disputadas (`calendario.ron`).
@@ -106,6 +145,48 @@ pub struct Calendario {
     /// Como a virada recalcula o [`Self::ranking_cbf`]; `None` = nao recalcula.
     #[serde(default)]
     pub cbf: Option<CbfRankingSetup>,
+    /// Story 20.1: por `id` logico, a tabela da ultima temporada de cada liga
+    /// de elite (`divisao` 1) fora da [`Self::continental`]: a origem das
+    /// vagas [`EntrySource::ConfederationQualifiers`]. O `new_game` a preenche
+    /// com os participantes (o pack os lista do mais forte ao mais fraco) e a
+    /// virada de cada liga, com a classificacao final.
+    #[serde(default)]
+    pub tabelas_continentais: BTreeMap<String, TabelaContinental>,
+}
+
+/// A tabela de uma liga de elite que da vagas na sua confederacao.
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TabelaContinental {
+    pub confederacao: Confederation,
+    /// `id`s dos clubes, do primeiro ao ultimo.
+    pub clubes: Vec<String>,
+}
+
+impl Calendario {
+    /// As tabelas da `confederacao`, na ordem dos `id`s logicos.
+    pub fn tabelas_de(&self, confederacao: Confederation) -> impl Iterator<Item = &[String]> {
+        self.tabelas_continentais
+            .values()
+            .filter(move |t| t.confederacao == confederacao)
+            .map(|t| t.clubes.as_slice())
+    }
+
+    /// As posicoes `de..=ate` das tabelas da `confederacao`, posicao por
+    /// posicao e na ordem dos `id`s: quem pode vir pelas vagas
+    /// [`EntrySource::ConfederationQualifiers`] das ligas (a ordem do sorteio
+    /// e a do coeficiente, no core).
+    pub fn classificados_de(&self, confederacao: Confederation, de: u16, ate: u16) -> Vec<&str> {
+        let tabelas: Vec<&[String]> = self.tabelas_de(confederacao).collect();
+        (de.max(1)..=ate)
+            .flat_map(|p| {
+                let i = usize::from(p) - 1;
+                tabelas
+                    .iter()
+                    .filter_map(move |t| t.get(i).map(String::as_str))
+            })
+            .collect()
+    }
 }
 
 /// As origens dos pontos do Ranking CBF e a janela de cada clube.
@@ -299,6 +380,32 @@ pub enum EntrySource {
     /// As posicoes `from_pos..=to_pos` (1-based) dos `participantes`: para
     /// competicoes em que cada fase recebe uma parte deles.
     Participants { from_pos: u16, to_pos: u16 },
+    /// As posicoes `from_pos..=to_pos` (1-based) de [`Calendario::conmebol`],
+    /// que lista os classificados na ordem Libertadores (grupos, previa) e
+    /// Sul-Americana. Competicao com esta fonte joga nas
+    /// [`Calendario::continental_reserve`].
+    ContinentalQualifiers { from_pos: u16, to_pos: u16 },
+    /// `count` clubes estrangeiros gerados da `confederacao` a partir de
+    /// `from_rank` (1-based) na classificacao sorteada da temporada. Tambem
+    /// joga nas datas reservadas.
+    ForeignDraw {
+        confederacao: Confederation,
+        from_rank: u16,
+        count: u16,
+    },
+    /// Story 20.1: `count` clubes da `confederacao`. Primeiro as posicoes
+    /// `from_pos..=to_pos` (1-based) de cada tabela de
+    /// [`Calendario::tabelas_continentais`] dela, posicao por posicao e com as
+    /// ligas na ordem do coeficiente (o core a calcula); as vagas que sobram vao aos estrangeiros gerados a
+    /// partir de `from_rank`, como em [`Self::ForeignDraw`]. Sem pais ativo da
+    /// confederacao, fica igual a `ForeignDraw`.
+    ConfederationQualifiers {
+        confederacao: Confederation,
+        from_pos: u16,
+        to_pos: u16,
+        from_rank: u16,
+        count: u16,
+    },
 }
 
 impl EntrySource {
@@ -324,10 +431,23 @@ impl EntrySource {
             Self::Combined(fontes) => fontes
                 .iter()
                 .fold(0, |soma, f| soma.saturating_add(f.vagas())),
-            Self::Participants { from_pos, to_pos } => to_pos
+            Self::Participants { from_pos, to_pos }
+            | Self::ContinentalQualifiers { from_pos, to_pos } => to_pos
                 .checked_sub(*from_pos)
                 .map_or(0, |d| d.saturating_add(1)),
+            Self::ForeignDraw { count, .. } | Self::ConfederationQualifiers { count, .. } => *count,
         }
+    }
+
+    /// Fonte das continentais: classificados de [`Calendario::conmebol`], das
+    /// ligas de uma confederacao ou estrangeiros sorteados.
+    pub fn continental(&self) -> bool {
+        matches!(
+            self,
+            Self::ContinentalQualifiers { .. }
+                | Self::ForeignDraw { .. }
+                | Self::ConfederationQualifiers { .. }
+        )
     }
 }
 
@@ -405,6 +525,12 @@ pub struct GroupConstraint {
     /// Grupos por proximidade (regiao, UF, ranking) em vez de sorteio.
     #[serde(default)]
     pub regional: bool,
+    /// Grupos pela ordem da entrada, sem sorteio: o `k`-esimo clube vai ao
+    /// grupo `k mod grupos`, como potes (o Brasfoot em `f.s.j`, com a lista do
+    /// mais forte ao mais fraco). Tem precedencia sobre o teto por UF e o
+    /// `regional`.
+    #[serde(default)]
+    pub potes: bool,
 }
 
 /// Quem joga com quem numa fase de grupos.
@@ -416,6 +542,11 @@ pub enum Pairing {
     /// Cada clube enfrenta todos os do grupo (ou conferencia) vizinho: 1o x 2o,
     /// 3o x 4o... A classificacao segue por grupo.
     CrossGroup,
+    /// Cada clube enfrenta todos os clubes de **todos os outros** grupos, e
+    /// nenhum do proprio (Paulista: 4 grupos de 4, 12 jogos; Mineiro: 3 grupos
+    /// de 4, 8 jogos; `jogosDentroGrupo = false` do Brasfoot, `best.t`). A
+    /// classificacao segue por grupo.
+    OtherGroups,
 }
 
 /// Fase de grupos de mesmo tamanho. `liga.entrada` traz os clubes da fase
@@ -429,6 +560,12 @@ pub struct GroupsDef {
     pub restricao: GroupConstraint,
     #[serde(default)]
     pub pareamento: Pairing,
+    /// A classificacao da fase para as entradas seguintes (`FromOutcome`) e a
+    /// renovacao segue a tabela geral, todos os clubes por campanha, e nao os
+    /// primeiros de cada grupo, depois os segundos. E a do Brasfoot no playoff
+    /// de acesso com grupos (`f.B.BQ`). As zonas continuam por grupo.
+    #[serde(default)]
+    pub classificacao_geral: bool,
 }
 
 impl GroupsDef {
@@ -437,13 +574,26 @@ impl GroupsDef {
         self.liga.clubes().checked_div(self.grupos).unwrap_or(0)
     }
 
-    /// Numero de rodadas: as de uma liga do tamanho do grupo ou, no cruzamento,
-    /// uma por adversario (em dobro com returno).
+    /// Numero de rodadas: as de uma liga do tamanho do grupo ou, nos
+    /// cruzamentos, uma por adversario (em dobro com returno). Contra os
+    /// outros grupos, so com grupos e tamanho impares ha folga: `g` blocos de
+    /// `n` rodadas no lugar de `g - 1`.
     pub fn rodadas(&self) -> usize {
         let n = usize::from(self.tamanho());
+        let g = usize::from(self.grupos);
         match self.pareamento {
             Pairing::IntraGroup => rodadas_de(n, self.liga.turnos),
             Pairing::CrossGroup => n.saturating_mul(self.liga.turnos.vezes()),
+            Pairing::OtherGroups => {
+                let blocos = if g % 2 == 1 && n % 2 == 1 {
+                    g
+                } else {
+                    g.saturating_sub(1)
+                };
+                blocos
+                    .saturating_mul(n)
+                    .saturating_mul(self.liga.turnos.vezes())
+            }
         }
     }
 
@@ -453,6 +603,7 @@ impl GroupsDef {
         let turno = match self.pareamento {
             Pairing::IntraGroup => g * (n * n.saturating_sub(1) / 2),
             Pairing::CrossGroup => g / 2 * n * n,
+            Pairing::OtherGroups => g * g.saturating_sub(1) / 2 * n * n,
         };
         turno.saturating_mul(self.liga.turnos.vezes())
     }
@@ -469,6 +620,16 @@ impl GroupsDef {
             Pairing::CrossGroup if !self.grupos.is_multiple_of(2) => {
                 return Err("o cruzamento precisa de um numero par de grupos");
             }
+            Pairing::OtherGroups if self.grupos < 2 => {
+                return Err("o jogo contra os outros grupos precisa de 2 grupos ou mais");
+            }
+            Pairing::OtherGroups
+                if !self.grupos.is_multiple_of(2)
+                    && !self.tamanho().is_multiple_of(2)
+                    && !self.liga.folga_prevista =>
+            {
+                return Err("numero impar de clubes sem folga prevista");
+            }
             Pairing::IntraGroup
                 if !self.tamanho().is_multiple_of(2) && !self.liga.folga_prevista =>
             {
@@ -484,7 +645,8 @@ impl GroupsDef {
 }
 
 impl Turnos {
-    fn vezes(self) -> usize {
+    /// Quantas vezes cada confronto se repete: 1 no turno unico, 2 com returno.
+    pub fn vezes(self) -> usize {
         match self {
             Self::Unico => 1,
             Self::TurnoEReturno => 2,
@@ -688,6 +850,16 @@ impl StageDef {
             Self::League(l) => &l.entrada,
             Self::Groups(g) => &g.liga.entrada,
             Self::Knockout(e) | Self::Playoff(e) | Self::Final(e) => &e.entrada,
+        }
+    }
+
+    /// [`Self::entrada`] para trocar a fonte (o recorte encolhe as
+    /// continentais).
+    pub fn entrada_mut(&mut self) -> &mut EntrySource {
+        match self {
+            Self::League(l) => &mut l.entrada,
+            Self::Groups(g) => &mut g.liga.entrada,
+            Self::Knockout(e) | Self::Playoff(e) | Self::Final(e) => &mut e.entrada,
         }
     }
 

@@ -105,6 +105,31 @@ pub struct Clube<N = String, T = Pessoa, J = Jogador> {
     pub estado: Option<String>,
     #[serde(default)]
     pub regiao: Option<String>,
+    /// `id`s dos clubes rivais: o jogo entre eles e classico (FR-44).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub rivais: Vec<String>,
+    /// K7: ano de fundacao; opcional, o pack antigo segue valido.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fundacao: Option<u16>,
+    /// K7: titulos anteriores ao inicio do save; opcional.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub titulos: Vec<TitulosAnteriores>,
+    /// Frente SD: clube real que so disputa as continentais, como os gerados
+    /// pela `geracao` da selecao (entra em `World::clubes_estrangeiros`, fora
+    /// das ligas e do mercado). O pack com recorte de paises (`brasfoot-bra`)
+    /// traz os clubes da base nessas vagas. Opcional: o pack antigo segue
+    /// valido.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub so_continental: bool,
+}
+
+/// K7: os anos em que o clube ganhou uma competicao antes do save.
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TitulosAnteriores {
+    /// `id` da competicao no pack ou, se ela nao existe nele, o nome.
+    pub competicao: String,
+    pub temporadas: Vec<u16>,
 }
 
 /// `estadios/<id>.json`.
@@ -114,6 +139,13 @@ pub struct Estadio {
     pub id: String,
     pub nome: String,
     pub capacidade: u32,
+    /// Story 12.3: altitude em metros; ausente = nível do mar.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub altitude_m: u16,
+}
+
+fn is_zero(v: &u16) -> bool {
+    *v == 0
 }
 
 /// `selecoes/<id>.json`: um pais e sua selecao.
@@ -126,6 +158,10 @@ pub struct Selecao {
     /// Geracao de atletas no exterior; ausente = a selecao nao gera atletas.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub geracao: Option<GeracaoSelecao>,
+    /// Story 20.1: a confederacao do pais sem [`Self::geracao`] (packs
+    /// importados); com as duas, vale a da geracao.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub confederacao: Option<Confederation>,
 }
 
 /// Forca, confederacao e nomes ficticios para gerar atletas no exterior.
@@ -137,6 +173,10 @@ pub struct GeracaoSelecao {
     pub confederacao: Confederation,
     pub nomes: Vec<String>,
     pub sobrenomes: Vec<String>,
+    /// Clubes que o `new_game` gera na nacao, so para as competicoes
+    /// continentais: nao ha liga simulada fora das do pack.
+    #[serde(default)]
+    pub clubes: u16,
 }
 
 /// `calendario-<ano>.ron`: as partidas avulsas de um ano.

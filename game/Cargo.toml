@@ -1,0 +1,138 @@
+# Host de jogo em Bevy. Workspace proprio: o Bevy fica fora
+# do `cargo deny` e do CI do motor, e o grafo AD-1 de crates/ nao muda.
+[workspace]
+members = ["."]
+resolver = "3"
+
+[package]
+name = "uaifoot-game"
+version = "0.1.0" # x-release-please-version
+edition = "2024"
+rust-version = "1.100.1"
+license = "MIT OR Apache-2.0"
+publish = false
+
+[[bin]]
+name = "uaifoot-game"
+path = "src/main.rs"
+
+[dependencies]
+uaifoot-engine = { path = "../crates/engine" }
+uaifoot-core = { path = "../crates/core" }
+serde_json = "1"
+# `std::time::Instant` entra em panico no wasm; fora dele e o proprio `std`
+web-time = "1"
+# sem gamepad (udev): o jogo e de mouse e teclado. Audio pelo `bevy_audio`
+# com Ogg Vorbis (fase 6 da 5.2, decisao 1: aceita o ALSA no Linux, pacote
+# `libasound2-dev` para compilar)
+bevy = { version = "0.20", default-features = false, features = [
+    "bevy_audio",
+    "vorbis",
+    "default_app",
+    "std",
+    "bevy_winit",
+    "default_font",
+    "multi_threaded",
+    "x11",
+    "wayland",
+    "ui_api",
+    "ui_bevy_render",
+    "2d_bevy_render",
+    "picking",
+    "ui_picking",
+    "png",
+] }
+
+# O build.rs monta o `.uaipack` padrao embutido (desktop e wasm)
+[build-dependencies]
+uaifoot-pack = { path = "../crates/pack" }
+
+# O icone embutido no `.exe` (build.rs). O `cfg` de uma build-dependency e o
+# do host: so o build no Windows (CI e release) baixa e compila o crate
+[target.'cfg(windows)'.build-dependencies]
+embed-resource = "3"
+
+# Desktop: as partidas e os sistemas do dia em paralelo (dia cheio do pack de
+# exemplo 62 -> 40 ms). A pool do rayon fica com 75% das threads no `main`
+# (`uaifoot_engine::threads_do_motor`). O wasm segue sem threads.
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+uaifoot-engine = { path = "../crates/engine", features = ["parallel"] }
+rayon = "1"
+# Importar e exportar pelo diálogo nativo do sistema (no Linux pelo portal
+# XDG, sem GTK); o navegador segue com o seletor de arquivos da página
+rfd = "0.18"
+# o icone da janela (fase 6): o tipo `Icon` do winit que o Bevy ja usa (a
+# mesma versao do Cargo.lock; o `bevy::winit` nao o reexporta)
+winit = { version = "0.30", default-features = false }
+
+# Build web (scripts/build-web.sh): WebGL2 e a ponte com o navegador. As
+# versoes sao as que o Bevy ja traz no Cargo.lock.
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+bevy = { version = "0.20", default-features = false, features = ["webgl2"] }
+wasm-bindgen = "=0.2.130"
+wasm-bindgen-futures = "0.4"
+js-sys = "0.3"
+web-sys = { version = "0.3", features = [
+    "console",
+    "Window",
+    "Document",
+    "Element",
+    "HtmlElement",
+    "HtmlAnchorElement",
+    "HtmlInputElement",
+    "Blob",
+    "File",
+    "FileList",
+    "Url",
+    "Location",
+    "IdbFactory",
+    "IdbDatabase",
+    "IdbObjectStore",
+    "IdbOpenDbRequest",
+    "IdbRequest",
+    "IdbTransaction",
+    "IdbTransactionMode",
+] }
+
+# Determinismo no navegador (story 1.9): `tests/determinismo_wasm.rs`
+[target.'cfg(target_arch = "wasm32")'.dev-dependencies]
+wasm-bindgen-test = "=0.3.80"
+
+[profile.dev.package."*"]
+opt-level = 2
+debug = false
+
+[profile.dev]
+opt-level = 1
+debug = "line-tables-only"
+
+[lints.rust]
+unsafe_code = "forbid"
+
+[lints.clippy]
+# queries do Bevy com filtros Without<> sao o idioma da engine
+type_complexity = "allow"
+# os mesmos `deny` do workspace do motor (Cargo.toml da raiz); os
+# `disallowed_*` ficam de fora: o host e a borda imperativa (relogio, disco)
+unwrap_used = "deny"
+expect_used = "deny"
+panic = "deny"
+todo = "deny"
+dbg_macro = "deny"
+print_stdout = "deny"
+print_stderr = "deny"
+unimplemented = "deny"
+# `#[expect]` com motivo no lugar de `#[allow]`: avisa quando o lint some
+# (achado 14 de 16/12 e N10 da 14D)
+allow_attributes = "deny"
+allow_attributes_without_reason = "deny"
+
+# O build web baixa o wasm inteiro: LTO e uma unidade de codigo encolhem o
+# download. Sem `strip`: o `strip = true` apaga a secao `target_features` e o
+# `wasm-bindgen` deixa de detectar os recursos do wasm (e avisa). Os nomes saem
+# depois, no `wasm-opt` sem `-g` do `scripts/build-web.sh`, com o mesmo tamanho
+# publicado (40,7 MB; revisao de desempenho de 16/12/2026).
+[profile.release]
+lto = true
+codegen-units = 1
+strip = false

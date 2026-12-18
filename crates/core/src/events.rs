@@ -4,8 +4,8 @@ use serde::{Deserialize, Serialize};
 use uaifoot_rules::ReviewablePlay;
 
 use crate::{
-    ClubId, CoachId, Date, InboxItemId, InboxOptionId, MatchId, Money, PlayCall, PlayerId, Reacao,
-    ShootoutKickRecord, VarReviewMode,
+    ClubId, CoachId, CompetitionId, Date, InboxItemId, InboxOptionId, MatchId, Money, PlayCall,
+    PlayerId, Premio, Reacao, ShootoutKickRecord, VarReviewMode,
 };
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
@@ -183,6 +183,116 @@ pub enum GameEventKind {
         lance: Lance,
         reacao: Reacao,
     },
+    /// Jogo encerrado entre rivais declarados no pack (FR-44).
+    ClassicoDisputado {
+        partida: MatchId,
+        mandante: ClubId,
+        visitante: ClubId,
+    },
+    /// Maior goleada da historia do clube (`competicao` `None`) ou da
+    /// competicao superada (FR-46).
+    RecordeDeGoleada {
+        clube: ClubId,
+        competicao: Option<CompetitionId>,
+    },
+    /// Novo artilheiro historico do clube.
+    RecordeDeArtilheiro {
+        clube: ClubId,
+        jogador: PlayerId,
+        gols: u32,
+    },
+    /// A sequencia invicta em curso passou a maior do clube.
+    RecordeDeInvencibilidade {
+        clube: ClubId,
+        jogos: u16,
+    },
+    /// Story 14.3: premio mensal ou anual.
+    PremioConcedido(Premio),
+    /// Story 14.3: o atleta ganhou o titulo permanente de Craque.
+    CraqueConquistado {
+        jogador: PlayerId,
+    },
+    /// Story 10.4: lesão no treino, valendo a partir de amanhã.
+    LesaoEmTreino {
+        clube: ClubId,
+        jogador: PlayerId,
+        dias: u16,
+    },
+    /// Story 10.7: o mês fechado do clube do usuário.
+    RelatorioFinanceiro {
+        clube: ClubId,
+        saldo: Money,
+        caixa: Money,
+    },
+    /// Story 10.8: o clube do usuário fechou o mês no vermelho.
+    SalariosAtrasados {
+        clube: ClubId,
+    },
+    /// Story 10.8: o vermelho prolongado forçou a venda de um atleta.
+    VendaForcada {
+        clube: ClubId,
+        jogador: PlayerId,
+        comprador: ClubId,
+        valor: Money,
+    },
+    /// Épico 11: o mercado da bola.
+    Mercado(crate::mercado::EventoMercado),
+    /// Story 12.3: o estádio foi alugado para um show em data livre.
+    EstadioAlugado {
+        clube: ClubId,
+        valor: Money,
+    },
+    /// Story 12.4: uma marca propõe patrocinar a cota.
+    PropostaPatrocinio {
+        clube: ClubId,
+        cota: crate::gestao::patrocinio::Cota,
+        mensal: Money,
+    },
+    /// Story 12.4: a meta da cota foi batida e o bônus entrou.
+    MetaDePatrocinio {
+        clube: ClubId,
+        cota: crate::gestao::patrocinio::Cota,
+        bonus: Money,
+    },
+    /// Story 12.4: o rebaixamento encerrou o contrato da cota.
+    PatrocinioEncerrado {
+        clube: ClubId,
+        cota: crate::gestao::patrocinio::Cota,
+    },
+    /// FR-60: `sede` convida o clube do usuário para o seu torneio de
+    /// pré-temporada (o convite fica em `gestao.convite`).
+    ConviteTorneio {
+        clube: ClubId,
+        sede: ClubId,
+    },
+    /// Frente C1: a competicao acabou hoje. `artilheiro` e o primeiro da
+    /// artilharia (com `gols`); `melhor_tecnico` segue
+    /// [`melhor_tecnico`](crate::melhor_tecnico).
+    CompeticaoEncerrada {
+        competicao: CompetitionId,
+        temporada: u16,
+        campeao: ClubId,
+        vice: Option<ClubId>,
+        artilheiro: Option<PlayerId>,
+        gols: u32,
+        melhor_tecnico: Option<CoachId>,
+    },
+    /// Frente C1: o lider do `grupo` da fase ja nao pode ser alcancado antes
+    /// do fim; `titulo` quando a fase decide a competicao (campeao antecipado).
+    LiderGarantido {
+        fase: crate::FaseId,
+        grupo: u16,
+        clube: ClubId,
+        titulo: bool,
+    },
+    /// Achados de 17/12/2026 (4.3, itens 2 e 3): o clube passou da fase de
+    /// pontos para o mata-mata `fase`; a diretoria agradece e o `premio`
+    /// entrou no caixa. Só o clube do usuário recebe a notificação.
+    ClassificadoMataMata {
+        clube: ClubId,
+        fase: crate::FaseId,
+        premio: Money,
+    },
 }
 
 /// O tipo de um [`GameEventKind`], sem os dados: o que o usuario escolhe nas
@@ -233,6 +343,25 @@ pub enum EventKind {
     ConviteDeSelecao,
     JanelaDeConvocacao,
     PrelecaoOuvida,
+    ClassicoDisputado,
+    RecordeDeGoleada,
+    RecordeDeArtilheiro,
+    RecordeDeInvencibilidade,
+    PremioConcedido,
+    CraqueConquistado,
+    LesaoEmTreino,
+    RelatorioFinanceiro,
+    SalariosAtrasados,
+    VendaForcada,
+    Mercado,
+    EstadioAlugado,
+    PropostaPatrocinio,
+    MetaDePatrocinio,
+    PatrocinioEncerrado,
+    ConviteTorneio,
+    CompeticaoEncerrada,
+    LiderGarantido,
+    ClassificadoMataMata,
 }
 
 impl GameEventKind {
@@ -282,7 +411,25 @@ impl GameEventKind {
             | Self::TecnicoDemitido { .. }
             | Self::TecnicoContratado { .. }
             | Self::ConviteDeSelecao { .. }
-            | Self::JanelaDeConvocacao { .. } => None,
+            | Self::JanelaDeConvocacao { .. }
+            | Self::ClassicoDisputado { .. }
+            | Self::RecordeDeGoleada { .. }
+            | Self::RecordeDeArtilheiro { .. }
+            | Self::RecordeDeInvencibilidade { .. } => None,
+            Self::PremioConcedido(_) | Self::CraqueConquistado { .. } => None,
+            Self::LesaoEmTreino { .. }
+            | Self::RelatorioFinanceiro { .. }
+            | Self::SalariosAtrasados { .. }
+            | Self::VendaForcada { .. }
+            | Self::Mercado(_)
+            | Self::EstadioAlugado { .. }
+            | Self::PropostaPatrocinio { .. }
+            | Self::MetaDePatrocinio { .. }
+            | Self::PatrocinioEncerrado { .. }
+            | Self::ConviteTorneio { .. }
+            | Self::CompeticaoEncerrada { .. }
+            | Self::LiderGarantido { .. }
+            | Self::ClassificadoMataMata { .. } => None,
         }
     }
 
@@ -296,7 +443,8 @@ impl GameEventKind {
             | Self::PenaltyShootoutKick { partida, .. }
             | Self::PenaltyShootoutEnded { partida, .. }
             | Self::CraqueDoJogoEleito { partida, .. }
-            | Self::SelecaoDaRodadaEleito { partida, .. } => Some(partida),
+            | Self::SelecaoDaRodadaEleito { partida, .. }
+            | Self::ClassicoDisputado { partida, .. } => Some(partida),
             Self::CartaoComissao(c) => Some(c.partida),
             _ => match self.lance() {
                 Some(l) => Some(l.partida),
@@ -361,6 +509,25 @@ impl GameEventKind {
             Self::ConviteDeSelecao { .. } => EventKind::ConviteDeSelecao,
             Self::JanelaDeConvocacao { .. } => EventKind::JanelaDeConvocacao,
             Self::PrelecaoOuvida { .. } => EventKind::PrelecaoOuvida,
+            Self::ClassicoDisputado { .. } => EventKind::ClassicoDisputado,
+            Self::RecordeDeGoleada { .. } => EventKind::RecordeDeGoleada,
+            Self::RecordeDeArtilheiro { .. } => EventKind::RecordeDeArtilheiro,
+            Self::RecordeDeInvencibilidade { .. } => EventKind::RecordeDeInvencibilidade,
+            Self::PremioConcedido(_) => EventKind::PremioConcedido,
+            Self::CraqueConquistado { .. } => EventKind::CraqueConquistado,
+            Self::LesaoEmTreino { .. } => EventKind::LesaoEmTreino,
+            Self::RelatorioFinanceiro { .. } => EventKind::RelatorioFinanceiro,
+            Self::SalariosAtrasados { .. } => EventKind::SalariosAtrasados,
+            Self::VendaForcada { .. } => EventKind::VendaForcada,
+            Self::Mercado(_) => EventKind::Mercado,
+            Self::EstadioAlugado { .. } => EventKind::EstadioAlugado,
+            Self::PropostaPatrocinio { .. } => EventKind::PropostaPatrocinio,
+            Self::MetaDePatrocinio { .. } => EventKind::MetaDePatrocinio,
+            Self::PatrocinioEncerrado { .. } => EventKind::PatrocinioEncerrado,
+            Self::ConviteTorneio { .. } => EventKind::ConviteTorneio,
+            Self::CompeticaoEncerrada { .. } => EventKind::CompeticaoEncerrada,
+            Self::LiderGarantido { .. } => EventKind::LiderGarantido,
+            Self::ClassificadoMataMata { .. } => EventKind::ClassificadoMataMata,
         }
     }
 }

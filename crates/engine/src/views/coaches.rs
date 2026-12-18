@@ -1,9 +1,113 @@
 //! Views de tecnicos.
 
 use uaifoot_core::rules::ReputacaoInicialRules;
-use uaifoot_core::{CoachId, Controle, FichaError, Money, World, reputacao_inicial, validar_ficha};
+use uaifoot_core::{
+    ClubId, CoachId, Controle, DesempenhoTemporada, FichaError, Money, World, reputacao_inicial,
+    validar_ficha,
+};
 
-use crate::FichaDto;
+use crate::{EngineError, FichaDto};
+
+/// A ficha de um tecnico (FR-18, story 8-10): quem e, onde trabalha e o
+/// historico do ranking.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct CoachSheetView {
+    pub id: CoachId,
+    pub nome: String,
+    pub pais: String,
+    pub usuario: bool,
+    /// Pontos-base.
+    pub reputacao: u16,
+    /// `1..=20`.
+    pub tatica: u8,
+    pub salario_mercado: Money,
+    /// `0` antes do primeiro calculo mensal.
+    pub posicao: u32,
+    /// O clube que dirige, fora as selecoes.
+    pub clube: Option<(ClubId, String)>,
+    /// A selecao que dirige.
+    pub selecao: Option<(ClubId, String)>,
+    /// Em ordem crescente de temporada.
+    pub historico: Vec<DesempenhoTemporada>,
+    /// Item 27 de 16/12/2026: a conta da pontuacao no ranking, da temporada
+    /// mais nova para a mais velha, com o nome de cada titulo.
+    pub pontuacao: Vec<PontuacaoTemporadaView>,
+    /// A soma de `pontuacao` (milesimos), como o ranking a calcularia hoje.
+    pub pontos: i64,
+}
+
+/// Item 27: de onde vem a pontuacao de uma temporada (milesimos).
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct PontuacaoTemporadaView {
+    pub temporada: u16,
+    pub resultados: i64,
+    /// `(competicao, pontos)`.
+    pub titulos: Vec<(String, i64)>,
+    pub acessos: i64,
+    pub superacoes: i64,
+    /// Peso do decaimento, pontos-base (`10_000` = a temporada atual).
+    pub peso_bps: i64,
+    pub total: i64,
+}
+
+/// Projeta a ficha do tecnico `id`.
+pub fn coach_sheet_view(world: &World, id: CoachId) -> Result<CoachSheetView, EngineError> {
+    let c = world.tecnicos.get(id)?;
+    let nome = |n| world.nomes.get(n).unwrap_or_default().to_owned();
+    let dirige = |selecao: bool| {
+        world
+            .clubes
+            .iter()
+            .find(|(_, k)| k.tecnico == id && k.selecao.is_some() == selecao)
+            .map(|(cid, k)| (cid, nome(k.nome)))
+    };
+    let pesos = world
+        .regras_carreira()
+        .map(|r| r.ranking_tecnicos.clone())
+        .unwrap_or_default();
+    let pontuacao =
+        uaifoot_core::career::ranking::detalhar(world, &c.ranking.historico, world.season, &pesos)
+            .into_iter()
+            .map(|l| PontuacaoTemporadaView {
+                temporada: l.temporada,
+                resultados: l.resultados,
+                titulos: l
+                    .titulos
+                    .into_iter()
+                    .map(|(comp, v)| {
+                        let n = world
+                            .competicoes
+                            .get(comp)
+                            .map_or_else(|_| "Título".to_owned(), |k| k.def.nome.clone());
+                        (n, v)
+                    })
+                    .collect(),
+                acessos: l.acessos,
+                superacoes: l.superacoes,
+                peso_bps: l.peso_bps,
+                total: l.total,
+            })
+            .collect::<Vec<_>>();
+    Ok(CoachSheetView {
+        id,
+        nome: nome(c.nome),
+        pais: world
+            .selecoes
+            .get(c.pais)
+            .map(|n| nome(n.nome))
+            .unwrap_or_default(),
+        usuario: world.tecnico_do_usuario() == Some(id),
+        reputacao: c.reputacao,
+        tatica: c.tatica,
+        salario_mercado: c.salario_mercado,
+        posicao: c.ranking.posicao,
+        clube: dirige(false),
+        selecao: dirige(true),
+        historico: c.ranking.historico.clone(),
+        pontos: pontuacao.iter().map(|l| l.total).sum(),
+        pontuacao,
+    })
+}
 
 /// Reputacao inicial que o `new_game` daria a `ficha`, em pontos-base. Pura:
 /// nao cria o mundo nem usa RNG; ficha invalida devolve o mesmo erro.
@@ -125,6 +229,31 @@ mod tests {
         assert_eq!(ids, [2, 1, 0]);
         assert_eq!(v.linhas[1].variacao, 3);
         assert_eq!(v.total, 3);
+        Ok(())
+    }
+
+    #[test]
+    fn coach_sheet_names_the_coach_and_his_club() -> Result<(), Box<dyn std::error::Error>> {
+        let s = crate::tests::sample_game()?;
+        let w = &s.sim_state().world;
+        let (club, k) = w
+            .clubes
+            .iter()
+            .find(|(_, k)| k.selecao.is_none() && w.tecnicos.get(k.tecnico).is_ok())
+            .ok_or("sem clube com tecnico")?;
+        let v = coach_sheet_view(w, k.tecnico)?;
+        assert_eq!(v.nome, w.nomes.get(w.tecnicos.get(k.tecnico)?.nome)?);
+        assert_eq!(v.clube.map(|c| c.0), Some(club));
+        assert!(v.selecao.is_none());
+        assert!(matches!(
+            coach_sheet_view(w, CoachId(u32::MAX)),
+            Err(crate::EngineError::Core(
+                uaifoot_core::CoreError::NotFound {
+                    kind: "CoachId",
+                    ..
+                }
+            ))
+        ));
         Ok(())
     }
 }

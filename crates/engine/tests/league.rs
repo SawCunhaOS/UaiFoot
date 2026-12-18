@@ -1,8 +1,5 @@
 //! Liga em pontos corridos ponta a ponta: pack -> `World` -> ciclo -> View.
 
-// o teste le os fontes do pack
-#![allow(clippy::disallowed_types, clippy::disallowed_methods)]
-
 use std::collections::{BTreeMap, BTreeSet};
 use std::error::Error;
 use std::fs;
@@ -11,7 +8,7 @@ use std::path::Path;
 use uaifoot_core::rules::ZoneKind;
 use uaifoot_core::{
     Command, CoreError, Fixture, LeagueRecord, LimiteTrocas, MatchInput, NewEntity, PartidaLiga,
-    PlayerId, SimState, TipoPartida, TmpRef, apply, classificar, escalar, escalar_arbitro,
+    PlayerId, SimState, TipoPartida, TmpRef, apply, classificar, escalar_arbitro, escalar_contra,
     partidas_do_dia, simular,
 };
 use uaifoot_engine::{
@@ -22,6 +19,7 @@ use uaifoot_engine::{
 type TestResult = Result<(), Box<dyn Error>>;
 
 const LIGA: &str = "competicoes/liga-valdoria.ron";
+const REGRAS: &str = "regras/padrao.ron";
 
 fn read_dir(dir: &Path, prefix: &str, files: &mut PackFiles) -> std::io::Result<()> {
     for entry in fs::read_dir(dir)? {
@@ -66,8 +64,26 @@ fn game_with(vigencia: &str, datas: &str, calendario: &str) -> Result<GameSessio
     let liga = String::from_utf8(files.get(LIGA).ok_or("sem liga")?.clone())?;
     let original = "valid_from: 2027,\n    valid_until: None,";
     assert!(liga.contains(original));
-    // sem `valid_until` na vigencia dada, o padrao e sem fim
+    // sem `valid_until` na vigencia dada, o padrao e sem fim. Sem a divisao:
+    // as 14 rodadas em 14 dias esgotam os elencos, e a elite (outra cota de
+    // TV, outro mercado) muda quem chega ao fim com o minimo em campo
+    let liga = liga.replace("divisao: Some(1),", "");
     files.insert(LIGA.to_owned(), liga.replace(original, &fases).into_bytes());
+    // 14 rodadas em 14 dias de dezembro: com o clima da seed (story 12.3) o
+    // calor e a chuva deixam elencos do pack mini abaixo do minimo, e estes
+    // testes sao da tabela, nao do tempo
+    let regras = String::from_utf8(files.get(REGRAS).ok_or("sem regras")?.clone())?;
+    let clubes = "clubes: (estrangeiros_por_partida: 5)";
+    assert!(regras.contains(clubes));
+    let zero = "(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)";
+    let sem_clima = format!(
+        "clubes: (estrangeiros_por_partida: 5, estadio: (chuva_bps: {zero}, \
+         chuva_forte_bps: {zero}, calor_bps: {zero}))"
+    );
+    files.insert(
+        REGRAS.to_owned(),
+        regras.replace(clubes, &sem_clima).into_bytes(),
+    );
     files.insert(
         "calendario.ron".to_owned(),
         format!("(competicoes: [{calendario}])").into_bytes(),
@@ -155,6 +171,10 @@ fn season_opens_plays_every_round_and_fills_table_and_scorers() -> TestResult {
     assert!(artilheiros > 0 && artilheiros <= gols);
     assert!(view.artilharia.windows(2).all(|w| w[0].gols >= w[1].gols));
     assert!(view.artilharia.iter().all(|a| !a.nome.starts_with('#')));
+    // FR-54: cada assistencia e de um gol
+    let garcons: u32 = view.assistencias.iter().map(|a| a.gols).sum();
+    assert!(garcons > 0 && garcons <= gols);
+    assert!(view.assistencias.windows(2).all(|w| w[0].gols >= w[1].gols));
 
     // o ano seguinte abre uma temporada nova, com a classificacao zerada
     advance(&mut session, 20)?;
@@ -187,7 +207,15 @@ fn view_survives_an_unknown_scorer() -> TestResult {
         (primeiro.nome.as_str(), primeiro.nome_clube.as_str()),
         ("#999999", "#999")
     );
-    assert!(league_table_view(&state, FaseId { fase: 1, ..FASE }).is_err());
+    assert!(matches!(
+        league_table_view(&state, FaseId { fase: 1, ..FASE }),
+        Err(uaifoot_engine::EngineError::Core(
+            uaifoot_core::CoreError::NotFound {
+                kind: "Fase",
+                id: 1
+            }
+        ))
+    ));
     Ok(())
 }
 
@@ -216,48 +244,78 @@ fn apply_refuses_incoherent_league_commands() -> TestResult {
         }
     };
     let (a, b) = (played.mandante, played.visitante);
-    for command in [
-        create(a, a, None),
-        create(a, ClubId(999), None),
-        create(ClubId(999), b, None),
-        create(a, b, Some(FaseId { fase: 7, ..FASE })),
-        // ja aberta nesta temporada
-        Command::AbrirFase {
-            fase: FASE,
-            temporada: 2026,
-            clubes: world.ligas[&FASE].clubes.clone(),
-            grupos: Vec::new(),
-        },
-        // clubes de menos
-        Command::AbrirFase {
-            fase: FASE,
-            temporada: 2027,
-            clubes: vec![a, b],
-            grupos: Vec::new(),
-        },
-        // registro sem jogo
-        Command::RegistrarJogoLiga {
-            fase: FASE,
-            partida: id,
-            jogo: LeagueRecord::default(),
-        },
-        // o mesmo jogo duas vezes
-        Command::RegistrarJogoLiga {
-            fase: FASE,
-            partida: id,
-            jogo: LeagueRecord {
-                partidas: world.ligas[&FASE]
-                    .registro
-                    .partidas
-                    .iter()
-                    .filter(|p| (p.mandante, p.visitante) == (a, b))
-                    .copied()
-                    .collect(),
-                gols: BTreeMap::new(),
+    let invalida = |motivo| CoreError::InvalidCompetition { motivo };
+    let sem_clube = CoreError::NotFound {
+        kind: "ClubId",
+        id: 999,
+    };
+    for (command, erro) in [
+        (
+            create(a, a, None),
+            invalida("o clube nao joga contra si mesmo"),
+        ),
+        (create(a, ClubId(999), None), sem_clube.clone()),
+        (create(ClubId(999), b, None), sem_clube),
+        (
+            create(a, b, Some(FaseId { fase: 7, ..FASE })),
+            CoreError::NotFound {
+                kind: "Fase",
+                id: 7,
             },
-        },
+        ),
+        // ja aberta nesta temporada
+        (
+            Command::AbrirFase {
+                fase: FASE,
+                temporada: 2026,
+                clubes: world.ligas[&FASE].clubes.clone(),
+                grupos: Vec::new(),
+            },
+            invalida("fase ja aberta nesta temporada"),
+        ),
+        // clubes de menos
+        (
+            Command::AbrirFase {
+                fase: FASE,
+                temporada: 2027,
+                clubes: vec![a, b],
+                grupos: Vec::new(),
+            },
+            invalida("numero de clubes difere das vagas da entrada"),
+        ),
+        // registro sem jogo
+        (
+            Command::RegistrarJogoLiga {
+                fase: FASE,
+                partida: id,
+                jogo: LeagueRecord::default(),
+            },
+            invalida("registro nao corresponde a partida da fase"),
+        ),
+        // o mesmo jogo duas vezes
+        (
+            Command::RegistrarJogoLiga {
+                fase: FASE,
+                partida: id,
+                jogo: LeagueRecord {
+                    partidas: world.ligas[&FASE]
+                        .registro
+                        .partidas
+                        .iter()
+                        .filter(|p| (p.mandante, p.visitante) == (a, b))
+                        .copied()
+                        .collect(),
+                    gols: BTreeMap::new(),
+                },
+            },
+            invalida("partida ja registrada"),
+        ),
     ] {
-        assert!(apply(&mut world, command.clone()).is_err(), "{command:?}");
+        assert_eq!(
+            apply(&mut world, command.clone()).err(),
+            Some(erro),
+            "{command:?}"
+        );
         assert_eq!(world, before, "{command:?}");
     }
     // cada recusa abaixo so pode vir da checagem visada: o resto confere
@@ -395,8 +453,26 @@ fn league_matches_carry_their_competition_to_referee_and_var() -> TestResult {
                 partida,
                 data: fixture.data,
                 tipo: fixture.tipo,
-                mandante: escalar(world, fixture.mandante, regras)?,
-                visitante: escalar(world, fixture.visitante, regras)?,
+                // a IA monta o time contra o adversario, com o mando (liga
+                // nunca tem campo neutro)
+                mandante: escalar_contra(
+                    world,
+                    fixture.mandante,
+                    regras,
+                    Some(uaifoot_core::Contra {
+                        adversario: fixture.visitante,
+                        mando: 1,
+                    }),
+                )?,
+                visitante: escalar_contra(
+                    world,
+                    fixture.visitante,
+                    regras,
+                    Some(uaifoot_core::Contra {
+                        adversario: fixture.mandante,
+                        mando: -1,
+                    }),
+                )?,
                 caos: world.opcoes.caos,
                 regras: fixture.regras.clone(),
                 limite_trocas: LimiteTrocas::Oficial,
@@ -595,7 +671,12 @@ fn home_view_projects_mini_table_around_the_user_club() -> TestResult {
     assert!(table.rows.iter().any(|r| r.club_id == club.0));
     assert!(table.rows.iter().any(|r| r.position == table.my_position));
     assert!(v.confidence.is_some_and(|c| c.goal.is_none()));
-    assert!(!v.feed.is_empty());
+    // o feed e de noticias: o miudo de cada jogo (lances, craque, selecao da
+    // rodada) fica de fora; os resultados a UI tira do resumo do dia
+    assert!(v.feed.iter().all(|e| !matches!(
+        e.kind.as_str(),
+        "golMarcado" | "chuteDado" | "craqueDoJogoEleito" | "selecaoDaRodadaEleito"
+    )));
     Ok(())
 }
 

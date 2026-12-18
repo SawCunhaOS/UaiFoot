@@ -106,6 +106,25 @@ fn termos_da_selecao(world: &World, r: &SelecaoRules, forca: u8) -> Result<Termo
     })
 }
 
+/// A proposta do cargo da selecao de `forca`, cujo time e `clube_id`.
+pub(crate) fn proposta_da_selecao(
+    world: &World,
+    r: &SelecaoRules,
+    clube_id: ClubId,
+    forca: u8,
+) -> Result<Proposta, CoreError> {
+    Ok(Proposta {
+        clube: clube_id,
+        divisao: 0,
+        meta_posicao: 0,
+        termos: termos_da_selecao(world, r, forca)?,
+        rodada: 0,
+        pedido: None,
+        processada: false,
+        multa_troca: None,
+    })
+}
+
 /// Reputacao do tecnico somada ao bonus de nacionalidade.
 fn pontuacao(world: &World, r: &SelecaoRules, coach: CoachId, nacao: NationId) -> Option<u16> {
     let c = world.tecnicos.get(coach).ok()?;
@@ -115,7 +134,7 @@ fn pontuacao(world: &World, r: &SelecaoRules, coach: CoachId, nacao: NationId) -
     )
 }
 
-#[allow(clippy::too_many_arguments)]
+#[expect(clippy::too_many_arguments)]
 fn resolver_vaga(
     world: &World,
     nomeados: &mut std::collections::BTreeSet<CoachId>,
@@ -136,7 +155,14 @@ fn resolver_vaga(
     match convite {
         Some((item, i)) if i.proposta.is_some_and(|p| !p.processada) => match i.estado {
             InboxStatus::Pendente => return Ok(comandos),
-            InboxStatus::Respondido(opcao) if opcao == OPCAO_ACEITAR => {
+            // item 6: aceito, mas ainda exclusivo (a diretoria recusou a
+            // liberacao): conta como recusa em vez de falhar no `apply`
+            InboxStatus::Respondido(opcao)
+                if opcao == OPCAO_ACEITAR
+                    && world.tecnico_do_usuario().is_some_and(|u| {
+                        validar_vinculo(world, u, EmployerKind::Selecao(nacao), false, None).is_ok()
+                    }) =>
+            {
                 return Ok(vec![Command::AceitarProposta { item }]);
             }
             // recusa ou prazo vencido: resfriamento e a vaga passa a IA
@@ -154,6 +180,11 @@ fn resolver_vaga(
         None => {
             if let Some(convite) = convidar(world, seed, r, clube_id, clube, nacao)? {
                 return Ok(convite);
+            }
+            // FR-53: a vaga fica aberta a candidatura antes de a IA assumir
+            let espera = world.regras_carreira()?.candidatura.espera_dias;
+            if hoje < vaga.desde.add_days(i32::from(espera))? {
+                return Ok(comandos);
             }
         }
     }
@@ -175,9 +206,15 @@ fn convidar(
         return Ok(None);
     };
     let n = world.selecoes.get(nacao)?;
-    let qualificado = pontuacao(world, r, usuario, nacao)
-        .is_some_and(|p| p >= r.required_reputation(n.forca))
-        && validar_vinculo(world, usuario, EmployerKind::Selecao(nacao), false, None).is_ok();
+    // item 6: o contrato exclusivo nao impede o convite; a tela oferece pedir
+    // a liberacao a diretoria. So outra selecao ja assumida impede
+    let vinculo = validar_vinculo(world, usuario, EmployerKind::Selecao(nacao), false, None);
+    // item 10 da 4.3: sem o curso de selecoes nao ha convite
+    let qualificado =
+        crate::career::cursos::habilitado(world, usuario, EmployerKind::Selecao(nacao))
+            && pontuacao(world, r, usuario, nacao)
+                .is_some_and(|p| p >= r.required_reputation(n.forca))
+            && matches!(vinculo, Ok(()) | Err(CoreError::ExclusividadeAtiva));
     if !qualificado {
         return Ok(None);
     }
@@ -196,16 +233,7 @@ fn convidar(
             return Ok(None);
         }
     }
-    let proposta = Proposta {
-        clube: clube_id,
-        divisao: 0,
-        meta_posicao: 0,
-        termos: termos_da_selecao(world, r, n.forca)?,
-        rodada: 0,
-        pedido: None,
-        processada: false,
-        multa_troca: None,
-    };
+    let proposta = proposta_da_selecao(world, r, clube_id, n.forca)?;
     let item = InboxItem {
         id: InboxItemId(0),
         tipo: InboxKind::ConviteSelecao,

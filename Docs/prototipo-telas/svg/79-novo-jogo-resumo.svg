@@ -1,0 +1,210 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1440" height="900" viewBox="0 0 1440 900"><rect width="1440" height="900" fill="#0f1512"/><g>
+<g>
+<rect x="290.0" y="76.0" width="860.0" height="760.0" rx="12" fill="#000000" fill-opacity="0.35"/>
+<rect x="290.0" y="70.0" width="860.0" height="760.0" rx="12" fill="#17201b" stroke="#2a3830" stroke-width="1"/>
+<g>
+<text x="318.0" y="109.0" font-family="Inter" font-size="11" font-weight="700" fill="#4ade80" text-anchor="start" letter-spacing="0.8">NOVO JOGO</text>
+<g>
+<g>
+<g>
+<rect x="318.0" y="126.8" width="24.0" height="24.2" rx="12" fill="#4ade80" fill-opacity="0.18"/>
+<text x="330.0" y="142.8" font-family="Inter" font-size="12" font-weight="800" fill="#4ade80" text-anchor="middle">✓</text>
+</g>
+<text x="350.0" y="143.2" font-family="Inter" font-size="13" font-weight="500" fill="#e8efea" text-anchor="start">Mundo</text>
+</g>
+<g>
+<g>
+<rect x="422.6" y="126.8" width="24.0" height="24.2" rx="12" fill="#4ade80" fill-opacity="0.18"/>
+<text x="434.6" y="142.8" font-family="Inter" font-size="12" font-weight="800" fill="#4ade80" text-anchor="middle">✓</text>
+</g>
+<text x="454.6" y="143.2" font-family="Inter" font-size="13" font-weight="500" fill="#e8efea" text-anchor="start">Técnico</text>
+</g>
+<g>
+<g>
+<rect x="535.0" y="126.8" width="24.0" height="24.2" rx="12" fill="#4ade80" fill-opacity="0.18"/>
+<text x="547.0" y="142.8" font-family="Inter" font-size="12" font-weight="800" fill="#4ade80" text-anchor="middle">✓</text>
+</g>
+<text x="567.0" y="143.2" font-family="Inter" font-size="13" font-weight="500" fill="#e8efea" text-anchor="start">Clube</text>
+</g>
+<g>
+<g>
+<rect x="633.6" y="126.8" width="24.0" height="24.2" rx="12" fill="#4ade80"/>
+<text x="645.6" y="142.8" font-family="Inter" font-size="12" font-weight="800" fill="#0f1512" text-anchor="middle">4</text>
+</g>
+<text x="665.6" y="143.2" font-family="Inter" font-size="13" font-weight="700" fill="#e8efea" text-anchor="start">Resumo</text>
+</g>
+</g>
+</g>
+<g>
+<rect x="318.0" y="173.1" width="804.0" height="1.0" rx="0" fill="#2a3830"/>
+</g>
+<g>
+<text x="318.0" y="218.1" font-family="Inter" font-size="22" font-weight="800" fill="#e8efea" text-anchor="start">Resumo</text>
+<text x="318.0" y="242.8" font-family="Inter" font-size="13" font-weight="400" fill="#9fb0a5" text-anchor="start">Confira antes de gerar o mundo. Cada bloco volta ao passo dele.</text>
+</g>
+<g>
+<g>
+<g>
+<rect x="318.0" y="269.3" width="395.0" height="158.4" rx="10" fill="#1e2a23" stroke="#2a3830" stroke-width="1"/>
+<g>
+<text x="336.0" y="302.3" font-family="Inter" font-size="15" font-weight="700" fill="#e8efea" text-anchor="start">Mundo</text>
+<g>
+</g>
+<text x="656.3" y="301.3" font-family="Inter" font-size="12" font-weight="600" fill="#4ade80" text-anchor="start">Editar</text>
+</g>
+<g>
+<text x="336.0" y="328.6" font-family="Inter" font-size="13" font-weight="400" fill="#9fb0a5" text-anchor="start">Pack</text>
+<g>
+</g>
+<text x="568.1" y="328.6" font-family="Inter" font-size="13" font-weight="600" fill="#e8efea" text-anchor="start">Brasfoot BRA 2027</text>
+</g>
+<g>
+<text x="336.0" y="354.1" font-family="Inter" font-size="13" font-weight="400" fill="#9fb0a5" text-anchor="start">Seed</text>
+<g>
+</g>
+<text x="623.1" y="354.1" font-family="Inter" font-size="13" font-weight="600" fill="#e8efea" text-anchor="start">138904477</text>
+</g>
+<g>
+<text x="336.0" y="379.6" font-family="Inter" font-size="13" font-weight="400" fill="#9fb0a5" text-anchor="start">Liga simulada</text>
+<g>
+</g>
+<text x="656.8" y="379.6" font-family="Inter" font-size="13" font-weight="600" fill="#e8efea" text-anchor="start">Brasil</text>
+</g>
+<g>
+<text x="336.0" y="405.2" font-family="Inter" font-size="13" font-weight="400" fill="#9fb0a5" text-anchor="start">Competições</text>
+<g>
+</g>
+<text x="555.4" y="405.2" font-family="Inter" font-size="13" font-weight="600" fill="#e8efea" text-anchor="start">todas menos seleções</text>
+</g>
+</g>
+<g>
+<rect x="727.0" y="269.3" width="395.0" height="158.4" rx="10" fill="#1e2a23" stroke="#2a3830" stroke-width="1"/>
+<g>
+<text x="745.0" y="302.3" font-family="Inter" font-size="15" font-weight="700" fill="#e8efea" text-anchor="start">Técnico</text>
+<g>
+</g>
+<text x="1065.3" y="301.3" font-family="Inter" font-size="12" font-weight="600" fill="#4ade80" text-anchor="start">Editar</text>
+</g>
+<g>
+<text x="745.0" y="328.6" font-family="Inter" font-size="13" font-weight="400" fill="#9fb0a5" text-anchor="start">Nome</text>
+<g>
+</g>
+<text x="997.8" y="328.6" font-family="Inter" font-size="13" font-weight="600" fill="#e8efea" text-anchor="start">Samuel · 38 anos</text>
+</g>
+<g>
+<text x="745.0" y="354.1" font-family="Inter" font-size="13" font-weight="400" fill="#9fb0a5" text-anchor="start">Formação</text>
+<g>
+</g>
+<text x="1065.4" y="354.1" font-family="Inter" font-size="13" font-weight="600" fill="#e8efea" text-anchor="start">4-3-3</text>
+</g>
+<g>
+<text x="745.0" y="379.6" font-family="Inter" font-size="13" font-weight="400" fill="#9fb0a5" text-anchor="start">Atributos</text>
+<g>
+</g>
+<text x="961.2" y="379.6" font-family="Inter" font-size="13" font-weight="600" fill="#e8efea" text-anchor="start">Tática 7 · Motivação 6</text>
+</g>
+<g>
+<text x="745.0" y="405.2" font-family="Inter" font-size="13" font-weight="400" fill="#9fb0a5" text-anchor="start">Reputação</text>
+<g>
+</g>
+<text x="1084.4" y="405.2" font-family="Inter" font-size="13" font-weight="600" fill="#e8efea" text-anchor="start">1,0</text>
+</g>
+</g>
+</g>
+<g>
+<g>
+<rect x="318.0" y="446.5" width="395.0" height="158.4" rx="10" fill="#1e2a23" stroke="#2a3830" stroke-width="1"/>
+<g>
+<text x="336.0" y="479.5" font-family="Inter" font-size="15" font-weight="700" fill="#e8efea" text-anchor="start">Clube</text>
+<g>
+</g>
+<text x="656.3" y="478.5" font-family="Inter" font-size="12" font-weight="600" fill="#4ade80" text-anchor="start">Editar</text>
+</g>
+<g>
+<text x="336.0" y="505.8" font-family="Inter" font-size="13" font-weight="400" fill="#9fb0a5" text-anchor="start">Clube</text>
+<g>
+</g>
+<text x="595.8" y="505.8" font-family="Inter" font-size="13" font-weight="600" fill="#e8efea" text-anchor="start">Grêmio Bagadal</text>
+</g>
+<g>
+<text x="336.0" y="531.3" font-family="Inter" font-size="13" font-weight="400" fill="#9fb0a5" text-anchor="start">Divisão</text>
+<g>
+</g>
+<text x="647.6" y="531.3" font-family="Inter" font-size="13" font-weight="600" fill="#e8efea" text-anchor="start">Série D</text>
+</g>
+<g>
+<text x="336.0" y="556.9" font-family="Inter" font-size="13" font-weight="400" fill="#9fb0a5" text-anchor="start">Dificuldade</text>
+<g>
+</g>
+<text x="657.8" y="556.9" font-family="Inter" font-size="13" font-weight="600" fill="#e8efea" text-anchor="start">Médio</text>
+</g>
+<g>
+<text x="336.0" y="582.4" font-family="Inter" font-size="13" font-weight="400" fill="#9fb0a5" text-anchor="start">1º jogo</text>
+<g>
+</g>
+<text x="568.1" y="582.4" font-family="Inter" font-size="13" font-weight="600" fill="#e8efea" text-anchor="start">11/01 · União Zanto</text>
+</g>
+</g>
+<g>
+<rect x="727.0" y="441.8" width="395.0" height="167.9" rx="10" fill="#1e2a23" stroke="#2a3830" stroke-width="1"/>
+<g>
+<text x="745.0" y="474.8" font-family="Inter" font-size="15" font-weight="700" fill="#e8efea" text-anchor="start">Save</text>
+</g>
+<g>
+<text x="745.0" y="501.0" font-family="Inter" font-size="11" font-weight="700" fill="#9fb0a5" text-anchor="start" letter-spacing="0.8">NOME DO SAVE</text>
+<g>
+<rect x="745.0" y="510.9" width="359.0" height="38.0" rx="7" fill="#0f1512" stroke="#2a3830" stroke-width="1"/>
+<text x="757.0" y="534.4" font-family="Inter" font-size="14" font-weight="600" fill="#e8efea" text-anchor="start">Grêmio Bagadal · Samuel</text>
+</g>
+</g>
+<g>
+<text x="745.0" y="579.2" font-family="Inter" font-size="12" font-weight="400" fill="#9fb0a5" text-anchor="start">Autosave</text>
+<g>
+<rect x="807.4" y="558.9" width="214.5" height="32.9" rx="8" fill="#17201b" stroke="#2a3830" stroke-width="1"/>
+<g>
+<text x="822.4" y="578.9" font-family="Inter" font-size="11" font-weight="500" fill="#9fb0a5" text-anchor="start">Todo dia</text>
+</g>
+<g>
+<rect x="878.7" y="561.9" width="66.3" height="26.9" rx="6" fill="#4ade80"/>
+<text x="890.7" y="578.9" font-family="Inter" font-size="11" font-weight="700" fill="#0f1512" text-anchor="start">Semana</text>
+</g>
+<g>
+<text x="959.0" y="578.9" font-family="Inter" font-size="11" font-weight="500" fill="#9fb0a5" text-anchor="start">Desligado</text>
+</g>
+</g>
+</g>
+</g>
+</g>
+</g>
+<g>
+<rect x="318.0" y="631.7" width="804.0" height="36.2" rx="8" fill="#4ade80" fill-opacity="0.08" stroke="#4ade80" stroke-width="1" stroke-opacity="0.30"/>
+<g>
+<circle cx="332.0" cy="649.8" r="4.0" fill="#4ade80"/>
+<text x="344.0" y="653.7" font-family="Inter" font-size="12" font-weight="400" fill="#9fb0a5" text-anchor="start">Mesmo pack + mesma seed + mesmas decisões = o mesmo mundo. Gerar leva uns 3 s.</text>
+</g>
+</g>
+<g>
+</g>
+<g>
+<g>
+<rect x="318.0" y="768.0" width="107.9" height="34.0" rx="7" fill="none" stroke="#2a3830" stroke-width="1"/>
+<text x="332.0" y="789.2" font-family="Inter" font-size="13" font-weight="600" fill="#9fb0a5" text-anchor="start">Voltar</text>
+<g>
+<rect x="381.9" y="776.6" width="30.1" height="16.9" rx="4" fill="none" stroke="#2a3830" stroke-width="1"/>
+<text x="386.9" y="788.6" font-family="Inter" font-size="11" font-weight="600" fill="#9fb0a5" text-anchor="start">Esc</text>
+</g>
+</g>
+<g>
+</g>
+<text x="846.1" y="788.9" font-family="Inter" font-size="12" font-weight="400" fill="#9fb0a5" text-anchor="start">Passo 4 de 4</text>
+<g>
+<rect x="927.8" y="768.0" width="194.2" height="34.0" rx="7" fill="#4ade80"/>
+<text x="941.8" y="789.2" font-family="Inter" font-size="13" font-weight="700" fill="#0f1512" text-anchor="start">Começar carreira</text>
+<g>
+<rect x="1065.6" y="776.6" width="42.4" height="16.9" rx="4" fill="none" stroke="#0f1512" stroke-width="1" stroke-opacity="0.30"/>
+<text x="1070.6" y="788.6" font-family="Inter" font-size="11" font-weight="600" fill="#0f1512" text-anchor="start">Enter</text>
+</g>
+</g>
+</g>
+</g>
+</g></svg>

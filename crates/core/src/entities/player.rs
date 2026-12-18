@@ -5,8 +5,8 @@ use uaifoot_rules::{Attribute, Familiarity, PlayerRulesDef, Position, TraitId};
 
 use crate::{Date, NameId, NationId, Slug};
 
-/// Setor de campo.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+/// Setor de campo; a ordem e a da declaracao (chave dos indices por setor).
+#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
 pub enum Setor {
     Goleiro,
     Defesa,
@@ -178,6 +178,15 @@ impl SeasonRatingStats {
         Some(((soma + n_u32 / 2) / n_u32).clamp(1, 20) as u8)
     }
 
+    /// Zera a conta da temporada na virada (story 10.10): o ganho por jogar
+    /// da virada seguinte olha só os jogos dela. Antes nada zerava e os jogos
+    /// e a média eram os da carreira. A forma e o histórico atravessam a
+    /// virada.
+    pub fn nova_temporada(&mut self) {
+        self.jogos_avaliados = 0;
+        self.soma_meias_estrelas = 0;
+    }
+
     /// Media da temporada em centesimos de ponto (`800` = `8,00`), ou `None` se
     /// houver menos de `min_jogos` jogos avaliados.
     pub fn media_centesimos(&self, min_jogos: u16) -> Option<u16> {
@@ -209,6 +218,8 @@ pub struct Player {
     pub notas_temporada: SeasonRatingStats,
     /// Atua fora do pais (gerado no `new_game`, sem clube do jogo).
     pub no_exterior: bool,
+    /// Pendurou as chuteiras na virada: fora de clubes, convocacoes e evolucao.
+    pub aposentado: bool,
 }
 
 impl Player {
@@ -225,16 +236,18 @@ impl Player {
 
     /// Idade em anos completos na `data` informada (sem alterar `nascimento`).
     pub fn idade_em(&self, data: Date) -> u8 {
-        let anos = data.year().saturating_sub(self.nascimento.year());
-        let antes_aniversario =
-            (data.month(), data.day()) < (self.nascimento.month(), self.nascimento.day());
+        // uma conversao por data: era ~5% da temporada com seis
+        let ((ano, mes, dia), (nasc, mes_n, dia_n)) = (data.ymd(), self.nascimento.ymd());
+        let anos = ano.saturating_sub(nasc);
+        let antes_aniversario = (mes, dia) < (mes_n, dia_n);
         anos.saturating_sub(i32::from(antes_aniversario))
             .clamp(0, i32::from(u8::MAX)) as u8
     }
 }
 
 /// Forca do jogador na posicao, em pontos-base (`0..=10_000`): a media dos
-/// atributos pelos pesos da posicao, menos a perda de familiaridade. Posicao
+/// atributos pelos pesos da posicao, menos a perda de posicao
+/// ([`crate::tactics::posicoes::perda_bps`]: familiaridade e matriz). Posicao
 /// sem pesos nas regras vale 0.
 pub fn forca_efetiva_posicao(p: &Player, pos: Position, rules: &PlayerRulesDef) -> u16 {
     let soma: u64 = rules.pesos.get(&pos).map_or(0, |pesos| {
@@ -245,7 +258,7 @@ pub fn forca_efetiva_posicao(p: &Player, pos: Position, rules: &PlayerRulesDef) 
     });
     // com pesos somando 10_000: atributos 1..=99 dao 100..=9_900
     let base_bps = ((soma + 50) / 100).min(10_000);
-    let perda = rules.perda_familiaridade_bps(p.familiaridade(pos));
+    let perda = crate::tactics::posicoes::perda_bps(p, pos, rules);
     let fator_bps = u64::from(10_000u16.saturating_sub(perda));
     // base e fator vao ate 10_000, entao o resultado cabe em u16
     ((base_bps * fator_bps + 5_000) / 10_000) as u16

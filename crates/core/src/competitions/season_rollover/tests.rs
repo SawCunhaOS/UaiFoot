@@ -76,6 +76,8 @@ pub(in crate::competitions) fn def(
         window: None,
         world_cup_pause: false,
         exclude_continental: false,
+        virada: None,
+        divisao: None,
         fases,
     }
 }
@@ -242,6 +244,7 @@ fn nacional() -> Result<World, Box<dyn std::error::Error>> {
         grupos: 2,
         restricao: Default::default(),
         pareamento: Pairing::IntraGroup,
+        classificacao_geral: false,
     };
     let mut c28 = def("serie-c-2028", 40, 28, vec![StageDef::Groups(grupos)]);
     c28.serie = Some("serie-c".to_owned());
@@ -349,6 +352,56 @@ fn transicoes_de_2027_a_2029() -> R {
     let c29 = participantes(&w, "serie-c-2028")?;
     assert_eq!(c29.len(), 28);
     assert!(c28[22..].iter().all(|c| !c29.contains(c)));
+    Ok(())
+}
+
+/// Frente FC: o playoff de acesso do Brasfoot (`vagasSobemPeloMataMata`),
+/// como o importador o monta: o 1o sobe direto; do 2o ao 5o jogam semifinal
+/// e final, e so o campeao do playoff sobe. A virada aplica os dois acessos
+/// juntos, pela `renovacao`.
+#[test]
+fn vencedor_do_playoff_de_acesso_sobe_e_o_perdedor_fica() -> R {
+    let combinada = |f: Vec<EntrySource>| Some(EntrySource::Combined(f));
+    let mut elite = def("elite", 0, 4, vec![StageDef::League(liga(4))]);
+    elite.renovacao = combinada(vec![
+        origem("elite", 0, 1, 2),
+        origem("acesso", 0, 1, 1),
+        origem("acesso", 2, 1, 1),
+    ]);
+    let semifinal = StageDef::Playoff(chave(origem("acesso", 0, 2, 5)));
+    let final_ = StageDef::Final(chave(origem("acesso", 1, 1, 2)));
+    let mut acesso = def(
+        "acesso",
+        10,
+        8,
+        vec![StageDef::League(liga(8)), semifinal, final_],
+    );
+    acesso.renovacao = combinada(vec![
+        origem("elite", 0, 3, 4),
+        origem("acesso", 2, 2, 2),
+        origem("acesso", 1, 3, 4),
+        origem("acesso", 0, 6, 8),
+    ]);
+    let mut w = mundo(vec![elite, acesso])?;
+    encerrar_liga(&mut w, "elite", &[0, 1, 2, 3])?;
+    encerrar_liga(&mut w, "acesso", &[10, 11, 12, 13, 14, 15, 16, 17])?;
+    // semifinal: o 5o elimina o 2o e o 3o elimina o 4o; na final, o 5o vence
+    encerrar_chave(&mut w, "acesso", 1, &[(14, 11), (12, 13)])?;
+    encerrar_chave(&mut w, "acesso", 2, &[(14, 12)])?;
+    virar(&mut w)?;
+    let mut elite = participantes(&w, "elite")?;
+    elite.sort_unstable();
+    assert_eq!(
+        elite,
+        [0, 1, 10, 14],
+        "o lider e o campeao do playoff sobem"
+    );
+    let acesso = participantes(&w, "acesso")?;
+    assert_eq!(acesso.len(), 8);
+    for fica in [11, 12, 13, 15] {
+        assert!(acesso.contains(&fica), "{fica} perdeu o playoff e fica");
+    }
+    assert!(acesso.contains(&2) && acesso.contains(&3));
     Ok(())
 }
 
@@ -675,7 +728,7 @@ fn divisao_sem_classificacao_final_nao_gera_relatorio() -> R {
     let mut w = continental(0, 8)?;
     contratar(&mut w)?;
     w.ligas.clear();
-    let ctx = Contexto::new(&w, 7)?;
+    let ctx = Contexto::new(&w, 7, None)?;
     assert!(relatorios_metas(&ctx)?.is_empty());
     Ok(())
 }
@@ -703,6 +756,7 @@ fn jogo_de_liga_pendente_recusa_mesmo_sem_quem_dependa_dela() -> R {
         }),
         resultado: None,
         notas: Vec::new(),
+        publico: 0,
     };
     w.partidas.insert(MatchId(0), jogo)?;
     assert_eq!(run_virada(&w, 7), pendente("regional"));
@@ -801,5 +855,215 @@ fn a_renewal_shorter_than_a_participant_slice_is_refused() -> R {
     assert_eq!(participantes(&w, "copa")?, [0, 1, 2, 3]);
     apply(&mut w, definir(4))?;
     assert_eq!(participantes(&w, "copa")?, [10, 11, 12, 13]);
+    Ok(())
+}
+
+/// Stories 13.5 e 14.3: no dia seguinte à virada, o campeão de cada torneio
+/// internacional (a Recopa conta, a copa nacional não) e o clube do artilheiro
+/// recebem o prêmio no caixa.
+#[test]
+fn titulos_internacionais_e_artilharia_pagam_premio() -> R {
+    use crate::gestao::financas::{Categoria, FinancasClube, regras};
+    let continental = EntrySource::ContinentalQualifiers {
+        from_pos: 1,
+        to_pos: 2,
+    };
+    let lib = def("lib", 0, 2, vec![StageDef::Final(chave(continental))]);
+    let mut recopa = def(
+        "recopa",
+        2,
+        2,
+        vec![StageDef::Final(chave(EntrySource::Fixed(2)))],
+    );
+    recopa.renovacao = Some(origem("lib", 0, 1, 2));
+    let copa = def(
+        "copa",
+        4,
+        2,
+        vec![StageDef::Final(chave(EntrySource::Fixed(2)))],
+    );
+    let mut w = mundo(vec![lib.clone(), recopa.clone(), copa.clone()])?;
+    assert!(internacional(&w, &lib) && internacional(&w, &recopa));
+    assert!(!internacional(&w, &copa));
+    w.calendario.virada = Some(uaifoot_rules::DiaDoAno { mes: 12, dia: 31 });
+    encerrar_chave(&mut w, "lib", 0, &[(0, 1)])?;
+    encerrar_chave(&mut w, "recopa", 0, &[(3, 2)])?;
+    encerrar_chave(&mut w, "copa", 0, &[(4, 5)])?;
+    // o titulo continental vai ao ranking do tecnico do campeao
+    let tecnico = w.clubes.get(ClubId(0))?.tecnico;
+    w.tecnicos.insert(
+        tecnico,
+        crate::Coach {
+            origem: None,
+            nome: crate::NameId(0),
+            pais: crate::NationId(0),
+            tatica: 10,
+            controle: crate::Controle::Ia,
+            ficha: None,
+            reputacao: 0,
+            objetivo_selecao: None,
+            fidelidade: 10_000,
+            salario_mercado: Default::default(),
+            ranking: Default::default(),
+        },
+    )?;
+    // o ranking do tecnico conta a Libertadores e a Recopa, nao a copa
+    let titulos = titulos_continentais(&Contexto::new(&w, 7, None)?)?;
+    let creditos = titulos
+        .iter()
+        .filter(|c| matches!(c, Command::CreditarTitulo { .. }))
+        .count();
+    assert_eq!(creditos, 2);
+    virar(&mut w)?;
+    for c in [0, 3, 4, 6] {
+        w.gestao
+            .financas
+            .insert(ClubId(c), FinancasClube::novo(crate::Money::ZERO));
+    }
+    w.premiacoes.historico.push(crate::Premio {
+        temporada: 2027,
+        mes: 0,
+        tipo: crate::TipoPremio::Artilheiro(id(&w, "copa")?),
+        vencedor: crate::Premiado::Clube(ClubId(6)),
+        vinculo: None,
+        metrica: 9,
+    });
+    w.data = Date::new(2028, 1, 1)?;
+    for comando in (crate::gestao::financas::Financas { seed: 0 }).run(&w) {
+        apply(&mut w, comando)?;
+    }
+    let r = regras(&w);
+    let premio = |c| {
+        w.gestao.financas[&ClubId(c)]
+            .mes
+            .get(&Categoria::Premiacao)
+            .map_or(0, |m| m.0)
+    };
+    // "lib" não está na tabela: vale o prêmio internacional; a Recopa tem o seu
+    assert_eq!(premio(0), r.premio_titulo_internacional);
+    assert_eq!(premio(3), r.premio_titulo["recopa"]);
+    assert_ne!(r.premio_titulo["recopa"], r.premio_titulo_internacional);
+    assert_eq!(premio(4), 0);
+    assert_eq!(premio(6), r.premio_artilharia);
+    // story 10.8: a diretoria fixou o orçamento; compra gasta e venda repõe
+    // (o caixa era zero antes do prêmio: verba zero)
+    let f = w.gestao.financas.get_mut(&ClubId(0)).ok_or("sem caixa")?;
+    assert_eq!(f.orcamento.map(|o| o.verba.0), Some(0));
+    f.lancar(Categoria::Vendas, crate::Money(7))?;
+    assert_eq!(f.orcamento.map(|o| o.verba.0), Some(7));
+    f.lancar(Categoria::Compras, crate::Money(-10))?;
+    assert_eq!(f.orcamento.map(|o| o.verba.0), Some(0));
+    // fora do dia seguinte à virada, nada
+    w.data = Date::new(2028, 1, 2)?;
+    assert!(
+        crate::gestao::financas::Financas { seed: 0 }
+            .run(&w)
+            .iter()
+            .all(|c| !matches!(c, Command::Gestao(_)))
+    );
+    Ok(())
+}
+
+/// `relatorios_metas` antes do perf item 7 (Fase 4): `forca_do_clube` de cada
+/// clube da tabela para cada contrato, em serie. So para comparar.
+fn relatorios_metas_antigo(ctx: &Contexto) -> Result<Vec<Command>, RolloverError> {
+    let world = ctx.world;
+    let falha = |e: CoreError| sem_origem("relatorios", e);
+    let r = &world.regras_carreira().map_err(falha)?.clone();
+    let mut commands = Vec::new();
+    for (id, c) in world.contratos.iter() {
+        let EmployerKind::Clube(clube) = c.employer else {
+            continue;
+        };
+        if c.start_date > world.data || c.end_date <= world.data {
+            continue;
+        }
+        let Some(origem) = world.clubes.get(clube).ok().and_then(|k| k.origem.as_ref()) else {
+            continue;
+        };
+        // a melhor divisao decide; sem classificacao dela ainda, sem relatorio
+        let melhor = agendadas(world)
+            .filter(|(_, d)| {
+                d.vigente(ctx.atual) && d.participantes.iter().any(|p| p == origem.as_str())
+            })
+            .filter_map(|(comp, def)| {
+                let divisao = crate::career::offers::divisao_da_competicao(def, &r.ofertas)
+                    .or_else(|| def.estado.as_ref().map(|_| r.ofertas.divisao_estadual))?;
+                Some((divisao, comp))
+            })
+            .min_by_key(|&(d, comp)| (d, comp));
+        let Some((divisao, comp)) = melhor else {
+            continue;
+        };
+        let Some(ordem) =
+            classificacao_da_competicao(world, ctx.seed, comp, ctx.atual).map_err(falha)?
+        else {
+            continue;
+        };
+        let Some(posicao) = ordem.iter().position(|&k| k == clube) else {
+            continue;
+        };
+        let forca = |k| forca_do_clube(world, k);
+        let propria = forca(clube);
+        let esperada = 1 + ordem.iter().filter(|&&k| forca(k) > propria).count();
+        // K5: a meta gravada no inicio da temporada (a que o Inicio mostrou)
+        // vale; senao, a que o relatorio anterior deste clube deixou ou a da faixa
+        let gravada = (Some(c.coach_id) == world.tecnico_do_usuario())
+            .then(|| crate::career::metas::meta_gravada(world, ctx.atual, clube, comp))
+            .flatten();
+        let meta = match (gravada, world.relatorios_temporada.get(&c.coach_id)) {
+            (Some(m), _) => m,
+            (None, Some(anterior)) if anterior.club_id == clube => {
+                anterior.next_season_goal.posicao
+            }
+            _ => faixa(&r.ofertas, divisao).map_or(1, |f| f.meta_posicao),
+        };
+        let desempenho = Desempenho {
+            posicao: u16::try_from(posicao + 1).unwrap_or(u16::MAX),
+            clubes: u16::try_from(ordem.len()).unwrap_or(u16::MAX),
+            esperada: u16::try_from(esperada).unwrap_or(u16::MAX),
+            meta,
+        };
+        let mut relatorio = avaliar(&r.confianca.avaliacao, ctx.atual, clube, &desempenho);
+        // story 10.9: finanças e base pesam na nota
+        let (ajuste, comentarios) = crate::gestao::financas::ajuste_da_nota(world, clube);
+        let nota = (i32::from(relatorio.grade_tenths) + ajuste).clamp(0, 100);
+        relatorio.grade_tenths = u8::try_from(nota).unwrap_or(0);
+        relatorio.renewal_willingness =
+            relatorio.grade_tenths >= r.confianca.avaliacao.nota_renovacao;
+        relatorio.comments.extend(comentarios);
+        commands.extend(comandos_do_contrato(&r.confianca, id, c, relatorio));
+    }
+    Ok(commands)
+}
+
+/// Perf item 7: a forca dos clubes calculada uma vez e em paralelo da os
+/// mesmos relatorios da versao antiga, com varios contratos em clubes de
+/// colocacoes diferentes (e dois no mesmo clube).
+#[test]
+fn relatorios_iguais_aos_antigos() -> R {
+    let mut w = continental(0, 8)?;
+    contratar_em(&mut w, 0, |_| {})?;
+    let base = *w.contratos.get(ContractId(0))?;
+    for (i, clube) in [4u32, 12, 7, 0, 15].into_iter().enumerate() {
+        let id = ContractId(u32::try_from(i).unwrap_or(0) + 1);
+        let mut c = base;
+        c.id = id;
+        c.coach_id = CoachId(id.0);
+        c.employer = EmployerKind::Clube(ClubId(clube));
+        w.contratos.insert(id, c)?;
+    }
+    let ctx = Contexto::new(&w, 7, None)?;
+    let novo = relatorios_metas(&ctx)?;
+    assert_eq!(emitidos(&novo), 12);
+    assert_eq!(novo, relatorios_metas_antigo(&ctx)?);
+    #[cfg(feature = "parallel")]
+    for n in [1, 8] {
+        assert_eq!(
+            crate::parallel::com_threads(n, || relatorios_metas(&ctx))??,
+            novo,
+            "{n} threads"
+        );
+    }
     Ok(())
 }

@@ -5,20 +5,24 @@ use std::collections::BTreeMap;
 use uaifoot_core::rules::{Formation, RuleSet};
 use uaifoot_core::tactics::{Instrucao, posicao_na_grade};
 use uaifoot_core::{
-    SimState, World, aplicar_rodizio, autoescalar, elegivel, escalacao_automatica,
-    escalacao_prevista, forca_do_time, numeracao_prevista, ordem_penaltis, sugestao_rodizio,
+    Classe, Gravidade, Impedimento, MotivoProblema, MotivoSugestao, Problema, SimState, Sugestao,
+    World, aplicar_rodizio, autoescalar, elegivel, escalacao_automatica, escalacao_prevista,
+    forca_do_time, forca_efetiva_posicao, impedimento, ordem_penaltis, perda_bps, sugestao_rodizio,
+    sugestoes, validar_escalacao,
 };
 
 use crate::dto::{
-    BlockReasonDto, FamiliarityDto, GridCellDto, LineupSwapDto, MarkTargetDto, StanceDto,
+    BlockReasonDto, FamiliarityDto, GridCellDto, LineupSwapDto, LiveCommandDto,
+    LiveTacticPreviewDto, MarkTargetDto, PositionClassDto, ProblemDto, ProblemReasonDto,
+    SeverityDto, StanceDto, StrengthChangeDto, SuggestionDto, SuggestionReasonDto,
     TacticsBoardView, TacticsPanelDto, TacticsPlayerDto, TacticsSlotDto, TacticsStarterDto,
-    TeamStrengthDto,
+    TeamStrengthDto, comando_no_dia,
 };
 use crate::views::home::{contrato_de_clube, proxima_partida};
 use crate::views::squad::posicao_principal;
 use crate::{
-    ClubId, EngineError, Escalacao, Familiarity, FormationId, GridSlotAssignment, PlayerId,
-    Position, Rodizio,
+    ClubId, EngineError, Escalacao, Familiarity, FormationId, GameSession, GridSlotAssignment,
+    PlayerId, Position, Rodizio,
 };
 
 /// O estado tatico de um clube sob um conjunto de regras.
@@ -117,11 +121,24 @@ pub(crate) fn regras_da_tela(world: &World) -> &str {
 fn tactics_board(world: &World, clube: ClubId) -> Result<TacticsBoardView, EngineError> {
     let view = tactics_view(world, clube, regras_da_tela(world), None)?;
     let club = world.clubes.get(clube)?;
-    let numeracao = numeracao_prevista(world, clube)?;
-    let linha = |id: PlayerId, slot| -> Result<TacticsPlayerDto, EngineError> {
+    // a mesma numeracao do Elenco e do ao vivo: a gravada e, para quem ainda
+    // nao tem camisa (o pack nao traz numeracao; so `DefinirNumero` grava),
+    // a atribuicao deterministica, para o numero existir desde o dia 1
+    let numeracao = crate::views::squad::numeros_exibidos(world, clube)?;
+    let limite = world
+        .conjunto(regras_da_tela(world))?
+        .leis
+        .amarelos_suspensao;
+    let linha = |id: PlayerId,
+                 slot: Option<TacticsSlotDto>,
+                 vaga: Option<Position>|
+     -> Result<TacticsPlayerDto, EngineError> {
         let player = world.jogadores.get(id)?;
         let estado = &player.estado;
         let block = bloqueio(world, clube, id)?;
+        // a forca na vaga, com a perda de encaixe; no banco, na natural
+        let vaga = vaga.unwrap_or_else(|| posicao_principal(world, player));
+        let strength = percentual(forca_efetiva_posicao(player, vaga, &world.regras_jogadores));
         Ok(TacticsPlayerDto {
             id: id.0,
             name: world.nomes.get(player.nome)?.to_owned(),
@@ -130,6 +147,9 @@ fn tactics_board(world: &World, clube: ClubId) -> Result<TacticsBoardView, Engin
             condition: estado.condicao,
             block,
             slot,
+            yellow_cards: estado.amarelos,
+            hanging: crate::views::squad::pendurado(estado.amarelos, limite),
+            strength,
         })
     };
     let mut players = Vec::new();
@@ -140,8 +160,9 @@ fn tactics_board(world: &World, clube: ClubId) -> Result<TacticsBoardView, Engin
             .zip(titular.familiaridade)
             .map(|(posicao, familiaridade)| {
                 let bps = world
-                    .regras_jogadores
-                    .perda_familiaridade_bps(familiaridade);
+                    .jogadores
+                    .get(titular.lugar.jogador)
+                    .map_or(0, |p| perda_bps(p, posicao, &world.regras_jogadores));
                 TacticsSlotDto {
                     cell: titular.lugar.celula.map(|c| GridCellDto {
                         col: c.col,
@@ -153,11 +174,12 @@ fn tactics_board(world: &World, clube: ClubId) -> Result<TacticsBoardView, Engin
                     loss_percent: percentual(bps),
                 }
             });
-        players.push(linha(titular.lugar.jogador, slot)?);
+        let vaga = slot.as_ref().and(titular.posicao);
+        players.push(linha(titular.lugar.jogador, slot, vaga)?);
     }
     for &id in club.profissionais.iter().chain(&club.juniores) {
         if view.titulares.iter().all(|t| t.lugar.jogador != id) {
-            players.push(linha(id, None)?);
+            players.push(linha(id, None, None)?);
         }
     }
     let regras = world.conjunto(regras_da_tela(world))?;
@@ -165,6 +187,17 @@ fn tactics_board(world: &World, clube: ClubId) -> Result<TacticsBoardView, Engin
     let panel = em_vigor
         .map(|e| painel(world, clube, regras, e))
         .transpose()?;
+    let (mut suggestions, mut problems) = (Vec::new(), Vec::new());
+    if let Some(e) = em_vigor {
+        suggestions = sugestoes(world, clube, regras, e)?
+            .iter()
+            .map(sugestao_dto)
+            .collect();
+        problems = validar_escalacao(world, clube, regras, e)?
+            .iter()
+            .map(problema_dto)
+            .collect();
+    }
     Ok(TacticsBoardView {
         club_id: Some(clube.0),
         grid: view
@@ -174,7 +207,61 @@ fn tactics_board(world: &World, clube: ClubId) -> Result<TacticsBoardView, Engin
             .collect(),
         players,
         panel,
+        suggestions,
+        problems,
     })
+}
+
+/// A [`Classe`] do motor para a UI.
+pub(crate) fn classe_dto(c: Classe) -> PositionClassDto {
+    match c {
+        Classe::Natural => PositionClassDto::Natural,
+        Classe::Boa => PositionClassDto::Good,
+        Classe::Aceitavel => PositionClassDto::Acceptable,
+        Classe::Ruim => PositionClassDto::Poor,
+        Classe::Emergencia => PositionClassDto::Emergency,
+    }
+}
+
+/// Uma [`Sugestao`] do auxiliar para a UI.
+pub(crate) fn sugestao_dto(s: &Sugestao) -> SuggestionDto {
+    SuggestionDto {
+        out: s.troca.sai.0,
+        inn: s.troca.entra.0,
+        moved: s.troca.remaneja.map(|id| id.0),
+        reason: match s.motivo {
+            MotivoSugestao::Indisponivel => SuggestionReasonDto::Unavailable,
+            MotivoSugestao::Cansado(condition) => SuggestionReasonDto::Tired { condition },
+            MotivoSugestao::ForaDePosicao(bps) => SuggestionReasonDto::OutOfPosition {
+                loss_percent: percentual(bps),
+            },
+            MotivoSugestao::Pendurado => SuggestionReasonDto::Booked,
+        },
+        class: classe_dto(s.troca.classe),
+    }
+}
+
+/// Um [`Problema`] do motor para a UI.
+pub(crate) fn problema_dto(p: &Problema) -> ProblemDto {
+    ProblemDto {
+        severity: match p.gravidade {
+            Gravidade::Trava => SeverityDto::Block,
+            Gravidade::Aviso => SeverityDto::Warning,
+        },
+        player_id: p.jogador.map(|id| id.0),
+        pos: p.posicao.map(codigo),
+        reason: match p.motivo {
+            MotivoProblema::Impedido(_) => ProblemReasonDto::Unavailable,
+            MotivoProblema::GoleiroNaLinha => ProblemReasonDto::KeeperOnTheLine,
+            MotivoProblema::LinhaNoGol => ProblemReasonDto::OutfieldInGoal,
+            MotivoProblema::ForaDePosicao(c) => ProblemReasonDto::OutOfPosition {
+                class: classe_dto(c),
+            },
+            MotivoProblema::FormacaoSemEncaixe => ProblemReasonDto::FormationMisfit,
+            MotivoProblema::SemTroca => ProblemReasonDto::NoSubstitution,
+        },
+        loss_percent: percentual(p.perda_bps),
+    }
 }
 
 /// Por que `id` nao pode jogar por `clube` hoje; `None`: pode.
@@ -183,25 +270,27 @@ pub(crate) fn bloqueio(
     clube: ClubId,
     id: PlayerId,
 ) -> Result<Option<BlockReasonDto>, EngineError> {
-    if elegivel(world, clube, id)? {
+    let Some(motivo) = impedimento(world, clube, id)? else {
         return Ok(None);
-    }
-    let club = world.clubes.get(clube)?;
+    };
+    Ok(Some(bloqueio_dto(world, id, motivo)?))
+}
+
+/// O [`Impedimento`] do motor com os dias ou jogos que faltam.
+pub(crate) fn bloqueio_dto(
+    world: &World,
+    id: PlayerId,
+    motivo: Impedimento,
+) -> Result<BlockReasonDto, EngineError> {
     let estado = &world.jogadores.get(id)?.estado;
-    let vale = |desde: Option<_>| desde.is_none_or(|d| d <= world.data);
-    Ok(Some(
-        if !club.profissionais.contains(&id) && !club.juniores.contains(&id) {
-            BlockReasonDto::ForaDoClube
-        } else if estado.lesao > 0 && vale(estado.lesao_desde) {
-            BlockReasonDto::Lesionado { dias: estado.lesao }
-        } else if estado.suspensao > 0 && vale(estado.suspensao_desde) {
-            BlockReasonDto::Suspenso {
-                jogos: estado.suspensao,
-            }
-        } else {
-            BlockReasonDto::Convocado
+    Ok(match motivo {
+        Impedimento::ForaDoClube => BlockReasonDto::ForaDoClube,
+        Impedimento::Lesionado => BlockReasonDto::Lesionado { dias: estado.lesao },
+        Impedimento::Suspenso => BlockReasonDto::Suspenso {
+            jogos: estado.suspensao,
         },
-    ))
+        Impedimento::Convocado => BlockReasonDto::Convocado,
+    })
 }
 
 pub(crate) fn familiaridade_dto(f: Familiarity) -> FamiliarityDto {
@@ -356,6 +445,50 @@ fn painel(
     })
 }
 
+/// V7 (B8): a previa "O que muda" de `mudancas` ao vivo (formacao, postura,
+/// estilos), ensaiadas na ordem numa copia do dia aberto: a forca de ataque,
+/// meio e defesa do time do usuario antes e depois, pelas mesmas contas do
+/// jogo (com o encaixe contra o adversario). `None` sem partida aberta; o
+/// erro e o mesmo que o comando daria.
+// ponytail: sem desgaste; o motor nao liga a tatica ao cansaco
+pub fn live_tactic_preview(
+    session: &GameSession,
+    mudancas: &[LiveCommandDto],
+) -> Result<Option<LiveTacticPreviewDto>, EngineError> {
+    let Some(dia) = session.dia_aberto() else {
+        return Ok(None);
+    };
+    let state = session.sim_state();
+    let seed = state.opcoes_fixas.seed;
+    let mut ensaio = dia.clone();
+    for mudanca in mudancas {
+        let comando = comando_no_dia(Some(&ensaio), mudanca.clone())?;
+        ensaio = ensaio.intervir(&state.world, seed, &comando)?;
+    }
+    let setores = |d: &uaifoot_core::DiaAberto| {
+        let estado = d.do_usuario()?;
+        let time = estado.times.get(estado.usuario.as_ref()?.lado)?;
+        let nota = |bps: u32| {
+            u8::try_from(bps.saturating_add(50) / 100)
+                .unwrap_or(100)
+                .min(100)
+        };
+        Some([nota(time.ataque), nota(time.meio), nota(time.defesa)])
+    };
+    let (Some(antes), Some(depois)) = (setores(dia), setores(&ensaio)) else {
+        return Ok(None);
+    };
+    let par = |i: usize| StrengthChangeDto {
+        before: antes[i],
+        after: depois[i],
+    };
+    Ok(Some(LiveTacticPreviewDto {
+        attack: par(0),
+        midfield: par(1),
+        defense: par(2),
+    }))
+}
+
 #[cfg(test)]
 mod tests {
     use std::error::Error;
@@ -374,7 +507,7 @@ mod tests {
         let vazia = serialize_view(None, ViewKey::Tactics)?;
         assert_eq!(
             vazia,
-            r#"{"clubId":null,"grid":[],"players":[],"panel":null}"#
+            r#"{"clubId":null,"grid":[],"players":[],"panel":null,"suggestions":[],"problems":[]}"#
         );
 
         let (pack, _) = crate::build_pack(&crate::tests::sample_files()?)?;
@@ -391,7 +524,14 @@ mod tests {
         let mover = |s: &mut crate::GameSession, player_id, cell| {
             apply_user_command_dto(s, UserCommandDto::DefinirEscalacao { player_id, cell })
         };
-        assert!(mover(&mut session, 0, None).is_err());
+        assert!(matches!(
+            mover(&mut session, 0, None),
+            Err(crate::EngineError::Core(
+                uaifoot_core::CoreError::AcaoInvalida {
+                    motivo: "sem clube"
+                }
+            ))
+        ));
         apply_user_command_dto(&mut session, UserCommandDto::EscolherClube { club_id: 0 })?;
         session.advance()?;
 
@@ -450,9 +590,19 @@ mod tests {
         let view = board(&session)?;
         let slot = view.players.iter().find(|p| p.id == a);
         let slot = slot.and_then(|p| p.slot.as_ref()).ok_or("fora do XI")?;
+        // a perda e a da matriz de posicoes, nao mais o teto fixo de 25%
+        let world = &session.sim_state().world;
+        let celula = destino.ok_or("sem destino")?;
+        let posicao = world.conjunto("padrao")?.tatica.grade[usize::from(celula.row)]
+            [usize::from(celula.col)];
+        let perda = perda_bps(
+            world.jogadores.get(PlayerId(a))?,
+            posicao,
+            &world.regras_jogadores,
+        );
         assert_eq!(
             (slot.familiarity, slot.loss_percent),
-            (FamiliarityDto::Improvisado, 25)
+            (FamiliarityDto::Improvisado, percentual(perda))
         );
 
         let mut world = session.sim_state().world.clone();
@@ -477,6 +627,50 @@ mod tests {
         let titulares = tactics_view(&world, clube, "padrao", None)?.titulares;
         let convocado = titulares.iter().find(|t| t.lugar.jogador == PlayerId(b));
         assert_eq!(convocado.map(|t| t.elegivel), Some(false));
+        Ok(())
+    }
+
+    #[test]
+    fn tactics_view_never_suggests_keeper_for_defender() -> Result<(), Box<dyn Error>> {
+        let mut world = crate::tests::sample_game()?.sim_state().world.clone();
+        let clube = ClubId(0);
+        let antes = tactics_board(&world, clube)?;
+        let defensor = antes
+            .players
+            .iter()
+            .find(|p| {
+                p.slot
+                    .as_ref()
+                    .is_some_and(|s| ["ZAG", "LD", "LE"].contains(&s.pos.as_str()))
+            })
+            .ok_or("sem defensor")?
+            .id;
+        // um goleiro reserva com os atributos do defensor tenta o auxiliar
+        let goleiro = antes
+            .players
+            .iter()
+            .find(|p| p.slot.is_none() && p.pos == "GOL")
+            .ok_or("sem goleiro reserva")?
+            .id;
+        let atributos = world.jogadores.get(PlayerId(defensor))?.atributos;
+        world.jogadores.get_mut(PlayerId(goleiro))?.atributos = atributos;
+        // a escalacao gravada (a automatica ja deixaria o lesionado de fora)
+        let regras = world.conjunto(regras_da_tela(&world))?;
+        let (escalacao, _) = autoescalar(&world, clube, regras, None)?.ok_or("sem XI")?;
+        world.clubes.get_mut(clube)?.escalacao = Some(escalacao);
+        world.jogadores.get_mut(PlayerId(defensor))?.estado.lesao = 10;
+
+        let view = tactics_board(&world, clube)?;
+        let pelo_defensor: Vec<_> = view
+            .suggestions
+            .iter()
+            .filter(|s| s.out == defensor)
+            .collect();
+        assert!(!pelo_defensor.is_empty(), "o lesionado sem sugestao");
+        for s in &view.suggestions {
+            assert_ne!(s.inn, goleiro, "{s:?}");
+            assert_ne!(s.moved, Some(goleiro), "{s:?}");
+        }
         Ok(())
     }
 
@@ -514,7 +708,12 @@ mod tests {
             bloqueio.and_then(|p| p.block),
             Some(BlockReasonDto::Suspenso { jogos: 2 })
         );
-        assert!(mover_titular(&world, clube, id, destino).is_err());
+        assert!(matches!(
+            mover_titular(&world, clube, id, destino),
+            Err(crate::EngineError::Core(
+                uaifoot_core::CoreError::PlayerIneligible { .. }
+            ))
+        ));
         Ok(())
     }
 
@@ -612,6 +811,69 @@ mod tests {
             (slot.stance, slot.mark_id),
             (Some(StanceDto::FicarNaDefesa), Some(alvo))
         );
+        session.advance()?;
+        Ok(())
+    }
+
+    /// Story 21.3: exportar e importar a tatica; o arquivo invalido e
+    /// recusado sem mudar nada, o valido vira um comando do replay.
+    #[test]
+    fn tactic_file_exports_and_imports_through_the_replay() -> Result<(), Box<dyn Error>> {
+        use crate::dto::{PostureDto, TacticChangeDto};
+
+        let (pack, _) = crate::build_pack(&crate::tests::sample_files()?)?;
+        let mut session = new_game_from_request(
+            &pack,
+            &NewGameRequest {
+                pack_id: "mini".to_owned(),
+                seed: 7,
+                modo: ModoJogoDto::Livre,
+                coach: None,
+                options: None,
+            },
+        )?;
+        apply_user_command_dto(&mut session, UserCommandDto::EscolherClube { club_id: 0 })?;
+        session.advance()?;
+        let change = TacticChangeDto::Postura {
+            posture: PostureDto::Retranca,
+        };
+        apply_user_command_dto(&mut session, UserCommandDto::DefinirTatica { change })?;
+        let arquivo = crate::exportar_tatica(&session)?;
+        let postura = |s: &crate::GameSession| -> Result<_, Box<dyn Error>> {
+            let board = tactics_board(&s.sim_state().world, ClubId(0))?;
+            Ok(board.panel.ok_or("sem painel")?.posture)
+        };
+
+        apply_user_command_dto(&mut session, UserCommandDto::AplicarEscalacaoAutomatica)?;
+        let change = TacticChangeDto::Postura {
+            posture: PostureDto::Ofensiva,
+        };
+        apply_user_command_dto(&mut session, UserCommandDto::DefinirTatica { change })?;
+        for (ruim, motivo) in [
+            (&b"{}"[..], "missing field `versao`"),
+            (b"lixo", "expected value"),
+            (
+                &vec![b' '; crate::MAX_TATICA_BYTES + 1],
+                "arquivo grande demais",
+            ),
+        ] {
+            assert!(
+                matches!(
+                    crate::importar_tatica(&mut session, ruim),
+                    Err(crate::EngineError::TaticaInvalida(m)) if m.contains(motivo)
+                ),
+                "{motivo}"
+            );
+        }
+        assert_eq!(postura(&session)?, PostureDto::Ofensiva);
+        let fila = session.sim_state().world.comandos_do_usuario.len();
+        crate::importar_tatica(&mut session, &arquivo)?;
+        assert_eq!(
+            session.sim_state().world.comandos_do_usuario.len(),
+            fila + 1
+        );
+        assert_eq!(postura(&session)?, PostureDto::Retranca);
+        assert_eq!(crate::exportar_tatica(&session)?, arquivo);
         session.advance()?;
         Ok(())
     }
@@ -718,6 +980,82 @@ mod tests {
                 (antes.starters[b].jogador, Some(PlayerId(901))),
             ]
         );
+        Ok(())
+    }
+
+    #[test]
+    fn tactics_board_has_shirt_numbers_from_day_one() -> Result<(), Box<dyn Error>> {
+        let session = crate::tests::sample_game()?;
+        let world = &session.sim_state().world;
+        let clube = ClubId(0);
+        // o pack nao traz numeracao e ninguem a gravou ainda
+        assert!(world.clubes.get(clube)?.numeracao.is_empty());
+        let board = tactics_board(world, clube)?;
+        let numeros: Vec<u8> = board
+            .players
+            .iter()
+            .filter_map(|p| p.shirt_number)
+            .collect();
+        assert_eq!(numeros.len(), board.players.len(), "todo atleta com camisa");
+        let unicos: std::collections::BTreeSet<_> = numeros.iter().collect();
+        assert_eq!(unicos.len(), numeros.len(), "camisas sem repeticao");
+        // o mesmo numero do Elenco
+        let elenco = crate::views::squad::numeros_exibidos(world, clube)?;
+        for p in &board.players {
+            assert_eq!(p.shirt_number, elenco.get(&PlayerId(p.id)).copied());
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn tactics_board_marks_hanging_by_the_rules_limit() -> Result<(), Box<dyn Error>> {
+        let session = crate::tests::sample_game()?;
+        let mut world = session.sim_state().world.clone();
+        let clube = ClubId(0);
+        let limite = world
+            .conjunto(regras_da_tela(&world))?
+            .leis
+            .amarelos_suspensao;
+        let elenco = world.clubes.get(clube)?.profissionais.clone();
+        let [pendurado, um, ..] = elenco[..] else {
+            return Err("elenco curto".into());
+        };
+        world.jogadores.get_mut(pendurado)?.estado.amarelos = limite - 1;
+        world.jogadores.get_mut(um)?.estado.amarelos = 1;
+        let board = tactics_board(&world, clube)?;
+        let linha = |id: PlayerId| board.players.iter().find(|p| p.id == id.0);
+        let p = linha(pendurado).ok_or("sem atleta")?;
+        assert_eq!((p.yellow_cards, p.hanging), (limite - 1, true));
+        // com limite 3, um amarelo so ainda nao pendura
+        assert_eq!(linha(um).map(|p| p.hanging), Some(limite <= 2));
+        let resto = board
+            .players
+            .iter()
+            .filter(|p| ![pendurado.0, um.0].contains(&p.id));
+        assert!(resto.clone().all(|p| !p.hanging && p.yellow_cards == 0));
+        Ok(())
+    }
+
+    #[test]
+    fn tactics_board_strength_is_the_one_in_the_slot() -> Result<(), Box<dyn Error>> {
+        let session = crate::tests::sample_game()?;
+        let world = &session.sim_state().world;
+        let board = tactics_board(world, ClubId(0))?;
+        let regras = &world.regras_jogadores;
+        for p in &board.players {
+            let player = world.jogadores.get(PlayerId(p.id))?;
+            // titular: na vaga, ja com a perda; banco: na posicao natural
+            let vaga = match &p.slot {
+                Some(s) => Position::ALL
+                    .into_iter()
+                    .find(|x| codigo(*x) == s.pos)
+                    .ok_or("vaga sem posicao")?,
+                None => posicao_principal(world, player),
+            };
+            let esperado = percentual(forca_efetiva_posicao(player, vaga, regras));
+            assert_eq!(p.strength, esperado, "{}", p.name);
+            assert!(p.strength > 0, "{}", p.name);
+        }
         Ok(())
     }
 

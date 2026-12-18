@@ -1,5 +1,6 @@
 //! Carga deterministica de `data/mini` e todas as rejeicoes do validador.
 
+use std::collections::{BTreeMap, BTreeSet};
 use std::error::Error;
 use std::fs;
 use std::path::Path;
@@ -20,6 +21,11 @@ const REFEREES: &str = "arbitros.json";
 const CLUB: &str = "clubes/atletico-brumavento.json";
 
 fn sample() -> Result<Files, Box<dyn Error>> {
+    pack_dir("mini")
+}
+
+/// Os arquivos de `data/<nome>`.
+fn pack_dir(nome: &str) -> Result<Files, Box<dyn Error>> {
     fn walk(dir: &Path, prefix: &str, files: &mut Files) -> TestResult {
         for entry in fs::read_dir(dir)? {
             let entry = entry?;
@@ -37,9 +43,40 @@ fn sample() -> Result<Files, Box<dyn Error>> {
         Ok(())
     }
     let mut files = Files::new();
-    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data/mini");
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../data")
+        .join(nome);
     walk(&dir, "", &mut files)?;
     Ok(files)
+}
+
+/// Epico 13: as fontes continentais precisam de classificados na lista
+/// `conmebol` e de uma selecao da confederacao que gere clubes.
+#[test]
+fn continental_sources_need_qualifiers_and_a_nation_that_generates_clubs() -> TestResult {
+    let files = pack_dir("sample")?;
+    build(&files)?;
+    let lib = "competicoes/libertadores.ron";
+    let mut alterado = files.clone();
+    let texto = String::from_utf8(files.get(lib).ok_or("sem libertadores")?.clone())?;
+    alterado.insert(
+        lib.to_owned(),
+        texto.replacen("to_pos: 7,", "to_pos: 70,", 1).into_bytes(),
+    );
+    let error = rejected(&alterado)?;
+    assert!(error.to_string().contains("conmebol"), "{error}");
+
+    // as selecoes que geram clubes sem nenhum clube proprio: o mundo gera os
+    // que as vagas pedem a partir delas, entao o pack continua valido
+    let mut alterado = files.clone();
+    for nacao in ["argental", "uruvia"] {
+        let caminho = format!("selecoes/{nacao}.json");
+        let mut json: Value = serde_json::from_slice(files.get(&caminho).ok_or("sem selecao")?)?;
+        json["geracao"]["clubes"] = json!(0);
+        alterado.insert(caminho, serde_json::to_vec(&json)?);
+    }
+    build(&alterado)?;
+    Ok(())
 }
 
 /// Erro do build de `data/mini` depois de editar um arquivo JSON.
@@ -639,15 +676,33 @@ fn archive_rejects_corruption_and_excess_size() -> TestResult {
     // todo truncamento e todo byte trocado no primeiro cabecalho: erro, nunca panico
     let small = archive::write(&[("a".to_owned(), vec![1; 10])].into())?;
     for end in 0..small.len() {
-        assert!(archive::read(&small[..end], limit).is_err(), "{end}");
+        assert!(
+            matches!(
+                archive::read(&small[..end], limit),
+                Err(uaifoot_pack::PackError::Archive { .. })
+            ),
+            "{end}"
+        );
     }
     // o byte 155 e o terminador do checksum, que o formato nao cobre
     for at in (0..512).filter(|&at| at != 155) {
         let mut bad = small.clone();
         bad[at] ^= 0xff;
-        assert!(archive::read(&bad, limit).is_err(), "{at}");
+        assert!(
+            matches!(
+                archive::read(&bad, limit),
+                Err(uaifoot_pack::PackError::Archive { .. })
+            ),
+            "{at}"
+        );
     }
-    assert!(load_bytes(b"nao e um tar").is_err());
+    assert!(matches!(
+        load_bytes(b"nao e um tar"),
+        Err(uaifoot_pack::PackError::Archive {
+            motivo: "arquivo truncado",
+            ..
+        })
+    ));
     Ok(())
 }
 
@@ -771,6 +826,49 @@ fn rejects_bad_player_rules() -> TestResult {
             caminho: "regras/jogadores.ron"
         }
     );
+    Ok(())
+}
+
+/// Pedido de 16/12/2026: a matriz de posicoes e dado do pack; o validador
+/// confere diagonal 0, goleiro so com goleiro e os lados espelhados.
+#[test]
+fn compatibility_matrix_is_well_formed() -> TestResult {
+    let path = "regras/jogadores.ron";
+    let pack = build(&sample()?)?;
+    let matriz = &pack.1.regras_jogadores.compatibilidade;
+    assert_eq!(matriz.len(), 12);
+    for (from, to, expected) in [
+        ("ZAG: {ZAG: 0,", "ZAG: {ZAG: 100,", "diagonal"),
+        (
+            "GOL: {GOL: 0}",
+            "GOL: {GOL: 0, ZAG: 5000}",
+            "GOL so com GOL",
+        ),
+        (
+            "ZAG: {ZAG: 0,",
+            "ZAG: {GOL: 5000, ZAG: 0,",
+            "GOL so com GOL",
+        ),
+        ("LD: {ZAG: 1500,", "LD: {ZAG: 1400,", "espelhar"),
+        ("PD: 1500, PE: 2500", "PD: 1600, PE: 2500", "espelhar"),
+        ("CA: {ZAG: 3000, ", "CA: {", "sem CA em ZAG"),
+        (
+            "perda_emergencia_bps: 6000",
+            "perda_emergencia_bps: 3000",
+            "abaixo",
+        ),
+    ] {
+        let mut files = sample()?;
+        let text = String::from_utf8(files.get(path).ok_or("sem regras")?.clone())?;
+        assert!(text.contains(from), "{from}");
+        files.insert(path.to_owned(), text.replacen(from, to, 1).into_bytes());
+        let error = rejected(&files)?;
+        assert!(
+            matches!(&error, PackError::InvalidRecord { caminho, motivo, .. }
+                if caminho == path && motivo.contains(expected)),
+            "{to}: {error}"
+        );
+    }
     Ok(())
 }
 
@@ -988,6 +1086,43 @@ fn the_coach_tactic_reaches_the_world() -> TestResult {
     // sem o campo no pack, o padrao
     let outro = world.clubes.get(ClubId(1))?;
     assert_eq!(world.tecnicos.get(outro.tecnico)?.tatica, 10);
+    Ok(())
+}
+
+/// K7: fundacao e titulos anteriores do pack chegam ao historico do mundo;
+/// o clube sem eles (e o pack antigo) segue carregando.
+#[test]
+fn club_history_before_the_save_reaches_the_world() -> TestResult {
+    let options = || FixedSaveOptions {
+        pack_id: String::new(),
+        seed: 0,
+        modo: ModoJogo::Carreira,
+        selecao_alvo: None,
+    };
+    // o pack sem os campos novos
+    let (bytes, _) = build(&sample()?)?;
+    let world = instantiate_sim_state(&bytes, 0, options())?.world;
+    assert!(world.historico.anteriores.is_empty());
+
+    let mut files = sample()?;
+    let mut club: Value = serde_json::from_slice(files.get(CLUB).ok_or("sem clube")?)?;
+    club["fundacao"] = json!(1908);
+    club["titulos"] = json!([
+        {"competicao": "liga-valdoria", "temporadas": [1999, 1971]},
+        {"competicao": "Taça Antiga", "temporadas": [1950]},
+    ]);
+    files.insert(CLUB.to_owned(), serde_json::to_vec(&club)?);
+    let (bytes, _) = build(&files)?;
+    let world = instantiate_sim_state(&bytes, 0, options())?.world;
+    let h = world
+        .historico
+        .anteriores
+        .get(&ClubId(0))
+        .ok_or("sem historico")?;
+    assert_eq!(h.fundacao, Some(1908));
+    let anos: Vec<u16> = h.titulos.iter().map(|t| t.temporada).collect();
+    assert_eq!(anos, [1950, 1971, 1999]);
+    assert_eq!(world.historico.anteriores.len(), 1);
     Ok(())
 }
 
@@ -1489,8 +1624,29 @@ fn optional_png_assets_are_validated_and_exposed() -> TestResult {
 
     // Camisa com numero fora de 1..=3 e rejeitada
     let mut bad_kit = sample()?;
-    bad_kit.insert("assets/camisas/atletico-brumavento-4.png".to_owned(), png);
+    bad_kit.insert(
+        "assets/camisas/atletico-brumavento-4.png".to_owned(),
+        png.clone(),
+    );
     assert!(matches!(rejected(&bad_kit)?, PackError::InvalidPath { .. }));
+
+    // Frente BF: a taca e da competicao; sem ela, `None` (o jogo usa o padrao)
+    let comp = files
+        .keys()
+        .find_map(|k| k.strip_prefix("competicoes/")?.strip_suffix(".ron"))
+        .ok_or("pack sem competicao")?
+        .to_owned();
+    let mut com_taca = sample()?;
+    com_taca.insert(format!("assets/trofeus/{comp}.png"), png.clone());
+    let (_, pack) = build(&com_taca)?;
+    assert_eq!(pack.trofeu(&comp), Some(png.as_slice()));
+    assert_eq!(reloaded.trofeu(&comp), None);
+    let mut taca_orfa = sample()?;
+    taca_orfa.insert("assets/trofeus/atletico-brumavento.png".to_owned(), png);
+    assert!(matches!(
+        rejected(&taca_orfa)?,
+        PackError::UnknownReference { .. }
+    ));
     Ok(())
 }
 
@@ -1902,6 +2058,20 @@ fn validate_rejects_a_calendar_without_enough_dates() -> TestResult {
         "{error}"
     );
     assert!(error.to_string().contains("calendar.no_available_slot"));
+
+    // falta data em toda temporada (2027 em diante): o erro e o da primeira,
+    // com 1 ou N threads no `check_capacity`
+    let files = with("", 6, "")?;
+    let em = |threads| -> Result<String, Box<dyn Error>> {
+        let pool = rayon::ThreadPoolBuilder::new()
+            .num_threads(threads)
+            .build()?;
+        let erro = pool.install(|| rejected(&files).map_err(|e| e.to_string()))?;
+        Ok(erro.to_string())
+    };
+    let serial = em(1)?;
+    assert!(serial.contains("temporada 2027"), "{serial}");
+    assert_eq!(serial, em(8)?);
 
     // a parada de Copa so pesa em quem tem a flag
     let copa = "world_cup_windows: [(year: 2030, start: (mes: 3, dia: 1),
@@ -2458,6 +2628,365 @@ fn the_state_cap_counts_sliced_participants() -> TestResult {
     assert!(
         error.to_string().contains("participantes demais de uma UF"),
         "{error}"
+    );
+    Ok(())
+}
+
+/// Épico 10: as regras de finanças vêm do pack; o pack sem a seção (os
+/// antigos) usa o padrão, que é o que o pack de exemplo escreve.
+#[test]
+fn finance_rules_come_from_the_pack_with_defaults() -> TestResult {
+    let regras = |files: &Files| -> Result<_, Box<dyn Error>> {
+        let (_, pack) = build(files)?;
+        let (_, r) = pack.regras.iter().next().ok_or("sem regras")?;
+        Ok(r.financas.clone())
+    };
+    let mut files = sample()?;
+    let padrao = uaifoot_rules::RegrasFinancas::default();
+    assert_eq!(regras(&files)?, padrao);
+    let path = "regras/padrao.ron";
+    let texto = String::from_utf8(files[path].clone())?;
+    let inicio = texto.find("financas: (").ok_or("sem financas")?;
+    let sem = format!("{})\n", &texto[..inicio]);
+    files.insert(path.to_owned(), sem.into_bytes());
+    assert_eq!(regras(&files)?, padrao);
+    // campo a campo: o que o pack não diz fica no padrão
+    let parcial = format!("{}financas: (parcelas: 6),\n)\n", &texto[..inicio]);
+    files.insert(path.to_owned(), parcial.into_bytes());
+    assert_eq!(regras(&files)?.parcelas, 6);
+    Ok(())
+}
+
+/// Parte 2 da frente E9b: a leitura por streaming (`load_reader`) aceita o
+/// pack bom, igual ao lido inteiro menos os PNGs, e recusa cada pack
+/// corrompido com o mesmo erro do `load_bytes`.
+#[test]
+fn streaming_recusa_o_mesmo_pack_corrompido_que_a_leitura_inteira() -> TestResult {
+    const ESCUDO: &str = "assets/escudos/atletico-brumavento.png";
+    let mut files = sample()?;
+    files.insert(
+        ESCUDO.to_owned(),
+        b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR".to_vec(),
+    );
+    let (bytes, pack) = build(&files)?;
+    let mut sem_pngs = pack.clone();
+    sem_pngs.assets.clear();
+    assert_eq!(uaifoot_pack::load_reader(&bytes[..])?, sem_pngs);
+
+    // o arquivo trocado com o `pack_id` certo (o build o recusaria)
+    let trocado = |path: &str, conteudo: &[u8]| -> Result<Vec<u8>, Box<dyn Error>> {
+        let mut f = files.clone();
+        f.insert(path.to_owned(), conteudo.to_vec());
+        let mut manifest = PackManifest::read(&f)?;
+        manifest.pack_id = manifest.compute_pack_id(&f)?;
+        f.insert("manifest.ron".to_owned(), manifest.to_bytes()?);
+        Ok(archive::write(&f)?)
+    };
+
+    let byte_trocado = |pos: usize| {
+        let mut b = bytes.clone();
+        b[pos] ^= 1;
+        b
+    };
+    let conteudo_do_escudo = archive::index(bytes.len() as u64, |pos, bloco| {
+        let n = bloco.len();
+        bloco.copy_from_slice(&bytes[pos as usize..pos as usize + n]);
+        true
+    })?[ESCUDO]
+        .0 as usize;
+    let mut lixo_no_fim = bytes.clone();
+    lixo_no_fim.push(1);
+    let casos = [
+        ("cortado no meio", bytes[..bytes.len() / 2].to_vec()),
+        ("cortado no fim", bytes[..bytes.len() - 600].to_vec()),
+        ("cabecalho alterado", byte_trocado(0)),
+        // o hash cobre o PNG inteiro, nao so a assinatura que fica na memoria
+        ("PNG alterado", byte_trocado(conteudo_do_escudo + 10)),
+        ("asset que nao e PNG", trocado(ESCUDO, b"nao e um png")?),
+        ("clube ilegivel", trocado(CLUB, b"{")?),
+        ("manifesto ilegivel", {
+            let mut f = files.clone();
+            f.insert("manifest.ron".to_owned(), b"(".to_vec());
+            archive::write(&f)?
+        }),
+        ("lixo depois do fim", lixo_no_fim),
+        ("vazio", Vec::new()),
+    ];
+    for (caso, b) in casos {
+        let inteiro = load_bytes(&b).map(|_| ());
+        let streaming = uaifoot_pack::load_reader(&b[..]).map(|_| ());
+        assert!(inteiro.is_err(), "{caso}: a leitura inteira aceitou");
+        assert_eq!(format!("{streaming:?}"), format!("{inteiro:?}"), "{caso}");
+    }
+    Ok(())
+}
+
+/// Perf item I: `archive::entries` empresta dos bytes as mesmas entradas que
+/// o `archive::read` copia, e o mundo criado dos bytes (agora pelo
+/// `load_reader`, sem copiar os PNGs) e o mesmo do pack lido inteiro.
+#[test]
+fn entradas_emprestadas_e_mundo_sem_pngs_iguais_aos_copiados() -> TestResult {
+    let mut files = sample()?;
+    files.insert(
+        "assets/escudos/atletico-brumavento.png".to_owned(),
+        b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR".to_vec(),
+    );
+    let (bytes, pack) = build(&files)?;
+    let emprestadas: Files = archive::entries(&bytes, MAX_UNPACKED_BYTES)?
+        .into_iter()
+        .map(|(p, c)| (p.to_owned(), c.to_vec()))
+        .collect();
+    assert_eq!(emprestadas, archive::read(&bytes, MAX_UNPACKED_BYTES)?);
+
+    let opcoes = FixedSaveOptions {
+        pack_id: String::new(),
+        seed: 9,
+        modo: uaifoot_core::ModoJogo::Carreira,
+        selecao_alvo: None,
+    };
+    let do_pack =
+        uaifoot_pack::instantiate_pack(pack, 9, opcoes.clone(), &uaifoot_core::Recorte::default())?;
+    assert_eq!(instantiate_sim_state(&bytes, 9, opcoes)?, do_pack);
+    Ok(())
+}
+
+/// Frente SD: `data/sample` com um clube real so das continentais da
+/// Argental, copia do `bassu-sp` com ids proprios.
+fn sample_com_clube_continental() -> Result<Files, Box<dyn Error>> {
+    let mut files = pack_dir("sample")?;
+    let mut club: Value =
+        serde_json::from_slice(files.get("clubes/bassu-sp.json").ok_or("sem clube")?)?;
+    club["id"] = json!("real-argental");
+    club["pais"] = json!("argental");
+    club["estado"] = Value::Null;
+    club["rivais"] = json!([]);
+    club["so_continental"] = json!(true);
+    club["tecnico"]["id"] = json!("tec-real-argental");
+    for lista in ["profissionais", "juniores"] {
+        for j in array(&mut club, lista)? {
+            let id = format!("real-{}", j["id"].as_str().ok_or("sem id")?);
+            j["id"] = json!(id);
+        }
+    }
+    files.insert(
+        "clubes/real-argental.json".to_owned(),
+        serde_json::to_vec(&club)?,
+    );
+    Ok(files)
+}
+
+/// Frente SD: o clube `so_continental` entra nos estrangeiros do mundo e
+/// toma a vaga de um gerado da confederacao, sem mudar o total.
+#[test]
+fn clube_so_continental_toma_a_vaga_de_um_gerado() -> TestResult {
+    let options = || FixedSaveOptions {
+        pack_id: String::new(),
+        seed: 0,
+        modo: ModoJogo::Carreira,
+        selecao_alvo: None,
+    };
+    let conmebol = |w: &uaifoot_core::World| {
+        w.clubes_estrangeiros
+            .iter()
+            .filter(|&&c| {
+                w.clubes.get(c).is_ok_and(|k| {
+                    w.selecoes.get(k.pais).is_ok_and(|s| {
+                        s.confederacao == Some(uaifoot_rules::Confederation::Conmebol)
+                    })
+                })
+            })
+            .count()
+    };
+    let (bytes, _) = build(&pack_dir("sample")?)?;
+    let antes = instantiate_sim_state(&bytes, 0, options())?.world;
+    let (bytes, _) = build(&sample_com_clube_continental()?)?;
+    let depois = instantiate_sim_state(&bytes, 0, options())?.world;
+    let real = depois
+        .clubes
+        .iter()
+        .find(|(_, c)| {
+            c.origem
+                .as_ref()
+                .is_some_and(|o| o.as_str() == "real-argental")
+        })
+        .map(|(id, _)| id)
+        .ok_or("sem o clube real")?;
+    assert!(depois.clubes_estrangeiros.contains(&real));
+    assert_eq!(conmebol(&depois), conmebol(&antes));
+
+    // so o Brasil ativo: o clube real fica, como os gerados
+    let brasil = depois
+        .selecoes
+        .iter()
+        .find(|(_, s)| s.origem.as_ref().is_some_and(|o| o.as_str() == "brasil"))
+        .map(|(id, _)| id)
+        .ok_or("sem o brasil")?;
+    let recorte = uaifoot_core::Recorte {
+        paises_ativos: vec![brasil],
+        ..Default::default()
+    };
+    let so_brasil = uaifoot_pack::instantiate_recortado(&bytes, 0, options(), &recorte)?.world;
+    assert!(so_brasil.clubes.iter().any(|(_, c)| {
+        c.origem
+            .as_ref()
+            .is_some_and(|o| o.as_str() == "real-argental")
+    }));
+    Ok(())
+}
+
+/// Frente SD: o clube `so_continental` nao pode ser participante.
+#[test]
+fn clube_so_continental_nao_e_participante() -> TestResult {
+    let mut files = pack_dir("sample")?;
+    let path = "clubes/bassu-sp.json";
+    let mut club: Value = serde_json::from_slice(files.get(path).ok_or("sem clube")?)?;
+    club["so_continental"] = json!(true);
+    files.insert(path.to_owned(), serde_json::to_vec(&club)?);
+    let error = rejected(&files)?;
+    assert!(error.to_string().contains("so continental"), "{error}");
+    Ok(())
+}
+
+/// Frente SD: sem selecao da Conmebol gerando clubes (o `brasfoot-bra`), o
+/// clube real so das continentais basta para as vagas sorteadas; sem ele, o
+/// pack e recusado. O mundo completa a demanda com gerados.
+#[test]
+fn clube_so_continental_basta_para_a_confederacao() -> TestResult {
+    let sem_geracao = |mut files: Files| -> Result<Files, Box<dyn Error>> {
+        for nacao in ["argental", "brasil", "paraqui", "uruvia"] {
+            let caminho = format!("selecoes/{nacao}.json");
+            let mut json: Value =
+                serde_json::from_slice(files.get(&caminho).ok_or("sem selecao")?)?;
+            json["geracao"]["clubes"] = json!(0);
+            files.insert(caminho, serde_json::to_vec(&json)?);
+        }
+        Ok(files)
+    };
+    let error = rejected(&sem_geracao(pack_dir("sample")?)?)?;
+    assert!(error.to_string().contains("nao gera clubes"), "{error}");
+    let (bytes, _) = build(&sem_geracao(sample_com_clube_continental()?)?)?;
+    let options = FixedSaveOptions {
+        pack_id: String::new(),
+        seed: 0,
+        modo: ModoJogo::Carreira,
+        selecao_alvo: None,
+    };
+    let world = instantiate_sim_state(&bytes, 0, options)?.world;
+    assert!(world.clubes_estrangeiros.len() > 1);
+    Ok(())
+}
+
+/// Frente SB (decisao do usuario, 17/12/2026): todo clube estrangeiro sem
+/// liga joga uma liga criada no `new_game`, a do pais (com 4 ou mais) ou a
+/// da confederacao, na divisao 5 e no calendario.
+#[test]
+fn clubes_estrangeiros_ganham_liga_propria() -> TestResult {
+    let (bytes, _) = build(&pack_dir("sample")?)?;
+    let options = FixedSaveOptions {
+        pack_id: String::new(),
+        seed: 0,
+        modo: ModoJogo::Carreira,
+        selecao_alvo: None,
+    };
+    let world = instantiate_sim_state(&bytes, 0, options)?.world;
+    let ligas: Vec<&uaifoot_rules::CompetitionDef> = world
+        .competicoes
+        .iter()
+        .map(|(_, c)| &c.def)
+        .filter(|d| d.id.starts_with("liga-ext-"))
+        .collect();
+    assert!(!ligas.is_empty());
+    for d in &ligas {
+        assert_eq!(d.divisao, Some(uaifoot_core::DIVISAO_LIGA_PROPRIA));
+        assert!(world.calendario.competicoes.contains(&d.id), "{}", d.id);
+        assert!(d.participantes.len() >= 2, "{}", d.id);
+        assert!(d.fases.iter().all(|f| f.validate().is_ok()), "{}", d.id);
+    }
+    // cada estrangeiro numa liga so; nenhum outro clube nelas
+    let mut vezes: BTreeMap<&str, usize> = BTreeMap::new();
+    for p in ligas.iter().flat_map(|d| &d.participantes) {
+        *vezes.entry(p.as_str()).or_default() += 1;
+    }
+    let estrangeiros: BTreeSet<&str> = world
+        .clubes_estrangeiros
+        .iter()
+        .filter_map(|&c| Some(world.clubes.get(c).ok()?.origem.as_ref()?.as_str()))
+        .collect();
+    assert!(vezes.values().all(|&n| n == 1), "{vezes:?}");
+    assert!(vezes.keys().all(|o| estrangeiros.contains(o)));
+    // so fica sem liga o clube sozinho na confederacao (o da Oceania aqui)
+    let conf = |o: &str| {
+        let (_, c) = world
+            .clubes
+            .iter()
+            .find(|(_, c)| c.origem.as_ref().is_some_and(|x| x.as_str() == o))?;
+        world.selecoes.get(c.pais).ok()?.confederacao
+    };
+    let sem_liga: Vec<&str> = estrangeiros
+        .iter()
+        .copied()
+        .filter(|o| !vezes.contains_key(o))
+        .collect();
+    assert!(sem_liga.len() <= 1, "{sem_liga:?}");
+    for o in sem_liga {
+        let c = conf(o);
+        let da_conf = estrangeiros.iter().filter(|&&x| conf(x) == c).count();
+        assert_eq!(da_conf, 1, "{o} sem liga com outros da confederacao");
+    }
+    Ok(())
+}
+
+/// Bug do `reais-bra-rv` (17/12/2026): o pack datado de 17/12 comecava o jogo
+/// com a Copa do Brasil (marco a novembro) no passado; ela nunca terminava e a
+/// primeira virada parava em "a origem nao terminou na temporada".
+#[test]
+fn pack_que_comeca_depois_do_inicio_de_uma_competicao_e_recusado() -> TestResult {
+    let mut files = pack_dir("sample")?;
+    files.insert(
+        "manifest.ron".to_owned(),
+        b"(schema_version: 13, name: \"sample\", date: \"2027-12-17\")".to_vec(),
+    );
+    let err = rejected(&files)?;
+    assert!(
+        matches!(&err, PackError::InvalidRecord { caminho, motivo, .. }
+            if caminho == "manifest.ron" && motivo.contains("nao terminaria na temporada")),
+        "{err}"
+    );
+    Ok(())
+}
+
+/// Frente SC: os clubes gerados para as vagas sorteadas das continentais sao
+/// so de paises sem clube de liga no pack; o `data/sample` ganhava a
+/// `liga-ext-conmebol-brasil`, de clubes "estrangeiros" do Brasil.
+#[test]
+fn clubes_gerados_nao_sao_de_pais_com_clube_de_liga() -> TestResult {
+    let (bytes, _) = build(&pack_dir("sample")?)?;
+    let options = FixedSaveOptions {
+        pack_id: String::new(),
+        seed: 0,
+        modo: ModoJogo::Carreira,
+        selecao_alvo: None,
+    };
+    let world = instantiate_sim_state(&bytes, 0, options)?.world;
+    let de_liga: BTreeSet<_> = world
+        .clubes
+        .iter()
+        .filter(|(id, c)| !world.clubes_estrangeiros.contains(id) && c.selecao.is_none())
+        .map(|(_, c)| c.pais)
+        .collect();
+    let invasores: Vec<String> = world
+        .clubes_estrangeiros
+        .iter()
+        .filter_map(|&c| world.clubes.get(c).ok())
+        .filter(|c| de_liga.contains(&c.pais))
+        .filter_map(|c| Some(c.origem.as_ref()?.as_str().to_owned()))
+        .collect();
+    assert!(invasores.is_empty(), "{invasores:?}");
+    assert!(
+        world
+            .competicoes
+            .iter()
+            .all(|(_, c)| c.def.id != "liga-ext-conmebol-brasil")
     );
     Ok(())
 }

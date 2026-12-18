@@ -2,7 +2,7 @@
 title: "Story 21.4: Suporte multi-idioma (pt-BR, en, es)"
 type: 'feature'
 created: '2026-12-01'
-status: 'ready-for-dev'
+status: 'done'
 route: 'dispatch'
 review_loop_iteration: 0
 context:
@@ -49,6 +49,13 @@ context:
 **Acceptance Criteria:**
 - Given o jogo aberto em qualquer tela, when o usuário alterna o idioma entre `pt-BR`, `en` e `es` em Configurações, then todos os textos e narrações mudam imediatamente sem afetar o save e sem scroll horizontal em `1366×768`.
 - Given o teste de paridade i18n no CI, when roda, then confirma 100% de cobertura de chaves e placeholders nos três idiomas.
+
+## Implementation Notes
+
+- O `app/` saiu em 16/12/2026; o catálogo é `game/i18n/*.tsv` (uma linha por texto: pt-BR, en, es), lido por `game/src/i18n.rs` (`tr!`/`trf!`), embutido no binário (offline). Emenda no AD-26.
+- Já feito antes (frente Q e seguintes): pt-BR, inglês e espanhol em todas as telas e na narração (a narração é da UI, AD-6); seletor em Configurações gravado nas preferências do aparelho, troca na hora sem tocar no save; teste de paridade `i18n::tests::chaves_do_codigo_existem_em_todos_os_idiomas` (toda chave usada existe nos três idiomas, com os mesmos `{}`; linha sem uso falha); erros do motor traduzidos (`erros::tests::todo_erro_do_motor_tem_mensagem_clara_nos_tres_idiomas`); varredura das telas nos três idiomas na jornada de idiomas.
+- Fechamento (frente FE, 17/12/2026): os erros do IndexedDB (web) que chegam ao jogador (banco que não abre, gravação recusada por espaço, arquivo grande demais, saves ainda abrindo) saíam em português sem acento, fora do catálogo; agora passam pelo `tr!`/`trf!` e ficam cobertos pelo teste de paridade. Conferido com `cargo clippy --target wasm32-unknown-unknown -D warnings`.
+- Fica como decidido em 16/12/2026: datas (dd/mm/aaaa) e moeda (R$) no formato brasileiro nos três idiomas, e sem revisão por falante nativo.
 
 ## Verification
 

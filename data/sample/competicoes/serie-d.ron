@@ -1,6 +1,6 @@
 (
     id: "serie-d",
-    nome: "Serie D",
+    nome: "Brasileiro Série D",
     regras: "padrao",
     participantes: [
         "mirim-sp",
@@ -395,6 +395,8 @@
     )),
     world_cup_pause: false,
     exclude_continental: false,
+    virada: None,
+    divisao: Some(4),
     fases: [
         Groups((
             liga: (
@@ -435,8 +437,10 @@
             restricao: (
                 max_per_state: Some(3),
                 regional: true,
+                potes: false,
             ),
             pareamento: IntraGroup,
+            classificacao_geral: false,
         )),
         Knockout((
             entrada: FromOutcome(

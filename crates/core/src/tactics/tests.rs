@@ -386,6 +386,11 @@ fn shirt_numbers_swap_and_never_repeat_across_the_queue() -> TestResult {
             &AberturaDeLigas { seed: 1 },
             &Virada { seed: 1 },
             &Career { seed: 1 },
+            &crate::Treinos { seed: 1 },
+            &crate::MercadoDia { seed: 1 },
+            &crate::PostMatch { seed: 1 },
+            &crate::gestao::financas::Financas { seed: 1 },
+            &crate::EncerramentoDeCompeticoes { seed: 1 },
         ),
     )?;
     assert_eq!(world.clubes.get(CASA)?.numeracao, prevista);
@@ -491,6 +496,11 @@ fn the_match_day_uses_the_saved_tactic_deterministically() -> TestResult {
                     &AberturaDeLigas { seed },
                     &Virada { seed },
                     &Career { seed },
+                    &crate::Treinos { seed },
+                    &crate::MercadoDia { seed },
+                    &crate::PostMatch { seed },
+                    &crate::gestao::financas::Financas { seed },
+                    &crate::EncerramentoDeCompeticoes { seed },
                 ),
             )?;
             let mut repetido = world.clone();
@@ -501,6 +511,11 @@ fn the_match_day_uses_the_saved_tactic_deterministically() -> TestResult {
                     &AberturaDeLigas { seed },
                     &Virada { seed },
                     &Career { seed },
+                    &crate::Treinos { seed },
+                    &crate::MercadoDia { seed },
+                    &crate::PostMatch { seed },
+                    &crate::gestao::financas::Financas { seed },
+                    &crate::EncerramentoDeCompeticoes { seed },
                 ),
             )?;
             assert_eq!(depois, repetido);
@@ -538,7 +553,12 @@ fn load_checks_the_stored_structure_but_not_fitness() -> TestResult {
         estado.lesao = u16::from(i == 0);
         estado.suspensao = u8::from(i == 1);
     }
-    let saiu = boa.starters[2].jogador;
+    // um titular sem camisa na numeracao acima
+    let saiu = boa.starters[2..]
+        .iter()
+        .map(|s| s.jogador)
+        .find(|id| id.0 > 1)
+        .ok_or(CoreError::InvalidRange)?;
     world
         .clubes
         .get_mut(CASA)?
@@ -977,6 +997,9 @@ fn tactics_panels_free_kick_shot_belongs_to_the_designated_taker() -> TestResult
 #[test]
 fn tactics_panels_tired_goalkeeper_only_swaps_with_a_goalkeeper() -> TestResult {
     let mut world = mundo()?;
+    // um segundo goleiro no banco
+    world.jogadores.get_mut(PlayerId(1_001))?.posicoes =
+        [(Position::Gol, Familiarity::Natural)].into();
     let regras = world.conjunto("padrao")?.clone();
     let e = auto(&world, CASA)?;
     let gol = e.starters.iter().find(|s| s.celula.is_none());
@@ -1104,5 +1127,57 @@ fn tactics_panels_penalty_order_survives_an_injured_saved_starter() -> TestResul
     check_escalacao(&world, CASA, &nova)?;
     ordem.retain(|&id| id != lesionado);
     assert_eq!(nova.takers.penaltis, ordem);
+    Ok(())
+}
+
+/// Story 21.3: a tatica sai e volta igual; noutro clube, mantem formacao,
+/// postura, estilos, funcoes e instrucoes, com o elenco de la.
+#[test]
+fn portable_tactic_round_trips_and_falls_back_to_the_squad() -> TestResult {
+    let world = mundo()?;
+    let regras = world.conjunto("padrao")?.clone();
+    let mut e = auto(&world, CASA)?;
+    e.posture = Posture::Ofensiva;
+    e.styles = vec![PlayStyle::MarcacaoAlta];
+    e.starters[3].funcao = Funcao::Armador;
+    e.starters[3].instrucoes = vec![Instrucao::SubirAoAtaque, Instrucao::Marcar(PlayerId(9999))];
+    e.takers.penaltis = vec![e.starters[5].jogador, e.starters[2].jogador];
+    let t = TaticaPortavel::from(&e);
+    assert_eq!(t.lugares[3].instrucoes, vec![Instrucao::SubirAoAtaque]);
+
+    let volta = aplicar_tatica_portavel(&world, CASA, &regras, &t)?;
+    let mut esperado = e.clone();
+    esperado.starters[3].instrucoes = vec![Instrucao::SubirAoAtaque];
+    assert_eq!(volta, esperado);
+
+    let fora = ClubId(1);
+    let outro = aplicar_tatica_portavel(&world, fora, &regras, &t)?;
+    check_escalacao(&world, fora, &outro)?;
+    assert_eq!(
+        (outro.posture, &outro.styles),
+        (Posture::Ofensiva, &e.styles)
+    );
+    assert_eq!(outro.starters[3].funcao, Funcao::Armador);
+    assert!(outro.starters.iter().all(|s| !e.usa(s.jogador)));
+    assert!(outro.takers.penaltis.is_empty());
+
+    let mut ruim = t.clone();
+    ruim.formacao = FormationId("9-0-1".into());
+    assert!(matches!(
+        aplicar_tatica_portavel(&world, CASA, &regras, &ruim),
+        Err(crate::CoreError::InvalidLineup {
+            motivo: "formacao desconhecida",
+            ..
+        })
+    ));
+    let mut ruim = t;
+    ruim.lugares.pop();
+    assert!(matches!(
+        aplicar_tatica_portavel(&world, CASA, &regras, &ruim),
+        Err(crate::CoreError::InvalidLineup {
+            motivo: "sao 11 titulares",
+            ..
+        })
+    ));
     Ok(())
 }

@@ -30,11 +30,13 @@ const INCAPACITANTE_DURA: u32 = 5_000;
 const DURACOES: [(u32, i32, i32); 3] = [(7_000, 3, 14), (9_500, 15, 45), (10_000, 46, 180)];
 
 /// Sorteia se o atleta se machuca e a gravidade. Quanto pior a `condicao`
-/// (`0..=100`), mais provavel e mais grave.
+/// (`0..=100`), mais provavel e mais grave; `acrescimo_bps` (story 10.3, a
+/// sequência de jogos) soma pontos-base sobre a chance base.
 pub fn sortear_lesao(
     rng: &mut ChaCha8Rng,
     condicao: u8,
     entrada: Entrada,
+    acrescimo_bps: u32,
 ) -> Result<Option<Lesao>, CoreError> {
     let cansaco = u32::from(100u8.saturating_sub(condicao));
     let (chance, incapacitante) = match entrada {
@@ -43,7 +45,8 @@ pub fn sortear_lesao(
         Entrada::FaltaDura => (CHANCE_FALTA_DURA, INCAPACITANTE_DURA),
     };
     // condicao 100: a base; condicao 0: o dobro
-    let chance = (chance * (100 + cansaco) / 100).min(10_000);
+    let chance = (chance * (100 + cansaco) / 100 * (10_000 + acrescimo_bps.min(100_000)) / 10_000)
+        .min(10_000);
     if !rng.chance_bps(chance as u16)? {
         return Ok(None);
     }
@@ -79,7 +82,7 @@ mod tests {
         let draw = |condicao, entrada| -> Result<Vec<Lesao>, CoreError> {
             let mut rng = SeedTree::stream(7, SystemTag::Partida, 0, data, 0, None);
             let draws: Result<Vec<_>, _> = (0..100_000)
-                .map(|_| sortear_lesao(&mut rng, condicao, entrada))
+                .map(|_| sortear_lesao(&mut rng, condicao, entrada, 0))
                 .collect();
             Ok(draws?.into_iter().flatten().collect())
         };
@@ -94,6 +97,15 @@ mod tests {
         assert!(draw(20, Entrada::Falta)?.len() > fresh.len());
         assert!(draw(100, Entrada::FaltaDura)?.len() > fresh.len());
         assert!(draw(100, Entrada::SemContato)?.len() < fresh.len());
+        // story 10.3: a sequência de jogos soma risco
+        let mut rng = SeedTree::stream(7, SystemTag::Partida, 0, data, 0, None);
+        let cansado: usize = (0..100_000)
+            .map(|_| sortear_lesao(&mut rng, 100, Entrada::Falta, 10_000))
+            .collect::<Result<Vec<_>, _>>()?
+            .into_iter()
+            .flatten()
+            .count();
+        assert!(cansado > fresh.len() * 3 / 2, "{cansado} {}", fresh.len());
         Ok(())
     }
 }

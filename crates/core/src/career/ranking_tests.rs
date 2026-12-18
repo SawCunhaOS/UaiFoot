@@ -19,20 +19,107 @@ fn temp(temporada: u16, vitorias: i64, titulos: u16) -> DesempenhoTemporada {
 }
 
 #[test]
-fn duas_ultimas_temporadas_pesam_mais_que_as_anteriores() {
+fn temporadas_recentes_pesam_mais_com_decaimento() -> TestResult {
+    let mundo = world()?;
     let w = CoachRankingWeights::default();
     let antigo = pontuar(
+        &mundo,
         &[temp(2020, 9_000, 1), temp(2021, 0, 0), temp(2022, 0, 0)],
         2022,
         &w,
     );
     let recente = pontuar(
+        &mundo,
         &[temp(2020, 0, 0), temp(2021, 0, 0), temp(2022, 9_000, 1)],
         2022,
         &w,
     );
     assert!(recente.0 > antigo.0);
     assert_eq!((antigo.1, recente.1), (0, 1));
+    // dois anos de decaimento: 0,6 x 0,6 = 36%
+    assert_eq!(antigo.0, (9_000 + w.titulo_pontos) * 3_600 / 10_000);
+    Ok(())
+}
+
+/// Item 27: uma liga da `divisao` com o clube `0` (origem `a`) e o `1` (`b`).
+fn liga(w: &mut World, id: u32, divisao: u8) -> Result<crate::CompetitionId, CoreError> {
+    let def = uaifoot_rules::CompetitionDef {
+        id: format!("liga-{id}"),
+        nome: format!("Liga {id}"),
+        regras: "padrao".to_owned(),
+        participantes: Vec::new(),
+        estado: None,
+        serie: None,
+        renovacao: None,
+        valid_from: 2000,
+        valid_until: None,
+        var_disponivel: false,
+        var_padrao_ativo: false,
+        impedimento_semiautomatico: false,
+        var_revisa_escanteio: false,
+        window: None,
+        world_cup_pause: false,
+        exclude_continental: false,
+        virada: None,
+        divisao: Some(divisao),
+        fases: Vec::new(),
+    };
+    let comp = crate::CompetitionId(id);
+    w.competicoes
+        .insert(comp, crate::Competition { origem: None, def })?;
+    Ok(comp)
+}
+
+fn campeao(temporada: u16, comp: crate::CompetitionId, resultados: i64) -> DesempenhoTemporada {
+    DesempenhoTemporada {
+        temporada,
+        vitorias_ponderadas: resultados,
+        titulos: 1,
+        conquistas: vec![crate::TituloTecnico {
+            competicao: comp,
+            clube: ClubId(0),
+        }],
+        ..Default::default()
+    }
+}
+
+#[test]
+fn campeao_da_serie_a_fica_a_frente_do_da_serie_d() -> TestResult {
+    let mut mundo = world()?;
+    let a = liga(&mut mundo, 50, 1)?;
+    let d = liga(&mut mundo, 51, 4)?;
+    let w = CoachRankingWeights::default();
+    // mesmos resultados ponderados; so o nivel do titulo muda
+    let serie_a = pontuar(&mundo, &[campeao(2027, a, 50_000)], 2027, &w);
+    let serie_d = pontuar(&mundo, &[campeao(2027, d, 50_000)], 2027, &w);
+    assert!(serie_a.0 > serie_d.0, "{serie_a:?} x {serie_d:?}");
+    let det = detalhar(&mundo, &[campeao(2027, a, 0)], 2027, &w);
+    assert_eq!(det[0].titulos, vec![(a, w.titulo_pontos)]);
+    let det = detalhar(&mundo, &[campeao(2027, d, 0)], 2027, &w);
+    assert_eq!(det[0].titulos, vec![(d, w.titulo_pontos * 35 / 100)]);
+    Ok(())
+}
+
+#[test]
+fn mesmo_aproveitamento_vale_mais_na_divisao_de_cima() -> TestResult {
+    let (mut w, id) = mundo(0, 16, true)?;
+    let a = liga(&mut w, 50, 1)?;
+    let d = liga(&mut w, 51, 4)?;
+    let pesos = CoachRankingWeights::default();
+    let pontos = |w: &mut World, comp| -> Result<i64, CoreError> {
+        for (_, f) in w.partidas.iter_mut() {
+            f.fase = Some(crate::FaseId {
+                competicao: comp,
+                fase: 0,
+            });
+        }
+        vitorias_ponderadas(w, &Base::de(w), id, &pesos).ok_or(CoreError::InvalidRange)
+    };
+    let na_a = pontos(&mut w, a)?;
+    let na_d = pontos(&mut w, d)?;
+    assert!(na_a > na_d, "{na_a} x {na_d}");
+    assert_eq!(na_d, na_a * 35 / 100);
+    Ok(())
 }
 
 #[test]
@@ -77,22 +164,66 @@ fn coach(reputacao: u16, salario: i64) -> Coach {
 #[test]
 fn deltas_limitados_e_sem_pontuacao_preserva_reputacao() {
     let w = CoachRankingWeights::default();
-    let (dr, ds) = deltas(&coach(1_000, 0), 400_000, &w);
+    let (dr, ds) = deltas(&coach(1_000, 0), Some(10_000), &w);
     assert_eq!(dr, i32::from(w.passo_reputacao_max));
     assert_eq!(
         ds,
         i64::from(1_000 + w.passo_reputacao_max) * w.salario_por_reputacao
     );
-    let (dr, _) = deltas(&coach(1_000, 0), 0, &w);
+    let (dr, _) = deltas(&coach(1_000, 0), None, &w);
     assert_eq!(dr, 0);
-    let (dr, _) = deltas(&coach(9_000, 0), 40_000, &w);
+    let (dr, _) = deltas(&coach(9_000, 0), Some(1_000), &w);
     assert_eq!(dr, -i32::from(w.passo_reputacao_max));
     // ja no alvo: sem delta
     let alvo = i64::from(1_000 + w.passo_reputacao_max);
     assert_eq!(
-        deltas(&coach(1_100, alvo * w.salario_por_reputacao), 44_000, &w),
+        deltas(
+            &coach(1_100, alvo * w.salario_por_reputacao),
+            Some(1_100),
+            &w
+        ),
         (0, 0)
     );
+}
+
+#[test]
+fn o_primeiro_do_ranking_mira_a_reputacao_maxima_e_o_ultimo_a_minima() {
+    assert_eq!(alvo_pela_posicao(1, 5), 10_000);
+    assert_eq!(alvo_pela_posicao(3, 5), 5_000);
+    assert_eq!(alvo_pela_posicao(5, 5), 0);
+    assert_eq!(alvo_pela_posicao(1, 1), 10_000);
+}
+
+#[test]
+fn reputacao_do_pack_cresce_com_a_tatica_na_faixa_dos_gerados() {
+    use crate::career::ai_coaches::reputacao_do_pack;
+    let ia = uaifoot_rules::IaRules::default();
+    assert_eq!(reputacao_do_pack(1, &ia), ia.reputacao_gerada_min);
+    assert_eq!(reputacao_do_pack(20, &ia), ia.reputacao_gerada_max);
+    assert!(reputacao_do_pack(10, &ia) > reputacao_do_pack(9, &ia));
+}
+
+/// Item 13: o titulo guardado no save (`conquistas`) pesa na pontuacao e poe
+/// o campeao a frente de quem so teve os mesmos resultados.
+#[test]
+fn titulo_guardado_no_save_entra_na_pontuacao() -> TestResult {
+    let mundo = world()?;
+    let w = CoachRankingWeights::default();
+    let com_titulo = DesempenhoTemporada {
+        temporada: 2022,
+        vitorias_ponderadas: 9_000,
+        conquistas: vec![crate::TituloTecnico {
+            competicao: crate::CompetitionId(u32::MAX - 1),
+            clube: ClubId(0),
+        }],
+        ..Default::default()
+    };
+    let (com, titulos, _) = pontuar(&mundo, &[com_titulo], 2022, &w);
+    let (sem, _, _) = pontuar(&mundo, &[temp(2022, 9_000, 0)], 2022, &w);
+    assert_eq!(titulos, 1);
+    // competicao fora do mundo vale o nivel padrao (100%)
+    assert_eq!(com - sem, w.titulo_pontos);
+    Ok(())
 }
 
 /// Mundo com um tecnico (reputacao `base`) comandando o clube 0, com uma vitoria
@@ -212,13 +343,17 @@ fn recalculo_nunca_baixa_as_vitorias_ja_contadas_da_temporada() -> TestResult {
 }
 
 #[test]
-fn temporada_recente_e_pelo_ano_e_nao_pela_posicao() {
+fn temporada_recente_e_pelo_ano_e_nao_pela_posicao() -> TestResult {
+    let mundo = world()?;
     let w = CoachRankingWeights::default();
     // so 2018 e 2022 no historico: 2018 nao e recente em 2022
-    let (score, titulos, vitorias) = pontuar(&[temp(2018, 10_000, 1), temp(2022, 0, 0)], 2022, &w);
+    let (score, titulos, vitorias) =
+        pontuar(&mundo, &[temp(2018, 10_000, 1), temp(2022, 0, 0)], 2022, &w);
     assert_eq!((titulos, vitorias), (0, 0));
-    let esperado = (10_000 + w.titulo_pontos) * i64::from(w.peso_anteriores_bp) / 10_000;
+    // quatro anos de decaimento a 60%: 1_296 pontos-base
+    let esperado = (10_000 + w.titulo_pontos) * 1_296 / 10_000;
     assert_eq!(score, esperado);
+    Ok(())
 }
 
 #[test]

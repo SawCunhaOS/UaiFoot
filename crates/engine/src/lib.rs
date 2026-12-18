@@ -5,39 +5,67 @@ pub mod error;
 pub mod novo_jogo;
 pub mod pack_editor;
 pub mod session;
+pub mod storage;
 pub mod views;
 
+/// Threads da pool do motor (decisao de 16/12/2026): 75% das threads
+/// disponiveis, arredondado para baixo, no minimo 1 (18 em 24, 6 em 8, 1 em
+/// 2); o resto fica para a UI e o sistema. No wasm `available_parallelism`
+/// falha e da 1 (AD-10). Usada pelo `game/` nativo e pelo padrao da CLI.
+pub fn threads_do_motor() -> usize {
+    let disponiveis = std::thread::available_parallelism().map_or(1, std::num::NonZero::get);
+    (disponiveis * 3 / 4).max(1)
+}
+
 pub use dto::{
-    AttributeDto, AttributeGroupDto, AttributeGroupKey, FichaDto, PlayerDrawerClubDto,
-    PlayerDrawerView, PlayerView, PotentialBandDto, SquadPlayerDto, SquadStatusDto, SquadView,
+    AttributeDto, AttributeGroupDto, AttributeGroupKey, FichaDto, MAX_TATICA_BYTES,
+    PlayerDrawerClubDto, PlayerDrawerView, PlayerView, PotentialBandDto, SquadPlayerDto,
+    SquadStatusDto, SquadView, exportar_tatica, importar_tatica,
 };
-pub use error::EngineError;
-pub use pack_editor::{MAX_PACK_BYTES, PackFiles, PackSummary, build_pack, validate_pack};
+pub use error::{
+    EngineError, MotivoFalhaGravacao, MotivoSaveIlegivel, conferir_pack_do_save,
+    motivo_falha_gravacao,
+};
+pub use pack_editor::{
+    ClubeFonte, ClubeLinha, CompeticaoLinha, CompetitionDef, EntrySource, ImagemPack, JogadorFonte,
+    JogadorLinha, LeagueDef, MAX_IMAGEM_BYTES, MAX_PACK_BYTES, PackEdit, PackEditor, PackFiles,
+    PackSummary, Pagina, StageDef, Tiebreaker, Turnos, Uniforme, ZoneKind, abrir_pack, build_pack,
+    unpack_pack, validate_pack,
+};
 pub use session::{
     AdvanceOutcome, CALIBRATION_MIN_XI_DIFF_BPS, CalibrationBands, CalibrationMetric,
     CalibrationReport, CalibrationViolation, GameSession, MatchReport, MatchStepOutcome,
-    ModoAvanco, Progresso, ReferenceSessionSpec, ReferenceStep, load, new_game, new_game_com_ficha,
-    replay, run_reference_session, run_until, simulate_match_batch,
+    ModoAvanco, Progresso, ReferenceSessionSpec, ReferenceStep, load, new_game,
+    new_game_com_dificuldade, new_game_com_ficha, new_game_do_pack, new_game_recortado, replay,
+    run_reference_session, run_until, simulate_match_batch,
 };
+pub use uaifoot_core::career::offers::{MotivoExclusividade, RespostaExclusividade};
+pub use uaifoot_core::mercado;
 pub use uaifoot_core::rules::{
-    Celula, Familiarity, Formation, FormationId, Funcao, PlayStyle, Position, Posture,
-    PotentialBand, ReviewablePlay, TraitId,
+    Celula, Confederation, DifficultyPreset, Dificuldade, Familiarity, Formation, FormationId,
+    Funcao, PlayStyle, Position, Posture, PotentialBand, ReviewablePlay, TraitId,
 };
 pub use uaifoot_core::{
     AtributosTecnico, BoardCommentCode, ClubGoal, Coach, CoachId, Contract, Controle, EmployerKind,
-    FichaError, Licenca, Money, Negociacao, NivelPassado, OPCAO_ACEITAR, OPCAO_NEGOCIAR,
-    OPCAO_RECUSAR, PassadoAtleta, Pretensoes, Proposta, SeasonReport, Termos,
+    FichaError, LIDERANCA_INICIAL, Licenca, Money, Negociacao, NivelPassado, OPCAO_ACEITAR,
+    OPCAO_NEGOCIAR, OPCAO_RECUSAR, PassadoAtleta, Pretensoes, Proposta, SeasonReport, Termos,
 };
 pub use uaifoot_core::{
     Attributes, CalendarError, ClubId, ClubStats, CompetitionId, CoreError, Date, EventKind,
-    FaseId, FixedSaveOptions, GameEvent, GameEventKind, GoalkeeperAttrs, Lance, LanceComissao,
-    MatchId, MatchResult, MentalAttrs, ModoJogo, NationId, OpcaoAjustavel, OpcaoFixa,
-    PhysicalAttrs, PlayCall, PlayerId, PlayerMatchRating, PlayerState, RatingBreakdownItem,
-    RatingItemKind, SeasonRatingStats, ShootoutKickOutcome, ShootoutKickRecord, Slug, Stage,
-    TechnicalAttrs, TiebreakMode, TipoPartida, UserCommand, VarReviewMode, World,
+    FaseId, FixedSaveOptions, GameEvent, GameEventKind, GoalkeeperAttrs, GrupoCompeticao, Lance,
+    LanceComissao, MatchId, MatchResult, MentalAttrs, ModoJogo, NationId, OpcaoAjustavel,
+    OpcaoFixa, PhysicalAttrs, PlayCall, PlayerId, PlayerMatchRating, PlayerState,
+    RatingBreakdownItem, RatingItemKind, Recorte, SeasonRatingStats, ShootoutKickOutcome,
+    ShootoutKickRecord, Slug, Stage, TechnicalAttrs, TiebreakMode, TipoPartida, UserCommand,
+    VarReviewMode, World,
 };
-pub use uaifoot_core::{BoardPressureState, EventPriority, OPCAO_CIENTE};
+pub use uaifoot_core::{BoardPressureState, EventPriority, OPCAO_CIENTE, Premiado, vagas_abertas};
 pub use uaifoot_core::{ComandoAoVivo, DiaAberto, MatchPause, MatchStepUntil, Prelecao, Reacao};
+// itens 9 a 12 da 4.3: o contrato dos cursos e do auxiliar para as telas
+pub use uaifoot_core::{
+    AtributoTecnico, Auxiliar, ComandoCarreira, CursoTecnico, EfeitoNoTime, PerfilAuxiliar,
+    RecusaCurso, Requisito,
+};
 pub use uaifoot_core::{
     Command, InboxItem, InboxItemId, InboxKind, InboxOption, InboxOptionId, InboxStatus, NewEntity,
     TmpRef, apply,
@@ -46,10 +74,16 @@ pub use uaifoot_core::{
     Delegacao, DelegationReason, Fixture, OPCAO_CONVOCAR, VacancyReason, melhor_lista,
 };
 pub use uaifoot_core::{Escalacao, GridSlotAssignment, Instrucao, Rodizio, SetPieceTakers};
+/// Indice do `.uaipack` (caminho -> posicao e tamanho) para ler os PNGs sob
+/// demanda (fase 0d).
+pub use uaifoot_pack::Pack;
+pub use uaifoot_pack::archive::{Indice as PackIndex, index as index_pack};
 pub use uaifoot_save::LIMITE_DESCOMPRIMIDO as MAX_SAVE_BYTES;
 pub use uaifoot_save::{
-    FORMAT_VERSION, ReplayAction, ReplayEntry, ReplayLog, ReplayStamp, SaveError, SaveFile,
-    SaveHeader, check_size_budget, decode as decode_save, encode as encode_save,
+    FORMAT_1_0_0, FORMAT_VERSION, FORMATOS, ReplayAction, ReplayEntry, ReplayLog, ReplayStamp,
+    SaveError, SaveFile, SaveHeader, check_size_budget, decode as decode_save,
+    decode_header as decode_save_header, encode as encode_save, formato_semver,
+    migrar as migrar_save, versao as versao_save,
 };
 pub use views::{
     AgendaView, BracketView, CalendarDayEntry, CalendarEntryKind, CalendarEntryView,
@@ -70,11 +104,10 @@ pub use views::{
 #[cfg(test)]
 pub(crate) mod tests {
     // o teste le os fontes do pack e mede o tempo, o que o motor nao faz
-    #![allow(clippy::disallowed_types, clippy::disallowed_methods)]
+    #![expect(clippy::disallowed_types, clippy::disallowed_methods)]
 
     use std::collections::BTreeSet;
     use std::error::Error;
-    use std::fs;
     use std::path::Path;
     use std::time::{Duration, Instant};
     use uaifoot_core::rules::ReviewablePlay;
@@ -86,24 +119,10 @@ pub(crate) mod tests {
 
     type TestResult = Result<(), Box<dyn Error>>;
 
-    fn read_dir(dir: &Path, prefix: &str, files: &mut PackFiles) -> std::io::Result<()> {
-        for entry in fs::read_dir(dir)? {
-            let entry = entry?;
-            let name = format!("{prefix}{}", entry.file_name().to_string_lossy());
-            if entry.file_type()?.is_dir() {
-                read_dir(&entry.path(), &format!("{name}/"), files)?;
-            } else {
-                files.insert(name, fs::read(entry.path())?);
-            }
-        }
-        Ok(())
-    }
-
     pub(crate) fn sample_files() -> std::io::Result<PackFiles> {
-        let mut files = PackFiles::new();
-        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data/mini");
-        read_dir(&dir, "", &mut files)?;
-        Ok(files)
+        crate::storage::read_pack_dir(
+            &Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data/mini"),
+        )
     }
 
     fn options() -> FixedSaveOptions {
@@ -396,7 +415,10 @@ pub(crate) mod tests {
         Ok(())
     }
 
+    /// Orcamento de tempo: depende da maquina e do perfil (falha em debug
+    /// numa maquina carregada). Roda sob demanda com `--ignored`.
     #[test]
+    #[ignore = "mede tempo de parede; rode com --ignored no perfil release"]
     fn new_game_is_fast_enough() -> TestResult {
         let (pack, _) = build_pack(&sample_files()?)?;
         let start = Instant::now();

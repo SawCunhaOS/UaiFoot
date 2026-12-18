@@ -29,7 +29,7 @@
 # - Dev moves story to 'review', then runs code-review (fresh context, different LLM recommended)
 # - Retrospective appends its action items to action_items; the status view surfaces open ones
 generated: 11-29-2026 12:33
-last_updated: 12-03-2026 19:45
+last_updated: 12-15-2026 23:00
 project: UaiFoot
 project_key: NOKEY
 tracking_system: file-system
@@ -82,7 +82,7 @@ development_status:
   4-7-contrato-e-troca-de-clube-do-técnico: done
   4-8-dança-das-cadeiras-da-ia: done
   4-9-ranking-nacional-de-técnicos: done
-  4-10-jornadas-uj-1-e-uj-3-verificadas-no-core: ready-for-dev
+  4-10-jornadas-uj-1-e-uj-3-verificadas-no-core: done
   epic-4-retrospective: optional
 
   epic-5: done
@@ -100,19 +100,19 @@ development_status:
   6-3-layout-de-gestão-navegação-e-atalhos: done
   6-4-componentes-de-identidade-visual: done
   6-5-componentes-de-interação-e-feedback: done
-  6-6-assistente-de-novo-jogo-e-ficha-do-técnico: done
+  6-6-assistente-de-novo-jogo-e-ficha-do-técnico: in-progress
   6-7-início: done
-  6-8-propostas-e-escolha-do-clube: done
+  6-8-propostas-e-escolha-do-clube: in-progress
   6-9-caixa-de-entrada: done
   6-10-avançar-o-tempo-sem-travar-a-ui: done
   6-11-calendário: done
   6-12-salvar-e-carregar-no-desktop: done
   6-13-salvar-e-carregar-no-navegador: done
-  6-14-configurações-e-sobre: done
+  6-14-configurações-e-sobre: in-progress
   6-15-fim-de-temporada-e-demissão: done
-  6-16-erros-tratados-e-relatório-de-bug: done
-  6-17-site-offline-seguro-e-versionado: done
-  6-18-jornadas-uj-1-uj-3-e-uj-5-de-ponta-a-ponta: review
+  6-16-erros-tratados-e-relatório-de-bug: in-progress
+  6-17-site-offline-seguro-e-versionado: in-progress
+  6-18-jornadas-uj-1-uj-3-e-uj-5-de-ponta-a-ponta: in-progress
   epic-6-retrospective: optional
 
   epic-7: in-progress
@@ -124,134 +124,134 @@ development_status:
   7-6-pré-jogo: done
   7-7-tela-da-rodada-ao-vivo: done
   7-8-substituições-intervalo-e-preleção: done
-  7-9-pós-jogo-com-notas-e-cálculo: ready-for-dev
-  7-10-jornada-uj-2-de-ponta-a-ponta: ready-for-dev
+  7-9-pós-jogo-com-notas-e-cálculo: done
+  7-10-jornada-uj-2-de-ponta-a-ponta: in-progress
   epic-7-retrospective: optional
 
-  epic-8: backlog
-  8-0-adequação-e-modernização-da-ui-ux: ready-for-dev
-  8-1-tabela-de-dados-avançada: ready-for-dev
-  8-2-competições-tabelas-zonas-e-artilharia: ready-for-dev
-  8-3-competições-grupos-chaves-e-seleção-da-rodada: ready-for-dev
-  8-4-clubes-e-ficha-do-clube: ready-for-dev
-  8-5-técnicos-e-ranking: ready-for-dev
-  8-6-carreira: ready-for-dev
-  8-7-seleção-progresso-e-convocação: ready-for-dev
-  8-8-busca-global: ready-for-dev
-  8-9-feed-e-ticker: ready-for-dev
+  epic-8: in-progress
+  8-0-adequação-e-modernização-da-ui-ux: in-progress
+  8-1-tabela-de-dados-avançada: in-progress
+  8-2-competições-tabelas-zonas-e-artilharia: in-progress
+  8-3-competições-grupos-chaves-e-seleção-da-rodada: in-progress
+  8-4-clubes-e-ficha-do-clube: done
+  8-5-técnicos-e-ranking: done
+  8-6-carreira: in-progress
+  8-7-seleção-progresso-e-convocação: in-progress
+  8-8-busca-global: done
+  8-9-feed-e-ticker: in-progress
   8-10-jornada-uj-4-e-regra-dos-2-cliques: ready-for-dev
   epic-8-retrospective: optional
 
-  epic-9: backlog
+  epic-9: in-progress
   9-1-levantamento-dos-dados-pendentes: ready-for-dev
   9-2-data-builder-fetch: ready-for-dev
   9-3-data-builder-build: ready-for-dev
-  9-4-escudos-reais-com-fallback: ready-for-dev
+  9-4-escudos-reais-com-fallback: in-progress
   9-5-lista-de-exclusão-e-processo-de-remoção: ready-for-dev
   9-6-pipeline-de-release: ready-for-dev
   9-7-fechamento-do-marco-0-1: ready-for-dev
   epic-9-retrospective: optional
 
-  epic-10: backlog
-  10-1-evolução-por-idade-e-potencial: ready-for-dev
-  10-2-aposentadoria-e-regens: ready-for-dev
-  10-3-lesões-por-condição-e-sequência: ready-for-dev
-  10-4-treinos: ready-for-dev
-  10-5-base-sub-21: ready-for-dev
-  10-6-amistosos-e-torneios-de-pré-temporada: ready-for-dev
-  10-7-finanças-do-clube: ready-for-dev
-  10-8-orçamento-da-diretoria-e-crise-financeira: ready-for-dev
-  10-9-finanças-na-confiança-e-na-nota: ready-for-dev
-  10-10-fechamento-do-marco-0-2: ready-for-dev
+  epic-10: in-progress
+  10-1-evolução-por-idade-e-potencial: done
+  10-2-aposentadoria-e-regens: done
+  10-3-lesões-por-condição-e-sequência: done
+  10-4-treinos: done
+  10-5-base-sub-21: done
+  10-6-amistosos-e-torneios-de-pré-temporada: in-progress
+  10-7-finanças-do-clube: done
+  10-8-orçamento-da-diretoria-e-crise-financeira: done
+  10-9-finanças-na-confiança-e-na-nota: done
+  10-10-fechamento-do-marco-0-2: done
   epic-10-retrospective: optional
 
-  epic-11: backlog
-  11-1-contratos-de-jogador-e-central-de-contratos: ready-for-dev
-  11-2-janelas-inscrição-e-limites: ready-for-dev
-  11-3-proposta-ao-clube: ready-for-dev
-  11-4-negociação-com-jogador-e-empresário: ready-for-dev
-  11-5-livres-pré-contrato-e-juniores-de-outros-clubes: ready-for-dev
-  11-6-tela-de-contratações-e-ações-no-elenco: ready-for-dev
-  11-7-ia-de-mercado: ready-for-dev
-  11-8-rumores: ready-for-dev
-  11-9-satisfação-e-pedidos-dos-jogadores: ready-for-dev
-  11-10-promessas-líderes-e-número-de-camisa: ready-for-dev
-  11-11-fechamento-do-marco-0-3: ready-for-dev
+  epic-11: in-progress
+  11-1-contratos-de-jogador-e-central-de-contratos: done
+  11-2-janelas-inscrição-e-limites: done
+  11-3-proposta-ao-clube: done
+  11-4-negociação-com-jogador-e-empresário: done
+  11-5-livres-pré-contrato-e-juniores-de-outros-clubes: done
+  11-6-tela-de-contratações-e-ações-no-elenco: done
+  11-7-ia-de-mercado: done
+  11-8-rumores: done
+  11-9-satisfação-e-pedidos-dos-jogadores: done
+  11-10-promessas-líderes-e-número-de-camisa: in-progress
+  11-11-fechamento-do-marco-0-3: done
   epic-11-retrospective: optional
 
-  epic-12: backlog
-  12-1-setores-preços-e-público: ready-for-dev
-  12-2-obras-e-estrutura: ready-for-dev
-  12-3-gramado-manutenção-exigências-e-aluguel: ready-for-dev
-  12-4-patrocínio: ready-for-dev
-  12-5-tela-meu-clube: ready-for-dev
-  12-6-fechamento-do-marco-0-4: ready-for-dev
+  epic-12: done
+  12-1-setores-preços-e-público: done
+  12-2-obras-e-estrutura: done
+  12-3-gramado-manutenção-exigências-e-aluguel: done
+  12-4-patrocínio: done
+  12-5-tela-meu-clube: done
+  12-6-fechamento-do-marco-0-4: done
   epic-12-retrospective: optional
 
-  epic-13: backlog
-  13-1-clubes-estrangeiros-gerados: ready-for-dev
-  13-2-libertadores: ready-for-dev
-  13-3-sul-americana-e-recopa: ready-for-dev
-  13-4-calendário-sem-conflito: ready-for-dev
-  13-5-mundial-de-clubes: ready-for-dev
+  epic-13: done
+  13-1-clubes-estrangeiros-gerados: done
+  13-2-libertadores: done
+  13-3-sul-americana-e-recopa: done
+  13-4-calendário-sem-conflito: done
+  13-5-mundial-de-clubes: done
   epic-13-retrospective: optional
 
-  epic-14: backlog
-  14-1-atributos-do-técnico-evoluem-com-a-experiência: ready-for-dev
-  14-2-cursos-de-licença: ready-for-dev
-  14-3-prêmios: ready-for-dev
-  14-4-histórico-de-carreira-por-décadas: ready-for-dev
+  epic-14: done
+  14-1-atributos-do-técnico-evoluem-com-a-experiência: done
+  14-2-cursos-de-licença: done
+  14-3-prêmios: done
+  14-4-histórico-de-carreira-por-décadas: done
   epic-14-retrospective: optional
 
-  epic-15: backlog
-  15-1-abrir-um-pack-no-editor: ready-for-dev
-  15-2-editar-clubes-e-jogadores: ready-for-dev
-  15-3-editar-competições: ready-for-dev
-  15-4-exportar-pack-e-criar-save-a-partir-dele: ready-for-dev
-  15-5-migração-de-saves: ready-for-dev
-  15-6-fechamento-do-1-0-0: ready-for-dev
+  epic-15: in-progress
+  15-1-abrir-um-pack-no-editor: done
+  15-2-editar-clubes-e-jogadores: done
+  15-3-editar-competições: done
+  15-4-exportar-pack-e-criar-save-a-partir-dele: done
+  15-5-migração-de-saves: done
+  15-6-fechamento-do-1-0-0: done
   epic-15-retrospective: optional
 
-  epic-16: backlog
-  16-1-tela-inicial-unificada: ready-for-dev
-  16-2-gerenciador-de-saves-dedicado: ready-for-dev
+  epic-16: in-progress
+  16-1-tela-inicial-unificada: done
+  16-2-gerenciador-de-saves-dedicado: done
   16-3-seletor-de-packs-e-fechamento-do-marco-0-6: ready-for-dev
   epic-16-retrospective: optional
 
-  epic-17: backlog
-  17-1-assets-png-opcionais-no-pack-e-no-editor: in-progress
-  17-2-patches-de-atualizacao-e-edicao-por-planilha: ready-for-dev
-  17-3-importador-base-brasfoot-no-pc: in-progress
-  17-4-importador-saves-brasfoot-no-pc: ready-for-dev
-  17-5-fechamento-do-marco-0-7: ready-for-dev
+  epic-17: in-progress
+  17-1-assets-png-opcionais-no-pack-e-no-editor: done
+  17-2-patches-de-atualizacao-e-edicao-por-planilha: done
+  17-3-importador-base-brasfoot-no-pc: done
+  17-4-importador-saves-brasfoot-no-pc: backlog
+  17-5-fechamento-do-marco-0-7: done
   epic-17-retrospective: optional
 
-  epic-18: backlog
-  18-1-selecao-de-paises-ativos: ready-for-dev
-  18-2-virada-por-competicao: ready-for-dev
-  18-3-carreira-e-mercado-internacional: ready-for-dev
-  18-4-desempenho-e-migracao-1-1-0: ready-for-dev
+  epic-18: in-progress
+  18-1-selecao-de-paises-ativos: done
+  18-2-virada-por-competicao: done
+  18-3-carreira-e-mercado-internacional: done
+  18-4-desempenho-e-migracao-1-1-0: done
   epic-18-retrospective: optional
 
   epic-19: backlog
-  19-1-leilao-de-jogadores: ready-for-dev
-  19-2-peneiras-anuais-da-base: ready-for-dev
-  19-3-fechamento-da-v1-1-0: ready-for-dev
+  19-1-leilao-de-jogadores: done
+  19-2-peneiras-anuais-da-base: done
+  19-3-fechamento-da-v1-1-0: done
   epic-19-retrospective: optional
 
-  epic-20: backlog
-  20-1-continentais-europa-e-demais-confederacoes: ready-for-dev
-  20-2-classificacao-ao-vivo-live-table: ready-for-dev
-  20-3-presets-dificuldade-modo-overhaul: ready-for-dev
-  20-4-rivalidades-e-classicos: ready-for-dev
-  20-5-campo-2d-leve-ao-vivo: ready-for-dev
+  epic-20: in-progress
+  20-1-continentais-europa-e-demais-confederacoes: done
+  20-2-classificacao-ao-vivo-live-table: done
+  20-3-presets-dificuldade-modo-overhaul: done
+  20-4-rivalidades-e-classicos: done
+  20-5-campo-2d-leve-ao-vivo: done
   epic-20-retrospective: optional
 
-  epic-21: backlog
-  21-1-comparador-de-jogadores: ready-for-dev
-  21-2-recordes-historicos: ready-for-dev
-  21-3-exportar-e-importar-taticas: ready-for-dev
-  21-4-suporte-multi-idioma: ready-for-dev
+  epic-21: in-progress
+  21-1-comparador-de-jogadores: done
+  21-2-recordes-historicos: done
+  21-3-exportar-e-importar-taticas: done
+  21-4-suporte-multi-idioma: done
   epic-21-retrospective: optional
 
 # Pendências do readiness gate (CONCERNS, 11-29-2026)

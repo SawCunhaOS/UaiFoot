@@ -1,6 +1,6 @@
 (
     id: "eliminatorias-concacaf",
-    nome: "Eliminatorias Concacaf",
+    nome: "Eliminatórias Concacaf",
     regras: "padrao",
     participantes: [
         "mexara",
@@ -20,6 +20,8 @@
     window: None,
     world_cup_pause: false,
     exclude_continental: false,
+    virada: None,
+    divisao: None,
     fases: [
         League((
             entrada: Fixed(4),

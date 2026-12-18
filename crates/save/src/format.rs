@@ -8,7 +8,10 @@
 //! O `content_hash` cobre so o `SimState`; o log e conferido pelo replay.
 //!
 //! Mudou o layout do cabecalho, do `SimState` ou do log: incremente
-//! [`FORMAT_VERSION`] e gere um novo save dourado (`tests/golden_save.rs`).
+//! [`FORMAT_VERSION`], de a ela uma versao semantica nova em [`FORMATOS`],
+//! escreva o passo de migracao (`migration.rs`) e gere o dourado do formato
+//! novo (`tests/golden_save.rs`). Os dourados dos formatos ja liberados (o
+//! `save-1.0.0` em diante) nunca sao regenerados.
 
 use serde::{Deserialize, Serialize};
 use uaifoot_core::SimState;
@@ -17,7 +20,20 @@ use crate::{ReplayLog, SaveError, checar_versao};
 
 pub const MAGIC: [u8; 8] = *b"UAIFOOT\0";
 /// Primeiro campo do cabecalho em todas as versoes.
-pub const FORMAT_VERSION: u32 = 37;
+pub const FORMAT_VERSION: u32 = 74;
+/// O formato do `1.0.0`, a primeira versao liberada (story 15.6, Epico 9),
+/// congelado: a cadeia de migracao comeca nele, o dourado
+/// `tests/golden/save-1.0.0.uaifoot` nunca muda e saves anteriores seguem
+/// recusados.
+pub const FORMAT_1_0_0: u32 = 74;
+/// `(FORMAT_VERSION, versao semantica)` de cada formato desde o `1.0.0`, em
+/// ordem crescente; o ultimo e o atual. O cabecalho grava so o numero.
+pub const FORMATOS: &[(u32, &str)] = &[(FORMAT_1_0_0, "1.0.0")];
+
+/// A versao semantica do formato `versao`; `None` antes do `1.0.0`.
+pub fn formato_semver(versao: u32) -> Option<&'static str> {
+    FORMATOS.iter().find(|(v, _)| *v == versao).map(|(_, s)| *s)
+}
 /// Teto do corpo descomprimido; conferido antes de alocar.
 pub const LIMITE_DESCOMPRIMIDO: u64 = 256 * 1024 * 1024;
 /// Teto do arquivo com 30 temporadas jogadas (NFR-4).
@@ -61,11 +77,35 @@ pub fn compute_content_hash(state: &SimState) -> Result<[u8; 32], SaveError> {
 
 /// Grava o cabecalho como recebido; [`SaveFile::new`] o deixa coerente.
 pub fn encode(save: &SaveFile) -> Result<Vec<u8>, SaveError> {
-    let mut raw = postcard::to_allocvec(&save.state)?;
-    raw.extend(postcard::to_allocvec(&save.log)?);
+    let raw = postcard::to_allocvec(&save.state)?;
+    montar(&save.header, raw, &save.log)
+}
+
+/// [`SaveFile::new`] + [`encode`] com o estado e o log emprestados: serializa
+/// o estado uma vez so e tira o `content_hash` desses mesmos bytes, sem copiar
+/// o estado. Os bytes sao os mesmos dos dois passos.
+pub fn encode_state(
+    state: &SimState,
+    log: &ReplayLog,
+    app_version: &str,
+) -> Result<Vec<u8>, SaveError> {
+    let raw = postcard::to_allocvec(state)?;
+    let header = SaveHeader {
+        format_version: FORMAT_VERSION,
+        app_version: app_version.to_owned(),
+        pack_id: state.opcoes_fixas.pack_id.clone(),
+        seed: state.opcoes_fixas.seed,
+        content_hash: blake3::hash(&raw).into(),
+    };
+    montar(&header, raw, log)
+}
+
+/// O arquivo a partir de `raw = postcard(SimState)`: o log vai atras dele.
+fn montar(header: &SaveHeader, mut raw: Vec<u8>, log: &ReplayLog) -> Result<Vec<u8>, SaveError> {
+    raw.extend(postcard::to_allocvec(log)?);
     check_size(raw.len() as u64)?;
     let mut bytes = MAGIC.to_vec();
-    bytes.extend(postcard::to_allocvec(&save.header)?);
+    bytes.extend(postcard::to_allocvec(header)?);
     bytes.extend(lz4_flex::block::compress_prepend_size(&raw));
     Ok(bytes)
 }
@@ -95,26 +135,13 @@ fn decode_header_and_body(bytes: &[u8]) -> Result<(SaveHeader, &[u8]), SaveError
 /// Le bytes nao confiaveis: erro, nunca panico.
 pub fn decode(bytes: &[u8]) -> Result<SaveFile, SaveError> {
     let (header, body) = decode_header_and_body(bytes)?;
-
-    let (size, compressed) = body.split_first_chunk().ok_or(SaveError::Truncado)?;
-    let size = u32::from_le_bytes(*size);
-    check_size(size.into())?;
-    let size = size as usize;
-    let raw = lz4_flex::block::decompress(compressed, size)
-        .map_err(|e| SaveError::Decodificacao(e.to_string()))?;
-    if raw.len() != size {
-        return Err(SaveError::Truncado);
-    }
+    let raw = descomprimir(body)?;
     let (state, after_state): (SimState, _) = postcard::take_from_bytes(&raw)?;
     let state_bytes = raw.strip_suffix(after_state).ok_or(SaveError::Truncado)?;
     if <[u8; 32]>::from(blake3::hash(state_bytes)) != header.content_hash {
         return Err(SaveError::HashDivergente);
     }
-    let (log, rest): (ReplayLog, _) = postcard::take_from_bytes(after_state)?;
-    if !rest.is_empty() {
-        let extra = format!("sobram {} bytes", rest.len());
-        return Err(SaveError::Decodificacao(extra));
-    }
+    let log = ler_log(after_state)?;
     // o cabecalho fica fora do hash: precisa concordar com o estado
     if header.pack_id != state.opcoes_fixas.pack_id || header.seed != state.opcoes_fixas.seed {
         let mismatch = "cabecalho diverge do estado em pack_id ou seed".to_owned();
@@ -130,6 +157,35 @@ pub fn decode(bytes: &[u8]) -> Result<SaveFile, SaveError> {
         return Err(SaveError::Decodificacao(mismatch));
     }
     Ok(SaveFile { header, state, log })
+}
+
+/// O bloco LZ4 com o tamanho prefixado, conferido antes de alocar.
+pub(crate) fn descomprimir(body: &[u8]) -> Result<Vec<u8>, SaveError> {
+    let (size, compressed) = body.split_first_chunk().ok_or(SaveError::Truncado)?;
+    let size = u32::from_le_bytes(*size);
+    check_size(size.into())?;
+    let size = size as usize;
+    let raw = lz4_flex::block::decompress(compressed, size)
+        .map_err(|e| SaveError::Decodificacao(e.to_string()))?;
+    if raw.len() != size {
+        return Err(SaveError::Truncado);
+    }
+    Ok(raw)
+}
+
+/// `SimState` e log de um corpo ja descomprimido, sem sobras.
+pub(crate) fn ler_corpo(raw: &[u8]) -> Result<(SimState, ReplayLog), SaveError> {
+    let (state, after_state): (SimState, _) = postcard::take_from_bytes(raw)?;
+    Ok((state, ler_log(after_state)?))
+}
+
+fn ler_log(bytes: &[u8]) -> Result<ReplayLog, SaveError> {
+    let (log, rest): (ReplayLog, _) = postcard::take_from_bytes(bytes)?;
+    if !rest.is_empty() {
+        let extra = format!("sobram {} bytes", rest.len());
+        return Err(SaveError::Decodificacao(extra));
+    }
+    Ok(log)
 }
 
 /// Confere o tamanho do `.uaifoot` contra o [`ORCAMENTO_SAVE_BYTES`]. E um
@@ -155,7 +211,7 @@ fn check_size(declarado: u64) -> Result<(), SaveError> {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use std::collections::BTreeMap;
     use std::error::Error;
     use std::fmt::Debug;
@@ -167,7 +223,8 @@ mod tests {
         ContinentalSlotRule, DiaDoAno, FaixaSegundos, Familiarity, FamiliarityLoss, LawsDef,
         PlayerRulesDef, Position, PotentialThresholds, PreferredWeekday, RankedLeague,
         RegrasCarreira, RegrasClube, RegrasJogador, ReviewablePlay, RuleSet, ScheduleWindow,
-        SubstitutionRules, TiebreakRules, TimeCountRules, TraitId, VarConfig, WorldCupWindow,
+        SubstitutionRules, TabelaContinental, TiebreakRules, TimeCountRules, TraitId, VarConfig,
+        WorldCupWindow,
     };
     use uaifoot_core::rules::{
         Celula, Formation, FormationId, Funcao, PesosSetores, PlayStyle, Posture, RegrasTatica,
@@ -254,6 +311,7 @@ mod tests {
                             derrotas: 0,
                             gols_pro: 3,
                             gols_contra: 1,
+                            ..ClubStats::default()
                         },
                     )]
                     .into(),
@@ -291,11 +349,27 @@ mod tests {
         SeasonArchive {
             recent_seasons: [(2026, completa)].into(),
             archived_seasons: [(2025, resumo(2025))].into(),
+            anteriores: [(
+                clube,
+                uaifoot_core::HistoricoAnterior {
+                    fundacao: Some(1908),
+                    titulos: vec![uaifoot_core::TituloAnterior {
+                        temporada: 1971,
+                        competicao: "liga-a".to_owned(),
+                    }],
+                },
+            )]
+            .into(),
+            // frente C1: a competicao que acabou antes da virada
+            decidido: uaifoot_core::DecididoNaTemporada {
+                encerradas: [(2027, resumo(2027))].into(),
+                lideres: [(2027, fase, 0)].into(),
+            },
         }
     }
 
     /// Um valor de cada tipo, sem colecao vazia nem `Option` ausente.
-    fn full_state() -> Result<SimState, Box<dyn Error>> {
+    pub(crate) fn full_state() -> Result<SimState, Box<dyn Error>> {
         let origem = Some(Slug::try_from("a-1".to_owned())?);
         let mut nomes = NameTable::default();
         let nome = nomes.intern("Ana")?;
@@ -398,9 +472,18 @@ mod tests {
                 ia: Default::default(),
                 ranking_tecnicos: Default::default(),
                 selecao: Default::default(),
+                licenca: Default::default(),
+                evolucao: Default::default(),
+                premios: Default::default(),
+                candidatura: Default::default(),
+                cursos: Default::default(),
             },
             clubes: RegrasClube {
                 estrangeiros_por_partida: 5,
+                classico: Default::default(),
+                estadio: Default::default(),
+                patrocinio: Default::default(),
+                peneira: Default::default(),
             },
             leis,
             tatica: RegrasTatica {
@@ -419,6 +502,9 @@ mod tests {
                 ..Default::default()
             },
             notas: uaifoot_core::rules::RatingTableDef::default(),
+            dificuldade: uaifoot_core::rules::Dificuldade::default(),
+            mercado: Default::default(),
+            financas: Default::default(),
         };
         let fase = FaseId {
             competicao: CompetitionId(1),
@@ -448,6 +534,8 @@ mod tests {
                 }),
                 world_cup_pause: true,
                 exclude_continental: true,
+                virada: None,
+                divisao: None,
                 fases: vec![
                     StageDef::League(LeagueDef {
                         entrada: EntrySource::Fixed(2),
@@ -500,8 +588,10 @@ mod tests {
                         restricao: GroupConstraint {
                             max_per_state: Some(3),
                             regional: true,
+                            potes: true,
                         },
                         pareamento: Pairing::CrossGroup,
+                        classificacao_geral: true,
                     }),
                     StageDef::Final(EliminationDef {
                         entrada: EntrySource::Fixed(2),
@@ -535,6 +625,7 @@ mod tests {
             regiao: Some("sudeste".to_owned()),
             fator_publico_bps: 0,
             selecao: None,
+            rivais: Vec::new(),
         };
         let player = Player {
             origem: origem.clone(),
@@ -589,6 +680,7 @@ mod tests {
                 ultimas_notas_validas: vec![16],
             },
             no_exterior: true,
+            aposentado: false,
         };
         let regras_jogadores = PlayerRulesDef {
             perdas_bps: FamiliarityLoss {
@@ -603,6 +695,8 @@ mod tests {
             caracteristicas: vec![TraitId("Veloz".to_owned())],
             pesos: [(Position::Mc, [(Attribute::Passe, 10_000)].into())].into(),
             recuperacao: uaifoot_core::rules::RecoveryRules::default(),
+            compatibilidade: [(Position::Mc, [(Position::Mc, 0)].into())].into(),
+            perda_emergencia_bps: 6_000,
         };
         let world = World {
             data,
@@ -648,6 +742,13 @@ mod tests {
                     reputacao_libertadores: 4,
                     reputacao_sul_americana: 5,
                 }),
+                tabelas_continentais: BTreeMap::from([(
+                    "liga".to_owned(),
+                    TabelaContinental {
+                        confederacao: uaifoot_core::Confederation::Uefa,
+                        clubes: vec!["a-1".to_owned()],
+                    },
+                )]),
             },
             selecoes: one(
                 pais,
@@ -667,6 +768,7 @@ mod tests {
                     origem: origem.clone(),
                     nome,
                     capacidade: 30_000,
+                    altitude_m: 0,
                 },
             )?,
             clubes: one(ClubId(1), club)?,
@@ -724,6 +826,7 @@ mod tests {
                         }],
                         is_man_of_the_match: true,
                     }],
+                    publico: 0,
                 },
             )?,
             ligas: [(
@@ -830,6 +933,16 @@ mod tests {
             delegacoes: Default::default(),
             convocacoes: Default::default(),
             dia_aberto: None,
+            patrimonio: Default::default(),
+            recordes: Default::default(),
+            clubes_estrangeiros: Default::default(),
+            premiacoes: Default::default(),
+            historico_carreira: Default::default(),
+            gestao: Default::default(),
+            mercado: Default::default(),
+            recorte: Default::default(),
+            indices: Default::default(),
+            agendas: Default::default(),
             dias_desde_autosave: 4,
         };
         Ok(SimState {
@@ -981,6 +1094,14 @@ mod tests {
     }
 
     #[test]
+    fn encode_state_writes_the_same_bytes_as_new_plus_encode() -> TestResult {
+        let save = save_file()?;
+        let emprestado = encode_state(&save.state, &save.log, &save.header.app_version)?;
+        assert_eq!(emprestado, encode(&save)?);
+        Ok(())
+    }
+
+    #[test]
     fn rejects_other_files() -> TestResult {
         for bytes in [&b"lixo"[..], b"UAIFOOT!resto"] {
             assert!(matches!(decode(bytes), Err(SaveError::MagicInvalido)));
@@ -994,14 +1115,21 @@ mod tests {
             let mut save = save_file()?;
             save.header.format_version = versao;
             let error = decode(&encode(&save)?);
-            assert!(
+            // mais nova que a deste jogo: o erro diz para atualizar
+            let ok = if versao > FORMAT_VERSION {
+                matches!(
+                    error,
+                    Err(SaveError::VersaoFutura { encontrada, suportada })
+                        if encontrada == versao && suportada == FORMAT_VERSION
+                )
+            } else {
                 matches!(
                     error,
                     Err(SaveError::VersaoIncompativel { encontrada, esperada })
                         if encontrada == versao && esperada == FORMAT_VERSION
-                ),
-                "{error:?}"
-            );
+                )
+            };
+            assert!(ok, "{error:?}");
         }
         // so a versao basta: o resto de outro formato nao e interpretado
         let bytes = [&MAGIC[..], &[8]].concat();
@@ -1180,8 +1308,8 @@ mod tests {
         bad_bytes.extend(postcard::to_allocvec(&wrong_ver)?);
         assert!(matches!(
             decode_header(&bad_bytes),
-            Err(SaveError::VersaoIncompativel { encontrada, esperada })
-                if encontrada == FORMAT_VERSION + 1 && esperada == FORMAT_VERSION
+            Err(SaveError::VersaoFutura { encontrada, suportada })
+                if encontrada == FORMAT_VERSION + 1 && suportada == FORMAT_VERSION
         ));
         Ok(())
     }

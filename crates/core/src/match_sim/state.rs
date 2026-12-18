@@ -18,7 +18,8 @@ use crate::{
 /// Teto de acrescimos de um tempo, VAR incluso: o tique do minuto fica abaixo
 /// de 100.
 const MAX_ACRESCIMOS: u8 = 54;
-/// Fator do mandante.
+/// Fator do mandante sem `Fixture` no mundo ou sem estádio; com eles vale o
+/// do público (story 12.1).
 const FATOR_CASA_BPS: u32 = 10_500;
 /// Chance de cada goleiro estar no seu dia, e o quanto isso o melhora.
 const CHANCE_DIA_DO_GOLEIRO_BPS: u16 = 800;
@@ -353,6 +354,9 @@ pub struct MatchState {
     pub vencedor_desempate: Option<ClubId>,
     /// O lado que o usuario comanda ao vivo; `None` = politica padrao nos dois.
     pub usuario: Option<Usuario>,
+    /// Story 12.3: gramado, clima e altitude do jogo.
+    #[serde(default)]
+    pub ambiente: crate::gestao::estadio::Ambiente,
 }
 
 impl MatchState {
@@ -420,6 +424,7 @@ impl MatchState {
             penaltis: None,
             vencedor_desempate: None,
             usuario: None,
+            ambiente: crate::gestao::estadio::Ambiente::NEUTRO,
         };
         let mut rng = stream(&state, seed, ACRESCIMOS, None);
         for acrescimo in &mut state.acrescimos {
@@ -429,13 +434,33 @@ impl MatchState {
         let mut rng = stream(&state, seed, PRE_JOGO, None);
         // o banco tem stream proprio: nao mexe nos sorteios dos titulares
         let mut rng_banco = stream(&state, seed, BANCO, None);
-        let amplitude = i32::from(amplitude_dia_bps(input.caos));
+        let fixture = world
+            .partidas
+            .get(input.partida)
+            .ok()
+            .filter(|f| f.mandante == casa.clube);
+        let fator_casa = fixture
+            .and_then(|f| crate::gestao::estadio::fator_casa_bps(world, seed, f))
+            .unwrap_or(FATOR_CASA_BPS);
+        let ambiente = fixture.map_or(crate::gestao::estadio::Ambiente::NEUTRO, |f| {
+            crate::gestao::estadio::ambiente(world, seed, f)
+        });
+        let (rendimento, variancia) = crate::gestao::estadio::efeito_em_campo(world, &ambiente);
+        state.ambiente = ambiente;
+        let amplitude = i32::from(amplitude_dia_bps(input.caos)) + i32::from(variancia);
         for (lado, lineup) in [casa, fora].into_iter().enumerate() {
+            // item 14 da 4.3: o entrosamento do time entra junto do mando
+            let entrosamento = crate::gestao::entrosamento::fator_bps(
+                crate::gestao::entrosamento::valor(world, lineup.clube),
+            );
             let mando = if lado == 0 && !input.campo_neutro {
-                FATOR_CASA_BPS
+                fator_casa
             } else {
                 10_000
-            };
+            } * rendimento[lado]
+                / 10_000
+                * entrosamento
+                / 10_000;
             let pequeno = medias[1 - lado].saturating_sub(medias[lado]);
             let jogo_da_vida = if pequeno >= DIFERENCA_JOGO_DA_VIDA_BPS {
                 10_000 + u32::from(bonus_jogo_da_vida_bps(input.caos, input.tipo))
@@ -573,10 +598,8 @@ pub(crate) fn em_campo(
             .chain([&goleiro])
             .fold(valor, |v, &f| (u64::from(v) * u64::from(f) / 10_000) as u32)
     };
-    // a mesma perda de familiaridade que a forca ja leva
-    let perda = world
-        .regras_jogadores
-        .perda_familiaridade_bps(p.familiaridade(posicao));
+    // a mesma perda de posicao que a forca ja leva
+    let perda = crate::tactics::posicoes::perda_bps(p, posicao, &world.regras_jogadores);
     let encaixe = u32::from(10_000u16.saturating_sub(perda));
     let atributo = |a| u32::from(p.atributos.get(a)) * encaixe / 100;
     let forca = forca_efetiva_posicao(p, posicao, &world.regras_jogadores);

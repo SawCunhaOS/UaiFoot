@@ -137,7 +137,7 @@ sources:
 ## Constraints
 
 - **Determinismo (NFR-2):** mesma seed + mesmos comandos ⇒ mesmo hash de save com 1 ou N threads e entre Windows, Linux e navegador. Vence qualquer otimização.
-- **Desempenho (NFR-1, desktop com 8 threads):** dia cheio (~200 partidas) ≤ 100 ms; temporada sem UI ≤ 30 s; novo jogo ≤ 3 s; carregar ≤ 2 s; memória ≤ 1 GB. A UI nunca espera a simulação.
+- **Desempenho (NFR-1, desktop com 8 threads):** dia cheio (~200 partidas) ≤ 100 ms; temporada sem UI ≤ 30 s; novo jogo ≤ 3 s; carregar ≤ 2 s; memória ≤ 8 GB (era 1 GB; decisão de 17/12/2026: o jogo roda com 2 GB e pode chegar a 8 GB). A UI nunca espera a simulação.
 - **Offline (NFR-3):** nada remoto em tempo de jogo; sem conta e sem servidor.
 - **Save (NFR-4):** histórico completo só das 2 últimas temporadas, o resto vira resumo; nos 0.x, save de versão anterior é recusado com mensagem clara; a partir do 1.0.0, migração automática com backup.
 - **Acessibilidade (NFR-5):** tema claro/escuro, nada depende só de cor, contraste AA, escala de fonte, navegação completa por teclado, alvos ≥ 36 px (44 px nos principais).
@@ -175,7 +175,7 @@ sources:
 - Até o 0.5, as vagas continentais só afetam calendário e reputação (CAP-9).
 - Favorito = força média do XI titular ≥ 10 pontos acima, em campo neutro (CAP-11).
 - Clubes estrangeiros das continentais são gerados, sem simular as ligas deles (CAP-33).
-- Metas no navegador: temporada ≤ 2 min, dia cheio ≤ 500 ms, single-thread; Worker ≤ 512 MB.
+- Metas no navegador: temporada ≤ 2 min, dia cheio ≤ 500 ms, single-thread; Worker ≤ 2 GB (era 512 MB; decisão de 17/12/2026).
 - Save de 30 temporadas ≤ 50 MB.
 - Web hospedada como site estático (GitHub Pages, cada release em `/vX.Y.Z/`).
 - Versões 0.x são pré-releases públicos no GitHub; o formato de save só fica estável no 1.0.0.

@@ -1,0 +1,128 @@
+# Clássicos curados (frente RV): os pares de rivais gravados em `rivais` dos
+# clubes nos packs do Brasfoot (`data-builder brasfoot`) e dos dados reais
+# (`data-builder build`).
+#
+# Formato, uma dupla por linha:
+#   PAÍS[/UF]; Clube A[|apelido...]; Clube B[|apelido...]
+#
+# - PAÍS é a sigla de 3 letras do pack (BRA, ARG, ING...). UF restringe os dois
+#   clubes ao estado: no Brasil há homônimos (Botafogo do RJ, de SP e da PB).
+# - Os apelidos são tentados em ordem: o primeiro que acha um clube só (o de
+#   menos palavras sobrando) decide. Ponha primeiro a grafia mais específica.
+# - O casamento compara as palavras do nome sem acento e sem as genéricas
+#   ("FC", "Clube", "de"...), como `reais::palavras`.
+# - Na dúvida, a dupla fica de fora: aqui só entra clássico consagrado.
+
+# --- Brasil ---
+BRA/RJ; Flamengo; Fluminense
+BRA/RJ; Flamengo; Vasco da Gama|Vasco
+BRA/RJ; Flamengo; Botafogo
+BRA/RJ; Fluminense; Vasco da Gama|Vasco
+BRA/RJ; Fluminense; Botafogo
+BRA/RJ; Botafogo; Vasco da Gama|Vasco
+BRA/SP; Corinthians; Palmeiras
+BRA/SP; Corinthians; São Paulo
+BRA/SP; Palmeiras; São Paulo
+BRA/SP; Santos; Corinthians
+BRA/SP; Santos; Palmeiras
+BRA/SP; Santos; São Paulo
+BRA/SP; Guarani; Ponte Preta
+BRA/MG; Atlético Mineiro|Atlético-MG; Cruzeiro
+BRA/MG; América Mineiro|América; Atlético Mineiro|Atlético-MG
+BRA/MG; América Mineiro|América; Cruzeiro
+BRA/RS; Grêmio Porto Alegrense|Grêmio; Internacional
+BRA/RS; Juventude; Caxias
+BRA/PR; Athletico Paranaense|Athletico; Coritiba
+BRA/PR; Coritiba; Paraná
+BRA/PR; Athletico Paranaense|Athletico; Paraná
+BRA/BA; Bahia; Vitória
+BRA/PE; Sport Recife; Náutico
+BRA/PE; Sport Recife; Santa Cruz
+BRA/PE; Náutico; Santa Cruz
+BRA/CE; Ceará Sporting|Ceará; Fortaleza
+BRA/PA; Remo; Paysandu
+BRA/GO; Goiás; Vila Nova
+BRA/GO; Goiás; Atlético Goianiense
+BRA/GO; Atlético Goianiense; Vila Nova
+BRA/SC; Avaí; Figueirense
+BRA/AL; CSA|Centro Sportivo Alagoano; CRB|Clube de Regatas Brasil
+BRA/RN; ABC; América RN|América
+BRA/PB; Campinense; Treze
+BRA/MA; Sampaio Corrêa; Moto Club|Moto
+BRA/SE; Sergipe; Confiança
+BRA/AM; Nacional - AM|Nacional; Rio Negro - AM|Rio Negro
+BRA/PI; River; Flamengo - PI|Flamengo
+BRA/DF; Gama; Brasiliense  # o SE Gama não vem na consulta de clubes do Wikidata (cache de 17/12/2026): só o build dos reais avisa
+
+# --- Argentina ---
+ARG; Boca Juniors; River Plate
+ARG; Racing; Independiente
+ARG; Rosario Central; Newell's Old Boys
+ARG; San Lorenzo; Huracán
+ARG; Estudiantes de La Plata|Estudiantes; Gimnasia-LP|Gimnasia La Plata
+
+# --- Uruguai, Chile, Paraguai, Peru, Colômbia, Equador ---
+URU; Nacional; Peñarol
+CHI; Colo Colo; Universidad de Chile
+CHI; Colo Colo; Universidad Católica
+PAR; Olimpia; Cerro Porteño
+PER; Alianza Lima; Universitario
+COL; Millonarios; Santa Fé
+COL; Atlético Nacional; Indep. Medellín|Independiente Medellín
+EQU; Barcelona Guayaquil|Barcelona; Emelec
+
+# --- México ---
+MEX; América; Chivas Guadalajara|Guadalajara
+MEX; América; Cruz Azul
+MEX; América; Pumas UNAM|UNAM
+MEX; Tigres UANL|Tigres; Monterrey
+MEX; Atlas; Chivas Guadalajara|Guadalajara
+
+# --- Espanha ---
+ESP; Real Madrid; Barcelona
+ESP; Real Madrid; Atlético de Madrid
+ESP; Barcelona; Espanyol
+ESP; Sevilla; Real Betis|Betis
+ESP; Athletic Bilbao|Athletic; Real Sociedad
+
+# --- Itália ---
+ITA; Milan; Internazionale|Inter
+ITA; Roma; Lazio
+ITA; Juventus; Torino
+ITA; Juventus; Internazionale|Inter
+ITA; Genoa; Sampdoria
+
+# --- Inglaterra e Escócia ---
+ING; Arsenal; Tottenham Hotspur|Tottenham
+ING; Liverpool; Everton
+ING; Liverpool; Manchester United
+ING; Manchester City; Manchester United
+ING; Newcastle United; Sunderland
+ING; Aston Villa; Birmingham City
+ESC; Celtic; Rangers
+ESC; Heart of Midlothian|Hearts; Hibernian
+
+# --- Portugal, Holanda, Alemanha, França ---
+POR; Benfica; Porto
+POR; Benfica; Sporting|Sporting CP|Sporting Clube de Portugal
+POR; Porto; Sporting|Sporting CP|Sporting Clube de Portugal
+HOL; Ajax; Feyenoord
+HOL; Ajax; PSV|PSV Eindhoven
+ALE; Borussia Dortmund|Dortmund; Schalke 04|Schalke
+ALE; Bayern de Munique|Bayern Munich|Bayern München|Bayern; Borussia Dortmund|Dortmund
+ALE; Hamburgo SV|Hamburger SV; Werder Bremen
+ALE; Köln; Mönchengladbach
+FRA; Paris Saint-Germain; Olympique Marseille|Marseille
+FRA; Lyon|Olympique Lyonnais; Saint-Étienne
+
+# --- Resto da Europa ---
+TUR; Galatasaray; Fenerbahçe
+TUR; Fenerbahçe; Beşiktaş
+TUR; Galatasaray; Beşiktaş
+GRE; Olympiakos|Olympiacos; Panathinaikos
+SER; Partizan; Estrela Vermelha|Crvena Zvezda|Red Star Belgrade
+CRO; Dinamo Zagreb; Hajduk Split
+RUS; Spartak Moscow|Spartak Moscou; CSKA Moscow|CSKA Moscou|CSKA
+AUT; Rapid Viena|Rapid Wien; Austria Wien|Austria Viena
+BEL; Anderlecht; Standard Liège|Standard
+UCR; Dinamo Kiev|Dynamo Kyiv; Shakhtar Donetsk|Shakhtar

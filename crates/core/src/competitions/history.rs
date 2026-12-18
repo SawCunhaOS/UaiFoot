@@ -22,6 +22,33 @@ pub struct SeasonArchive {
     /// No maximo [`TEMPORADAS_COMPLETAS`] temporadas encerradas.
     pub recent_seasons: BTreeMap<u16, FullSeasonHistory>,
     pub archived_seasons: BTreeMap<u16, SeasonSummary>,
+    /// K7 (auditoria 16/12, telas 31 e 45): o que o pack conta de cada clube
+    /// antes do inicio do save. Imutavel depois da criacao; a compactacao nao
+    /// o toca. So os clubes com algum dado entram.
+    #[serde(default)]
+    pub anteriores: BTreeMap<ClubId, HistoricoAnterior>,
+    /// Frente C1: as competicoes que ja acabaram na temporada em curso, antes
+    /// da virada arquiva-las, e os lideres ja garantidos.
+    #[serde(default)]
+    pub decidido: super::DecididoNaTemporada,
+}
+
+/// K7: fundacao e titulos de um clube anteriores ao save, vindos do pack.
+#[derive(Clone, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]
+pub struct HistoricoAnterior {
+    /// Ano de fundacao.
+    pub fundacao: Option<u16>,
+    /// Um por titulo, em ordem de `(temporada, competicao)`.
+    pub titulos: Vec<TituloAnterior>,
+}
+
+/// K7: um titulo anterior ao save.
+#[derive(Clone, Debug, Eq, Ord, PartialEq, PartialOrd, Serialize, Deserialize)]
+pub struct TituloAnterior {
+    pub temporada: u16,
+    /// O `id` da competicao no pack, quando ela existe nele; senao, o nome
+    /// que o pack deu (torneios extintos).
+    pub competicao: String,
 }
 
 /// Uma temporada completa: o resumo ja apurado no encerramento, mais as ligas e
@@ -67,9 +94,22 @@ pub struct ClubStats {
     pub derrotas: u16,
     pub gols_pro: u32,
     pub gols_contra: u32,
+    /// A soma do público nos jogos em casa com público gravado
+    /// ([`Fixture::publico`](crate::Fixture)).
+    #[serde(default)]
+    pub publico_casa: u64,
+    /// Os jogos em casa que entram em `publico_casa`.
+    #[serde(default)]
+    pub jogos_com_publico: u16,
 }
 
 impl ClubStats {
+    /// A média de público nos jogos em casa com público gravado; `None` sem
+    /// nenhum.
+    pub fn media_publico(&self) -> Option<u64> {
+        (self.jogos_com_publico > 0).then(|| self.publico_casa / u64::from(self.jogos_com_publico))
+    }
+
     fn somar(&mut self, pro: u8, contra: u8) {
         self.jogos = self.jogos.saturating_add(1);
         self.gols_pro = self.gols_pro.saturating_add(u32::from(pro));
@@ -96,21 +136,31 @@ pub fn plan_compaction(history: &SeasonArchive, completed_year: u16) -> Vec<Comm
 
 /// A temporada que termina, como entra no arquivo. `seed` e a dos sorteios de
 /// desempate.
-pub(super) fn encerrar_temporada(
+pub(crate) fn encerrar_temporada(
     world: &World,
     seed: u64,
     temporada: u16,
 ) -> Result<FullSeasonHistory, CoreError> {
+    encerrar_temporada_de(world, seed, temporada, |_| true)
+}
+
+/// [`encerrar_temporada`] so das competicoes que `desta` aceita (Story 18.2).
+pub(crate) fn encerrar_temporada_de(
+    world: &World,
+    seed: u64,
+    temporada: u16,
+    desta: impl Fn(CompetitionId) -> bool,
+) -> Result<FullSeasonHistory, CoreError> {
     let ligas: BTreeMap<FaseId, Liga> = world
         .ligas
         .iter()
-        .filter(|(_, l)| l.temporada == temporada)
+        .filter(|(f, l)| l.temporada == temporada && desta(f.competicao))
         .map(|(&f, l)| (f, l.clone()))
         .collect();
     let chaves: BTreeMap<FaseId, Chave> = world
         .chaves
         .iter()
-        .filter(|(_, c)| c.temporada == temporada)
+        .filter(|(f, c)| c.temporada == temporada && desta(f.competicao))
         .map(|(&f, c)| (f, c.clone()))
         .collect();
 
@@ -152,7 +202,11 @@ pub(super) fn encerrar_temporada(
         let (Some(fase), Some(r)) = (f.fase, &f.resultado) else {
             continue;
         };
-        if f.data.year() != i32::from(temporada) {
+        let da_temporada = world
+            .competicoes
+            .get(fase.competicao)
+            .is_ok_and(|c| super::temporada_em(&c.def, f.data) == temporada);
+        if !da_temporada {
             continue;
         }
         let Some(c) = competitions.get_mut(&fase.competicao) else {
@@ -163,6 +217,11 @@ pub(super) fn encerrar_temporada(
             (f.visitante, r.gols_visitante, r.gols_mandante),
         ] {
             c.clubes.entry(clube).or_default().somar(pro, contra);
+        }
+        if f.publico > 0 {
+            let s = c.clubes.entry(f.mandante).or_default();
+            s.publico_casa = s.publico_casa.saturating_add(u64::from(f.publico));
+            s.jogos_com_publico = s.jogos_com_publico.saturating_add(1);
         }
         if !chaves.contains_key(&fase) {
             continue;

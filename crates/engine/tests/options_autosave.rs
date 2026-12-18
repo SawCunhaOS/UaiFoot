@@ -1,9 +1,6 @@
 //! Opcoes do save (fixas x ajustaveis) e o gatilho de autosave. A rotacao de
 //! arquivos e da CLI e e testada em `tests/golden_save.rs`.
 
-// o teste le os fontes do pack
-#![allow(clippy::disallowed_types, clippy::disallowed_methods)]
-
 use std::error::Error;
 use std::fs;
 use std::path::Path;
@@ -166,7 +163,7 @@ fn autosave_is_due_from_n_days_until_it_is_written() -> TestResult {
     // uma gravacao que falha nao zera
     let before = session.sim_state().clone();
     let failed = session.autosave(|_| Err::<(), Box<dyn Error>>("disco cheio".into()));
-    assert!(failed.is_err());
+    assert!(matches!(failed, Err(e) if e.to_string() == "disco cheio"));
     assert_eq!(session.sim_state(), &before);
 
     let mut written = Vec::new();

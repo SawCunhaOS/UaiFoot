@@ -7,7 +7,10 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
-use uaifoot_rules::{Calendario, CompetitionDef, ContinentalSlotRule, EntrySource, ZoneKind};
+use uaifoot_rules::{
+    Calendario, CompetitionDef, ContinentalSlotRule, DiaDoAno, EntrySource, TabelaContinental,
+    ZoneKind,
+};
 
 use super::groups::{classificacao_da_competicao, classificacao_da_fase, resolver_com_calendario};
 use super::{cbf_ranking, history};
@@ -93,6 +96,9 @@ pub fn select_def<'a>(
 struct Contexto<'a> {
     world: &'a World,
     seed: u64,
+    /// Story 18.2: `None` na virada do calendario; a virada propria das
+    /// competicoes que viram hoje.
+    propria: Option<DiaDoAno>,
     /// A temporada que termina e a que comeca.
     atual: u16,
     nova: u16,
@@ -115,21 +121,43 @@ fn sem_origem(competicao: &str, motivo: impl ToString) -> RolloverError {
     }
 }
 
+/// As competicoes da virada `propria` (`None` = as sem virada propria).
+fn desta(world: &World, propria: Option<DiaDoAno>, def: &CompetitionDef) -> bool {
+    super::virada_propria(def, &world.calendario) == propria
+}
+
 /// Recusa a virada com jogo marcado sem resultado ou chave sem campeao.
-fn conferir_encerradas(world: &World, atual: u16) -> Result<(), RolloverError> {
+fn conferir_encerradas(
+    world: &World,
+    atual: u16,
+    propria: Option<DiaDoAno>,
+) -> Result<(), RolloverError> {
+    let def = |fase: FaseId| {
+        world
+            .competicoes
+            .get(fase.competicao)
+            .ok()
+            .map(|c| &c.def)
+            .filter(|d| desta(world, propria, d))
+    };
     let jogo = world.partidas.iter().find_map(|(_, f)| {
         let fase = f.fase?;
-        (f.resultado.is_none() && f.data.year() >= i32::from(atual)).then_some(fase)
+        let d = def(fase)?;
+        (f.resultado.is_none() && super::temporada_em(d, f.data) >= atual).then_some(fase)
     });
-    let chave = world.chaves.iter().find_map(|(&fase, c)| {
-        let completa = world
-            .chave_def(fase)
-            .is_ok_and(|(_, n)| c.rodadas.len() == n)
-            && c.rodadas
-                .last()
-                .is_some_and(|r| r.iter().all(|c| c.vencedor.is_some()));
-        (c.temporada == atual && !completa).then_some(fase)
-    });
+    let chave = world
+        .chaves
+        .iter()
+        .filter(|(f, _)| def(**f).is_some())
+        .find_map(|(&fase, c)| {
+            let completa = world
+                .chave_def(fase)
+                .is_ok_and(|(_, n)| c.rodadas.len() == n)
+                && c.rodadas
+                    .last()
+                    .is_some_and(|r| r.iter().all(|c| c.vencedor.is_some()));
+            (c.temporada == atual && !completa).then_some(fase)
+        });
     match jogo.or(chave) {
         None => Ok(()),
         Some(fase) => Err(RolloverError::CompetitionNotFinished {
@@ -142,13 +170,18 @@ fn conferir_encerradas(world: &World, atual: u16) -> Result<(), RolloverError> {
 }
 
 impl<'a> Contexto<'a> {
-    fn new(world: &'a World, seed: u64) -> Result<Self, RolloverError> {
-        let atual = world.season;
+    fn new(world: &'a World, seed: u64, propria: Option<DiaDoAno>) -> Result<Self, RolloverError> {
+        // a virada propria cai no ultimo dia da temporada que termina
+        let atual = match propria {
+            None => world.season,
+            Some(_) => u16::try_from(world.data.year())
+                .map_err(|_| sem_origem("", "temporada fora da faixa"))?,
+        };
         let nova = atual
             .checked_add(1)
             .ok_or_else(|| sem_origem("", "temporada fora da faixa"))?;
         let mut series: BTreeMap<&str, Vec<&CompetitionDef>> = BTreeMap::new();
-        for (_, def) in agendadas(world) {
+        for (_, def) in agendadas(world).filter(|(_, d)| desta(world, propria, d)) {
             series.entry(def.serie_id()).or_default().push(def);
         }
         let escolhidas: BTreeSet<&str> = series
@@ -161,6 +194,7 @@ impl<'a> Contexto<'a> {
         Ok(Self {
             world,
             seed,
+            propria,
             atual,
             nova,
             novos,
@@ -213,7 +247,10 @@ impl<'a> Contexto<'a> {
             ),
             EntrySource::Fixed(_)
             | EntrySource::Participants { .. }
-            | EntrySource::StateQualifiers { .. } => fonte.clone(),
+            | EntrySource::StateQualifiers { .. }
+            | EntrySource::ContinentalQualifiers { .. }
+            | EntrySource::ForeignDraw { .. }
+            | EntrySource::ConfederationQualifiers { .. } => fonte.clone(),
         })
     }
 
@@ -341,6 +378,47 @@ fn ranking_cbf(ctx: &Contexto, calendario: &mut Calendario) -> Result<Vec<Comman
     Ok(vec![Command::SetCbfRanking(ranking)])
 }
 
+/// Story 20.1: a tabela final de cada liga que da vagas na confederacao e vira
+/// agora; a que nao terminou (o jogo comecou no meio dela) fica com a anterior.
+fn tabelas_continentais(ctx: &Contexto) -> Result<Vec<Command>, RolloverError> {
+    let mut tabelas = BTreeMap::new();
+    for (id, def, confederacao) in super::ligas_continentais(ctx.world, ctx.atual) {
+        if !desta(ctx.world, ctx.propria, def) {
+            continue;
+        }
+        let ordem = classificacao_da_competicao(ctx.world, ctx.seed, id, ctx.atual)
+            .map_err(|e| sem_origem(&def.id, e))?;
+        let Some(ordem) = ordem.filter(|o| !o.is_empty()) else {
+            continue;
+        };
+        let clubes = ordem
+            .iter()
+            .filter_map(|&c| {
+                Some(
+                    ctx.world
+                        .clubes
+                        .get(c)
+                        .ok()?
+                        .origem
+                        .as_ref()?
+                        .as_str()
+                        .to_owned(),
+                )
+            })
+            .collect();
+        let tabela = TabelaContinental {
+            confederacao,
+            clubes,
+        };
+        tabelas.insert(def.serie_id().to_owned(), tabela);
+    }
+    Ok(if tabelas.is_empty() {
+        Vec::new()
+    } else {
+        vec![Command::SetTabelasContinentais(tabelas)]
+    })
+}
+
 /// A avaliacao anual de cada tecnico empregado em clube: a colocacao na melhor
 /// divisao do clube (a do `divisao_do_clube`) frente a meta e a forca. Sem
 /// classificacao final apurada ou sem `origem`, o clube fica sem relatorio.
@@ -350,7 +428,24 @@ fn relatorios_metas(ctx: &Contexto) -> Result<Vec<Command>, RolloverError> {
     let world = ctx.world;
     let falha = |e: CoreError| sem_origem("relatorios", e);
     let r = &world.regras_carreira().map_err(falha)?.clone();
-    let mut commands = Vec::new();
+    // a melhor divisao (e competicao) de cada participante numa passada: o
+    // filtro por contrato varria competicoes x participantes
+    let mut melhor_de: BTreeMap<&str, (u8, CompetitionId)> = BTreeMap::new();
+    for (comp, def) in agendadas(world).filter(|(_, d)| d.vigente(ctx.atual)) {
+        let Some(divisao) = crate::career::offers::divisao_da_competicao(def, &r.ofertas)
+            .or_else(|| def.estado.as_ref().map(|_| r.ofertas.divisao_estadual))
+        else {
+            continue;
+        };
+        for p in &def.participantes {
+            let atual = melhor_de.entry(p.as_str()).or_insert((divisao, comp));
+            *atual = (*atual).min((divisao, comp));
+        }
+    }
+    // 1a passada (serial, a mesma ordem de erros): o contrato, a divisao e a
+    // posicao de cada clube avaliado; a classificacao, uma vez por competicao
+    let mut tabelas: BTreeMap<CompetitionId, Option<Vec<ClubId>>> = BTreeMap::new();
+    let mut avaliados = Vec::new();
     for (id, c) in world.contratos.iter() {
         let EmployerKind::Clube(clube) = c.employer else {
             continue;
@@ -362,37 +457,59 @@ fn relatorios_metas(ctx: &Contexto) -> Result<Vec<Command>, RolloverError> {
             continue;
         };
         // a melhor divisao decide; sem classificacao dela ainda, sem relatorio
-        let melhor = agendadas(world)
-            .filter(|(_, d)| {
-                d.vigente(ctx.atual) && d.participantes.iter().any(|p| p == origem.as_str())
-            })
-            .filter_map(|(comp, def)| {
-                let divisao = r
-                    .ofertas
-                    .divisao_por_serie
-                    .get(def.serie_id())
-                    .copied()
-                    .or_else(|| def.estado.as_ref().map(|_| r.ofertas.divisao_estadual))?;
-                Some((divisao, comp))
-            })
-            .min_by_key(|&(d, comp)| (d, comp));
-        let Some((divisao, comp)) = melhor else {
+        let Some(&(divisao, comp)) = melhor_de.get(origem.as_str()) else {
             continue;
         };
-        let Some(ordem) =
-            classificacao_da_competicao(world, ctx.seed, comp, ctx.atual).map_err(falha)?
-        else {
+        let ordem = match tabelas.entry(comp) {
+            std::collections::btree_map::Entry::Occupied(e) => e.into_mut(),
+            std::collections::btree_map::Entry::Vacant(e) => e.insert(
+                classificacao_da_competicao(world, ctx.seed, comp, ctx.atual).map_err(falha)?,
+            ),
+        };
+        let Some(ordem) = ordem.as_ref() else {
             continue;
         };
         let Some(posicao) = ordem.iter().position(|&k| k == clube) else {
             continue;
         };
-        let forca = |k| forca_do_clube(world, k);
+        avaliados.push((id, c, clube, divisao, comp, posicao));
+    }
+    // a forca de cada clube classificado uma vez so e em paralelo (era
+    // contratos x clubes da tabela, serial, na trava do dia da virada)
+    let clubes: Vec<ClubId> = tabelas
+        .values()
+        .flatten()
+        .flatten()
+        .copied()
+        .collect::<BTreeSet<_>>()
+        .into_iter()
+        .collect();
+    let forcas: BTreeMap<ClubId, i64> = clubes
+        .iter()
+        .copied()
+        .zip(crate::par_map_sorted(&clubes, |&k| {
+            forca_do_clube(world, k)
+        }))
+        .collect();
+    let forca = |k: ClubId| forcas.get(&k).copied().unwrap_or(0);
+    let mut commands = Vec::new();
+    for (id, c, clube, divisao, comp, posicao) in avaliados {
+        let ordem = tabelas
+            .get(&comp)
+            .and_then(Option::as_ref)
+            .map_or(&[][..], Vec::as_slice);
         let propria = forca(clube);
         let esperada = 1 + ordem.iter().filter(|&&k| forca(k) > propria).count();
-        // a meta que o relatorio anterior deste clube deixou vale; senao, a da faixa
-        let meta = match world.relatorios_temporada.get(&c.coach_id) {
-            Some(anterior) if anterior.club_id == clube => anterior.next_season_goal.posicao,
+        // K5: a meta gravada no inicio da temporada (a que o Inicio mostrou)
+        // vale; senao, a que o relatorio anterior deste clube deixou ou a da faixa
+        let gravada = (Some(c.coach_id) == world.tecnico_do_usuario())
+            .then(|| crate::career::metas::meta_gravada(world, ctx.atual, clube, comp))
+            .flatten();
+        let meta = match (gravada, world.relatorios_temporada.get(&c.coach_id)) {
+            (Some(m), _) => m,
+            (None, Some(anterior)) if anterior.club_id == clube => {
+                anterior.next_season_goal.posicao
+            }
             _ => faixa(&r.ofertas, divisao).map_or(1, |f| f.meta_posicao),
         };
         let desempenho = Desempenho {
@@ -401,8 +518,56 @@ fn relatorios_metas(ctx: &Contexto) -> Result<Vec<Command>, RolloverError> {
             esperada: u16::try_from(esperada).unwrap_or(u16::MAX),
             meta,
         };
-        let relatorio = avaliar(&r.confianca.avaliacao, ctx.atual, clube, &desempenho);
+        let mut relatorio = avaliar(&r.confianca.avaliacao, ctx.atual, clube, &desempenho);
+        // story 10.9: finanças e base pesam na nota
+        let (ajuste, comentarios) = crate::gestao::financas::ajuste_da_nota(world, clube);
+        let nota = (i32::from(relatorio.grade_tenths) + ajuste).clamp(0, 100);
+        relatorio.grade_tenths = u8::try_from(nota).unwrap_or(0);
+        relatorio.renewal_willingness =
+            relatorio.grade_tenths >= r.confianca.avaliacao.nota_renovacao;
+        relatorio.comments.extend(comentarios);
         commands.extend(comandos_do_contrato(&r.confianca, id, c, relatorio));
+    }
+    Ok(commands)
+}
+
+/// Torneio internacional de clubes: continental (alguma fonte continental) ou
+/// disputado so por quem veio de uma continental, como a Recopa.
+pub fn internacional(world: &World, def: &CompetitionDef) -> bool {
+    let continental = |id: &str| {
+        world
+            .competicoes
+            .iter()
+            .any(|(_, c)| (c.def.id == id || c.def.serie_id() == id) && c.def.continental())
+    };
+    def.continental()
+        || def.renovacao.as_ref().is_some_and(|r| {
+            !r.fontes().is_empty()
+                && r.fontes().iter().all(|f| {
+                    matches!(f, EntrySource::FromOutcome { comp_id, .. } if continental(comp_id))
+                })
+        })
+}
+
+/// Story 13.5: cada torneio [`internacional`] encerrado (a Recopa inclusive)
+/// credita um titulo ao tecnico do campeao no ranking.
+fn titulos_continentais(ctx: &Contexto) -> Result<Vec<Command>, RolloverError> {
+    let mut commands = Vec::new();
+    for (id, def) in agendadas(ctx.world) {
+        if !def.vigente(ctx.atual) || !internacional(ctx.world, def) {
+            continue;
+        }
+        let ordem = classificacao_da_competicao(ctx.world, ctx.seed, id, ctx.atual)
+            .map_err(|e| sem_origem(&def.id, e))?;
+        let Some(&campeao) = ordem.as_ref().and_then(|o| o.first()) else {
+            continue;
+        };
+        if let Ok(clube) = ctx.world.clubes.get(campeao) {
+            commands.push(Command::CreditarTitulo {
+                coach: clube.tecnico,
+                temporada: ctx.atual,
+            });
+        }
     }
     Ok(commands)
 }
@@ -419,6 +584,11 @@ fn novas_competition_def(
         let Some(renovacao) = &def.renovacao else {
             continue;
         };
+        // Story 18.2: a liga de virada propria que nao jogou a temporada (o
+        // jogo comecou no meio dela) segue com os mesmos clubes
+        if ctx.propria.is_some() && !jogou(ctx, def) {
+            continue;
+        }
         let participantes = ctx
             .participantes(calendario, def, renovacao)
             .map_err(|e| sem_origem(&def.id, e))?;
@@ -435,15 +605,51 @@ fn novas_competition_def(
                 temporada,
             }),
     );
-    commands.push(Command::AdvanceSeason { temporada });
+    if ctx.propria.is_none() {
+        commands.push(Command::AdvanceSeason { temporada });
+    }
     Ok(commands)
+}
+
+/// Alguma competicao da serie de `def` teve fase na temporada que termina?
+fn jogou(ctx: &Contexto, def: &CompetitionDef) -> bool {
+    let da_serie = |fase: &FaseId| {
+        ctx.world
+            .competicoes
+            .get(fase.competicao)
+            .is_ok_and(|c| c.def.serie_id() == def.serie_id())
+    };
+    ctx.world
+        .ligas
+        .iter()
+        .any(|(f, l)| l.temporada == ctx.atual && da_serie(f))
+        || ctx
+            .world
+            .chaves
+            .iter()
+            .any(|(f, c)| c.temporada == ctx.atual && da_serie(f))
 }
 
 /// Arquiva a temporada que termina e compacta as que passaram da retencao.
 fn compactacao_historico(ctx: &Contexto) -> Result<Vec<Command>, RolloverError> {
-    let arquivo = history::encerrar_temporada(ctx.world, ctx.seed, ctx.atual)
+    let desta_id = |id: CompetitionId| {
+        ctx.world
+            .competicoes
+            .get(id)
+            .is_ok_and(|c| desta(ctx.world, ctx.propria, &c.def))
+    };
+    let arquivo = history::encerrar_temporada_de(ctx.world, ctx.seed, ctx.atual, desta_id)
         .map_err(|e| sem_origem("historico", e))?;
-    let mut commands = vec![Command::ArquivarTemporada(Box::new(arquivo))];
+    let mut commands = Vec::new();
+    // Story 18.2: a virada propria arquiva so as suas competicoes, e a do
+    // calendario as junta no mesmo ano; a compactacao e so a do calendario
+    if ctx.propria.is_some() {
+        if !arquivo.summary.competitions.is_empty() {
+            commands.push(Command::ArquivarTemporada(Box::new(arquivo)));
+        }
+        return Ok(commands);
+    }
+    commands.push(Command::ArquivarTemporada(Box::new(arquivo)));
     // a que acaba de ser arquivada nunca esta entre as vencidas
     commands.extend(history::plan_compaction(&ctx.world.historico, ctx.atual));
     Ok(commands)
@@ -452,21 +658,49 @@ fn compactacao_historico(ctx: &Contexto) -> Result<Vec<Command>, RolloverError> 
 /// Os comandos da virada da temporada [`World::season`], na ordem de
 /// [`ROLLOVER_ORDER`]. `seed` e a dos sorteios de desempate.
 pub fn run_virada(world: &World, seed: u64) -> Result<Vec<Command>, RolloverError> {
-    conferir_encerradas(world, world.season)?;
-    let ctx = Contexto::new(world, seed)?;
+    conferir_encerradas(world, world.season, None)?;
+    let ctx = Contexto::new(world, seed, None)?;
     let mut calendario = world.calendario.clone();
     let mut commands = Vec::new();
     for step in ROLLOVER_ORDER {
         commands.extend(match step {
             RolloverStep::AcessoRebaixamento => acesso_rebaixamento(&ctx, &mut calendario)?,
-            RolloverStep::RankingCbf => ranking_cbf(&ctx, &mut calendario)?,
+            RolloverStep::RankingCbf => {
+                let mut c = ranking_cbf(&ctx, &mut calendario)?;
+                c.extend(tabelas_continentais(&ctx)?);
+                c
+            }
             RolloverStep::NovasCompetitionDef => novas_competition_def(&ctx, &calendario)?,
             RolloverStep::CompactacaoHistorico => compactacao_historico(&ctx)?,
-            RolloverStep::RelatoriosMetas => relatorios_metas(&ctx)?,
-            // slot vazio, preenchido pela Story 10.2
-            RolloverStep::AposentadoriaRegens => Vec::new(),
+            RolloverStep::RelatoriosMetas => {
+                let mut c = relatorios_metas(&ctx)?;
+                c.extend(titulos_continentais(&ctx)?);
+                c
+            }
+            RolloverStep::AposentadoriaRegens => {
+                crate::living_world::aging::envelhecer(world, seed)
+                    .map_err(|e| sem_origem("aposentadoria", e))?
+            }
         });
     }
+    Ok(commands)
+}
+
+/// Story 18.2: a virada das competicoes com a virada propria `v` (ligas
+/// europeias): so quem disputa a temporada nova, o formato dela e o arquivo da
+/// que termina. A temporada do mundo, o ranking, as vagas, os relatorios e a
+/// aposentadoria seguem a virada do calendario.
+pub fn run_virada_propria(
+    world: &World,
+    seed: u64,
+    v: DiaDoAno,
+) -> Result<Vec<Command>, RolloverError> {
+    let ctx = Contexto::new(world, seed, Some(v))?;
+    conferir_encerradas(world, ctx.atual, Some(v))?;
+    let calendario = world.calendario.clone();
+    let mut commands = tabelas_continentais(&ctx)?;
+    commands.extend(novas_competition_def(&ctx, &calendario)?);
+    commands.extend(compactacao_historico(&ctx)?);
     Ok(commands)
 }
 
@@ -490,11 +724,26 @@ impl System for Virada {
     }
 
     fn try_run(&self, world: &World) -> Result<Vec<Command>, CoreError> {
-        let mut commands = vec![Command::Emit {
-            priority: EventPriority::Feed,
-            kind: GameEventKind::ViradaDeTemporada,
-        }];
-        commands.extend(run_virada(world, self.seed)?);
+        let mut commands = Vec::new();
+        let hoje = (world.data.month(), world.data.day());
+        if world
+            .calendario
+            .virada
+            .is_some_and(|v| (v.mes, v.dia) == hoje)
+        {
+            commands.push(Command::Emit {
+                priority: EventPriority::Feed,
+                kind: GameEventKind::ViradaDeTemporada,
+            });
+            commands.extend(run_virada(world, self.seed)?);
+            // Epico 14: evolucao, premios e historico do tecnico
+            commands.extend(crate::career::experiencia::comandos_da_virada(
+                world, self.seed,
+            )?);
+        }
+        if let Some(v) = super::virada_propria_hoje(world) {
+            commands.extend(run_virada_propria(world, self.seed, v)?);
+        }
         Ok(commands)
     }
 }

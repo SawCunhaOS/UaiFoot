@@ -1,0 +1,180 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1440" height="900" viewBox="0 0 1440 900"><rect width="1440" height="900" fill="#0f1512"/><g>
+<g>
+<rect x="290.0" y="76.0" width="860.0" height="760.0" rx="12" fill="#000000" fill-opacity="0.35"/>
+<rect x="290.0" y="70.0" width="860.0" height="760.0" rx="12" fill="#17201b" stroke="#2a3830" stroke-width="1"/>
+<g>
+<text x="318.0" y="109.0" font-family="Inter" font-size="11" font-weight="700" fill="#4ade80" text-anchor="start" letter-spacing="0.8">NOVO JOGO</text>
+<g>
+<g>
+<g>
+<rect x="318.0" y="126.8" width="24.0" height="24.2" rx="12" fill="#4ade80"/>
+<text x="330.0" y="142.8" font-family="Inter" font-size="12" font-weight="800" fill="#0f1512" text-anchor="middle">1</text>
+</g>
+<text x="350.0" y="143.2" font-family="Inter" font-size="13" font-weight="700" fill="#e8efea" text-anchor="start">Mundo</text>
+</g>
+<g>
+<g>
+<rect x="424.9" y="126.8" width="24.0" height="24.2" rx="12" fill="#25342b"/>
+<text x="436.9" y="142.8" font-family="Inter" font-size="12" font-weight="800" fill="#9fb0a5" text-anchor="middle">2</text>
+</g>
+<text x="456.9" y="143.2" font-family="Inter" font-size="13" font-weight="500" fill="#9fb0a5" text-anchor="start">Técnico</text>
+</g>
+<g>
+<g>
+<rect x="537.3" y="126.8" width="24.0" height="24.2" rx="12" fill="#25342b"/>
+<text x="549.3" y="142.8" font-family="Inter" font-size="12" font-weight="800" fill="#9fb0a5" text-anchor="middle">3</text>
+</g>
+<text x="569.3" y="143.2" font-family="Inter" font-size="13" font-weight="500" fill="#9fb0a5" text-anchor="start">Clube</text>
+</g>
+<g>
+<g>
+<rect x="636.0" y="126.8" width="24.0" height="24.2" rx="12" fill="#25342b"/>
+<text x="648.0" y="142.8" font-family="Inter" font-size="12" font-weight="800" fill="#9fb0a5" text-anchor="middle">4</text>
+</g>
+<text x="668.0" y="143.2" font-family="Inter" font-size="13" font-weight="500" fill="#9fb0a5" text-anchor="start">Resumo</text>
+</g>
+</g>
+</g>
+<g>
+<rect x="318.0" y="173.1" width="804.0" height="1.0" rx="0" fill="#2a3830"/>
+</g>
+<g>
+<text x="318.0" y="218.1" font-family="Inter" font-size="22" font-weight="800" fill="#e8efea" text-anchor="start">Mundo</text>
+<text x="318.0" y="242.8" font-family="Inter" font-size="13" font-weight="400" fill="#9fb0a5" text-anchor="start">Escolha o pack de dados e como o mundo vai ser gerado.</text>
+</g>
+<g>
+<rect x="318.0" y="269.3" width="804.0" height="122.9" rx="10" fill="#1e2a23" stroke="#2a3830" stroke-width="1"/>
+<g>
+<g>
+<rect x="336.0" y="287.3" width="38.0" height="38.9" rx="8" fill="#4ade80" fill-opacity="0.15"/>
+<text x="355.0" y="311.3" font-family="Inter" font-size="14" font-weight="800" fill="#4ade80" text-anchor="middle">BR</text>
+</g>
+<g>
+<text x="386.0" y="302.5" font-family="Inter" font-size="15" font-weight="700" fill="#e8efea" text-anchor="start">Brasfoot BRA 2027</text>
+<text x="386.0" y="321.8" font-family="Inter" font-size="12" font-weight="400" fill="#9fb0a5" text-anchor="start">830 clubes · 27.181 jogadores · com escudos e camisas</text>
+</g>
+<g>
+</g>
+<g>
+<rect x="1055.7" y="296.3" width="48.3" height="20.9" rx="5" fill="#4ade80" fill-opacity="0.15"/>
+<text x="1063.7" y="310.3" font-family="Inter" font-size="11" font-weight="700" fill="#4ade80" text-anchor="start">Válido</text>
+</g>
+</g>
+<g>
+<g>
+<rect x="336.0" y="340.2" width="107.2" height="34.0" rx="7" fill="#25342b"/>
+<text x="350.0" y="361.1" font-family="Inter" font-size="12" font-weight="600" fill="#e8efea" text-anchor="start">Trocar pack…</text>
+</g>
+<text x="453.2" y="361.1" font-family="Inter" font-size="12" font-weight="400" fill="#9fb0a5" text-anchor="start">abre o seletor de arquivos do sistema</text>
+</g>
+</g>
+<g>
+<text x="318.0" y="425.2" font-family="Inter" font-size="11" font-weight="700" fill="#9fb0a5" text-anchor="start" letter-spacing="0.8">SEED DO MUNDO</text>
+<g>
+<g>
+<rect x="318.0" y="437.1" width="240.0" height="38.0" rx="7" fill="#0f1512" stroke="#2a3830" stroke-width="1"/>
+<text x="330.0" y="460.6" font-family="Inter" font-size="14" font-weight="600" fill="#e8efea" text-anchor="start">138904477</text>
+</g>
+<g>
+<rect x="568.0" y="439.1" width="80.9" height="34.0" rx="7" fill="#25342b"/>
+<text x="582.0" y="460.3" font-family="Inter" font-size="13" font-weight="600" fill="#e8efea" text-anchor="start">Sortear</text>
+</g>
+<text x="658.9" y="460.0" font-family="Inter" font-size="12" font-weight="400" fill="#9fb0a5" text-anchor="start">mesmo pack + mesma seed + mesmas decisões = o mesmo mundo</text>
+</g>
+</g>
+<g>
+<text x="318.0" y="508.1" font-family="Inter" font-size="11" font-weight="700" fill="#9fb0a5" text-anchor="start" letter-spacing="0.8">PAÍSES COM LIGA SIMULADA</text>
+<g>
+<g>
+<rect x="318.0" y="519.9" width="115.0" height="20.9" rx="5" fill="#4ade80" fill-opacity="0.15"/>
+<text x="326.0" y="533.9" font-family="Inter" font-size="11" font-weight="700" fill="#4ade80" text-anchor="start">Brasil · 216 clubes</text>
+</g>
+<g>
+<rect x="441.0" y="519.9" width="63.8" height="20.9" rx="5" fill="#9fb0a5" fill-opacity="0.15"/>
+<text x="449.0" y="533.9" font-family="Inter" font-size="11" font-weight="700" fill="#9fb0a5" text-anchor="start">Argental</text>
+</g>
+<g>
+<rect x="512.8" y="519.9" width="51.4" height="20.9" rx="5" fill="#9fb0a5" fill-opacity="0.15"/>
+<text x="520.8" y="533.9" font-family="Inter" font-size="11" font-weight="700" fill="#9fb0a5" text-anchor="start">Iberia</text>
+</g>
+<g>
+<rect x="572.2" y="519.9" width="70.0" height="20.9" rx="5" fill="#9fb0a5" fill-opacity="0.15"/>
+<text x="580.2" y="533.9" font-family="Inter" font-size="11" font-weight="700" fill="#9fb0a5" text-anchor="start">Franconia</text>
+</g>
+<g>
+<rect x="650.2" y="519.9" width="38.9" height="20.9" rx="5" fill="#9fb0a5" fill-opacity="0.15"/>
+<text x="658.2" y="533.9" font-family="Inter" font-size="11" font-weight="700" fill="#9fb0a5" text-anchor="start">+ 12</text>
+</g>
+</g>
+<text x="318.0" y="560.8" font-family="Inter" font-size="12" font-weight="400" fill="#9fb0a5" text-anchor="start">Os outros países entram só como seleções e adversários continentais.</text>
+</g>
+<g>
+<text x="318.0" y="598.0" font-family="Inter" font-size="11" font-weight="700" fill="#9fb0a5" text-anchor="start" letter-spacing="0.8">COMPETIÇÕES</text>
+<g>
+<g>
+<g>
+<rect x="318.0" y="618.0" width="34.0" height="20.0" rx="10" fill="#4ade80"/>
+<circle cx="342.0" cy="628.0" r="8.0" fill="#ffffff"/>
+</g>
+<g>
+<text x="362.0" y="624.8" font-family="Inter" font-size="13" font-weight="600" fill="#e8efea" text-anchor="start">Estaduais</text>
+<text x="362.0" y="640.4" font-family="Inter" font-size="11" font-weight="400" fill="#9fb0a5" text-anchor="start">27 torneios</text>
+</g>
+</g>
+<g>
+<g>
+<rect x="455.8" y="618.0" width="34.0" height="20.0" rx="10" fill="#4ade80"/>
+<circle cx="479.8" cy="628.0" r="8.0" fill="#ffffff"/>
+</g>
+<g>
+<text x="499.8" y="624.8" font-family="Inter" font-size="13" font-weight="600" fill="#e8efea" text-anchor="start">Copas regionais</text>
+<text x="499.8" y="640.4" font-family="Inter" font-size="11" font-weight="400" fill="#9fb0a5" text-anchor="start">3</text>
+</g>
+</g>
+<g>
+<g>
+<rect x="630.1" y="618.0" width="34.0" height="20.0" rx="10" fill="#4ade80"/>
+<circle cx="654.1" cy="628.0" r="8.0" fill="#ffffff"/>
+</g>
+<g>
+<text x="674.1" y="624.8" font-family="Inter" font-size="13" font-weight="600" fill="#e8efea" text-anchor="start">Continentais</text>
+<text x="674.1" y="640.4" font-family="Inter" font-size="11" font-weight="400" fill="#9fb0a5" text-anchor="start">8</text>
+</g>
+</g>
+<g>
+<g>
+<rect x="786.1" y="618.0" width="34.0" height="20.0" rx="10" fill="#25342b"/>
+<circle cx="796.1" cy="628.0" r="8.0" fill="#ffffff"/>
+</g>
+<g>
+<text x="830.1" y="624.8" font-family="Inter" font-size="13" font-weight="600" fill="#e8efea" text-anchor="start">Seleções</text>
+<text x="830.1" y="640.4" font-family="Inter" font-size="11" font-weight="400" fill="#9fb0a5" text-anchor="start">12</text>
+</g>
+</g>
+</g>
+</g>
+<g>
+</g>
+<g>
+<g>
+<rect x="318.0" y="768.0" width="107.9" height="34.0" rx="7" fill="none" stroke="#2a3830" stroke-width="1"/>
+<text x="332.0" y="789.2" font-family="Inter" font-size="13" font-weight="600" fill="#9fb0a5" text-anchor="start">Voltar</text>
+<g>
+<rect x="381.9" y="776.6" width="30.1" height="16.9" rx="4" fill="none" stroke="#2a3830" stroke-width="1"/>
+<text x="386.9" y="788.6" font-family="Inter" font-size="11" font-weight="600" fill="#9fb0a5" text-anchor="start">Esc</text>
+</g>
+</g>
+<g>
+</g>
+<text x="853.6" y="788.9" font-family="Inter" font-size="12" font-weight="400" fill="#9fb0a5" text-anchor="start">Passo 1 de 4</text>
+<g>
+<rect x="935.3" y="768.0" width="186.7" height="34.0" rx="7" fill="#4ade80"/>
+<text x="949.3" y="789.2" font-family="Inter" font-size="13" font-weight="700" fill="#0f1512" text-anchor="start">Próximo: técnico</text>
+<g>
+<rect x="1065.6" y="776.6" width="42.4" height="16.9" rx="4" fill="none" stroke="#0f1512" stroke-width="1" stroke-opacity="0.30"/>
+<text x="1070.6" y="788.6" font-family="Inter" font-size="11" font-weight="600" fill="#0f1512" text-anchor="start">Enter</text>
+</g>
+</g>
+</g>
+</g>
+</g></svg>

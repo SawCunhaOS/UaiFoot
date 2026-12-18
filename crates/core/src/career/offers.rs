@@ -2,18 +2,19 @@
 //! inteiro; so `apply` grava o que estes comandos pedem.
 
 use std::cmp::Reverse;
+use std::collections::BTreeSet;
 
 use serde::{Deserialize, Serialize};
 use uaifoot_rules::{FaixaDivisao, OfertasRules, PlayStyle};
 
 use crate::SeedTree;
 use crate::rng::{Rng, Sampling};
+use crate::{BoardPressureState, Contract, ContractId, EmployerKind};
 use crate::{
     Club, ClubId, CoachId, Command, Controle, CoreError, Date, Delegacoes, Ficha, InboxItem,
     InboxItemId, InboxKind, InboxOption, InboxOptionId, InboxStatus, MatchId, ModoJogo, Money,
     NewEntity, Stage, System, SystemTag, Termos, TmpRef, World, delegacoes_do_dia,
 };
-use crate::{Contract, ContractId, EmployerKind};
 
 pub const OPCAO_ACEITAR: InboxOptionId = InboxOptionId(0);
 pub const OPCAO_NEGOCIAR: InboxOptionId = InboxOptionId(1);
@@ -42,6 +43,148 @@ pub struct Negociacao {
     pub salario: Money,
     pub duracao_anos: u8,
     pub orcamento: Money,
+    /// Item 6 de 16/12/2026: pede o contrato sem exclusividade (livre para
+    /// acumular uma selecao); a diretoria decide por
+    /// [`sem_exclusividade_na_proposta`].
+    #[serde(default)]
+    pub sem_exclusividade: bool,
+}
+
+/// Por que a diretoria nao abre mao da exclusividade (item 6).
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
+pub enum MotivoExclusividade {
+    /// Confianca da diretoria abaixo de `liberacao_confianca_min`.
+    ConfiancaBaixa { confianca: u8, minima: u8 },
+    /// Reputacao do tecnico abaixo do que a divisao do clube exige.
+    ReputacaoBaixa { reputacao: u16, minima: u16 },
+}
+
+/// Item 6: a diretoria tira a exclusividade da proposta (na contraproposta)?
+/// So se o tecnico ja esta no nivel do clube: reputacao na faixa da divisao,
+/// sem folga. Assim a elite (faixa 8,0) so cede a tecnico de ponta, e a Serie
+/// B (6,0) a quem a supera; quanto mais o clube quer o tecnico, mais cede.
+pub fn sem_exclusividade_na_proposta(
+    r: &OfertasRules,
+    divisao: u8,
+    reputacao: u16,
+) -> Result<(), MotivoExclusividade> {
+    let minima = faixa(r, divisao).map_or(0, |f| f.reputacao);
+    if reputacao < minima {
+        return Err(MotivoExclusividade::ReputacaoBaixa { reputacao, minima });
+    }
+    Ok(())
+}
+
+/// Item 6: a diretoria libera o tecnico da exclusividade do contrato vigente
+/// (convite de selecao ou pedido no meio do contrato)? Confianca dela de pelo
+/// menos `liberacao_confianca_min` e reputacao ate `liberacao_folga_reputacao`
+/// abaixo da faixa da divisao do clube.
+pub fn liberacao_exclusividade(
+    world: &World,
+    coach: CoachId,
+) -> Result<Result<(), MotivoExclusividade>, CoreError> {
+    let (_, c, clube) = contrato_clube(world, coach).ok_or(CoreError::AcaoInvalida {
+        motivo: "sem contrato de clube",
+    })?;
+    let r = &world.regras_carreira()?.ofertas;
+    if c.board_confidence < r.liberacao_confianca_min {
+        return Ok(Err(MotivoExclusividade::ConfiancaBaixa {
+            confianca: c.board_confidence,
+            minima: r.liberacao_confianca_min,
+        }));
+    }
+    let divisao = divisao_do_clube(world, world.clubes.get(clube)?, r);
+    let minima = faixa(r, divisao)
+        .map_or(0, |f| f.reputacao)
+        .saturating_sub(r.liberacao_folga_reputacao);
+    let reputacao = world.tecnicos.get(coach)?.reputacao;
+    Ok(if reputacao < minima {
+        Err(MotivoExclusividade::ReputacaoBaixa { reputacao, minima })
+    } else {
+        Ok(())
+    })
+}
+
+/// A resposta da diretoria ao ultimo pedido de liberacao (item 6), guardada
+/// no [`World`] para a tela e para o intervalo depois de uma recusa.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
+pub struct RespostaExclusividade {
+    pub data: Date,
+    pub contrato: ContractId,
+    /// `None`: a diretoria liberou.
+    pub recusa: Option<MotivoExclusividade>,
+}
+
+/// Item 6: o pedido de liberacao pode entrar na fila hoje? Exige contrato de
+/// clube exclusivo e, depois de uma recusa, `liberacao_intervalo_dias`.
+pub fn checar_pedido_exclusividade(world: &World, coach: CoachId) -> Result<(), CoreError> {
+    let (id, c, _) = contrato_clube(world, coach).ok_or(CoreError::AcaoInvalida {
+        motivo: "sem contrato de clube",
+    })?;
+    if !c.exclusive_to_club {
+        return Err(CoreError::AcaoInvalida {
+            motivo: "o contrato ja nao tem exclusividade",
+        });
+    }
+    if let Some(livre) = proximo_pedido_exclusividade(world, id)?
+        && world.data < livre
+    {
+        return Err(CoreError::AcaoInvalida {
+            motivo: "a diretoria recusou ha pouco; espere para pedir de novo",
+        });
+    }
+    Ok(())
+}
+
+/// Depois de uma recusa ao contrato `id`, o primeiro dia de um novo pedido.
+pub fn proximo_pedido_exclusividade(
+    world: &World,
+    id: ContractId,
+) -> Result<Option<Date>, CoreError> {
+    let r = &world.regras_carreira()?.ofertas;
+    world
+        .patrimonio
+        .carreira
+        .exclusividade
+        .filter(|x| x.contrato == id && x.recusa.is_some())
+        .map(|x| x.data.add_days(i32::from(r.liberacao_intervalo_dias)))
+        .transpose()
+}
+
+/// Item 6: a resposta ao pedido de liberacao que entrou na fila ontem. Grava a
+/// resposta (e, na recusa, a queda de confianca) e avisa na caixa de entrada.
+pub fn responder_pedido_exclusividade(
+    world: &World,
+    coach: CoachId,
+) -> Result<Vec<Command>, CoreError> {
+    let (contrato, ..) = contrato_clube(world, coach).ok_or(CoreError::AcaoInvalida {
+        motivo: "sem contrato de clube",
+    })?;
+    let r = &world.regras_carreira()?.ofertas;
+    let recusa = liberacao_exclusividade(world, coach)?.err();
+    let item = InboxItem {
+        id: InboxItemId(0),
+        tipo: InboxKind::Contrato,
+        criado_em: world.data,
+        prazo: world.data.add_days(i32::from(r.prazo_dias))?,
+        urgente: false,
+        estado: InboxStatus::Pendente,
+        opcoes: vec![InboxOption {
+            id: super::confidence::OPCAO_CIENTE,
+            padrao: true,
+        }],
+        proposta: None,
+    };
+    Ok(vec![
+        Command::Carreira(super::painel::ComandoCarreira::ResponderExclusividade(
+            RespostaExclusividade {
+                data: world.data,
+                contrato,
+                recusa,
+            },
+        )),
+        criar(0, item),
+    ])
 }
 
 /// Oferta de um clube, guardada no [`InboxItem`] que a carrega.
@@ -94,6 +237,9 @@ impl System for Career {
         )?);
         comandos.extend(delegacoes_da_vespera(world));
         comandos.extend(super::confidence::comandos_convocacao_proprio_clube(world));
+        comandos.extend(super::patrimonio::comandos_patrimonio(world)?);
+        // a taxa da licenca tambem cria item: numeracao unica no lote
+        renumerar_itens(&mut comandos);
         Ok(comandos)
     }
 }
@@ -145,28 +291,26 @@ fn bps(valor: i64, bps: u16) -> i64 {
     valor.saturating_mul(i64::from(bps)) / 10_000
 }
 
+/// A divisao de uma liga: a do pack (Story 18.3) ou a da serie nas regras.
+pub fn divisao_da_competicao(def: &uaifoot_rules::CompetitionDef, r: &OfertasRules) -> Option<u8> {
+    def.divisao
+        .or_else(|| r.divisao_por_serie.get(def.serie_id()).copied())
+}
+
 /// Pior divisao do clube nas competicoes que valem na temporada; `1` = elite.
 pub fn divisao_do_clube(world: &World, clube: &Club, r: &OfertasRules) -> u8 {
     let Some(origem) = clube.origem.as_ref() else {
         return r.divisao_padrao;
     };
-    world
-        .competicoes
-        .iter()
-        .filter_map(|(_, c)| {
-            let d = &c.def;
-            let vale =
-                d.valid_from <= world.season && d.valid_until.is_none_or(|u| world.season <= u);
-            if !vale || !d.participantes.iter().any(|p| p == origem.as_str()) {
-                return None;
-            }
-            r.divisao_por_serie
-                .get(d.serie.as_deref().unwrap_or(&d.id))
-                .copied()
-                .or_else(|| d.estado.as_ref().map(|_| r.divisao_estadual))
-        })
-        .min()
-        .unwrap_or(r.divisao_padrao)
+    // as vigentes saem do índice do dia quando há um (`crate::indices`)
+    let mut menor: Option<u8> = None;
+    crate::indices::para_cada_vigente(world, origem.as_str(), |_, c| {
+        let d = &c.def;
+        let div =
+            divisao_da_competicao(d, r).or_else(|| d.estado.as_ref().map(|_| r.divisao_estadual));
+        menor = menor.into_iter().chain(div).min();
+    });
+    menor.unwrap_or(r.divisao_padrao)
 }
 
 /// A faixa da divisao; divisao sem faixa usa a mais baixa.
@@ -226,26 +370,41 @@ fn escore(
     r: &OfertasRules,
     rep: u16,
     ficha: &Ficha,
-    clube: &Club,
     perfil: PlayStyle,
     divisao: u8,
     f: &FaixaDivisao,
+    origem: u16,
 ) -> i64 {
     let dist = i64::from(rep.abs_diff(f.reputacao)).min(10_000);
     let p_rep = i64::from(r.peso_reputacao) * (10_000 - dist) / 10_000;
     let razao = ficha.pretensoes.salario.0.saturating_mul(10_000) / f.orcamento_salarial.max(1);
     let p_sal = i64::from(r.peso_salario) * (20_000 - razao).clamp(0, 10_000) / 10_000;
-    let estado = if clube.estado.as_deref() == Some(ficha.estado_natal.as_str()) {
-        i64::from(r.bonus_estado_natal)
-    } else {
-        0
-    };
     let penal = if divisao > ficha.pretensoes.divisao_minima {
         i64::from(r.penalidade_divisao)
     } else {
         0
     };
-    p_rep + afinidade(r, ficha.estilo, perfil) + p_sal + estado - penal
+    p_rep + afinidade(r, ficha.estilo, perfil) + p_sal + i64::from(origem) - penal
+}
+
+/// Story 18.3 (AD-20): o bonus do estado natal mais o do clube do pais do
+/// tecnico ou, fora dele, da mesma confederacao.
+fn bonus_de_origem(world: &World, r: &OfertasRules, ficha: &Ficha, clube: &Club) -> u16 {
+    let confederacao = |n| world.selecoes.get(n).ok().and_then(|s| s.confederacao);
+    let estado = if clube.estado.as_deref() == Some(ficha.estado_natal.as_str()) {
+        r.bonus_estado_natal
+    } else {
+        0
+    };
+    estado.saturating_add(if clube.pais == ficha.nacionalidade {
+        r.bonus_pais_natal
+    } else if confederacao(clube.pais).is_some()
+        && confederacao(clube.pais) == confederacao(ficha.nacionalidade)
+    {
+        r.bonus_continente
+    } else {
+        0
+    })
 }
 
 /// A diretoria cede ate a tolerancia; alem da ruptura, retira a proposta.
@@ -254,7 +413,15 @@ pub enum Contraoferta {
     Contra(Termos),
 }
 
-pub fn contraproposta(r: &OfertasRules, p: &Proposta, pedido: &Negociacao) -> Contraoferta {
+/// A contraproposta da diretoria ao `pedido`; `reputacao` e a do tecnico, para
+/// o pedido sem exclusividade (item 6): aceito, a clausula sai e o salario cai
+/// `sem_exclusividade_desconto_bps`; recusado, a clausula fica e o resto segue.
+pub fn contraproposta(
+    r: &OfertasRules,
+    p: &Proposta,
+    pedido: &Negociacao,
+    reputacao: u16,
+) -> Contraoferta {
     let o = &p.termos;
     let teto = |valor: Money, tol: u16| Money(valor.0.saturating_add(bps(valor.0, tol)));
     if pedido.salario > teto(o.salario, r.ruptura_bps)
@@ -268,13 +435,18 @@ pub fn contraproposta(r: &OfertasRules, p: &Proposta, pedido: &Negociacao) -> Co
     let orcamento = pedido
         .orcamento
         .min(teto(o.orcamento, r.tolerancia_orcamento_bps));
-    Contraoferta::Contra(termos_de(
-        r,
-        p.divisao,
-        salario,
-        pedido.duracao_anos,
-        orcamento,
-    ))
+    let mut termos = termos_de(r, p.divisao, salario, pedido.duracao_anos, orcamento);
+    if pedido.sem_exclusividade
+        && termos.exclusividade
+        && sem_exclusividade_na_proposta(r, p.divisao, reputacao).is_ok()
+    {
+        let salario = Money(salario.0 - bps(salario.0, r.sem_exclusividade_desconto_bps));
+        termos = Termos {
+            exclusividade: false,
+            ..termos_de(r, p.divisao, salario, pedido.duracao_anos, orcamento)
+        };
+    }
+    Contraoferta::Contra(termos)
 }
 
 pub(super) fn item_de(
@@ -346,7 +518,12 @@ pub fn comandos_carreira(world: &World, seed: u64) -> Result<Vec<Command>, CoreE
         };
         if let (InboxStatus::Respondido(OPCAO_NEGOCIAR), Some(pedido)) =
             (item.estado, proposta.pedido)
-            && let Contraoferta::Contra(termos) = contraproposta(r, &proposta, &pedido)
+            && let Contraoferta::Contra(termos) = contraproposta(
+                r,
+                &proposta,
+                &pedido,
+                world.tecnicos.get(coach_id)?.reputacao,
+            )
         {
             let contra = Proposta {
                 termos,
@@ -393,8 +570,28 @@ pub fn comandos_carreira(world: &World, seed: u64) -> Result<Vec<Command>, CoreE
         comandos.extend(nova_leva(world, seed, coach_id, r)?);
     }
     comandos.extend(propostas_a_empregado(world, seed, coach_id, r)?);
+    comandos.extend(super::painel::comandos_confianca_recente(world));
+    comandos.extend(super::metas::comandos_metas(world));
     comandos.extend(super::confidence::comandos_confianca(world)?);
+    renumerar_itens(&mut comandos);
     Ok(comandos)
+}
+
+/// Cada produtor acima numera seus itens da caixa de entrada a partir de 0;
+/// juntos no mesmo lote, o `TmpRef` repetiria (vaga aberta e alerta da
+/// diretoria no mesmo dia). Nenhum comando da carreira referencia esses
+/// `TmpRef`, e o ID nasce pela ordem do lote: renumerar nao muda o mundo.
+pub(super) fn renumerar_itens(comandos: &mut [Command]) {
+    let itens = comandos.iter_mut().filter_map(|c| match c {
+        Command::Create {
+            tmp,
+            entity: NewEntity::Inbox(_),
+        } => Some(tmp),
+        _ => None,
+    });
+    for (n, tmp) in (0..).zip(itens) {
+        *tmp = TmpRef(n);
+    }
 }
 
 /// O contrato de clube vigente do tecnico.
@@ -471,7 +668,10 @@ fn propostas_a_empregado(
         let ja_ofertada = world.inbox.iter().any(|(_, i)| {
             i.proposta.is_some_and(|p| p.clube == clube) && i.criado_em >= vaga_desde
         });
-        if !compativel || ja_ofertada || proposta_aberta(world, clube) {
+        // item 10 da 4.3: clube de outro pais pede o curso do exterior
+        let licenca = super::patrimonio::licenca_basta(world, coach_id, divisao)
+            && super::cursos::habilitado(world, coach_id, EmployerKind::Clube(clube));
+        if !compativel || !licenca || ja_ofertada || proposta_aberta(world, clube) {
             continue;
         }
         let faixa_d = u32::from(r.duracao_max.saturating_sub(r.duracao_min)) + 1;
@@ -578,6 +778,10 @@ pub fn resignation(
         motivo: "sem contrato de clube",
     })?;
     let penalty = multa_de_demissao(&c, world.data, &world.regras_carreira()?.ofertas);
+    if confirmed {
+        // a multa sai do patrimonio: sem saldo, o pedido e recusado
+        super::patrimonio::exigir_saldo(world, penalty)?;
+    }
     Ok(if confirmed {
         ResignResult::Resigned {
             penalty_charged: penalty,
@@ -675,6 +879,43 @@ pub fn renovacao_aberta(world: &World, coach: CoachId) -> bool {
     contrato_clube(world, coach).is_some_and(|(_, _, clube)| proposta_aberta(world, clube))
 }
 
+/// Decisao de 16/12/2026 (secao 5.0 de `Docs/pendencias.md`, item 9): os
+/// clubes com vaga real para o tecnico desempregado. Vaga real e clube sem
+/// tecnico (as [`super::candidatura::vagas_abertas`] de clube) ou com o
+/// tecnico ameacado: diretoria abaixo do `limiar_alerta` da confianca, ou ja
+/// em alerta ou ultimato (`career/confidence.rs`). Os demais clubes so fazem
+/// convite. A vaga so conta enquanto a IA espera para preenche-la (o maior
+/// entre `candidatura.espera_dias` e `ia.espera_proposta_dias`, como em
+/// `ai_coaches::preencher_vagas`): depois disso, ela a preenche no dia.
+pub fn clubes_com_vaga_real(world: &World) -> BTreeSet<ClubId> {
+    let Ok(regras) = world.regras_carreira() else {
+        return BTreeSet::new();
+    };
+    let limiar = regras.confianca.limiar_alerta;
+    let espera =
+        i32::from(regras.candidatura.espera_dias).max(i32::from(regras.ia.espera_proposta_dias));
+    let ameacados = world
+        .contratos
+        .iter()
+        .filter_map(|(_, c)| match c.employer {
+            EmployerKind::Clube(k)
+                if c.ativo(world.data)
+                    && (c.board_confidence < limiar
+                        || c.pressure != BoardPressureState::Normal) =>
+            {
+                Some(k)
+            }
+            _ => None,
+        });
+    super::candidatura::vagas_abertas(world)
+        .into_iter()
+        .filter(|v| matches!(v.cargo, EmployerKind::Clube(_)))
+        .filter(|v| v.desde.add_days(espera).is_ok_and(|d| world.data < d))
+        .map(|v| v.clube)
+        .chain(ameacados)
+        .collect()
+}
+
 fn nova_leva(
     world: &World,
     seed: u64,
@@ -685,9 +926,18 @@ fn nova_leva(
     let Some(ficha) = coach.ficha.as_ref() else {
         return Ok(Vec::new());
     };
+    // historico: clube que ja fez proposta ao usuario vai para o fim da fila,
+    // e uma nova leva (outra demissao, outra data) traz clubes novos enquanto
+    // houver elegiveis
+    let ja_ofertou: BTreeSet<ClubId> = world
+        .inbox
+        .iter()
+        .filter_map(|(_, i)| i.proposta.map(|p| p.clube))
+        .collect();
+    let vagas_reais = clubes_com_vaga_real(world);
     let mut candidatos = Vec::new();
     for (id, clube) in world.clubes.iter() {
-        if clube.selecao.is_some() {
+        if clube.selecao.is_some() || world.clubes_estrangeiros.contains(&id) {
             continue;
         }
         let ocupado_pelo_usuario = world
@@ -699,7 +949,11 @@ fn nova_leva(
         let Some(f) = faixa(r, divisao) else {
             continue;
         };
-        if ocupado_pelo_usuario || sem_vaga {
+        if ocupado_pelo_usuario
+            || sem_vaga
+            || !super::patrimonio::licenca_basta(world, coach_id, divisao)
+            || !super::cursos::habilitado(world, coach_id, EmployerKind::Clube(id))
+        {
             continue;
         }
         // o perfil do clube nao muda: a data do sorteio e a do inicio do jogo
@@ -716,8 +970,9 @@ fn nova_leva(
             .get(perfil as usize)
             .copied()
             .unwrap_or(ficha.estilo);
-        let pontos = escore(r, coach.reputacao, ficha, clube, perfil, divisao, f);
-        let mut desempate = SeedTree::stream(
+        let origem = bonus_de_origem(world, r, ficha, clube);
+        // o sorteio do dia: ruido do escore e desempate
+        let mut sorteio = SeedTree::stream(
             seed,
             SystemTag::Carreira,
             PROPOSITO_DESEMPATE,
@@ -725,9 +980,21 @@ fn nova_leva(
             id.0,
             None,
         );
-        candidatos.push((Reverse(pontos), desempate.next_u32(), id, divisao, f));
+        let ruido = i64::from(sorteio.below(u32::from(r.ruido_escore) + 1)?);
+        let pontos = escore(r, coach.reputacao, ficha, perfil, divisao, f, origem) + ruido;
+        candidatos.push((
+            !vagas_reais.contains(&id),
+            ja_ofertou.contains(&id),
+            Reverse(pontos),
+            sorteio.next_u32(),
+            id,
+            divisao,
+            f,
+        ));
     }
-    candidatos.sort_by_key(|&(p, d, id, ..)| (p, d, id));
+    // vagas reais primeiro; os convites (clube com tecnico empregado) so
+    // completam a leva. Em cada grupo, o historico e depois o escore com ruido
+    candidatos.sort_by_key(|&(c, h, p, d, id, ..)| (c, h, p, d, id));
     let faixa_n = u32::from(r.propostas_max.saturating_sub(r.propostas_min)) + 1;
     let n = u32::from(r.propostas_min)
         + SeedTree::stream(
@@ -739,8 +1006,26 @@ fn nova_leva(
             None,
         )
         .below(faixa_n)?;
+    let estrangeiro = |id: ClubId| {
+        world
+            .clubes
+            .get(id)
+            .is_ok_and(|c| c.pais != ficha.nacionalidade)
+    };
+    let escolhidos = escolher_leva(
+        &candidatos
+            .iter()
+            .map(|&(convite, _, _, _, id, ..)| (convite, estrangeiro(id)))
+            .collect::<Vec<_>>(),
+        n as usize,
+        vagas_estrangeiras(r, coach.reputacao, n as usize),
+    );
     let mut comandos = Vec::new();
-    for (tmp, (_, _, clube, divisao, f)) in (0..).zip(candidatos.into_iter().take(n as usize)) {
+    let leva = candidatos
+        .into_iter()
+        .zip(escolhidos)
+        .filter_map(|(c, sim)| sim.then_some(c));
+    for (tmp, (_, _, _, _, clube, divisao, f)) in (0..).zip(leva) {
         let faixa_d = u32::from(r.duracao_max.saturating_sub(r.duracao_min)) + 1;
         let duracao = r.duracao_min
             + u8::try_from(
@@ -777,6 +1062,54 @@ fn nova_leva(
     Ok(comandos)
 }
 
+/// Item 5 de 16/12/2026: quantas vagas da leva de `n` vao a clubes de outros
+/// paises. Abaixo de `estrangeiro_reputacao_min`, nenhuma; dali em diante uma,
+/// subindo em linha reta ate `estrangeiro_fracao_max_bps` da leva na
+/// reputacao maxima (`10_000`). A licenca ja filtrou os candidatos.
+pub fn vagas_estrangeiras(r: &OfertasRules, reputacao: u16, n: usize) -> usize {
+    if reputacao < r.estrangeiro_reputacao_min || n == 0 {
+        return 0;
+    }
+    let faixa = u64::from(10_000u16.saturating_sub(r.estrangeiro_reputacao_min)).max(1);
+    let acima = u64::from(reputacao.saturating_sub(r.estrangeiro_reputacao_min)).min(faixa);
+    let n64 = n as u64;
+    let vagas = n64 * u64::from(r.estrangeiro_fracao_max_bps) * acima / faixa / 10_000;
+    usize::try_from(vagas).unwrap_or(n).clamp(1, n)
+}
+
+/// Quais candidatos (ja na ordem da leva: `(convite, estrangeiro)`) entram
+/// nas `n` vagas. Primeiro os `cota` estrangeiros mais bem colocados, mas um
+/// convite estrangeiro so toma vaga que sobraria para convite: com vagas
+/// reais bastantes, a leva continua so de vagas reais (decisao J2). Depois,
+/// a ordem completa ate fechar `n`.
+fn escolher_leva(candidatos: &[(bool, bool)], n: usize, cota: usize) -> Vec<bool> {
+    let reais = candidatos.iter().filter(|(convite, _)| !convite).count();
+    let mut vagas_de_convite = n.saturating_sub(reais);
+    let mut escolhidos = vec![false; candidatos.len()];
+    let mut cota = cota;
+    for (sim, &(convite, de_fora)) in escolhidos.iter_mut().zip(candidatos) {
+        if cota == 0 {
+            break;
+        }
+        if de_fora && (!convite || vagas_de_convite > 0) {
+            *sim = true;
+            cota -= 1;
+            if convite {
+                vagas_de_convite -= 1;
+            }
+        }
+    }
+    let mut faltam = n.saturating_sub(escolhidos.iter().filter(|s| **s).count());
+    for sim in escolhidos.iter_mut().filter(|s| !**s) {
+        if faltam == 0 {
+            break;
+        }
+        *sim = true;
+        faltam -= 1;
+    }
+    escolhidos
+}
+
 /// O contrato do `coach` com o clube, a partir de hoje (`inicio`).
 pub fn data_fim(inicio: Date, termos: &Termos) -> Result<Date, CoreError> {
     inicio.add_days(365 * i32::from(termos.duracao_anos))
@@ -784,4 +1117,4 @@ pub fn data_fim(inicio: Date, termos: &Termos) -> Result<Date, CoreError> {
 
 #[cfg(test)]
 #[path = "offers_tests.rs"]
-mod tests;
+pub(crate) mod tests;

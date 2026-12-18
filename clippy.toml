@@ -1,4 +1,4 @@
-# Vale para o workspace inteiro. Um host (cli, data-builder, web) que precise de
+# Vale para o workspace inteiro. Um host (cli, data-builder) que precise de
 # alguma destas APIs libera com `#![allow(...)]` na propria borda; core, pack,
 # save e engine tambem sao varridos por tests/architecture_lints.rs.
 # `allow-invalid`: o crate ainda nao esta no grafo de dependencias.

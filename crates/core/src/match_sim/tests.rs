@@ -97,9 +97,18 @@ fn regras() -> RuleSet {
             ia: Default::default(),
             ranking_tecnicos: Default::default(),
             selecao: Default::default(),
+            licenca: Default::default(),
+            evolucao: Default::default(),
+            premios: Default::default(),
+            candidatura: Default::default(),
+            cursos: Default::default(),
         },
         clubes: RegrasClube {
             estrangeiros_por_partida: 5,
+            classico: Default::default(),
+            estadio: Default::default(),
+            patrocinio: Default::default(),
+            peneira: Default::default(),
         },
         leis: LawsDef {
             jogadores_em_campo: 11,
@@ -135,6 +144,9 @@ fn regras() -> RuleSet {
             },
         },
         notas: uaifoot_rules::RatingTableDef::default(),
+        dificuldade: uaifoot_rules::Dificuldade::default(),
+        mercado: Default::default(),
+        financas: Default::default(),
     }
 }
 
@@ -211,6 +223,16 @@ pub(crate) fn world() -> Result<World, CoreError> {
         delegacoes: Default::default(),
         convocacoes: Default::default(),
         dia_aberto: None,
+        patrimonio: Default::default(),
+        recordes: Default::default(),
+        clubes_estrangeiros: Default::default(),
+        premiacoes: Default::default(),
+        historico_carreira: Default::default(),
+        gestao: Default::default(),
+        mercado: Default::default(),
+        recorte: Default::default(),
+        indices: Default::default(),
+        agendas: Default::default(),
     };
     for club in 0..8 {
         let elenco: Vec<PlayerId> = (0..11).map(|n| PlayerId(club * 11 + n)).collect();
@@ -238,6 +260,7 @@ pub(crate) fn world() -> Result<World, CoreError> {
                 },
                 notas_temporada: crate::SeasonRatingStats::default(),
                 no_exterior: false,
+                aposentado: false,
             };
             world.jogadores.insert(id, player)?;
         }
@@ -260,6 +283,7 @@ pub(crate) fn world() -> Result<World, CoreError> {
             regiao: None,
             fator_publico_bps: 0,
             selecao: None,
+            rivais: Vec::new(),
         };
         world.clubes.insert(ClubId(club), clube)?;
     }
@@ -273,6 +297,7 @@ pub(crate) fn world() -> Result<World, CoreError> {
             fase: None,
             resultado: None,
             notas: Vec::new(),
+            publico: 0,
         };
         world.partidas.insert(MatchId(n), fixture)?;
     }
@@ -409,6 +434,65 @@ pub(crate) fn com_banco(world: &mut World, clube: ClubId, quantos: u32) -> TestR
         world.jogadores.insert(id, player)?;
         world.clubes.get_mut(clube)?.profissionais.push(id);
     }
+    Ok(())
+}
+
+/// Os titulares naturais do 4-3-3 do fixture, na ordem dos IDs de cada clube.
+pub(crate) const XI: [Position; 11] = [
+    Position::Gol,
+    Position::Zag,
+    Position::Zag,
+    Position::Ld,
+    Position::Le,
+    Position::Vol,
+    Position::Mc,
+    Position::Mei,
+    Position::Pd,
+    Position::Pe,
+    Position::Ca,
+];
+
+/// O mundo de teste com a matriz de posicoes do pack mini (perdas e
+/// emergencia; os pesos continuam so Passe) e os 11 de cada clube naturais
+/// do 4-3-3 na ordem de [`XI`].
+pub(crate) fn mundo_posicional() -> Result<World, CoreError> {
+    let mut world = world()?;
+    let mini: PlayerRulesDef =
+        ron::from_str(include_str!("../../../../data/mini/regras/jogadores.ron"))
+            .map_err(|_| CoreError::InvalidRange)?;
+    let regras = &mut world.regras_jogadores;
+    regras.perdas_bps = mini.perdas_bps;
+    regras.compatibilidade = mini.compatibilidade;
+    regras.perda_emergencia_bps = mini.perda_emergencia_bps;
+    for clube in 0..8u32 {
+        for (n, &pos) in XI.iter().enumerate() {
+            world
+                .jogadores
+                .get_mut(PlayerId(clube * 11 + n as u32))?
+                .posicoes = [(pos, Familiarity::Natural)].into();
+        }
+    }
+    Ok(world)
+}
+
+/// Um profissional novo no `clube`, natural de `pos`, com `passe` (a forca
+/// do fixture, que so pesa Passe).
+pub(crate) fn novo_jogador(
+    world: &mut World,
+    clube: ClubId,
+    id: u32,
+    pos: Position,
+    passe: u8,
+) -> TestResult {
+    let mut player = world.jogadores.get(PlayerId(0))?.clone();
+    player.posicoes = [(pos, Familiarity::Natural)].into();
+    player.atributos.tecnicos.passe = passe;
+    world.jogadores.insert(PlayerId(id), player)?;
+    world
+        .clubes
+        .get_mut(clube)?
+        .profissionais
+        .push(PlayerId(id));
     Ok(())
 }
 
@@ -608,8 +692,9 @@ fn automatic_lineup_picks_the_best_fit_players() -> TestResult {
 
     let lineup = escalar_automatico(&world, ClubId(0), world.conjunto("padrao")?)?;
     let ids: Vec<u32> = lineup.titulares.iter().map(|t| t.1.0).collect();
-    // GOL e o 5; depois, em cada posicao, o mais forte que sobra
-    assert_eq!(ids, [5, 101, 102, 10, 9, 8, 7, 6, 4, 3, 2]);
+    // GOL e o 5; depois, da vaga mais escassa a mais farta, o mais forte que
+    // sobra (a lista segue a ordem da formacao)
+    assert_eq!(ids, [5, 101, 102, 10, 9, 8, 2, 7, 6, 4, 3]);
     assert_eq!(lineup.titulares[0].0, Position::Gol);
     // o banco leva quem sobrou apto: o lesionado fica fora
     let banco: Vec<u32> = lineup.reservas.iter().map(|id| id.0).collect();
@@ -753,34 +838,70 @@ fn match_id_and_date_key_the_streams() -> TestResult {
     Ok(())
 }
 
+/// O mundo e os eventos de um dia de `start` rodado com `threads` threads.
+#[cfg(feature = "parallel")]
+fn dia_com_threads(
+    start: &World,
+    threads: usize,
+) -> Result<(Vec<u8>, Vec<crate::GameEvent>), Box<dyn std::error::Error>> {
+    use crate::{MatchDay, default_systems, run_day};
+
+    let pool = rayon::ThreadPoolBuilder::new()
+        .num_threads(threads)
+        .build()?;
+    let mut world = start.clone();
+    let events = pool.install(|| {
+        let matches = MatchDay { seed: 42 };
+        run_day(
+            &mut world,
+            &default_systems(
+                &matches,
+                &crate::AberturaDeLigas { seed: 42 },
+                &crate::Virada { seed: 42 },
+                &crate::Career { seed: 42 },
+                &crate::Treinos { seed: 42 },
+                &crate::MercadoDia { seed: 42 },
+                &crate::PostMatch { seed: 42 },
+                &crate::gestao::financas::Financas { seed: 42 },
+                &crate::EncerramentoDeCompeticoes { seed: 42 },
+            ),
+        )
+    })?;
+    // o content_hash e o blake3 destes bytes
+    Ok((postcard::to_allocvec(&world)?, events))
+}
+
+/// Perf item K: no dia 1 do mês, o fechamento das finanças, as ofertas de
+/// patrocínio e o ranking de técnicos (por clube e por técnico, em paralelo)
+/// dão o mesmo mundo com uma ou várias threads.
+#[cfg(feature = "parallel")]
+#[test]
+fn month_start_is_identical_with_one_or_many_threads() -> TestResult {
+    let mut start = world()?;
+    start.data = Date::new(2027, 2, 1)?;
+    start.partidas.get_mut(MatchId(0))?.data = start.data;
+    start.gestao.financas = crate::gestao::financas::caixas_iniciais(&start);
+    // a peneira do dia 1 cria juniores: o contador tem de passar dos atletas
+    start.ids.player = start
+        .jogadores
+        .iter()
+        .map(|(id, _)| id.0 + 1)
+        .max()
+        .unwrap_or(0);
+    let one = dia_com_threads(&start, 1).map_err(|_| CoreError::InvalidRange)?;
+    let many = dia_com_threads(&start, 8).map_err(|_| CoreError::InvalidRange)?;
+    assert_eq!(one, many);
+    // o dia teve fechamento, patrocínio e ranking de fato
+    assert!(start.gestao.financas.len() >= 2);
+    Ok(())
+}
+
 #[cfg(feature = "parallel")]
 #[test]
 fn match_day_is_identical_with_one_or_many_threads() -> TestResult {
-    use crate::{MatchDay, default_systems, run_day};
-
     let start = world()?;
-    let run = |threads| -> Result<_, Box<dyn std::error::Error>> {
-        let pool = rayon::ThreadPoolBuilder::new()
-            .num_threads(threads)
-            .build()?;
-        let mut world = start.clone();
-        let events = pool.install(|| {
-            let matches = MatchDay { seed: 42 };
-            run_day(
-                &mut world,
-                &default_systems(
-                    &matches,
-                    &crate::AberturaDeLigas { seed: 42 },
-                    &crate::Virada { seed: 42 },
-                    &crate::Career { seed: 42 },
-                ),
-            )
-        })?;
-        // o content_hash e o blake3 destes bytes
-        Ok((postcard::to_allocvec(&world)?, events))
-    };
-    let one = run(1).map_err(|_| CoreError::InvalidRange)?;
-    let many = run(8).map_err(|_| CoreError::InvalidRange)?;
+    let one = dia_com_threads(&start, 1).map_err(|_| CoreError::InvalidRange)?;
+    let many = dia_com_threads(&start, 8).map_err(|_| CoreError::InvalidRange)?;
     assert_eq!(one, many);
     assert!(one.1.len() > 4);
     Ok(())
@@ -824,5 +945,64 @@ fn the_goalkeeper_is_never_marked() -> TestResult {
     for (antes, depois) in fora.jogadores.iter().zip(&marcado.jogadores) {
         assert_eq!(depois.forca < antes.forca, antes.id == linha);
     }
+    Ok(())
+}
+
+proptest::proptest! {
+    /// `aplicar_dificuldade` (achado 4 da revisão de testes): o padrão não muda
+    /// nada, e qualquer preset grava os multiplicadores sem pânico e sem zerar
+    /// a espera da IA de quem tinha espera.
+    #[test]
+    fn aplicar_dificuldade_padrao_e_neutro_e_nada_estoura(
+        derrota in proptest::prelude::any::<i32>(),
+        vitoria in proptest::prelude::any::<i32>(),
+        espera in proptest::prelude::any::<u8>(),
+        bps in proptest::prelude::any::<[u16; 4]>(),
+    ) {
+        let mut r = regras();
+        r.carreira.confianca.derrota_diretoria = derrota;
+        r.carreira.confianca.vitoria_diretoria = vitoria;
+        r.carreira.ia.espera_proposta_dias = espera;
+        let mut neutro = r.clone();
+        neutro.aplicar_dificuldade(uaifoot_rules::Dificuldade::default());
+        proptest::prop_assert_eq!(&neutro, &r);
+        let d = uaifoot_rules::Dificuldade {
+            fadiga_bps: bps[0],
+            lesao_bps: bps[1],
+            ia_mercado_bps: bps[2],
+            diretoria_bps: bps[3],
+        };
+        r.aplicar_dificuldade(d);
+        proptest::prop_assert_eq!(r.dificuldade, d);
+        proptest::prop_assert!(r.carreira.ia.espera_proposta_dias >= espera.min(1));
+    }
+}
+
+/// A camisa do adversario: a primeira que nao se confunde com a do usuario;
+/// todas parecidas, a mais distante; sem uniformes, a 1 com a cor primaria.
+#[test]
+fn camisa_distinta_escolhe_a_primeira_que_nao_se_confunde() -> Result<(), CoreError> {
+    let world = world()?;
+    let mut clube = world.clubes.get(ClubId(0))?.clone();
+    let kit = |camisa: &str| crate::entities::Uniforme {
+        camisa: camisa.to_owned(),
+        calcao: "#000000".to_owned(),
+        meiao: "#000000".to_owned(),
+    };
+    clube.cores.primaria = "#00ff00".to_owned();
+    assert_eq!(camisas_do_clube(&clube), 1);
+    assert_eq!(cor_da_camisa(&clube, 1), "#00ff00");
+    assert_eq!(camisa_distinta(&clube, "#00ff00"), 1);
+    clube.uniformes = vec![kit("#ffffff"), kit("#000000"), kit("#ff0000")];
+    assert_eq!(camisas_do_clube(&clube), 3);
+    // branco contra preto: a 1 serve
+    assert_eq!(camisa_distinta(&clube, "#000000"), 1);
+    // branco contra branco: a 2
+    assert_eq!(camisa_distinta(&clube, "#ffffff"), 2);
+    // branco e preto contra quase preto: a 1 de novo
+    assert_eq!(camisa_distinta(&clube, "#101010"), 1);
+    // tons da mesma cor se confundem: vermelho escuro foge do vermelho
+    clube.uniformes = vec![kit("#cc0000"), kit("#ff0000")];
+    assert_eq!(camisa_distinta(&clube, "#ff0000"), 1, "a mais distante");
     Ok(())
 }

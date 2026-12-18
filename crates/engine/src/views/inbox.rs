@@ -1,7 +1,6 @@
 //! A caixa de entrada: as decisoes do usuario, em ordem de ID.
 
 use serde::{Deserialize, Serialize};
-use specta::Type;
 use uaifoot_core::{
     Date, InboxItem, InboxItemId, InboxKind, InboxOption, InboxStatus, OPCAO_ACEITAR,
     OPCAO_NEGOCIAR, SimState, UserCommand, World, politica_padrao_item,
@@ -28,6 +27,58 @@ pub struct InboxView {
     pub itens: Vec<InboxItemView>,
     /// Itens que hoje barram o avanco.
     pub bloqueantes: Vec<InboxItemId>,
+    /// Tela 04: as ofertas de patrocinio abertas do clube do usuario, varias
+    /// por cota, em ordem de cota e, dentro dela, da melhor para a pior. Nao
+    /// barram o avanco: no prazo a diretoria aceita a melhor de cada cota.
+    pub patrocinios: Vec<PatrocinioPendenteView>,
+}
+
+/// Uma oferta de patrocinio aberta na Caixa.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct PatrocinioPendenteView {
+    pub marca: String,
+    /// Cota, valor, duracao, meta, bonus e multa.
+    pub termos: uaifoot_core::gestao::patrocinio::Termos,
+    pub prazo: Date,
+    /// A melhor da cota: a que a diretoria aceita no prazo. A resposta
+    /// (`PedidoClube::ResponderPatrocinio`) vale para qualquer uma, pela
+    /// marca (`termos.marca`).
+    pub melhor_da_cota: bool,
+    /// Ja ha resposta do usuario na fila que decide esta oferta: a recusa
+    /// dela, ou aceitar ou negociar qualquer oferta da cota (fecha a cota).
+    pub na_fila: bool,
+}
+
+/// As ofertas de patrocinio abertas do clube do usuario.
+fn patrocinios(world: &World) -> Vec<PatrocinioPendenteView> {
+    use uaifoot_core::gestao::{PedidoClube, patrocinio};
+    let Some(clube) = uaifoot_core::gestao::clube_do_usuario(world) else {
+        return Vec::new();
+    };
+    let p = patrocinio::do_clube(world, clube);
+    let mut out = Vec::new();
+    for cota in patrocinio::Cota::ALL {
+        let melhor = p.oferta(cota).map(|o| o.termos.marca);
+        // a recusa fecha so a marca dela; aceitar ou negociar, a cota toda
+        let na_fila = |marca: u16| {
+            world.comandos_do_usuario.iter().any(|c| {
+                matches!(c, UserCommand::Clube(PedidoClube::ResponderPatrocinio { clube: k, cota: q, marca: m, resposta })
+                    if *k == clube && *q == cota
+                        && (*m == marca || *resposta != patrocinio::RespostaPatrocinio::Recusar))
+            })
+        };
+        let mut da_cota: Vec<_> = p.ofertas_da_cota(cota).collect();
+        // estavel: no empate fica a que chegou antes, como em `patrocinio::melhor`
+        da_cota.sort_by_key(|o| std::cmp::Reverse(patrocinio::valor_total(&o.termos)));
+        out.extend(da_cota.into_iter().map(|o| PatrocinioPendenteView {
+            marca: patrocinio::nome_marca(cota, o.termos.marca),
+            termos: o.termos,
+            prazo: o.prazo,
+            melhor_da_cota: Some(o.termos.marca) == melhor,
+            na_fila: na_fila(o.termos.marca),
+        }));
+    }
+    out
 }
 
 /// Projecao pura do `World`; sem RNG nem mutacao.
@@ -49,11 +100,12 @@ pub fn inbox_view(world: &World) -> InboxView {
     InboxView {
         itens,
         bloqueantes: world.inbox_bloqueante(),
+        patrocinios: patrocinios(world),
     }
 }
 
 /// Que decisao o item pede (a UI so traduz).
-#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize, Type)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum InboxKindDto {
     Proposta,
@@ -62,10 +114,14 @@ pub enum InboxKindDto {
     Delegacao,
     ConviteSelecao,
     Convocacao,
+    TaxaLicenca,
+    CandidaturaRecusada,
+    /// Épico 11: o assunto vem em `market`.
+    Mercado,
 }
 
 /// Estado do item; `Queued` = resposta ja na fila, so falta o dia rodar.
-#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize, Type)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum InboxStatusDto {
     Pending,
@@ -75,7 +131,7 @@ pub enum InboxStatusDto {
 }
 
 /// Efeitos de uma acao irreversivel, ja calculados pelo motor.
-#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize, Type)]
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct IrreversibleConfirmDto {
     pub club: HomeClubDto,
@@ -84,7 +140,7 @@ pub struct IrreversibleConfirmDto {
     pub buyout: MoneyCents,
 }
 
-#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize, Type)]
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct InboxActionDto {
     pub action_id: u8,
@@ -97,7 +153,7 @@ pub struct InboxActionDto {
 }
 
 /// Proposta carregada pelo item.
-#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize, Type)]
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct InboxOfferDto {
     pub club: HomeClubDto,
@@ -106,7 +162,7 @@ pub struct InboxOfferDto {
     pub club_buyout: MoneyCents,
 }
 
-#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize, Type)]
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct InboxItemDto {
     pub item_id: u32,
@@ -126,7 +182,7 @@ pub struct InboxItemDto {
 }
 
 /// View da Caixa de entrada: itens em ordem de ID e as contagens.
-#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize, Type)]
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct InboxViewDto {
     pub has_session: bool,
@@ -148,7 +204,14 @@ fn label_key(tipo: InboxKind, opcao: u8) -> &'static str {
         (InboxKind::Proposta | InboxKind::ConviteSelecao, 0) => "accept",
         (InboxKind::Proposta | InboxKind::ConviteSelecao, 1) => "negotiate",
         (InboxKind::Proposta | InboxKind::ConviteSelecao, 2) => "decline",
-        (InboxKind::Diretoria | InboxKind::Contrato | InboxKind::Delegacao, 0) => "acknowledge",
+        (
+            InboxKind::Diretoria
+            | InboxKind::Contrato
+            | InboxKind::Delegacao
+            | InboxKind::TaxaLicenca
+            | InboxKind::CandidaturaRecusada,
+            0,
+        ) => "acknowledge",
         (InboxKind::Convocacao, 0) => "callup",
         _ => "respond",
     }
@@ -180,10 +243,18 @@ pub fn inbox_dto(state: Option<&SimState>) -> InboxViewDto {
                     UserCommand::Responder { id: r, opcao, .. } if *r == id => Some(opcao.0),
                     _ => None,
                 });
+            // a lista confirmada na tela Seleção responde a convocação (como
+            // em `World::inbox_bloqueante`)
+            let convocou = i.tipo == InboxKind::Convocacao
+                && world
+                    .comandos_do_usuario
+                    .iter()
+                    .any(|c| matches!(c, UserCommand::Convocar(_)));
             let (status, chosen) = match (i.estado, queued) {
                 (InboxStatus::Respondido(o), _) => (InboxStatusDto::Answered, Some(o.0)),
                 (InboxStatus::Expirado(o), _) => (InboxStatusDto::Expired, Some(o.0)),
                 (InboxStatus::Pendente, Some(o)) => (InboxStatusDto::Queued, Some(o)),
+                (InboxStatus::Pendente, None) if convocou => (InboxStatusDto::Queued, None),
                 (InboxStatus::Pendente, None) => (InboxStatusDto::Pending, None),
             };
             let offer = i.proposta.map(|p| InboxOfferDto {
@@ -210,7 +281,12 @@ pub fn inbox_dto(state: Option<&SimState>) -> InboxViewDto {
                         });
                     InboxActionDto {
                         action_id: o.id.0,
-                        label_key: label_key(i.tipo, o.id.0).to_owned(),
+                        label_key: if i.tipo == InboxKind::Mercado {
+                            uaifoot_core::mercado::rotulo_opcao(world, id, o.id)
+                        } else {
+                            label_key(i.tipo, o.id.0)
+                        }
+                        .to_owned(),
                         is_default: o.padrao,
                         direct: i.tipo != InboxKind::Convocacao
                             && !(proposta && o.id == OPCAO_NEGOCIAR),
@@ -227,6 +303,9 @@ pub fn inbox_dto(state: Option<&SimState>) -> InboxViewDto {
                     InboxKind::Delegacao => InboxKindDto::Delegacao,
                     InboxKind::ConviteSelecao => InboxKindDto::ConviteSelecao,
                     InboxKind::Convocacao => InboxKindDto::Convocacao,
+                    InboxKind::TaxaLicenca => InboxKindDto::TaxaLicenca,
+                    InboxKind::CandidaturaRecusada => InboxKindDto::CandidaturaRecusada,
+                    InboxKind::Mercado => InboxKindDto::Mercado,
                 },
                 created_on: format_date(i.criado_em),
                 deadline: format_date(i.prazo),
@@ -362,6 +441,24 @@ mod tests {
         assert_eq!(item.actions.len(), 2);
         assert!(item.actions[1].is_default && item.actions[1].confirm.is_none());
         assert_eq!(item.actions[1].label_key, "decline");
+        Ok(())
+    }
+
+    #[test]
+    fn convocacao_confirmada_na_fila_libera_o_bloqueio() -> Result<(), Box<dyn std::error::Error>> {
+        let (mut state, id) = com_item(true, InboxKind::Convocacao)?;
+        state
+            .world
+            .comandos_do_usuario
+            .push(UserCommand::Convocar(Vec::new()));
+        let v = inbox_dto(Some(&state));
+        let item = v
+            .items
+            .iter()
+            .find(|i| i.item_id == id.0)
+            .ok_or("sem item")?;
+        assert_eq!(item.status, InboxStatusDto::Queued);
+        assert_eq!(v.blocking_count, 0);
         Ok(())
     }
 
@@ -521,43 +618,6 @@ mod tests {
         assert!(v["items"].is_array());
         for k in ["pendingCount", "urgentCount", "blockingCount"] {
             assert!(v[k].is_u64(), "{k}");
-        }
-        Ok(())
-    }
-
-    /// Todo `label_key`, `kind` e `status` que o motor emite existe no pt-BR.
-    #[test]
-    fn chaves_emitidas_existem_no_i18n() -> Result<(), Box<dyn std::error::Error>> {
-        let path = concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/../../app/ui/src/i18n/pt-BR/inbox.json"
-        );
-        let json: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(path)?)?;
-        let has = |ns: &str, k: &str| json[ns][k].is_string();
-        let kinds = [
-            (InboxKind::Proposta, InboxKindDto::Proposta),
-            (InboxKind::Contrato, InboxKindDto::Contrato),
-            (InboxKind::Diretoria, InboxKindDto::Diretoria),
-            (InboxKind::Delegacao, InboxKindDto::Delegacao),
-            (InboxKind::ConviteSelecao, InboxKindDto::ConviteSelecao),
-            (InboxKind::Convocacao, InboxKindDto::Convocacao),
-        ];
-        for (tipo, dto) in kinds {
-            let name = serde_json::to_value(dto)?;
-            let name = name.as_str().ok_or("kind")?;
-            assert!(has("kind", name) && has("title_by_kind", name), "{name}");
-            for opcao in 0..=2 {
-                let k = label_key(tipo, opcao);
-                assert!(has("action", k), "{name}/{opcao}: {k}");
-            }
-        }
-        for s in [
-            InboxStatusDto::Queued,
-            InboxStatusDto::Answered,
-            InboxStatusDto::Expired,
-        ] {
-            let name = serde_json::to_value(s)?;
-            assert!(has("result", name.as_str().ok_or("status")?));
         }
         Ok(())
     }

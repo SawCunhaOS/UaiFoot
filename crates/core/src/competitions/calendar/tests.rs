@@ -67,6 +67,8 @@ fn competicao(
         window: Some(window),
         world_cup_pause: false,
         exclude_continental: false,
+        virada: None,
+        divisao: None,
         fases: vec![liga(EntrySource::Fixed(n), turnos, Vec::new())],
     }
 }
@@ -316,7 +318,9 @@ fn fixed_dates_conflict_and_chained_stages_wait_for_their_origin() -> TestResult
 
     // amistoso no mesmo dia do jogo marcado
     let amistoso = (Date::new(2027, 1, 5)?, ["c000", "c009"]);
-    assert!(agendar(&calendario, [&a, &b], [amistoso], 2027).is_err());
+    assert!(
+        matches!(agendar(&calendario, [&a, &b], [amistoso], 2027), Err(CalendarError::NoAvailableSlot { competition, round: 1, .. }) if competition == "a")
+    );
 
     // duas datas fixas no mesmo dia para os mesmos clubes
     let mut c = a.clone();
@@ -465,5 +469,402 @@ fn clubs_received_by_participant_slices_reserve_their_dates() -> TestResult {
     // c000 e c004 dos participantes ficam fora das fatias: nada em comum
     let [a, b] = montar_fatias(4)?;
     assert_eq!(a, b);
+    Ok(())
+}
+
+/// Epico 13: a continental (fonte `ContinentalQualifiers` ou `ForeignDraw`)
+/// joga nas datas reservadas, que seguem fechadas para as demais; duas fatias
+/// disjuntas da `conmebol` dividem o dia.
+#[test]
+fn continental_cups_fill_the_reserved_dates() -> TestResult {
+    let (calendario, mut defs) = temporada();
+    let reservadas: Vec<DiaDoAno> = calendario.continental_reserve.clone();
+    let continental = |id: &str, de, ate| {
+        let mut def = competicao(
+            id,
+            Vec::new(),
+            Turnos::Unico,
+            janela(dia(1, 1), dia(12, 20), PreferredWeekday::Any),
+        );
+        def.window = None;
+        def.fases = vec![liga(
+            EntrySource::Combined(vec![
+                EntrySource::ContinentalQualifiers {
+                    from_pos: de,
+                    to_pos: ate,
+                },
+                EntrySource::ForeignDraw {
+                    confederacao: uaifoot_rules::Confederation::Conmebol,
+                    from_rank: de,
+                    count: 2,
+                },
+            ]),
+            Turnos::Unico,
+            reservadas[..3].to_vec(),
+        )];
+        def
+    };
+    defs.insert(0, continental("libertadores", 1, 2));
+    defs.insert(1, continental("sul-americana", 3, 4));
+    let mut calendario = calendario;
+    calendario.competicoes = defs.iter().map(|d| d.id.clone()).collect();
+    let agenda = montar(&calendario, &defs, 2027)?;
+    conferir(&defs, &agenda)?;
+    let lib = agenda
+        .get(&("libertadores".to_owned(), 0))
+        .ok_or("sem fase")?;
+    assert_eq!(lib.datas, datas(&agenda, "sul-americana")?);
+    assert_eq!(lib.clubes, ["c000", "c001"].map(String::from).into());
+    // sem a fonte continental, as mesmas datas fixas esbarram na reserva
+    let mut domestica = defs[0].clone();
+    domestica.fases = vec![liga(
+        EntrySource::Fixed(4),
+        Turnos::Unico,
+        reservadas[..3].to_vec(),
+    )];
+    domestica.participantes = clubes(0, 4);
+    defs[0] = domestica;
+    assert!(
+        matches!(montar(&calendario, &defs, 2027), Err(CalendarError::NoAvailableSlot { competition, .. }) if competition == "libertadores")
+    );
+    Ok(())
+}
+
+/// O maior intervalo, em dias, entre datas seguidas.
+fn maior_intervalo(datas: &[Date]) -> i32 {
+    datas
+        .windows(2)
+        .map(|par| par[1].days_since(par[0]))
+        .max()
+        .unwrap_or(0)
+}
+
+/// Regressao da frente CA (16/12/2026, "ta ficando meses sem jogos"): a
+/// divisao do pack importado do Brasfoot, 38 rodadas a cada 3 dias numa janela
+/// de abril a dezembro, acabava em 21/07 e o clube ficava cinco meses parado.
+#[test]
+fn liga_nacional_se_espalha_pela_janela_inteira() -> TestResult {
+    let mut janela = janela(dia(4, 1), dia(12, 20), PreferredWeekday::Any);
+    janela.min_gap_days = 3;
+    let serie = competicao("bra-div-1", clubes(0, 20), Turnos::TurnoEReturno, janela);
+    let calendario = Calendario {
+        competicoes: vec![serie.id.clone()],
+        ..Calendario::default()
+    };
+    let agenda = montar(&calendario, &[serie], 2027)?;
+    let d = datas(&agenda, "bra-div-1")?;
+    assert_eq!(d.len(), 38);
+    assert!(d.last() >= Some(&Date::new(2027, 12, 1)?), "{:?}", d.last());
+    // o ritmo do Brasileiro: uma rodada por semana, nunca 3 semanas paradas
+    assert!(maior_intervalo(d) <= 7, "{}", maior_intervalo(d));
+    Ok(())
+}
+
+/// Uma fase curta numa janela longa joga no ritmo semanal, sem esticar as
+/// poucas rodadas por meses.
+#[test]
+fn fase_curta_joga_semanal_desde_o_inicio() -> TestResult {
+    let liga = competicao(
+        "curta",
+        clubes(0, 4),
+        Turnos::Unico,
+        janela(dia(4, 1), dia(12, 20), PreferredWeekday::Any),
+    );
+    let calendario = Calendario {
+        competicoes: vec![liga.id.clone()],
+        ..Calendario::default()
+    };
+    let agenda = montar(&calendario, &[liga], 2027)?;
+    let d = datas(&agenda, "curta")?;
+    assert_eq!(d.first(), Some(&Date::new(2027, 4, 1)?));
+    assert!(maior_intervalo(d) <= 7);
+    Ok(())
+}
+
+/// Regra do usuario (16/12/2026): o estadual vem sempre antes do Brasileiro,
+/// mesmo quando as janelas do pack se sobrepoem.
+#[test]
+fn estadual_termina_antes_da_primeira_rodada_do_brasileiro() -> TestResult {
+    let mut mineiro = competicao(
+        "mineiro",
+        clubes(0, 12),
+        Turnos::Unico,
+        janela(dia(1, 10), dia(4, 30), PreferredWeekday::Any),
+    );
+    mineiro.estado = Some("MG".to_owned());
+    let mut serie = competicao(
+        "serie-a",
+        clubes(6, 26),
+        Turnos::TurnoEReturno,
+        janela(dia(1, 28), dia(12, 20), PreferredWeekday::Weekend),
+    );
+    serie.divisao = Some(1);
+    // o Brasileiro primeiro na prioridade: a regra nao depende da ordem
+    let calendario = Calendario {
+        competicoes: vec![serie.id.clone(), mineiro.id.clone()],
+        ..Calendario::default()
+    };
+    let agenda = montar(&calendario, &[serie, mineiro], 2027)?;
+    assert!(datas(&agenda, "mineiro")?.last() < datas(&agenda, "serie-a")?.first());
+    Ok(())
+}
+
+/// Frente FC: o Paulista real (4 grupos de 4, cada um contra os 12 dos outros
+/// grupos) e o mata-mata depois entram no alocador sem buraco.
+#[test]
+fn paulista_contra_os_outros_grupos_cabe_sem_buraco() -> TestResult {
+    use uaifoot_rules::{GroupConstraint, GroupsDef, Pairing};
+    let mut paulista = competicao(
+        "paulista",
+        clubes(0, 16),
+        Turnos::Unico,
+        janela(dia(1, 15), dia(3, 29), PreferredWeekday::Any),
+    );
+    paulista.estado = Some("SP".to_owned());
+    let StageDef::League(liga) = paulista.fases.remove(0) else {
+        return Err("a fase base e uma liga".into());
+    };
+    paulista.fases = vec![
+        StageDef::Groups(GroupsDef {
+            liga,
+            grupos: 4,
+            restricao: GroupConstraint::default(),
+            pareamento: Pairing::OtherGroups,
+            classificacao_geral: false,
+        }),
+        StageDef::Knockout(EliminationDef {
+            entrada: EntrySource::FromOutcome {
+                comp_id: "paulista".to_owned(),
+                stage_idx: 0,
+                from_rank: 1,
+                to_rank: 8,
+            },
+            jogos: LegMode::Single,
+            mando: HomeRule::BetterSeed,
+            sorteio: DrawConstraint::Seeded,
+            datas: Vec::new(),
+        }),
+    ];
+    let calendario = Calendario {
+        competicoes: vec![paulista.id.clone()],
+        ..Calendario::default()
+    };
+    let defs = [paulista];
+    let agenda = montar(&calendario, &defs, 2027)?;
+    conferir(&defs, &agenda)?;
+    let grupos = datas(&agenda, "paulista")?;
+    assert_eq!(grupos.len(), 12);
+    let mata = &agenda
+        .get(&("paulista".to_owned(), 1))
+        .ok_or("sem mata-mata")?
+        .datas;
+    let todas: Vec<Date> = grupos.iter().chain(mata).copied().collect();
+    assert!(todas.is_sorted_by(|a, b| a < b));
+    assert!(maior_intervalo(&todas) <= 7, "{}", maior_intervalo(&todas));
+    Ok(())
+}
+
+/// A varredura quadratica de antes do item G (Docs/plano-perf-pack-full.md): a
+/// referencia que o Kahn de [`super::ordenar`] tem que repetir.
+fn ordenar_antiga<'a>(
+    calendario: &'a Calendario,
+    vigentes: &BTreeMap<&'a str, &'a CompetitionDef>,
+) -> Result<Vec<(super::No<'a>, &'a CompetitionDef, &'a StageDef)>, super::No<'a>> {
+    let mut pendentes: Vec<_> = calendario
+        .competicoes
+        .iter()
+        .filter_map(|id| vigentes.get(id.as_str()).copied())
+        .flat_map(|d| {
+            let fases = d.fases.iter().enumerate();
+            fases.map(move |(i, s)| ((d.id.as_str(), i), d, s))
+        })
+        .collect();
+    let mut faltam: BTreeSet<super::No> = pendentes.iter().map(|p| p.0).collect();
+    let estaduais = super::Estaduais::de(vigentes);
+    let mut ordem = Vec::with_capacity(pendentes.len());
+    while let Some(&(primeiro, ..)) = pendentes.first() {
+        let pronta = pendentes
+            .iter()
+            .position(|p| {
+                !super::antes_de(vigentes, &estaduais, p.1, p.2).any(|o| faltam.contains(&o))
+            })
+            .ok_or(primeiro)?;
+        let fase = pendentes.remove(pronta);
+        faltam.remove(&fase.0);
+        ordem.push(fase);
+    }
+    Ok(ordem)
+}
+
+/// So os nos de uma ordenacao.
+fn nos<'a>(
+    r: Result<Vec<(super::No<'a>, &CompetitionDef, &StageDef)>, super::No<'a>>,
+) -> Result<Vec<super::No<'a>>, super::No<'a>> {
+    r.map(|v| v.into_iter().map(|(no, ..)| no).collect())
+}
+
+/// As duas ordenacoes sobre o mesmo calendario: mesmos nos, mesma ordem, mesmo
+/// erro.
+fn comparar_ordenacoes(calendario: &Calendario, defs: &[CompetitionDef]) {
+    let vigentes: BTreeMap<&str, &CompetitionDef> =
+        defs.iter().map(|d| (d.id.as_str(), d)).collect();
+    assert_eq!(
+        nos(super::ordenar(calendario, &vigentes)),
+        nos(ordenar_antiga(calendario, &vigentes))
+    );
+}
+
+fn final_de(comp_id: &str, stage_idx: u8) -> StageDef {
+    StageDef::Final(EliminationDef {
+        entrada: EntrySource::FromOutcome {
+            comp_id: comp_id.to_owned(),
+            stage_idx,
+            from_rank: 1,
+            to_rank: 2,
+        },
+        jogos: LegMode::Single,
+        mando: HomeRule::Draw,
+        sorteio: DrawConstraint::Open,
+        datas: Vec::new(),
+    })
+}
+
+#[test]
+fn ordenar_topologico_repete_a_ordem_antiga_com_empates_e_dependencias() {
+    // a temporada em miniatura (estaduais antes da Serie A, final depois da
+    // liga), mais uma copa que depende da Serie B e vem antes dela na
+    // prioridade, e um `id` repetido no calendario
+    let (mut calendario, mut defs) = temporada();
+    for d in &mut defs {
+        if d.id == "serie-a" {
+            d.divisao = Some(1);
+        }
+    }
+    let mut copa = competicao(
+        "copa-b",
+        clubes(20, 22),
+        Turnos::Unico,
+        janela(dia(2, 1), dia(12, 20), PreferredWeekday::Any),
+    );
+    copa.fases.push(final_de("serie-b", 0));
+    calendario.competicoes.insert(0, copa.id.clone());
+    calendario.competicoes.push("mineiro".to_owned());
+    defs.push(copa);
+    comparar_ordenacoes(&calendario, &defs);
+}
+
+#[test]
+fn ordenar_topologico_acusa_a_mesma_fase_presa_num_ciclo() {
+    let w = janela(dia(2, 1), dia(12, 20), PreferredWeekday::Any);
+    let mut a = competicao("a", clubes(0, 4), Turnos::Unico, w);
+    let mut b = competicao("b", clubes(4, 8), Turnos::Unico, w);
+    let livre = competicao("livre", clubes(8, 12), Turnos::Unico, w);
+    a.fases.push(final_de("b", 1));
+    b.fases.push(final_de("a", 1));
+    let calendario = Calendario {
+        competicoes: vec!["livre".to_owned(), "a".to_owned(), "b".to_owned()],
+        ..Calendario::default()
+    };
+    let defs = [livre, a, b];
+    comparar_ordenacoes(&calendario, &defs);
+    let vigentes: BTreeMap<&str, &CompetitionDef> =
+        defs.iter().map(|d| (d.id.as_str(), d)).collect();
+    assert_eq!(
+        super::ordenar(&calendario, &vigentes).map(|v| v.len()),
+        Err(("a", 1))
+    );
+}
+
+/// Frente LB: duas fases que recebem faixas sem posicao em comum da mesma
+/// classificacao (as oitavas da Libertadores com os 2 primeiros dos grupos e
+/// os playoffs da Sul-Americana com os 3os) dividem a data; com faixas que se
+/// tocam, a segunda fica sem lugar.
+#[test]
+fn faixas_disjuntas_da_mesma_origem_dividem_a_data() -> TestResult {
+    let semana = janela(dia(1, 1), dia(2, 28), PreferredWeekday::Any);
+    let mut grupos = competicao("lib", clubes(0, 4), Turnos::Unico, semana);
+    grupos.fases = vec![liga(EntrySource::Fixed(4), Turnos::Unico, vec![dia(1, 5)])];
+    let da_lib = |id: &str, de: u16, ate: u16| {
+        let mut c = competicao(id, Vec::new(), Turnos::Unico, semana);
+        c.fases = vec![liga(
+            EntrySource::FromOutcome {
+                comp_id: "lib".to_owned(),
+                stage_idx: 0,
+                from_rank: de,
+                to_rank: ate,
+            },
+            Turnos::Unico,
+            vec![dia(1, 10)],
+        )];
+        c
+    };
+    let calendario = Calendario {
+        competicoes: vec!["lib".to_owned(), "oitavas".to_owned(), "sula".to_owned()],
+        ..Calendario::default()
+    };
+    let defs = [
+        grupos.clone(),
+        da_lib("oitavas", 1, 2),
+        da_lib("sula", 3, 4),
+    ];
+    let agenda = montar(&calendario, &defs, 2027)?;
+    assert_eq!(datas(&agenda, "oitavas")?, datas(&agenda, "sula")?);
+    let defs = [grupos, da_lib("oitavas", 1, 2), da_lib("sula", 2, 3)];
+    assert!(
+        matches!(montar(&calendario, &defs, 2027), Err(CalendarError::NoAvailableSlot { competition, .. }) if competition == "sula")
+    );
+    Ok(())
+}
+
+/// Frente SE (choque de 18/11/2029 na junção com a LB): o estrangeiro
+/// sorteado na continental pode chegar ao que se classifica por ela (o Super
+/// Mundial pela final da Libertadores); a liga própria dele não usa essas
+/// datas.
+#[test]
+fn liga_propria_evita_as_datas_do_que_vem_da_continental() -> TestResult {
+    let (calendario, _) = temporada();
+    let mut lib = competicao(
+        "libertadores",
+        Vec::new(),
+        Turnos::Unico,
+        janela(dia(1, 1), dia(12, 20), PreferredWeekday::Any),
+    );
+    lib.window = None;
+    lib.fases = vec![liga(
+        EntrySource::ForeignDraw {
+            confederacao: uaifoot_rules::Confederation::Conmebol,
+            from_rank: 1,
+            count: 2,
+        },
+        Turnos::Unico,
+        vec![dia(11, 1)],
+    )];
+    let mut mundial = competicao(
+        "super-mundial",
+        Vec::new(),
+        Turnos::Unico,
+        janela(dia(1, 1), dia(12, 20), PreferredWeekday::Any),
+    );
+    mundial.window = None;
+    let mut final_ = final_de("libertadores", 0);
+    if let StageDef::Final(e) = &mut final_ {
+        e.datas = vec![dia(11, 18)];
+    }
+    mundial.fases = vec![final_];
+    // uma rodada com a janela abrindo no dia do Mundial: sem a regra, o 18
+    let liga_ext = competicao(
+        "liga-ext-conmebol-x",
+        clubes(100, 102),
+        Turnos::Unico,
+        janela(dia(11, 18), dia(11, 19), PreferredWeekday::Any),
+    );
+    let defs = vec![lib, mundial, liga_ext];
+    let mut calendario = calendario;
+    calendario.competicoes = defs.iter().map(|d| d.id.clone()).collect();
+    let agenda = montar(&calendario, &defs, 2027)?;
+    assert_eq!(
+        datas(&agenda, "liga-ext-conmebol-x")?,
+        [Date::new(2027, 11, 19)?]
+    );
     Ok(())
 }

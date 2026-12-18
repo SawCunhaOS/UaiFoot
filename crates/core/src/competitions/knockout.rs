@@ -6,7 +6,7 @@ use std::collections::BTreeSet;
 use serde::{Deserialize, Serialize};
 use uaifoot_rules::{DrawConstraint, EliminationDef, HomeRule, LegMode};
 
-use super::groups::resolver_entrada;
+use super::groups::{Origens, por_origem, resolver_entrada_com};
 use super::league::tmp_ref;
 use crate::competitions::datas_da_fase;
 use crate::{
@@ -19,6 +19,31 @@ use crate::{
 const PROP_CHAVE: u32 = 3;
 /// Mandos de cada rodada.
 const PROP_MANDOS_CHAVE: u32 = 4;
+
+/// Tela 82: as datas de cada rodada da chave `fase` na `temporada`, da
+/// primeira a final, cada uma com uma data por jogo (ida e, se houver,
+/// volta). Valem tambem para as rodadas ainda fechadas: sao as do pack ou,
+/// sem elas, as da agenda que a abertura da rodada usa
+/// ([`comandos_da_rodada`]).
+pub fn datas_das_rodadas(
+    world: &World,
+    fase: FaseId,
+    temporada: u16,
+) -> Result<Vec<Vec<Date>>, CoreError> {
+    let (def, rodadas) = world.chave_def(fase)?;
+    let agenda = if world.fase_def(fase)?.datas().is_empty() {
+        // a mesma agenda da `AberturaDeLigas`: as competicoes na temporada
+        super::agenda_da_temporada(world, temporada)?
+    } else {
+        std::borrow::Cow::Owned(Agenda::new())
+    };
+    let datas = datas_da_fase(world, fase, temporada, &agenda)?;
+    Ok(datas
+        .chunks(def.jogos.jogos().max(1))
+        .take(rodadas)
+        .map(<[Date]>::to_vec)
+        .collect())
+}
 
 /// Uma fase eliminatoria aberta no mundo.
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
@@ -205,6 +230,18 @@ pub fn comandos_da_rodada(
     temporada: u16,
     agenda: &Agenda,
 ) -> Result<Vec<Command>, CoreError> {
+    rodada_com(world, &por_origem(world), seed, fase, temporada, agenda)
+}
+
+/// [`comandos_da_rodada`] com as [`Origens`] já montadas pela abertura do dia.
+pub(crate) fn rodada_com(
+    world: &World,
+    ids: &Origens<'_>,
+    seed: u64,
+    fase: FaseId,
+    temporada: u16,
+    agenda: &Agenda,
+) -> Result<Vec<Command>, CoreError> {
     let (def, rodadas) = world.chave_def(fase)?;
     let competicao = &world.competicoes.get(fase.competicao)?.def;
     let atual = world.chaves.get(&fase).filter(|c| c.temporada >= temporada);
@@ -230,7 +267,8 @@ pub fn comandos_da_rodada(
     let (clubes, pares) = match atual {
         None => {
             // a origem ainda nao terminou: a fase espera
-            let Some(clubes) = resolver_entrada(world, seed, competicao, &def.entrada, temporada)?
+            let Some(clubes) =
+                resolver_entrada_com(world, ids, seed, competicao, &def.entrada, temporada)?
             else {
                 return Ok(Vec::new());
             };
@@ -276,6 +314,7 @@ pub fn comandos_da_rodada(
                     fase: Some(fase),
                     resultado: None,
                     notas: Vec::new(),
+                    publico: 0,
                 }),
             });
         }

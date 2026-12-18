@@ -185,6 +185,72 @@ fn arestas<'a>(
                     }));
                 }
             }
+            EntrySource::ContinentalQualifiers { from_pos, to_pos } => {
+                if *from_pos == 0
+                    || from_pos > to_pos
+                    || usize::from(*to_pos) > r.calendario.conmebol.len()
+                {
+                    return Err(recusa("posicoes fora da lista conmebol"));
+                }
+            }
+            EntrySource::ConfederationQualifiers {
+                from_pos, to_pos, ..
+            } if *from_pos == 0 || from_pos > to_pos => {
+                return Err(recusa("posicoes da tabela fora de ordem"));
+            }
+            // sem pais ativo, as vagas sao todas dos gerados; o `new_game`
+            // gera os que faltam alem dos `clubes` do pack (frente M2), entao
+            // basta uma selecao da confederacao que gere clubes (`clubes` > 0:
+            // a geracao so de atletas, do pack importado, nao gera clubes)
+            EntrySource::ForeignDraw {
+                confederacao,
+                from_rank,
+                count,
+            }
+            | EntrySource::ConfederationQualifiers {
+                confederacao,
+                from_rank,
+                count,
+                ..
+            } => {
+                let conf_da_selecao = |pais: &str| {
+                    let s = r.selecoes.get(pais)?;
+                    s.geracao
+                        .as_ref()
+                        .map(|g| g.confederacao)
+                        .or(s.confederacao)
+                };
+                // frente SD: o clube real so das continentais conta como os
+                // gerados
+                let gera = r
+                    .selecoes
+                    .values()
+                    .filter_map(|s| s.geracao.as_ref())
+                    .any(|g| g.confederacao == *confederacao && g.clubes > 0)
+                    || r.clubes.values().any(|c| {
+                        c.so_continental && conf_da_selecao(&c.pais) == Some(*confederacao)
+                    });
+                // sem gerar clubes (o pack importado), as ligas enchem as vagas
+                let das_ligas = || match fonte {
+                    EntrySource::ConfederationQualifiers {
+                        from_pos, to_pos, ..
+                    } => {
+                        let confederacao_do_clube =
+                            |id: &str| conf_da_selecao(&r.clubes.get(id)?.pais);
+                        crate::recorte::vagas_das_ligas(
+                            r.competicoes.values(),
+                            &r.calendario,
+                            confederacao_do_clube,
+                            *confederacao,
+                            (*from_pos, *to_pos),
+                        )
+                    }
+                    _ => 0,
+                };
+                if *from_rank == 0 || *count == 0 || !(gera || das_ligas() >= usize::from(*count)) {
+                    return Err(recusa("a confederacao nao gera clubes para as vagas"));
+                }
+            }
             EntrySource::Combined(_) => return Err(recusa("Combined nao se aninha")),
         }
     }
@@ -484,6 +550,11 @@ fn check_renovacoes(r: &Records) -> Result<(), PackError> {
                 EntrySource::Fixed(_) => return Err(recusa("a renovacao nao aceita Fixed")),
                 EntrySource::Participants { .. } => {
                     return Err(recusa("a renovacao nao aceita Participants"));
+                }
+                EntrySource::ContinentalQualifiers { .. }
+                | EntrySource::ForeignDraw { .. }
+                | EntrySource::ConfederationQualifiers { .. } => {
+                    return Err(recusa("a renovacao nao aceita fontes continentais"));
                 }
                 EntrySource::Combined(_) => return Err(recusa("Combined nao se aninha")),
             }

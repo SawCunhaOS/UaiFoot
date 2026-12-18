@@ -6,16 +6,17 @@ use std::cmp::Reverse;
 use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
-use uaifoot_rules::{FormationId, PlayStyle, Position, Posture, RegrasTatica};
+use uaifoot_rules::{Celula, FormationId, PlayStyle, Position, Posture, RegrasTatica};
 
 use super::state::em_campo;
 use super::{Lineup, MatchPhase, MatchState, PRELECAO, step_minute, stream};
 use crate::cycle::{comandos_da_partida, entrada_da_partida};
 use crate::inbox::{Resposta, vinculos_do_usuario};
+use crate::tactics::posicoes::{Gravidade, MotivoProblema, Urgencia, melhor_para, validar_troca};
 use crate::tactics::{GridSlotAssignment, TaticaEmJogo, grupo_do_estilo, posicao_na_grade};
 use crate::{
-    ClubId, Command, CoreError, Escalacao, GameEvent, GameEventKind, MatchId, PlayerId, Sampling,
-    World, forca_efetiva_posicao, par_map_sorted, partidas_do_dia,
+    Club, ClubId, Command, CoreError, Escalacao, GameEvent, GameEventKind, MatchId, PlayerId,
+    Sampling, World, forca_efetiva_posicao, par_map_sorted, partidas_do_dia,
 };
 
 // Chances da prelecao, em pontos-base; a calibragem fina fica para depois.
@@ -46,6 +47,16 @@ pub enum MatchPause {
         jogador: PlayerId,
         dias: u16,
     },
+    /// K2: penalti a favor do usuario no passo que ia rodar; nada andou. O
+    /// `batedor` e o 1o da ordem; [`ComandoAoVivo::Batedor`] troca antes da
+    /// cobranca, e o proximo passo cobra sem parar de novo.
+    Penalti {
+        batedor: PlayerId,
+    },
+    /// 4.3, item 6: o confronto foi para os penaltis na partida do usuario.
+    /// Nenhuma cobranca saiu: a disputa so comeca no proximo passo, que e o
+    /// comando do usuario; antes dele cabe [`ComandoAoVivo::OrdemDosBatedores`].
+    Disputa,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
@@ -96,6 +107,43 @@ pub enum ComandoAoVivo {
     SairSemReposicao {
         jogador: PlayerId,
     },
+    /// FR-58: na disputa de penaltis, quem cobra o proximo do usuario.
+    Batedor {
+        jogador: PlayerId,
+    },
+    /// So no pre-jogo: a camisa (`1..=3`, entre as do clube no pack) com que o
+    /// usuario joga; o adversario troca para uma que nao se confunda.
+    Camisa(u8),
+    /// K1 (decisao 2 de 16/12/2026): poe a troca na fila; ela entra na
+    /// proxima bola parada. Recusada se, somada as da fila, quebra limite,
+    /// janela ou regra de posicao ([`validar_troca`]).
+    EnfileirarTroca {
+        sai: PlayerId,
+        entra: PlayerId,
+    },
+    /// K1: tira da fila a troca de quem sai, enquanto ela nao entrou.
+    DesfazerTroca {
+        sai: PlayerId,
+    },
+    /// Dois titulares de linha trocam de vaga entre si (bug 5 de 16/12): nao
+    /// e substituicao, entao nao gasta troca nem janela. O goleiro so muda
+    /// por troca.
+    TrocarPosicoes {
+        a: PlayerId,
+        b: PlayerId,
+    },
+    /// 4.3, item 5: na disputa de penaltis, antes da 1a cobranca do usuario,
+    /// a ordem dos cobradores dele (quem nao veio segue depois, na ordem de
+    /// antes).
+    OrdemDosBatedores(Vec<PlayerId>),
+    /// Frente 14A (achado 6 de 17/12/2026): um titular de linha vai para a
+    /// `celula` da formacao que ficou sem ninguem (expulsao ou saida sem
+    /// reposicao) e a vaga dele e a que fica vazia. Nao gasta troca nem
+    /// janela; reserva nao entra por aqui (o expulso segue sem reposicao).
+    OcuparVaga {
+        jogador: PlayerId,
+        celula: Celula,
+    },
 }
 
 /// O que o usuario decidiu na sua partida.
@@ -107,10 +155,18 @@ pub struct Usuario {
     pub pendente: Option<(PlayerId, u16)>,
     /// Respostas as lesoes do proximo passo; `None` = a politica padrao.
     pub decisoes: BTreeMap<PlayerId, Option<Resposta>>,
-    /// Ja trocou por conta propria: acabam as trocas automaticas por cansaco.
+    /// Ja trocou ou mexeu na tatica por conta propria: acabam as trocas
+    /// automaticas por cansaco e as reacoes da IA ao placar.
     pub trocou: bool,
     /// A fala ja feita no intervalo.
     pub prelecao: Option<Prelecao>,
+    /// K1: trocas (sai, entra) a espera da proxima bola parada, na ordem.
+    /// Nao vai ao save: a partida aberta nao se grava (`save` recusa).
+    pub fila: Vec<(PlayerId, PlayerId)>,
+    /// K2: penalti a favor a espera de quem bate (o 1o da ordem agora).
+    pub penalti: Option<PlayerId>,
+    /// O ultimo passo terminou com a bola parada: a fila entra no proximo.
+    pub bola_parada: bool,
 }
 
 /// Uma partida do dia ao vivo.
@@ -160,6 +216,9 @@ pub struct DiaAberto {
     pub eventos_do_dia: Vec<GameEvent>,
     /// Passos jogados; o carimbo do log de replay.
     pub passos: u16,
+    /// A camisa (`1..=3`) de mandante e visitante na partida do usuario: a
+    /// escolhida por ele e a do adversario por [`camisa_distinta`].
+    pub camisas: [u8; 2],
 }
 
 impl DiaAberto {
@@ -198,13 +257,41 @@ impl DiaAberto {
                 eventos: Vec::new(),
             }
         });
-        Ok(Some(Self {
+        let dia = Self {
             partida,
             inscritos: [input.mandante, input.visitante],
             jogos,
             eventos_do_dia,
             passos: 0,
-        }))
+            camisas: [1, 1],
+        };
+        // o usuario entra com a camisa 1 ate escolher outra
+        Ok(Some(dia.com_camisa(world, 1)?))
+    }
+
+    /// O dia com o usuario de camisa `numero` e o adversario na primeira que
+    /// nao se confunde com ela ([`camisa_distinta`]).
+    pub fn com_camisa(mut self, world: &World, numero: u8) -> Result<Self, CoreError> {
+        let lado = self
+            .do_usuario()
+            .and_then(|s| s.usuario.as_ref())
+            .map(|u| u.lado)
+            .ok_or(recusa("sem lado do usuario"))?;
+        let meu = world.clubes.get(self.inscritos[lado].clube)?;
+        if !(1..=camisas_do_clube(meu)).contains(&numero) {
+            return Err(recusa("o clube nao tem essa camisa"));
+        }
+        let rival = world.clubes.get(self.inscritos[1 - lado].clube)?;
+        self.camisas[lado] = numero;
+        self.camisas[1 - lado] = camisa_distinta(rival, cor_da_camisa(meu, numero));
+        Ok(self)
+    }
+
+    /// A camisa do usuario no dia (`1` fora da partida dele).
+    pub fn camisa_do_usuario(&self) -> u8 {
+        self.do_usuario()
+            .and_then(|s| s.usuario.as_ref())
+            .map_or(1, |u| self.camisas[u.lado])
     }
 
     pub fn encerrado(&self) -> bool {
@@ -227,7 +314,9 @@ impl DiaAberto {
 
     /// Um passo de todas as partidas. Devolve o dia seguinte, os lances novos e a
     /// pausa obrigatoria, se houve. Numa lesao do usuario sem resposta nada
-    /// anda: so fica anotada a pendencia.
+    /// anda: so fica anotada a pendencia. O mesmo num penalti a favor dele
+    /// (K2), uma vez por lance. Com a bola parada no passo anterior, a fila de
+    /// trocas (K1) entra antes do passo.
     // ponytail: copia todos os jogos a cada minuto; avancar no lugar se o dia
     // ao vivo pesar no benchmark
     pub fn passo(
@@ -236,14 +325,28 @@ impl DiaAberto {
         seed: u64,
     ) -> (Self, Vec<GameEventKind>, Option<MatchPause>) {
         let mut base = self.clone();
-        if let Some(usuario) = base
-            .jogo_do_usuario()
-            .and_then(|j| j.estado.as_mut())
-            .and_then(|s| s.usuario.as_mut())
-            && let Some((jogador, _)) = usuario.pendente.take()
+        let mut penalti_decidido = None;
+        if let Some(JogoAoVivo {
+            estado: Some(estado),
+            eventos,
+            ..
+        }) = base.jogo_do_usuario()
         {
-            usuario.decisoes.insert(jogador, None);
+            let mut ensaiado = false;
+            if let Some(usuario) = estado.usuario.as_mut() {
+                if let Some((jogador, _)) = usuario.pendente.take() {
+                    usuario.decisoes.insert(jogador, None);
+                }
+                penalti_decidido = usuario.penalti.take();
+                ensaiado = penalti_decidido.is_some() || !usuario.decisoes.is_empty();
+            }
+            // com o penalti ou a lesao ensaiados, a fila espera: trocar agora
+            // mudaria o lance ja visto; entra na bola parada seguinte
+            if !ensaiado {
+                aplicar_fila(world, seed, estado, eventos);
+            }
         }
+        let antes_do_passo = base.do_usuario_eventos();
         let jogos = par_map_sorted(&base.jogos, |j| j.adiante(world, seed));
         let mut novo = Self {
             jogos,
@@ -255,21 +358,38 @@ impl DiaAberto {
             .and_then(|s| s.usuario.as_ref())
             .and_then(|u| u.pendente);
         if let Some((jogador, dias)) = pendente {
-            if let Some(usuario) = base
-                .jogo_do_usuario()
-                .and_then(|j| j.estado.as_mut())
-                .and_then(|s| s.usuario.as_mut())
-            {
+            if let Some(usuario) = base.usuario_mut() {
                 usuario.pendente = Some((jogador, dias));
+                usuario.penalti = penalti_decidido;
             }
             return (base, Vec::new(), Some(MatchPause::Lesao { jogador, dias }));
         }
-        if let Some(usuario) = novo
-            .jogo_do_usuario()
-            .and_then(|j| j.estado.as_mut())
-            .and_then(|s| s.usuario.as_mut())
+        let lances_do_usuario: Vec<GameEventKind> = novo
+            .jogos
+            .iter()
+            .find(|j| j.partida == novo.partida)
+            .map(|j| j.eventos.iter().skip(antes_do_passo).copied().collect())
+            .unwrap_or_default();
+        let clube_do_usuario = novo
+            .do_usuario()
+            .and_then(|s| Some(s.times.get(s.usuario.as_ref()?.lado)?.clube));
+        let penalti = lances_do_usuario.iter().find_map(|e| match e {
+            GameEventKind::PenaltiMarcado(l) if Some(l.clube) == clube_do_usuario => {
+                Some(l.jogador)
+            }
+            _ => None,
+        });
+        if penalti_decidido.is_none()
+            && let Some(batedor) = penalti
         {
+            if let Some(usuario) = base.usuario_mut() {
+                usuario.penalti = Some(batedor);
+            }
+            return (base, Vec::new(), Some(MatchPause::Penalti { batedor }));
+        }
+        if let Some(usuario) = novo.usuario_mut() {
             usuario.decisoes.clear();
+            usuario.bola_parada = lances_do_usuario.iter().any(para_a_bola);
         }
         let eventos = novo
             .jogos
@@ -282,8 +402,32 @@ impl DiaAberto {
             d.do_usuario()
                 .is_some_and(|s| s.fase == MatchPhase::Intervalo)
         };
-        let pausa = (intervalo(&novo) && !intervalo(self)).then_some(MatchPause::Intervalo);
+        let disputa = |d: &Self| {
+            d.do_usuario()
+                .is_some_and(|s| s.fase == MatchPhase::PenaltyShootout)
+        };
+        // a entrada nos penaltis devolve o controle antes da 1a cobranca: a
+        // disputa espera o proximo passo, o comando do usuario
+        let pausa = if intervalo(&novo) && !intervalo(self) {
+            Some(MatchPause::Intervalo)
+        } else if disputa(&novo) && !disputa(self) {
+            Some(MatchPause::Disputa)
+        } else {
+            None
+        };
         (novo, eventos, pausa)
+    }
+
+    /// Quantos lances a partida do usuario ja tem.
+    fn do_usuario_eventos(&self) -> usize {
+        self.jogos
+            .iter()
+            .find(|j| j.partida == self.partida)
+            .map_or(0, |j| j.eventos.len())
+    }
+
+    fn usuario_mut(&mut self) -> Option<&mut Usuario> {
+        self.jogo_do_usuario()?.estado.as_mut()?.usuario.as_mut()
     }
 
     /// O dia com a intervencao aplicada no minuto atual. Numa lesao pendente so
@@ -294,6 +438,12 @@ impl DiaAberto {
         seed: u64,
         comando: &ComandoAoVivo,
     ) -> Result<Self, CoreError> {
+        if let ComandoAoVivo::Camisa(numero) = comando {
+            if self.passos > 0 {
+                return Err(recusa("a camisa se escolhe antes do apito"));
+            }
+            return self.clone().com_camisa(world, *numero);
+        }
         let mut novo = self.clone();
         let inscritos = &mut novo.inscritos;
         let partida = self.partida;
@@ -312,7 +462,21 @@ impl DiaAberto {
             .as_ref()
             .ok_or(recusa("sem lado do usuario"))?;
         let lado = usuario.lado;
-        if usuario.pendente.is_some() || !usuario.decisoes.is_empty() {
+        // K2: com o penalti a cobrar so cabe escolher quem bate
+        // a fila so entra na bola parada seguinte, entao cabe mexer nela
+        // mesmo com um lance ensaiado (penalti ou lesao ja respondida)
+        let na_fila = matches!(
+            comando,
+            ComandoAoVivo::EnfileirarTroca { .. } | ComandoAoVivo::DesfazerTroca { .. }
+        );
+        if usuario.penalti.is_some() && !na_fila {
+            let ComandoAoVivo::Batedor { jogador } = *comando else {
+                return Err(recusa("ha um penalti a cobrar: escolha quem bate"));
+            };
+            escolher_batedor_do_lance(estado, inscritos, lado, jogador)?;
+            return Ok(novo);
+        }
+        if usuario.pendente.is_some() || (!usuario.decisoes.is_empty() && !na_fila) {
             responder(world, seed, estado, comando)?;
             return Ok(novo);
         }
@@ -326,6 +490,7 @@ impl DiaAberto {
         }
         match comando {
             ComandoAoVivo::Substituir { sai, entra } => {
+                travar_troca(world, estado, lado, *sai, *entra)?;
                 jogo.eventos
                     .extend(estado.substituir(world, seed, lado, *sai, *entra)?);
                 if let Some(usuario) = estado.usuario.as_mut() {
@@ -362,6 +527,40 @@ impl DiaAberto {
             ComandoAoVivo::SeguirNoSacrificio { .. } | ComandoAoVivo::SairSemReposicao { .. } => {
                 return Err(recusa("nao ha lesao pendente"));
             }
+            ComandoAoVivo::Batedor { jogador } => {
+                estado.escolher_batedor(world, seed, lado, *jogador)?;
+            }
+            ComandoAoVivo::OrdemDosBatedores(ordem) => {
+                estado.ordenar_batedores(world, seed, lado, ordem)?;
+            }
+            // tratada no inicio, so no pre-jogo
+            ComandoAoVivo::Camisa(_) => return Err(recusa("a camisa se escolhe antes do apito")),
+            ComandoAoVivo::EnfileirarTroca { sai, entra } => {
+                let usuario = estado.usuario.as_ref().ok_or(recusa("sem usuario"))?;
+                let mut fila = usuario.fila.clone();
+                if fila.iter().any(|&(s, e)| s == *sai || e == *entra) {
+                    return Err(recusa("o jogador ja esta na fila de trocas"));
+                }
+                fila.push((*sai, *entra));
+                ensaiar_fila(world, seed, estado, lado, &fila)?;
+                if let Some(usuario) = estado.usuario.as_mut() {
+                    usuario.fila = fila;
+                }
+            }
+            ComandoAoVivo::TrocarPosicoes { a, b } => {
+                trocar_posicoes(world, estado, inscritos, lado, *a, *b)?;
+            }
+            ComandoAoVivo::OcuparVaga { jogador, celula } => {
+                ocupar_vaga(world, estado, inscritos, lado, *jogador, *celula)?;
+            }
+            ComandoAoVivo::DesfazerTroca { sai } => {
+                let usuario = estado.usuario.as_mut().ok_or(recusa("sem usuario"))?;
+                let antes = usuario.fila.len();
+                usuario.fila.retain(|&(s, _)| s != *sai);
+                if usuario.fila.len() == antes {
+                    return Err(recusa("a troca nao esta na fila"));
+                }
+            }
         }
         Ok(novo)
     }
@@ -382,6 +581,266 @@ impl DiaAberto {
     }
 }
 
+/// K2 (B2, tela 36): um jeito de reorganizar o time depois de uma expulsao.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Reorganizacao {
+    /// Segue na formacao, com um a menos.
+    Manter,
+    /// Recompoe a vaga do expulso (gol ou defesa): sai o titular mais
+    /// avancado e mais fraco, entra o reserva da vaga. Vai para a fila (K1).
+    Recompor { sai: PlayerId, entra: PlayerId },
+    /// Postura ofensiva, sem troca.
+    Atacar,
+}
+
+/// Uma opcao de reorganizacao e se e a que o auxiliar sugere.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct OpcaoExpulsao {
+    pub reorganizacao: Reorganizacao,
+    pub sugerida: bool,
+}
+
+/// As opcoes depois da expulsao de `expulso` no `lado`, na ordem da tela:
+/// manter, recompor (so se o expulso era do gol ou da defesa e a troca cabe
+/// com a fila de agora) e atacar. Sugere recompor quando ha; senao, atacar
+/// se o time perde, e manter no resto.
+pub fn reorganizar_na_expulsao(
+    world: &World,
+    seed: u64,
+    estado: &MatchState,
+    lado: usize,
+    expulso: PlayerId,
+) -> Vec<OpcaoExpulsao> {
+    let Some(time) = estado.times.get(lado) else {
+        return Vec::new();
+    };
+    let vaga = estado.atuacoes.get(&expulso).map(|a| a.posicao);
+    let recompor = vaga.filter(|&v| v <= Position::Ala).and_then(|vaga| {
+        let reservas: Vec<_> = time
+            .banco
+            .iter()
+            .filter_map(|r| Some((r.id, world.jogadores.get(r.id).ok()?)))
+            .collect();
+        let entra = melhor_para(world, &reservas, vaga, Urgencia::Obrigatoria, |id, _| {
+            estado.condicao_em_jogo(world, id)
+        })?;
+        // o mais avancado; empate, o mais fraco
+        let sai = time
+            .jogadores
+            .iter()
+            .filter(|j| j.posicao != Position::Gol)
+            .max_by_key(|j| (j.posicao, Reverse(j.forca), j.id))?
+            .id;
+        let mut fila = estado
+            .usuario
+            .as_ref()
+            .map(|u| u.fila.clone())
+            .unwrap_or_default();
+        fila.push((sai, entra));
+        ensaiar_fila(world, seed, estado, lado, &fila).ok()?;
+        Some(Reorganizacao::Recompor { sai, entra })
+    });
+    let perdendo = time.gols < estado.times.get(1 - lado).map_or(0, |t| t.gols);
+    let sugerida = match (recompor, perdendo) {
+        (Some(r), _) => r,
+        (None, true) => Reorganizacao::Atacar,
+        (None, false) => Reorganizacao::Manter,
+    };
+    [
+        Some(Reorganizacao::Manter),
+        recompor,
+        Some(Reorganizacao::Atacar),
+    ]
+    .into_iter()
+    .flatten()
+    .map(|reorganizacao| OpcaoExpulsao {
+        reorganizacao,
+        sugerida: reorganizacao == sugerida,
+    })
+    .collect()
+}
+
+/// Quanto duas camisas precisam distar para nao se confundirem: o quadrado da
+/// distancia "redmean" (RGB ponderado pela media do vermelho, aproximacao
+/// barata da diferenca percebida) entre as cores. 250 separa branco de
+/// amarelo (~360) e preto de branco, e junta tons da mesma cor (verde e verde
+/// escuro, ~130). Calibragem a olho; refinar se a UI mostrar confusao.
+pub const DISTANCIA_CAMISAS: u32 = 250 * 250;
+
+/// Quantas camisas o clube tem no pack (`1..=3`); sem uniformes, so a 1.
+pub fn camisas_do_clube(clube: &Club) -> u8 {
+    u8::try_from(clube.uniformes.len().clamp(1, 3)).unwrap_or(1)
+}
+
+/// A cor (`#rrggbb`) da camisa `numero` do clube; sem esse uniforme no pack,
+/// a cor primaria.
+pub fn cor_da_camisa(clube: &Club, numero: u8) -> &str {
+    usize::from(numero)
+        .checked_sub(1)
+        .and_then(|i| clube.uniformes.get(i))
+        .map_or(&clube.cores.primaria, |u| &u.camisa)
+}
+
+/// A camisa de `clube` contra a cor `outra`: a primeira (1, 2, 3) a pelo
+/// menos [`DISTANCIA_CAMISAS`] dela; se nenhuma, a mais distante (empate, a
+/// de menor numero). Deterministica: so le as cores do pack.
+pub fn camisa_distinta(clube: &Club, outra: &str) -> u8 {
+    let distancias = (1..=camisas_do_clube(clube))
+        .map(|n| (n, distancia_camisas(cor_da_camisa(clube, n), outra)));
+    let mut mais_distante = (1, 0);
+    for (n, d) in distancias {
+        if d >= DISTANCIA_CAMISAS {
+            return n;
+        }
+        if d > mais_distante.1 {
+            mais_distante = (n, d);
+        }
+    }
+    mais_distante.0
+}
+
+/// O quadrado da distancia "redmean" entre duas cores `#rrggbb`; cor
+/// ilegivel conta como preto. Abaixo de [`DISTANCIA_CAMISAS`], as camisas se
+/// confundem (a UI usa a mesma regra no gramado).
+pub fn distancia_camisas(a: &str, b: &str) -> u32 {
+    let rgb = |c: &str| -> [i64; 3] {
+        let canal = |i: usize| {
+            c.get(1 + 2 * i..3 + 2 * i)
+                .and_then(|h| i64::from_str_radix(h, 16).ok())
+                .unwrap_or(0)
+        };
+        [canal(0), canal(1), canal(2)]
+    };
+    let ([r1, g1, b1], [r2, g2, b2]) = (rgb(a), rgb(b));
+    let media_r = (r1 + r2) / 2;
+    let (dr, dg, db) = (r1 - r2, g1 - g2, b1 - b2);
+    let d = (((512 + media_r) * dr * dr) >> 8) + 4 * dg * dg + (((767 - media_r) * db * db) >> 8);
+    u32::try_from(d).unwrap_or(u32::MAX)
+}
+
+/// Recusa a troca do usuario que quebra uma regra de posicao (pedido de
+/// 16/12/2026): linha no gol com goleiro no banco ou goleiro na linha com
+/// jogador de linha no banco. A falta de troca ou de janela fica com o erro
+/// de [`MatchState::substituir`].
+fn travar_troca(
+    world: &World,
+    estado: &MatchState,
+    lado: usize,
+    sai: PlayerId,
+    entra: PlayerId,
+) -> Result<(), CoreError> {
+    match validar_troca(world, estado, lado, sai, entra)
+        .into_iter()
+        .find(|p| p.gravidade == Gravidade::Trava && p.motivo != MotivoProblema::SemTroca)
+    {
+        Some(trava) => Err(recusa(trava.motivo_da_trava())),
+        None => Ok(()),
+    }
+}
+
+/// Os lances que param a bola: gol, falta, escanteio, impedimento, cartao,
+/// atendimento, lesao, troca, penalti e chute (que sai ou o goleiro segura).
+/// Num jogo por minuto quase todo minuto tem um; o intervalo tambem vale.
+fn para_a_bola(evento: &GameEventKind) -> bool {
+    matches!(
+        evento,
+        GameEventKind::GolMarcado(_)
+            | GameEventKind::GolContraMarcado(_)
+            | GameEventKind::FaltaCometida(_)
+            | GameEventKind::EscanteioConquistado(_)
+            | GameEventKind::ImpedimentoMarcado(_)
+            | GameEventKind::CartaoAmarelo(_)
+            | GameEventKind::CartaoVermelho(_)
+            | GameEventKind::AtendimentoMedico(_)
+            | GameEventKind::JogadorLesionado(_)
+            | GameEventKind::SubstituicaoFeita { .. }
+            | GameEventKind::PenaltiMarcado(_)
+            | GameEventKind::ChuteDado(_)
+            | GameEventKind::ContagemEstourada(_)
+            | GameEventKind::LateralRevertido(_)
+    )
+}
+
+/// A bola esta parada agora: o ultimo passo parou a bola, ou e um intervalo
+/// (o da prorrogacao inclusive).
+pub fn bola_parada(estado: &MatchState) -> bool {
+    estado.parada_livre()
+        || estado.fase == MatchPhase::Intervalo
+        || estado.usuario.as_ref().is_some_and(|u| u.bola_parada)
+}
+
+/// K1: com a bola parada, faz as trocas da fila, na ordem. A que deixou de
+/// caber (quem sai foi expulso, acabou a janela) cai fora sem trocar.
+// ponytail: a troca que caiu some sem aviso; um evento proprio se a tela
+// precisar explicar
+fn aplicar_fila(
+    world: &World,
+    seed: u64,
+    estado: &mut MatchState,
+    eventos: &mut Vec<GameEventKind>,
+) {
+    let vazia = estado.usuario.as_ref().is_none_or(|u| u.fila.is_empty());
+    if vazia || !bola_parada(estado) {
+        return;
+    }
+    let Some(usuario) = estado.usuario.as_mut() else {
+        return;
+    };
+    let (lado, fila) = (usuario.lado, std::mem::take(&mut usuario.fila));
+    for (sai, entra) in fila {
+        if travar_troca(world, estado, lado, sai, entra).is_err() {
+            continue;
+        }
+        if let Ok(lances) = estado.substituir(world, seed, lado, sai, entra) {
+            eventos.extend(lances);
+            if let Some(usuario) = estado.usuario.as_mut() {
+                usuario.trocou = true;
+            }
+        }
+    }
+}
+
+/// Ensaia a `fila` inteira, na ordem, numa copia da partida: cada troca
+/// passa pelas travas de posicao e pelo limite e pela janela de
+/// [`MatchState::substituir`], como na hora em que vai entrar.
+fn ensaiar_fila(
+    world: &World,
+    seed: u64,
+    estado: &MatchState,
+    lado: usize,
+    fila: &[(PlayerId, PlayerId)],
+) -> Result<(), CoreError> {
+    let mut ensaio = estado.clone();
+    for &(sai, entra) in fila {
+        travar_troca(world, &ensaio, lado, sai, entra)?;
+        ensaio.substituir(world, seed, lado, sai, entra)?;
+    }
+    Ok(())
+}
+
+/// K2: quem bate o penalti a cobrar passa a ser o 1o da ordem do `lado`, no
+/// jogo e na escalacao (para a ordem seguir se a tatica for refeita).
+fn escolher_batedor_do_lance(
+    estado: &mut MatchState,
+    inscritos: &mut [Lineup; 2],
+    lado: usize,
+    jogador: PlayerId,
+) -> Result<(), CoreError> {
+    let time = estado.times.get_mut(lado).ok_or(recusa("sem lado"))?;
+    if !time.jogadores.iter().any(|j| j.id == jogador) {
+        return Err(recusa("quem bate precisa estar em campo"));
+    }
+    let primeiro = |ordem: &mut Vec<PlayerId>| {
+        ordem.retain(|&id| id != jogador);
+        ordem.insert(0, jogador);
+    };
+    primeiro(&mut time.tatica.penaltis);
+    if let Some(e) = inscritos.get_mut(lado).and_then(|l| l.tatica.as_mut()) {
+        primeiro(&mut e.takers.penaltis);
+    }
+    Ok(())
+}
+
 fn recusa(motivo: &'static str) -> CoreError {
     CoreError::AcaoInvalida { motivo }
 }
@@ -399,8 +858,15 @@ fn responder(
 ) -> Result<(), CoreError> {
     let usuario = estado.usuario.as_mut();
     let Some((usuario, (lesionado, _))) = usuario.and_then(|u| u.pendente.map(|p| (u, p))) else {
-        return Err(recusa("avance o minuto antes de nova intervencao"));
+        return Err(recusa(
+            "a lesao ja foi respondida: o jogo segue no proximo minuto",
+        ));
     };
+    let lado = usuario.lado;
+    if let ComandoAoVivo::Substituir { sai, entra } = *comando {
+        travar_troca(world, estado, lado, sai, entra)?;
+    }
+    let usuario = estado.usuario.as_mut().ok_or(recusa("sem usuario"))?;
     let resposta = match *comando {
         ComandoAoVivo::Substituir { sai, entra } if sai == lesionado => {
             Resposta::Substituir { sai, entra }
@@ -524,6 +990,161 @@ fn reposicionar(
     Ok(())
 }
 
+/// Troca as vagas de `a` e `b`, titulares de linha em campo: a posicao no
+/// motor (com a forca nela) e a celula na escalacao. A tatica e refeita.
+fn trocar_posicoes(
+    world: &World,
+    estado: &mut MatchState,
+    inscritos: &mut [Lineup; 2],
+    lado: usize,
+    a: PlayerId,
+    b: PlayerId,
+) -> Result<(), CoreError> {
+    if a == b {
+        return Err(recusa("escolha dois jogadores diferentes"));
+    }
+    let time = &mut estado.times[lado];
+    let posicao = |id| {
+        time.jogadores
+            .iter()
+            .find(|j| j.id == id)
+            .map(|j| j.posicao)
+            .ok_or(recusa("so quem esta em campo troca de posicao"))
+    };
+    let (pa, pb) = (posicao(a)?, posicao(b)?);
+    if pa == Position::Gol || pb == Position::Gol {
+        return Err(recusa("o goleiro so sai do gol por uma troca"));
+    }
+    let dia_do_goleiro = time.dia_do_goleiro;
+    for j in &mut time.jogadores {
+        let nova = if j.id == a {
+            pb
+        } else if j.id == b {
+            pa
+        } else {
+            continue;
+        };
+        *j = em_campo(
+            world,
+            j.id,
+            nova,
+            j.fatores,
+            dia_do_goleiro,
+            j.no_sacrificio,
+        )?;
+    }
+    mudar_tatica(world, estado, inscritos, lado, |e| {
+        let celula = |id| {
+            e.starters
+                .iter()
+                .find(|s| s.jogador == id)
+                .map(|s| s.celula)
+        };
+        let (ca, cb) = (celula(a), celula(b));
+        for s in &mut e.starters {
+            if s.jogador == a
+                && let Some(c) = cb
+            {
+                s.celula = c;
+            } else if s.jogador == b
+                && let Some(c) = ca
+            {
+                s.celula = c;
+            }
+        }
+    })
+}
+
+/// [`ComandoAoVivo::OcuparVaga`]: `jogador`, titular de linha em campo, vai
+/// para a `celula` vazia da formacao. Quem ja saiu da partida deixa a
+/// escalacao (como no [`reposicionar`]), para a vaga que sobra ser a dele.
+/// Uma celula conta como ocupada so se a posicao dela e a de quem esta nela
+/// agora: a recomposicao da IA na expulsao muda a posicao sem mexer na
+/// escalacao, e quem ela moveu ganha aqui a celula livre da posicao nova.
+fn ocupar_vaga(
+    world: &World,
+    estado: &mut MatchState,
+    inscritos: &mut [Lineup; 2],
+    lado: usize,
+    jogador: PlayerId,
+    celula: Celula,
+) -> Result<(), CoreError> {
+    let regras = &world.conjunto(regras_da(world, estado.partida)?)?.tatica;
+    let posicao = posicao_na_grade(regras, Some(celula)).ok_or(recusa("vaga fora da grade"))?;
+    let time = &estado.times[lado];
+    let atual = time
+        .jogadores
+        .iter()
+        .find(|j| j.id == jogador)
+        .ok_or(recusa("so quem esta em campo muda de vaga"))?;
+    if atual.posicao == Position::Gol || posicao == Position::Gol {
+        return Err(recusa("o goleiro so sai do gol por uma troca"));
+    }
+    let mut posicoes: BTreeMap<PlayerId, Position> = time
+        .jogadores
+        .iter()
+        .chain(time.fora.iter().map(|f| &f.0))
+        .map(|j| (j.id, j.posicao))
+        .collect();
+    let escalacao = inscritos
+        .get(lado)
+        .and_then(|l| l.tatica.as_ref())
+        .ok_or(recusa("time sem escalacao"))?;
+    let formacao = regras
+        .formacoes
+        .iter()
+        .find(|f| f.id == escalacao.formation)
+        .ok_or(recusa("formacao desconhecida"))?;
+    let ocupa = |s: &GridSlotAssignment, c: Celula| {
+        s.celula == Some(c)
+            && posicoes.get(&s.jogador).copied() == posicao_na_grade(regras, Some(c))
+    };
+    if !formacao.celulas.contains(&celula) {
+        return Err(recusa("a vaga nao e da formacao"));
+    }
+    if escalacao.starters.iter().any(|s| ocupa(s, celula)) {
+        return Err(recusa("a vaga ja tem alguem"));
+    }
+    let celulas = formacao.celulas.clone();
+    let time = &mut estado.times[lado];
+    let dia_do_goleiro = time.dia_do_goleiro;
+    for j in time.jogadores.iter_mut().filter(|j| j.id == jogador) {
+        *j = em_campo(
+            world,
+            j.id,
+            posicao,
+            j.fatores,
+            dia_do_goleiro,
+            j.no_sacrificio,
+        )?;
+    }
+    posicoes.insert(jogador, posicao);
+    mudar_tatica(world, estado, inscritos, lado, |e| {
+        e.starters.retain(|s| posicoes.contains_key(&s.jogador));
+        if let Some(s) = e.starters.iter_mut().find(|s| s.jogador == jogador) {
+            s.celula = Some(celula);
+        }
+        // quem esta numa celula de outra posicao vai para a livre da dele
+        let fora_do_lugar: Vec<usize> = (0..e.starters.len())
+            .filter(|&i| {
+                let s = &e.starters[i];
+                s.celula.is_some()
+                    && posicao_na_grade(regras, s.celula) != posicoes.get(&s.jogador).copied()
+            })
+            .collect();
+        for i in fora_do_lugar {
+            let minha = posicoes.get(&e.starters[i].jogador).copied();
+            let livre = celulas.iter().copied().find(|&c| {
+                posicao_na_grade(regras, Some(c)) == minha
+                    && !e.starters.iter().any(|s| s.celula == Some(c))
+            });
+            if let Some(c) = livre {
+                e.starters[i].celula = Some(c);
+            }
+        }
+    })
+}
+
 /// Muda a escalacao do `lado` e refaz a tatica dos dois (o encaixe depende do
 /// adversario).
 fn mudar_tatica(
@@ -544,8 +1165,19 @@ fn mudar_tatica(
     let regras = &world.conjunto(regras_da(world, estado.partida)?)?.tatica;
     let em_campo_max = estado.leis.jogadores_em_campo;
     for (i, time) in estado.times.iter_mut().enumerate() {
+        // a postura que a IA do outro lado ja mudou no jogo continua
+        let postura = time.tatica.postura;
         time.tatica = TaticaEmJogo::new(world, regras, &inscritos[i], &inscritos[1 - i]);
+        if i != lado
+            && let Some(postura) = postura
+        {
+            time.tatica.mudar_postura(postura);
+        }
         time.recalcular(em_campo_max);
+    }
+    // quem mexeu na tatica cuida dela: a IA para de reagir pelo usuario
+    if let Some(usuario) = estado.usuario.as_mut().filter(|u| u.lado == lado) {
+        usuario.trocou = true;
     }
     Ok(())
 }

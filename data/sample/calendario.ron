@@ -1,6 +1,15 @@
 (
     competicoes: [
         "supercopa-rei",
+        "recopa",
+        "libertadores",
+        "sul-americana",
+        "liga-dos-campeoes",
+        "liga-europa",
+        "liga-concacaf",
+        "liga-caf",
+        "liga-afc",
+        "mundial-de-clubes",
         "estadual-sp",
         "estadual-rj",
         "estadual-mg",
@@ -95,6 +104,13 @@
         "copa-do-mundo-2035",
         "copa-do-mundo-2038",
         "copa-do-mundo-2039",
+        "super-mundial-2027",
+        "super-mundial-2029",
+        "super-mundial-2030",
+        "super-mundial-2033",
+        "super-mundial-2034",
+        "super-mundial-2037",
+        "super-mundial-2038",
     ],
     virada: Some((
         mes: 12,
@@ -332,9 +348,32 @@
         "cassu-pa",
         "zezimne-al",
         "vimorim-mt",
-        "jofidal-es",
     ],
     continental_reserve: [
+        (
+            mes: 2,
+            dia: 5,
+        ),
+        (
+            mes: 2,
+            dia: 12,
+        ),
+        (
+            mes: 2,
+            dia: 19,
+        ),
+        (
+            mes: 2,
+            dia: 26,
+        ),
+        (
+            mes: 3,
+            dia: 10,
+        ),
+        (
+            mes: 3,
+            dia: 24,
+        ),
         (
             mes: 4,
             dia: 7,
@@ -352,6 +391,22 @@
             dia: 20,
         ),
         (
+            mes: 5,
+            dia: 27,
+        ),
+        (
+            mes: 6,
+            dia: 3,
+        ),
+        (
+            mes: 7,
+            dia: 22,
+        ),
+        (
+            mes: 7,
+            dia: 29,
+        ),
+        (
             mes: 8,
             dia: 12,
         ),
@@ -364,8 +419,24 @@
             dia: 16,
         ),
         (
+            mes: 9,
+            dia: 23,
+        ),
+        (
             mes: 10,
-            dia: 21,
+            dia: 17,
+        ),
+        (
+            mes: 10,
+            dia: 24,
+        ),
+        (
+            mes: 10,
+            dia: 31,
+        ),
+        (
+            mes: 11,
+            dia: 14,
         ),
     ],
     world_cup_windows: [
@@ -559,13 +630,13 @@
         liga: "serie-a",
         fase: 0,
         libertadores_grupos: 4,
-        libertadores_previa: 1,
-        sul_americana: 8,
+        libertadores_previa: 2,
+        sul_americana: 6,
         copas: [
             (
                 comp_id: "copa-do-brasil",
                 grupos: 1,
-                previa: 1,
+                previa: 0,
             ),
         ],
         reputacao_libertadores: 200,
@@ -2107,4 +2178,5 @@
             ],
         },
     )),
+    tabelas_continentais: {},
 )

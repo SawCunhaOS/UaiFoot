@@ -1,0 +1,237 @@
+# CD (trunk em main + release-please). Cada push em main atualiza o PR de
+# release (versão pelos conventional commits: feat -> minor, fix -> patch; antes
+# da 1.0 um breaking sobe o minor). Ao mergear esse PR, o release-please cria a
+# tag vX.Y.Z e o GitHub Release, e os jobs abaixo anexam o instalador Windows, o .deb e
+# os executáveis Linux/Windows e publicam o jogo web no GitHub Pages, em
+# /vX.Y.Z/ com a raiz redirecionando para a última (AD-13).
+#
+# Requer o secret RELEASE_TOKEN (PAT fine-grained do SawCunha: contents e
+# pull-requests de escrita neste repo). Com o GITHUB_TOKEN o PR de release não
+# dispararia o CI, e o ruleset de main exige o CI verde.
+name: release
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+# releases em fila, nunca canceladas no meio do upload
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release-please:
+    runs-on: ubuntu-latest
+    outputs:
+      created: ${{ steps.rp.outputs.release_created }}
+      tag: ${{ steps.rp.outputs.tag_name }}
+      version: ${{ steps.rp.outputs.version }}
+      pr_branch: ${{ steps.rp.outputs.pr && fromJSON(steps.rp.outputs.pr).headBranchName }}
+    steps:
+      - id: rp
+        uses: googleapis/release-please-action@v4
+        with:
+          token: ${{ secrets.RELEASE_TOKEN }}
+          config-file: release-please-config.json
+          manifest-file: .release-please-manifest.json
+
+  # O release-please sobe a versão nos Cargo.toml, mas não no Cargo.lock: sem
+  # isto o `--locked` do CI falha no PR de release.
+  lockfile:
+    needs: release-please
+    if: needs.release-please.outputs.pr_branch != ''
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.release-please.outputs.pr_branch }}
+          token: ${{ secrets.RELEASE_TOKEN }}
+      - run: rustup toolchain install
+      - run: |
+          cargo update --workspace
+          cargo update --workspace --manifest-path game/Cargo.toml
+          cargo metadata --locked --format-version 1 > /dev/null
+          cargo metadata --locked --format-version 1 --manifest-path game/Cargo.toml > /dev/null
+      - run: |
+          git diff --quiet -- Cargo.lock game/Cargo.lock && exit 0
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -am "chore: atualiza Cargo.lock para a release"
+          git push
+
+  desktop:
+    needs: release-please
+    if: needs.release-please.outputs.created == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    # aprovação do SawCunha antes de publicar (environment "release")
+    environment: release
+    permissions:
+      contents: write
+    env:
+      TAG: ${{ needs.release-please.outputs.tag }}
+      VERSION: ${{ needs.release-please.outputs.version }}
+      GH_TOKEN: ${{ github.token }}
+      # pack de dados reais da release (AD-12): URL e SHA-256 numa variável ou
+      # segredo do repositório; sem eles, o build embute o pack de data/sample
+      UAIFOOT_PACK_URL: ${{ secrets.UAIFOOT_PACK_URL || vars.UAIFOOT_PACK_URL }}
+      UAIFOOT_PACK_SHA256: ${{ secrets.UAIFOOT_PACK_SHA256 || vars.UAIFOOT_PACK_SHA256 }}
+      # sem simbolos no desktop: o binario do jogo cai de 91 para 65 MB. O
+      # `strip = false` do Cargo.toml e so pelo wasm-bindgen do build web.
+      CARGO_PROFILE_RELEASE_STRIP: symbols
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.release-please.outputs.tag }}
+      - run: rustup toolchain install
+      - name: Dependências de sistema do Bevy (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y pkg-config libwayland-dev libxkbcommon-dev libasound2-dev
+      - name: Pack de dados reais (se UAIFOOT_PACK_URL existir)
+        if: env.UAIFOOT_PACK_URL != ''
+        shell: bash
+        run: |
+          ./scripts/pack-release.sh "$UAIFOOT_PACK_URL" "$UAIFOOT_PACK_SHA256" pack-real.uaipack
+          echo "UAIFOOT_PACK=${{ github.workspace }}/pack-real.uaipack" >> "$GITHUB_ENV"
+      # o pack padrão vai embutido no binário (game/build.rs; UAIFOOT_PACK troca
+      # pelo pack da release, AD-12); assets/ e o data-builder ficam ao lado
+      - run: cargo build --locked --release --manifest-path game/Cargo.toml
+      # "Importar do Brasfoot" roda o data-builder ao lado do executável
+      - run: cargo build --locked --release -p data-builder
+      - name: Empacotar (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          dir="uaifoot-$VERSION-linux-x86_64"
+          mkdir "$dir"
+          cp game/target/release/uaifoot-game "$dir/uaifoot"
+          cp target/release/data-builder "$dir/data-builder"
+          cp -r game/assets "$dir/assets"
+          tar -czf "$dir.tar.gz" "$dir"
+          # .deb: binario, data-builder e assets/ juntos em /usr/lib/uaifoot (o jogo acha
+          # assets/ ao lado do executavel real; /proc/self/exe resolve o link)
+          deb="uaifoot_${VERSION}_amd64"
+          mkdir -p "$deb/DEBIAN" "$deb/usr/lib/uaifoot" "$deb/usr/bin" \
+            "$deb/usr/share/applications"
+          cp -r "$dir/." "$deb/usr/lib/uaifoot/"
+          ln -s /usr/lib/uaifoot/uaifoot "$deb/usr/bin/uaifoot"
+          # o icone do jogo (fase 6) em cada tamanho do tema hicolor
+          for n in 16 32 48 64 128 256 512; do
+            mkdir -p "$deb/usr/share/icons/hicolor/${n}x${n}/apps"
+            cp ".github/installer/icone/uaifoot-$n.png" "$deb/usr/share/icons/hicolor/${n}x${n}/apps/uaifoot.png"
+          done
+          printf '%s\n' '[Desktop Entry]' 'Type=Application' 'Name=UaiFoot' \
+            'Comment=Gerenciador de futebol' 'Exec=uaifoot' 'Icon=uaifoot' 'StartupWMClass=uaifoot' \
+            'Categories=Game;SportsGame;' > "$deb/usr/share/applications/uaifoot.desktop"
+          # winit e wgpu carregam estas libs em tempo de execucao (dlopen)
+          printf '%s\n' 'Package: uaifoot' "Version: $VERSION" 'Architecture: amd64' \
+            'Maintainer: SawCunhaOS <https://github.com/SawCunhaOS/UaiFoot>' \
+            'Depends: libc6, libxkbcommon0, libasound2t64 | libasound2' \
+            'Recommends: libwayland-client0, libx11-6, libvulkan1 | libgl1' \
+            'Section: games' 'Priority: optional' \
+            'Description: UaiFoot, gerenciador de futebol' > "$deb/DEBIAN/control"
+          dpkg-deb --root-owner-group --build "$deb"
+          gh release upload "$TAG" "$dir.tar.gz" "$deb.deb" --clobber
+      - name: Empacotar e instalador (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $dir = "uaifoot-$env:VERSION-windows-x86_64"
+          New-Item -ItemType Directory $dir | Out-Null
+          Copy-Item game/target/release/uaifoot-game.exe "$dir/uaifoot.exe"
+          Copy-Item target/release/data-builder.exe "$dir/data-builder.exe"
+          Copy-Item -Recurse game/assets "$dir/assets"
+          Compress-Archive -Path $dir -DestinationPath "$dir.zip"
+          # a imagem do runner nem sempre traz o Inno Setup, e o choco instala a
+          # última versão (a pasta muda com a versão maior): procura o ISCC
+          $acha = { Get-ChildItem "${env:ProgramFiles(x86)}\Inno Setup *\ISCC.exe", "$env:ProgramFiles\Inno Setup *\ISCC.exe" -ErrorAction SilentlyContinue | Select-Object -First 1 -ExpandProperty FullName }
+          $iscc = & $acha
+          if (-not $iscc) { choco install innosetup -y --no-progress; $iscc = & $acha }
+          if (-not $iscc) { throw "ISCC.exe do Inno Setup não encontrado" }
+          & $iscc /DAppVersion=$env:VERSION /DSourceDir="$PWD\$dir" /O. /F"uaifoot-$env:VERSION-windows-setup" .github/installer/uaifoot.iss
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          # confere o que o jogador recebe: o .zip e uma instalação silenciosa
+          # têm o jogo, o importador do Brasfoot e as fontes
+          Expand-Archive "$dir.zip" conferir-zip
+          & ".\uaifoot-$env:VERSION-windows-setup.exe" /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /CURRENTUSER /DIR="$PWD\conferir-setup" | Out-Null
+          if ($LASTEXITCODE -ne 0) { throw "instalador saiu com $LASTEXITCODE" }
+          foreach ($raiz in "conferir-zip\$dir", "conferir-setup") {
+            foreach ($f in "uaifoot.exe", "data-builder.exe", "assets\fonts\Inter-Regular.ttf") {
+              if (-not (Test-Path "$raiz\$f")) { throw "$raiz sem $f" }
+            }
+          }
+          gh release upload $env:TAG "$dir.zip" "uaifoot-$env:VERSION-windows-setup.exe" --clobber
+
+  # Cada release vai para /vX.Y.Z/ e a raiz redireciona para a última (AD-13).
+  # O deploy do Pages troca o site inteiro, então as versões anteriores voltam
+  # dos GitHub Releases: cada uma guarda o seu uaifoot-X.Y.Z-web.tar.gz.
+  # ponytail: o site cresce ~15-50 MB por release e o Pages aceita 1 GB; perto
+  # disso, deixar de fora as versões mais velhas (o .tar.gz segue na release).
+  web:
+    needs: release-please
+    if: needs.release-please.outputs.created == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    # aprovação do SawCunha antes de publicar (o .tar.gz vai para a release)
+    environment: release
+    permissions:
+      contents: write
+    env:
+      TAG: ${{ needs.release-please.outputs.tag }}
+      VERSION: ${{ needs.release-please.outputs.version }}
+      GH_TOKEN: ${{ github.token }}
+      UAIFOOT_PACK_URL: ${{ secrets.UAIFOOT_PACK_URL || vars.UAIFOOT_PACK_URL }}
+      UAIFOOT_PACK_SHA256: ${{ secrets.UAIFOOT_PACK_SHA256 || vars.UAIFOOT_PACK_SHA256 }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.release-please.outputs.tag }}
+      - run: rustup toolchain install
+      - run: cargo install wasm-bindgen-cli --version =0.2.130 --locked
+      - run: sudo apt-get update && sudo apt-get install -y binaryen
+      - name: Pack de dados reais (se UAIFOOT_PACK_URL existir)
+        if: env.UAIFOOT_PACK_URL != ''
+        run: |
+          ./scripts/pack-release.sh "$UAIFOOT_PACK_URL" "$UAIFOOT_PACK_SHA256" pack-real.uaipack
+          echo "UAIFOOT_PACK=${{ github.workspace }}/pack-real.uaipack" >> "$GITHUB_ENV"
+      - name: Versões anteriores do site
+        run: |
+          mkdir -p site
+          for tag in $(gh release list --exclude-drafts --limit 1000 --json tagName -q '.[].tagName'); do
+            [ "$tag" = "$TAG" ] && continue
+            versao="${tag#v}"
+            asset="uaifoot-$versao-web.tar.gz"
+            # releases de antes desta etapa não têm o site
+            gh release view "$tag" --json assets -q '.assets[].name' | grep -x "$asset" > /dev/null || continue
+            gh release download "$tag" -p "$asset" -D anteriores
+            mkdir -p "site/$tag"
+            tar -xzf "anteriores/$asset" -C "site/$tag"
+          done
+      - run: ./scripts/build-web.sh --out site --release "$VERSION"
+      - name: Site desta versão na release
+        run: |
+          tar -czf "uaifoot-$VERSION-web.tar.gz" -C "site/v$VERSION" .
+          gh release upload "$TAG" "uaifoot-$VERSION-web.tar.gz" --clobber
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+
+  pages:
+    needs: web
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

@@ -2,7 +2,7 @@
 
 use super::*;
 use crate::match_sim::tests::world;
-use crate::{PlayerId, Sumula, apto};
+use crate::{PlayerId, Sumula, apto, queda_condicao};
 
 /// `(amarelos antes, amarelos no jogo, vermelho)` -> `(amarelos, suspensao)`.
 type Caso = ((u8, u8, bool), (u8, u8));
@@ -49,8 +49,8 @@ fn bans_injuries_and_wear_start_the_next_day() -> Result<(), CoreError> {
         atuacoes,
     }];
     let mut other = world.clone();
-    run_day(&mut world, &[&PostMatch])?;
-    run_day(&mut other, &[&PostMatch])?;
+    run_day(&mut world, &[&PostMatch { seed: 0 }])?;
+    run_day(&mut other, &[&PostMatch { seed: 0 }])?;
     assert_eq!(world, other);
     assert!(world.pos_jogo.is_empty());
 
@@ -109,7 +109,7 @@ fn yellows_follow_the_limit_of_the_fixture_rules() -> Result<(), CoreError> {
             }],
         });
     }
-    run_day(&mut world, &[&PostMatch])?;
+    run_day(&mut world, &[&PostMatch { seed: 0 }])?;
     for (id, .., esperado) in casos {
         let e = world.jogadores.get(PlayerId(id))?.estado;
         assert_eq!((e.amarelos, e.suspensao), esperado, "{id}");
@@ -130,7 +130,7 @@ fn no_wear_leaves_the_condition_alone() -> Result<(), CoreError> {
             ..Atuacao::nova(id)
         }],
     }];
-    run_day(&mut world, &[&PostMatch])?;
+    run_day(&mut world, &[&PostMatch { seed: 0 }])?;
     assert_eq!(world.jogadores.get(id)?.estado.condicao, 100);
     Ok(())
 }

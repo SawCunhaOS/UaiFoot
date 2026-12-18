@@ -79,10 +79,10 @@ const TERMINACOES: [&str; 10] = [
     "ra", "lia", "nto", "res", "vel", "ssu", "rim", "dal", "ne", "xi",
 ];
 const PREFIXOS: [&str; 6] = [
-    "Atletico",
+    "Atlético",
     "Esporte Clube",
-    "Gremio",
-    "Uniao",
+    "Grêmio",
+    "União",
     "Sociedade",
     "Clube",
 ];
@@ -146,8 +146,9 @@ pub fn gerar(seed: u64, ano: u16, catalogo: &[TraitId]) -> Result<Mundo, Builder
     let data = Date::new(i32::from(ano), 1, 1)?;
     let mut estadios = vec![Estadio {
         id: SEDE_NEUTRA.to_owned(),
-        nome: "Estadio Nacional do Planalto".to_owned(),
+        nome: "Estádio Nacional do Planalto".to_owned(),
         capacidade: 70_000,
+        altitude_m: 0,
     }];
     let mut clubes = Vec::with_capacity(UFS.len() * CLUBES_POR_UF);
     let mut lugares = BTreeSet::new();
@@ -181,8 +182,9 @@ pub fn gerar(seed: u64, ano: u16, catalogo: &[TraitId]) -> Result<Mundo, Builder
         };
         let estadio = Estadio {
             id: format!("estadio-{slug}"),
-            nome: format!("Estadio {}", d.palavra()?),
+            nome: format!("Estádio {}", d.palavra()?),
             capacidade: u32::try_from((forca - 35) * 1_000 + d.entre(0, 40)? * 100).unwrap_or(0),
+            altitude_m: 0,
         };
         let tecnico = Pessoa {
             id: format!("tec-{n:03}"),
@@ -221,8 +223,18 @@ pub fn gerar(seed: u64, ano: u16, catalogo: &[TraitId]) -> Result<Mundo, Builder
             juniores,
             estado: Some(uf.to_owned()),
             regiao: Some(regiao.to_owned()),
+            rivais: Vec::new(),
+            fundacao: None,
+            titulos: Vec::new(),
+            so_continental: false,
         });
         estadios.push(estadio);
+    }
+    // o classico estadual: os dois mais fortes de cada UF (FR-44)
+    for i in 0..UFS.len().min(clubes.len().saturating_sub(UFS.len())) {
+        let (a, b) = (clubes[i].id.clone(), clubes[i + UFS.len()].id.clone());
+        clubes[i].rivais.push(b);
+        clubes[i + UFS.len()].rivais.push(a);
     }
     let arbitros = (0..ARBITROS)
         .map(|n| {

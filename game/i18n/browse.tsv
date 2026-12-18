@@ -1,0 +1,124 @@
+# pt-BR	en	es
+Saves	Saves	Partidas
+Buscar técnico, clube ou pack	Search manager, club or pack	Buscar entrenador, club o pack
+Importar	Import	Importar
+Voltar	Back	Volver
+Nenhum save ainda. Comece um novo jogo.	No saves yet. Start a new game.	Ninguna partida aún. Empieza una nueva partida.
+Nenhum save com essa busca.	No save matches this search.	Ninguna partida con esa búsqueda.
+Aberto	Open	Abierta
+Temporada {} · {} · pack {} · formato {} · arquivo {}{}	Season {} · {} · pack {} · format {} · file {}{}	Temporada {} · {} · pack {} · formato {} · archivo {}{}
+Enter	Enter	Enter
+Carregar	Load	Cargar
+Exportar	Export	Exportar
+Excluir	Delete	Eliminar
+Excluir save	Delete save	Eliminar partida
+Clube	Club	Club
+Data no jogo	In-game date	Fecha en el juego
+O arquivo some do disco. Não dá para desfazer.	The file is removed from disk. This cannot be undone.	El archivo desaparece del disco. No se puede deshacer.
+Cancelar	Cancel	Cancelar
+Clubes	Clubs	Clubes
+Todas	All	Todas
+Todos os países	All countries	Todos los países
+{} clube(s) · Ctrl+K busca qualquer nome	{} club(s) · Ctrl+K searches any name	{} club(es) · Ctrl+K busca cualquier nombre
+Observados ({})	Watched ({})	Seguidos ({})
+Filtrar por clube, técnico ou estádio	Filter by club, manager or stadium	Filtrar por club, entrenador o estadio
+CLUBE	CLUB	CLUB
+DIVISÃO	DIVISION	DIVISIÓN
+UF	STATE	ESTADO
+TÉCNICO	MANAGER	ENTRENADOR
+ESTÁDIO	STADIUM	ESTADIO
+FORÇA	STRENGTH	FUERZA
+Sem técnico	No manager	Sin entrenador
+Clube não encontrado.	Club not found.	Club no encontrado.
+Voltar à lista	Back to the list	Volver a la lista
+Todos os clubes	All clubs	Todos los clubes
+Fatos	Facts	Datos
+Estádio	Stadium	Estadio
+Capacidade	Capacity	Capacidad
+{} lugares	{} seats	{} plazas
+Força média	Average strength	Fuerza media
+Recordes	Records	Récords
+Títulos	Titles	Títulos
+Maior goleada	Biggest win	Mayor goleada
+{} ({} gols)	{} ({} goals)	{} ({} goles)
+Artilheiro histórico	All-time top scorer	Máximo goleador histórico
+Maior invencibilidade	Longest unbeaten run	Mayor racha invicta
+{} jogos	{} matches	{} partidos
+Competições na temporada	Competitions this season	Competiciones en la temporada
+Últimos jogos	Recent matches	Últimos partidos
+Nenhum jogo nesta temporada ainda.	No matches this season yet.	Ningún partido esta temporada aún.
+Elenco ({})	Squad ({})	Plantilla ({})
+{} anos	{} years old	{} años
+Buscar jogadores, clubes, técnicos e competições	Search players, clubs, managers and competitions	Buscar jugadores, clubes, entrenadores y competiciones
+Esc fecha · Enter abre o primeiro	Esc closes · Enter opens the first	Esc cierra · Enter abre el primero
+Digite pelo menos 2 letras.	Type at least 2 letters.	Escribe al menos 2 letras.
+Nada encontrado.	Nothing found.	Nada encontrado.
+Jogador	Player	Jugador
+Competição	Competition	Competición
+Técnico não encontrado.	Manager not found.	Entrenador no encontrado.
+Você	You	Tú
+Técnico · {}	Manager · {}	Entrenador · {}
+Seleção	National team	Selección
+Sem cálculo ainda	Not calculated yet	Sin cálculo aún
+Ranking nacional	National ranking	Ranking nacional
+Reputação	Reputation	Reputación
+Tática	Tactics	Táctica
+Salário de mercado	Market salary	Salario de mercado
+Nenhuma temporada registrada ainda.	No season recorded yet.	Ninguna temporada registrada aún.
+Temporada	Season	Temporada
+Acessos	Promotions	Ascensos
+Superações	Overachievements	Superaciones
+Final	Final	Final
+Semifinal	Semi-final	Semifinal
+Quartas de final	Quarter-finals	Cuartos de final
+Oitavas de final	Round of 16	Octavos de final
+Rodada {}	Round {}	Jornada {}
+Competição não encontrada.	Competition not found.	Competición no encontrada.
+Nenhuma fase em andamento agora.	No stage in progress now.	Ninguna fase en curso ahora.
+Fase {} · pontos corridos	Stage {} · league	Fase {} · liga
+Fase {} · grupos	Stage {} · groups	Fase {} · grupos
+Grupo {}	Group {}	Grupo {}
+ · sede {}	 · host {}	 · sede {}
+Fase {} · mata-mata{}	Stage {} · knockout{}	Fase {} · eliminatorias{}
+Observando	Watching	Siguiendo
+Observar	Watch	Seguir
+{} ({} títulos)	{} ({} titles)	{} ({} títulos)
+Maior campeão	Most titles	Máximo campeón
+{} ({} gols em {})	{} ({} goals in {})	{} ({} goles en {})
+Artilheiro de uma temporada	Single-season top scorer	Máximo goleador de una temporada
+Artilharia	Top scorers	Goleadores
+Ninguém marcou ainda.	Nobody has scored yet.	Nadie ha marcado aún.
+Assistências	Assists	Asistencias
+Nenhuma assistência ainda.	No assists yet.	Ninguna asistencia aún.
+Seleção da rodada · {}	Team of the round · {}	Equipo de la jornada · {}
+GOL	GK	POR
+DEF	DEF	DEF
+MEI	MID	MED
+ATA	FWD	DEL
+Abrir pasta	Open folder	Abrir carpeta
+Não deu para abrir {}: {}	Could not open {}: {}	No se pudo abrir {}: {}
+Pasta: {} · cada save guarda uma cópia .bak do anterior	Folder: {} · each save keeps a .bak copy of the previous one	Carpeta: {} · cada partida guardada conserva una copia .bak de la anterior
+{} save(s)	{} save(s)	{} partida(s)
+# Frente C1: competicao encerrada, sala de trofeus e fases da edicao
+Campeão	Champion	Campeón
+Fase atual	Current stage	Fase actual
+mata-mata	knockout	eliminatoria
+pontos	points	puntos
+Sala de troféus ({})	Trophy room ({})	Sala de trofeos ({})
+Títulos ({})	Titles ({})	Títulos ({})
+ida {} · volta {}	1st leg {} · 2nd leg {}	ida {} · vuelta {}
+Fase {}	Stage {}	Fase {}
+a partir de {}	from {}	desde {}
+Vice	Runner-up	Subcampeón
+Artilheiro	Top scorer	Goleador
+Melhor técnico	Best coach	Mejor entrenador
+Ver competição	View competition	Ver competición
+{} encerrado · temporada {}	{} finished · season {}	{} terminado · temporada {}
+Campeão! O {} levou a taça.	Champions! {} lifted the trophy.	¡Campeón! {} levantó la copa.
+{} é o campeão	{} are the champions	{} es el campeón
+técnico {}	coach {}	entrenador {}
+{} · {} gols	{} · {} goals	{} · {} goles
+{} · melhor aproveitamento	{} · best points ratio	{} · mejor rendimiento
+{} é campeão: {}.	{} win the {}.	{} es campeón: {}.
+{} não pode mais ser alcançado na liderança: {}.	{} can no longer be caught at the top: {}.	{} ya no puede ser alcanzado en el liderato: {}.
+A diretoria agradece: {} classificado para o mata-mata de {}. O bônus já está no caixa.	The board thanks you: {} reached the knockout stage of {}. The bonus is already in the bank.	La directiva agradece: {} clasificado a la fase eliminatoria de {}. El bono ya está en caja.

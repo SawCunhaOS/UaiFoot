@@ -2,19 +2,20 @@
 //!
 //! Cada tipo recebe IDs a partir de 0, na ordem do `id` textual.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use uaifoot_core::{
     Arena, Club, ClubId, Coach, CoachId, Competition, CompetitionId, Date, EntityId,
     FixedSaveOptions, Fixture, IdCounters, MatchId, ModoJogo, NameTable, Nation, NationDef,
-    NationId, Player, PlayerId, PlayerState, Referee, RefereeId, Sampling, SaveOptions, SeedTree,
-    SimState, Slug, Stadium, StadiumId, SystemTag, TipoPartida, World,
+    NationId, Player, PlayerId, PlayerState, Recorte, Referee, RefereeId, Sampling, SaveOptions,
+    SeedTree, SimState, Slug, Stadium, StadiumId, SystemTag, TipoPartida, World,
 };
 use uaifoot_rules::{Calendario, CompetitionDef, PlayerRulesDef, RuleSet};
 
 use crate::archive::{self, MAX_UNPACKED_BYTES};
+use crate::manifest::{MANIFEST_PATH, hash_entry};
 use crate::schema::{self, Amistoso, Arbitro, Estadio, Jogador, Pessoa, Selecao};
-use crate::validate::{Records, validate};
+use crate::validate::{PNG_MAGIC, Parser, Records, check, check_inicio, validate_entries};
 use crate::{Files, PackError, PackManifest};
 
 /// Clube com as referencias resolvidas. `id` continua sendo o textual.
@@ -36,7 +37,7 @@ pub struct Pack {
     /// Em ordem de `(data, mandante, visitante)`.
     pub amistosos: Vec<Amistoso<ClubId, Date>>,
     /// Assets opcionais em PNG (`assets/escudos/<id>.png`, `assets/escudos-mini/<id>.png`,
-    /// `assets/camisas/<id>-<1|2|3>.png`).
+    /// `assets/camisas/<id>-<1|2|3>.png` e `assets/trofeus/<competicao>.png`).
     pub assets: BTreeMap<String, Vec<u8>>,
 }
 
@@ -55,6 +56,14 @@ impl Pack {
             .map(Vec::as_slice)
     }
 
+    /// Taca PNG opcional da competicao `id` (`assets/trofeus/<id>.png`); sem
+    /// ela, o jogo desenha o trofeu padrao.
+    pub fn trofeu(&self, id: &str) -> Option<&[u8]> {
+        self.assets
+            .get(&format!("assets/trofeus/{id}.png"))
+            .map(Vec::as_slice)
+    }
+
     /// Camisa PNG opcional (`numero` em `1..=3`: `assets/camisas/<id>-<numero>.png`).
     pub fn camisa(&self, id: &str, numero: u8) -> Option<&[u8]> {
         self.assets
@@ -63,34 +72,123 @@ impl Pack {
     }
 }
 
-/// Le um `.uaipack`.
+/// Le um `.uaipack`, com os PNGs em [`Pack::assets`]. As entradas sao
+/// emprestadas dos bytes ([`archive::entries`]): so os PNGs sao copiados, uma
+/// vez, para o pack. Quem nao precisa deles usa o [`load_reader`].
 pub fn load_bytes(bytes: &[u8]) -> Result<Pack, PackError> {
-    load(&archive::read(bytes, MAX_UNPACKED_BYTES)?)
+    load_entries(&archive::entries(bytes, MAX_UNPACKED_BYTES)?)
 }
 
-/// Le os arquivos de um pack ja desempacotado.
-pub fn load(files: &Files) -> Result<Pack, PackError> {
-    let total = files.values().map(|c| c.len() as u64).sum::<u64>();
-    if total > MAX_UNPACKED_BYTES {
-        return Err(PackError::TooLarge {
-            limite: MAX_UNPACKED_BYTES,
-        });
-    }
-    for path in files.keys() {
-        archive::check_path(path)?;
-    }
-    let manifest = PackManifest::read(files)?;
-    let computed = manifest.compute_pack_id(files)?;
+/// Le e valida um `.uaipack` de `r` sem ter o arquivo inteiro na memoria: as
+/// entradas chegam uma por vez ([`archive::read_stream`]) e cada uma e lida
+/// e solta antes da proxima; o `pack_id` e calculado no caminho e dos PNGs
+/// fica so a assinatura, que a validacao confere. Recusa o mesmo que o
+/// [`load_bytes`], com o mesmo erro: os de leitura de registro esperam o fim
+/// do arquivo, para o `pack_id` errado vir antes, como no [`load`]. O
+/// [`Pack::assets`] volta vazio: o jogo le cada PNG sob demanda pelo indice
+/// (fase 0d).
+pub fn load_reader(r: impl std::io::Read) -> Result<Pack, PackError> {
+    let mut parser = Parser::default();
+    let mut hasher = blake3::Hasher::new();
+    let mut manifest = None;
+    let mut adiado: Option<PackError> = None;
+    let mut total = 0u64;
+    archive::read_stream(r, MAX_UNPACKED_BYTES, |path, content| {
+        total += content.len() as u64;
+        if total > MAX_UNPACKED_BYTES {
+            return Err(PackError::TooLarge {
+                limite: MAX_UNPACKED_BYTES,
+            });
+        }
+        if path == MANIFEST_PATH {
+            // o manifesto entra no hash sem o `pack_id` (o mesmo do `load`)
+            let lido =
+                PackManifest::read(&Files::from([(path.to_owned(), content)])).and_then(|m| {
+                    hash_entry(&mut hasher, path, &m.unsigned_bytes()?);
+                    Ok(m)
+                });
+            manifest = Some(lido);
+            return Ok(());
+        }
+        hash_entry(&mut hasher, path, &content);
+        if adiado.is_none() {
+            // a validacao do asset so olha a assinatura do PNG
+            let lido = if path.starts_with("assets/") {
+                &content[..content.len().min(PNG_MAGIC.len())]
+            } else {
+                &content
+            };
+            adiado = parser.entry(path, lido).err();
+        }
+        Ok(())
+    })?;
+    // a ordem de erros do `load`: manifesto, `pack_id`, registros
+    let manifest = match manifest {
+        Some(Ok(m)) => m,
+        Some(Err(e)) => return Err(e),
+        None => {
+            return Err(PackError::MissingFile {
+                caminho: MANIFEST_PATH,
+            });
+        }
+    };
+    let computed = manifest.pack_id_of(&hasher);
     if manifest.pack_id != computed {
         return Err(PackError::PackIdMismatch {
             declarado: manifest.pack_id,
             calculado: computed,
         });
     }
-    index(manifest, validate(files)?)
+    if let Some(e) = adiado {
+        return Err(e);
+    }
+    let mut pack = index(manifest, check(parser.finish()?)?)?;
+    pack.assets.clear();
+    Ok(pack)
+}
+
+/// Le os arquivos de um pack ja desempacotado.
+pub fn load(files: &Files) -> Result<Pack, PackError> {
+    let entradas: Vec<(&str, &[u8])> = files
+        .iter()
+        .map(|(p, c)| (p.as_str(), c.as_slice()))
+        .collect();
+    load_entries(&entradas)
+}
+
+/// [`load`] de entradas emprestadas, em ordem de caminho e sem repetir.
+fn load_entries(files: &[(&str, &[u8])]) -> Result<Pack, PackError> {
+    let total = files.iter().map(|(_, c)| c.len() as u64).sum::<u64>();
+    if total > MAX_UNPACKED_BYTES {
+        return Err(PackError::TooLarge {
+            limite: MAX_UNPACKED_BYTES,
+        });
+    }
+    for (path, _) in files {
+        archive::check_path(path)?;
+    }
+    let manifest = files
+        .iter()
+        .find(|(p, _)| *p == MANIFEST_PATH)
+        .ok_or(PackError::MissingFile {
+            caminho: MANIFEST_PATH,
+        })
+        .and_then(|(_, c)| PackManifest::from_bytes(c))?;
+    let computed = manifest.pack_id_das(files.iter().copied())?;
+    if manifest.pack_id != computed {
+        return Err(PackError::PackIdMismatch {
+            declarado: manifest.pack_id,
+            calculado: computed,
+        });
+    }
+    index(manifest, validate_entries(files.iter().copied())?)
 }
 
 fn index(manifest: PackManifest, records: Records) -> Result<Pack, PackError> {
+    // o manifesto ja recusou a data invalida
+    if let Some(inicio) = schema::parse_date(&manifest.date) {
+        check_inicio(&records, inicio)?;
+    }
     let nations = number(records.selecoes.keys(), NationId);
     let nation = |path: &str, id: &str| resolve(&nations, "selecao", path, id);
 
@@ -179,6 +277,10 @@ fn index(manifest: PackManifest, records: Records) -> Result<Pack, PackError> {
             juniores,
             estado: clube.estado,
             regiao: clube.regiao,
+            rivais: clube.rivais,
+            fundacao: clube.fundacao,
+            titulos: clube.titulos,
+            so_continental: clube.so_continental,
         };
         insert(&mut clubes, ClubId(n), loaded)?;
     }
@@ -242,14 +344,39 @@ pub fn instantiate_sim_state(
     seed: u64,
     opcoes_fixas: FixedSaveOptions,
 ) -> Result<SimState, PackError> {
-    let pack = load_bytes(pack_bytes)?;
+    instantiate_recortado(pack_bytes, seed, opcoes_fixas, &Recorte::default())
+}
+
+/// Como [`instantiate_sim_state`], so com os paises ativos e os grupos de
+/// competicoes ligados do `recorte` (Story 18.1, FR-51).
+pub fn instantiate_recortado(
+    pack_bytes: &[u8],
+    seed: u64,
+    opcoes_fixas: FixedSaveOptions,
+    recorte: &Recorte,
+) -> Result<SimState, PackError> {
+    // o mundo nao usa os PNGs: o `load_reader` nao os copia (o `load_bytes`
+    // dobrava os 370 MB do pack full) e valida o mesmo
+    instantiate_pack(load_reader(pack_bytes)?, seed, opcoes_fixas, recorte)
+}
+
+/// Como [`instantiate_recortado`], com o pack ja lido (por [`load_reader`],
+/// sem os bytes do arquivo inteiro na memoria).
+pub fn instantiate_pack(
+    pack: Pack,
+    seed: u64,
+    opcoes_fixas: FixedSaveOptions,
+    recorte: &Recorte,
+) -> Result<SimState, PackError> {
+    let pack = crate::recorte::recortar(pack, recorte)?;
     let data = schema::parse_date(&pack.manifest.date).ok_or_else(|| PackError::InvalidRecord {
         caminho: crate::manifest::MANIFEST_PATH.to_owned(),
         registro: pack.manifest.name.clone(),
         motivo: "date invalida".to_owned(),
     })?;
     let pack_id = pack.manifest.pack_id.clone();
-    let world = world(pack, seed, data, opcoes_fixas.modo)?;
+    let mut world = world(pack, seed, data, opcoes_fixas.modo)?;
+    world.recorte = recorte.clone();
     if let Some(selecao) = opcoes_fixas.selecao_alvo {
         world.selecoes.get(selecao)?;
     }
@@ -276,7 +403,11 @@ fn world(pack: Pack, seed: u64, data: Date, modo: ModoJogo) -> Result<World, Pac
             nome: nomes.intern(&s.nome)?,
             cores: s.cores.clone(),
             forca: s.geracao.as_ref().map_or(0, |g| g.forca),
-            confederacao: s.geracao.as_ref().map(|g| g.confederacao),
+            confederacao: s
+                .geracao
+                .as_ref()
+                .map(|g| g.confederacao)
+                .or(s.confederacao),
             vaga: None,
             resfriamento: None,
         };
@@ -287,6 +418,7 @@ fn world(pack: Pack, seed: u64, data: Date, modo: ModoJogo) -> Result<World, Pac
                 forca: g.forca,
                 nomes: g.nomes.clone(),
                 sobrenomes: g.sobrenomes.clone(),
+                clubes: g.clubes,
             });
         }
     }
@@ -299,6 +431,7 @@ fn world(pack: Pack, seed: u64, data: Date, modo: ModoJogo) -> Result<World, Pac
             origem: slug(e.id)?,
             nome: nomes.intern(&e.nome)?,
             capacidade: e.capacidade,
+            altitude_m: e.altitude_m,
         };
         estadios.insert(id, stadium)?;
     }
@@ -316,6 +449,14 @@ fn world(pack: Pack, seed: u64, data: Date, modo: ModoJogo) -> Result<World, Pac
         arbitros.insert(id, referee)?;
     }
 
+    // item 13 da 4.3: a reputacao inicial sai da Tatica, nas regras de
+    // carreira do conjunto de menor `id` (as que o mundo usa)
+    let ia = pack
+        .regras
+        .values()
+        .next()
+        .map(|r| r.carreira.ia.clone())
+        .unwrap_or_default();
     let mut tecnicos = Arena::new();
     for (id, t) in pack.tecnicos.iter() {
         let coach = Coach {
@@ -325,7 +466,7 @@ fn world(pack: Pack, seed: u64, data: Date, modo: ModoJogo) -> Result<World, Pac
             tatica: t.tatica,
             controle: uaifoot_core::Controle::Ia,
             ficha: None,
-            reputacao: 0,
+            reputacao: uaifoot_core::career::ai_coaches::reputacao_do_pack(t.tatica, &ia),
             objetivo_selecao: None,
             fidelidade: 10_000,
             salario_mercado: Default::default(),
@@ -372,10 +513,23 @@ fn world(pack: Pack, seed: u64, data: Date, modo: ModoJogo) -> Result<World, Pac
             },
             notas_temporada: uaifoot_core::SeasonRatingStats::default(),
             no_exterior: false,
+            aposentado: false,
         };
         jogadores.insert(id, player)?;
     }
 
+    let club_ids: BTreeMap<String, ClubId> = pack
+        .clubes
+        .iter()
+        .map(|(id, c)| (c.id.clone(), id))
+        .collect();
+    // frente SD: os clubes reais so das continentais entram com os gerados
+    let clubes_estrangeiros: BTreeSet<ClubId> = pack
+        .clubes
+        .iter()
+        .filter(|(_, c)| c.so_continental)
+        .map(|(id, _)| id)
+        .collect();
     let mut clubes = Arena::new();
     for (id, c) in pack.clubes.iter() {
         let club = Club {
@@ -394,6 +548,11 @@ fn world(pack: Pack, seed: u64, data: Date, modo: ModoJogo) -> Result<World, Pac
             numeracao: BTreeMap::new(),
             fator_publico_bps: 0,
             selecao: None,
+            rivais: c
+                .rivais
+                .iter()
+                .map(|r| resolve(&club_ids, "clube", &c.id, r))
+                .collect::<Result<_, _>>()?,
         };
         clubes.insert(id, club)?;
     }
@@ -419,6 +578,7 @@ fn world(pack: Pack, seed: u64, data: Date, modo: ModoJogo) -> Result<World, Pac
             fase: None,
             resultado: None,
             notas: Vec::new(),
+            publico: 0,
         };
         partidas.insert(MatchId(n), fixture)?;
     }
@@ -480,9 +640,53 @@ fn world(pack: Pack, seed: u64, data: Date, modo: ModoJogo) -> Result<World, Pac
         delegacoes: Default::default(),
         convocacoes: Default::default(),
         dia_aberto: None,
+        patrimonio: Default::default(),
+        recordes: Default::default(),
+        clubes_estrangeiros,
+        premiacoes: Default::default(),
+        historico_carreira: Default::default(),
+        gestao: Default::default(),
+        mercado: Default::default(),
+        recorte: Default::default(),
+        indices: Default::default(),
+        agendas: Default::default(),
     };
+    // K7: fundacao e titulos anteriores ao save
+    for (id, c) in pack.clubes.iter() {
+        if c.fundacao.is_none() && c.titulos.is_empty() {
+            continue;
+        }
+        let mut titulos: Vec<uaifoot_core::TituloAnterior> = c
+            .titulos
+            .iter()
+            .flat_map(|t| {
+                t.temporadas
+                    .iter()
+                    .map(|&temporada| uaifoot_core::TituloAnterior {
+                        temporada,
+                        competicao: t.competicao.clone(),
+                    })
+            })
+            .collect();
+        titulos.sort();
+        titulos.dedup();
+        world.historico.anteriores.insert(
+            id,
+            uaifoot_core::HistoricoAnterior {
+                fundacao: c.fundacao,
+                titulos,
+            },
+        );
+    }
     uaifoot_core::generate_foreign_based_players(&mut world, &defs, seed)?;
     uaifoot_core::register_national_teams(&mut world, &defs, seed)?;
+    // depois das selecoes: os IDs anteriores nao mudam
+    uaifoot_core::generate_foreign_clubs(&mut world, &defs, seed)?;
+    // frente SB: os clubes estrangeiros sem liga ganham uma propria
+    uaifoot_core::criar_ligas_estrangeiras(&mut world)?;
+    world.gestao.financas = uaifoot_core::gestao::financas::caixas_iniciais(&world);
+    world.mercado.contratos = uaifoot_core::mercado::contratos_iniciais(&world);
+    world.calendario.tabelas_continentais = uaifoot_core::tabelas_iniciais(&world);
     Ok(world)
 }
 

@@ -1,12 +1,14 @@
 //! Confianca da diretoria e da torcida: deltas pos-jogo, alerta, ultimato e
 //! demissao (marco 0.1: sem financas). Puro e inteiro; so `apply` grava.
 
+use std::collections::BTreeMap;
+
 use uaifoot_rules::{BoardProfile, ConfiancaRules};
 
 use crate::{
     BoardPressureState, ClubId, Command, Contract, ContractId, CoreError, Date, EmployerKind,
     EventPriority, GameEventKind, InboxItem, InboxItemId, InboxKind, InboxOption, InboxOptionId,
-    InboxStatus, MatchId, NewEntity, TipoPartida, TmpRef, Weekday, World, forca_efetiva_posicao,
+    InboxStatus, MatchId, NewEntity, TmpRef, Weekday, World, forca_efetiva_posicao,
 };
 
 const TMP_DIRETORIA_SELECAO: u32 = 2_000_000;
@@ -30,13 +32,33 @@ struct Jogo {
     adversario: ClubId,
 }
 
+/// Os jogos encerrados ate hoje de cada clube, em ordem de `MatchId`: uma
+/// passada so por `world.partidas` para todos os contratos avaliados no dia
+/// (o carrossel da IA varria todos os jogos para cada clube).
+pub(crate) type JogosPorClube = BTreeMap<ClubId, Vec<MatchId>>;
+
+/// Monta o [`JogosPorClube`] de hoje.
+pub(crate) fn jogos_por_clube(world: &World) -> JogosPorClube {
+    let mut indice = JogosPorClube::new();
+    for (id, f) in world.partidas.iter() {
+        if f.data <= world.data && f.resultado.is_some() {
+            indice.entry(f.mandante).or_default().push(id);
+            if f.visitante != f.mandante {
+                indice.entry(f.visitante).or_default().push(id);
+            }
+        }
+    }
+    indice
+}
+
 /// Os jogos encerrados do clube desde `desde`, em ordem de data e `MatchId`.
-fn jogos_do_clube(world: &World, clube: ClubId, desde: Date) -> Vec<Jogo> {
-    let mut jogos: Vec<(Date, MatchId, Jogo)> = world
-        .partidas
-        .iter()
-        .filter(|(_, f)| f.data >= desde && f.data <= world.data)
-        .filter(|(_, f)| f.mandante == clube || f.visitante == clube)
+fn jogos_do_clube(world: &World, indice: &JogosPorClube, clube: ClubId, desde: Date) -> Vec<Jogo> {
+    let mut jogos: Vec<(Date, MatchId, Jogo)> = indice
+        .get(&clube)
+        .into_iter()
+        .flatten()
+        .filter_map(|&id| Some((id, world.partidas.get(id).ok()?)))
+        .filter(|(_, f)| f.data >= desde)
         .filter_map(|(id, f)| {
             let r = f.resultado.as_ref()?;
             let (pro, contra, adversario) = if f.mandante == clube {
@@ -53,7 +75,7 @@ fn jogos_do_clube(world: &World, clube: ClubId, desde: Date) -> Vec<Jogo> {
                 data: f.data,
                 resultado,
                 saldo: i32::from(pro) - i32::from(contra),
-                classico: f.tipo == TipoPartida::Classico,
+                classico: world.classico(f),
                 adversario,
             };
             Some((f.data, id, jogo))
@@ -150,7 +172,6 @@ fn campeao_recente(world: &World, clube: ClubId) -> bool {
 }
 
 /// Delta da diretoria e da torcida por um jogo.
-#[allow(clippy::too_many_arguments)]
 fn delta_do_jogo(
     r: &ConfiancaRules,
     perfil: BoardProfile,
@@ -283,8 +304,11 @@ fn contratos_ativos(world: &World) -> Vec<(ContractId, Contract, ClubId)> {
 /// cargo: confianca, metas e demissao nao se misturam entre clube e selecao.
 pub fn comandos_confianca(world: &World) -> Result<Vec<Command>, CoreError> {
     let mut comandos = Vec::new();
+    let indice = jogos_por_clube(world);
     for (contrato, c, clube) in contratos_ativos(world) {
-        comandos.extend(confianca_do_contrato(world, contrato, &c, clube, false)?);
+        comandos.extend(confianca_do_contrato(
+            world, &indice, contrato, &c, clube, false,
+        )?);
     }
     Ok(comandos)
 }
@@ -295,6 +319,7 @@ pub fn comandos_confianca(world: &World) -> Result<Vec<Command>, CoreError> {
 /// na lista devolvida.
 pub(crate) fn confianca_do_contrato(
     world: &World,
+    indice: &JogosPorClube,
     contrato: ContractId,
     c: &Contract,
     clube: ClubId,
@@ -303,7 +328,13 @@ pub(crate) fn confianca_do_contrato(
     let r = &world.regras_carreira()?.confianca;
     let perfil = BoardProfile::do_clube(clube.0);
     let titulo = campeao_recente(world, clube);
-    let jogos = jogos_do_clube(world, clube, c.start_date);
+    // a lista de jogos so e montada se o clube jogou hoje ou se a protecao das
+    // primeiras rodadas decidir algo: o carrossel avalia todo clube todo dia
+    let joga_hoje = indice.get(&clube).is_some_and(|ids| {
+        ids.iter()
+            .any(|&id| world.partidas.get(id).is_ok_and(|f| f.data == world.data))
+    });
+    let mut jogos = joga_hoje.then(|| jogos_do_clube(world, indice, clube, c.start_date));
     let prioridade = if ia {
         EventPriority::Feed
     } else {
@@ -333,11 +364,15 @@ pub(crate) fn confianca_do_contrato(
     let mut ultimato_falhou = false;
 
     for (i, jogo) in jogos
+        .as_deref()
+        .unwrap_or_default()
         .iter()
         .enumerate()
         .filter(|(_, j)| j.data == world.data)
     {
         let sequencia = jogos
+            .as_deref()
+            .unwrap_or_default()
             .get(..=i)
             .unwrap_or_default()
             .iter()
@@ -408,6 +443,18 @@ pub(crate) fn confianca_do_contrato(
         });
         comandos.extend(emitir(GameEventKind::ProtestoDaTorcida { clube }));
     }
+    // story 11.10: o elenco insatisfeito com o técnico pesa na diretoria
+    if world.data.weekday() == Weekday::Domingo
+        && crate::mercado::satisfacao::motim(world) == Some(clube)
+    {
+        delta_diretoria -= r.protesto_diretoria;
+    }
+    // story 10.9: no dia 1 a diretoria do clube olha o caixa
+    if world.data.day() == 1 && matches!(c.employer, EmployerKind::Clube(_)) {
+        delta_diretoria += crate::gestao::financas::delta_confianca(world, clube);
+        // story 12.1: o preço do ingresso pesa na torcida
+        delta_torcida += crate::gestao::estadio::delta_torcida(world, clube);
+    }
     diretoria = (diretoria + delta_diretoria).clamp(0, 100);
     if delta_diretoria != 0 {
         comandos.push(Command::DeltaBoardConfidence {
@@ -422,7 +469,16 @@ pub(crate) fn confianca_do_contrato(
         });
     }
 
-    let protegido = protegido(r, &jogos);
+    // a protecao so muda algo quando demissao, ultimato ou alerta disparariam
+    let limiar = r
+        .limiar_demissao
+        .max(r.limiar_ultimato)
+        .max(r.limiar_alerta);
+    let protegido = (ultimato_falhou || diretoria < i32::from(limiar))
+        && protegido(
+            r,
+            jogos.get_or_insert_with(|| jogos_do_clube(world, indice, clube, c.start_date)),
+        );
     // sem disparo novo no dia em que a meta acabou: evita item repetido
     let mudou = estado != c.pressure;
     if !protegido && (ultimato_falhou || diretoria < i32::from(r.limiar_demissao)) {
@@ -479,4 +535,4 @@ pub(crate) fn confianca_do_contrato(
 
 #[cfg(test)]
 #[path = "confidence_tests.rs"]
-mod tests;
+pub(crate) mod tests;

@@ -1,0 +1,74 @@
+# pt-BR	en	es
+Preferência salva.	Preference saved.	Preferencia guardada.
+Lesão no elenco	Injury in the squad	Lesión en la plantilla
+Expulsão	Sending-off	Expulsión
+Técnico demitido	Manager sacked	Entrenador destituido
+Técnico contratado	Manager hired	Entrenador contratado
+Reunião de alerta	Warning meeting	Reunión de advertencia
+Ultimato da diretoria	Board ultimatum	Ultimátum de la directiva
+Protesto da torcida	Fan protest	Protesta de la afición
+Convite de seleção	National team invitation	Invitación de una selección
+Janela de convocação	Call-up window	Ventana de convocatoria
+Virada de temporada	Season rollover	Cambio de temporada
+Configurações	Settings	Ajustes
+Aparência e acessibilidade	Appearance and accessibility	Apariencia y accesibilidad
+Idioma	Language	Idioma
+Tema	Theme	Tema
+Escuro	Dark	Oscuro
+Claro	Light	Claro
+Tamanho da fonte	Font size	Tamaño de la fuente
+Pequena	Small	Pequeña
+Normal	Normal	Normal
+Grande	Large	Grande
+Muito grande	Very large	Muy grande
+Movimento	Motion	Movimiento
+Desligado	Off	Desactivado
+Baixo	Low	Bajo
+Médio	Medium	Medio
+Alto	High	Alto
+Nível de caos	Chaos level	Nivel de caos
+Calmo	Calm	Tranquilo
+Padrão	Default	Predeterminado
+Máximo	Maximum	Máximo
+Autosave	Autosave	Autoguardado
+Todo dia	Every day	Cada día
+Semanal	Weekly	Semanal
+Quinzenal	Fortnightly	Quincenal
+Mensal	Monthly	Mensual
+Seed do mundo: {}	World seed: {}	Semilla del mundo: {}
+VAR por competição	VAR by competition	VAR por competición
+Só as competições cujo regulamento prevê VAR podem ligá-lo.	Only competitions whose rules provide for VAR can turn it on.	Solo las competiciones cuyo reglamento prevé el VAR pueden activarlo.
+Ligado	On	Activado
+{} competição(ões) sem VAR no regulamento.	{} competition(s) without VAR in the rules.	{} competición(es) sin VAR en el reglamento.
+Interrupções e prioridade dos eventos	Interruptions and event priority	Interrupciones y prioridad de los eventos
+Interrompe: para o avanço automático. Feed: aparece no feed do mundo. Silencioso: não aparece. Sem escolha, vale o padrão do jogo.	Interrupts: stops automatic advance. Feed: shows in the world feed. Silent: does not show. With no choice, the game default applies.	Interrumpe: detiene el avance automático. Feed: aparece en el feed del mundo. Silencioso: no aparece. Sin elección, vale el predeterminado del juego.
+(padrão)	(default)	(predeterminado)
+Interrompe	Interrupts	Interrumpe
+Feed	Feed	Feed
+Silencioso	Silent	Silencioso
+Formato do save	Save format	Formato del guardado
+Gol	Goal	Gol
+Instantâneo	Instant	Instantáneo
+Lento	Slow	Lento
+Pack carregado	Loaded pack	Pack cargado
+Pausar a partida em	Pause the match on	Pausar el partido en
+Reduzido	Reduced	Reducido
+Ritmo do avanço	Advance pace	Ritmo del avance
+Rápido	Fast	Rápido
+Sistema	System	Sistema
+Sobre	About	Acerca de
+Som	Sound	Sonido
+Som da partida	Match sound	Sonido del partido
+Sons da interface	Interface sounds	Sonidos de la interfaz
+Threads do motor	Engine threads	Hilos del motor
+Velocidade do ao vivo	Live match speed	Velocidad del en vivo
+Versão do jogo	Game version	Versión del juego
+Versão e formato lidos do próprio jogo.	Version and format read from the game itself.	Versión y formato leídos del propio juego.
+ajusta toda a interface	scales the whole interface	ajusta toda la interfaz
+apito, gol e cartão	whistle, goal and card	silbato, gol y tarjeta
+cliques, avisos e mensagens	clicks, notices and messages	clics, avisos y mensajes
+nenhum	none	ninguno
+o gol pausa 3 s; a expulsão espera você	a goal pauses 3 s; a red card waits for you	el gol pausa 3 s; la expulsión te espera
+reduzido tira confete e transições	reduced removes confetti and transitions	reducido quita confeti y transiciones
+tempo de cada dia no modal de avanço	time of each day in the advance window	tiempo de cada día en la ventana de avance
+zebras, lesões e viradas inesperadas	upsets, injuries and unexpected comebacks	sorpresas, lesiones y remontadas inesperadas

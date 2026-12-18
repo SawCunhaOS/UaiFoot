@@ -16,6 +16,7 @@ use crate::schema::{
 use crate::{Files, PackError};
 
 mod calendar;
+pub(crate) use calendar::check_inicio;
 mod entries;
 mod ranking;
 
@@ -26,6 +27,9 @@ const CALENDAR_PATH: &str = "calendario.ron";
 const PLAYER_RULES_PATH: &str = "regras/jogadores.ron";
 /// Opcional: sem ele o quadro fica vazio.
 const REFEREES_PATH: &str = "arbitros.json";
+/// Opcional: a atribuicao das fontes e licencas dos dados (pack de dados
+/// reais, AD-12), em texto UTF-8. O motor nao le; so viaja com o pack.
+pub const ATRIBUICAO_PATH: &str = "licencas.txt";
 /// A regra do W.O. nao deixa uma partida seguir com menos.
 const MIN_EM_CAMPO: u8 = 7;
 /// Celulas de uma formacao: o time menos o goleiro.
@@ -57,13 +61,28 @@ pub struct Records {
     /// Por ano (o do nome `calendario-<ano>.ron`).
     pub amistosos: BTreeMap<u16, Vec<Amistoso>>,
     /// Assets opcionais em PNG (`assets/escudos/<id>.png`, `assets/escudos-mini/<id>.png`,
-    /// `assets/camisas/<id>-<1|2|3>.png`).
+    /// `assets/camisas/<id>-<1|2|3>.png` e a taca `assets/trofeus/<competicao>.png`).
     pub assets: BTreeMap<String, Vec<u8>>,
 }
 
 /// Le todos os arquivos (menos o manifesto) e valida o conjunto.
 pub fn validate(files: &Files) -> Result<Records, PackError> {
-    let records = parse(files)?;
+    validate_entries(files.iter().map(|(p, c)| (p.as_str(), c.as_slice())))
+}
+
+/// [`validate`] de entradas emprestadas (as de [`crate::archive::entries`]).
+pub(crate) fn validate_entries<'a>(
+    files: impl IntoIterator<Item = (&'a str, &'a [u8])>,
+) -> Result<Records, PackError> {
+    let mut p = Parser::default();
+    for (path, bytes) in files {
+        p.entry(path, bytes)?;
+    }
+    check(p.finish()?)
+}
+
+/// Valida o conjunto ja lido por um [`Parser`].
+pub(crate) fn check(records: Records) -> Result<Records, PackError> {
     check_player_rules(&records.regras_jogadores)?;
     for (id, regras) in &records.regras {
         let path = format!("regras/{id}.ron");
@@ -92,21 +111,30 @@ pub fn validate(files: &Files) -> Result<Records, PackError> {
     Ok(records)
 }
 
-fn parse(files: &Files) -> Result<Records, PackError> {
-    let mut r = Records::default();
-    let mut calendario = None;
-    let mut regras_jogadores = None;
-    for (path, bytes) in files {
+/// Le os arquivos do pack um por vez, em ordem de caminho, sem precisar de
+/// todos juntos na memoria (o `load_reader` le o `.uaipack` por streaming).
+#[derive(Default)]
+pub(crate) struct Parser {
+    r: Records,
+    calendario: Option<Calendario>,
+    regras_jogadores: Option<PlayerRulesDef>,
+}
+
+impl Parser {
+    /// Le um arquivo (o manifesto e ignorado: quem le e o `PackManifest`).
+    pub(crate) fn entry(&mut self, path: &str, bytes: &[u8]) -> Result<(), PackError> {
+        let path = &path.to_owned();
+        let r = &mut self.r;
         if path == MANIFEST_PATH {
-            continue;
+            return Ok(());
         }
         if path == CALENDAR_PATH {
-            calendario = Some(from_ron(path, bytes)?);
-            continue;
+            self.calendario = Some(from_ron(path, bytes)?);
+            return Ok(());
         }
         if path == PLAYER_RULES_PATH {
-            regras_jogadores = Some(from_ron(path, bytes)?);
-            continue;
+            self.regras_jogadores = Some(from_ron(path, bytes)?);
+            return Ok(());
         }
         if path == REFEREES_PATH {
             for arbitro in from_json::<Vec<Arbitro>>(path, bytes)? {
@@ -120,20 +148,27 @@ fn parse(files: &Files) -> Result<Records, PackError> {
                     });
                 }
             }
-            continue;
+            return Ok(());
         }
         let unknown = || PackError::InvalidPath {
             caminho: path.clone(),
             motivo: "arquivo fora do formato do pack",
         };
+        if path == ATRIBUICAO_PATH {
+            std::str::from_utf8(bytes).map_err(|_| PackError::InvalidPath {
+                caminho: path.clone(),
+                motivo: "a atribuicao precisa ser texto UTF-8",
+            })?;
+            return Ok(());
+        }
         if let Some(ano) = calendar_year(path) {
             let calendario: CalendarioAno = from_ron(path, bytes)?;
             r.amistosos.insert(ano, calendario.amistosos);
-            continue;
+            return Ok(());
         }
         if let Some(subpath) = path.strip_prefix("assets/") {
             parse_asset(&mut r.assets, path, subpath, bytes)?;
-            continue;
+            return Ok(());
         }
         let (dir, file) = path.split_once('/').ok_or_else(unknown)?;
         let (stem, ext) = file.rsplit_once('.').ok_or_else(unknown)?;
@@ -160,24 +195,29 @@ fn parse(files: &Files) -> Result<Records, PackError> {
                 &x.id
             }),
             _ => Err(unknown()),
-        }?;
+        }
     }
-    r.calendario = calendario.ok_or(PackError::MissingFile {
-        caminho: CALENDAR_PATH,
-    })?;
-    r.regras_jogadores = regras_jogadores.ok_or(PackError::MissingFile {
-        caminho: PLAYER_RULES_PATH,
-    })?;
-    if r.regras.is_empty() {
-        return Err(PackError::MissingFile {
-            caminho: "regras/<id>.ron",
-        });
+
+    /// Os registros lidos, se nao faltar arquivo obrigatorio.
+    pub(crate) fn finish(self) -> Result<Records, PackError> {
+        let mut r = self.r;
+        r.calendario = self.calendario.ok_or(PackError::MissingFile {
+            caminho: CALENDAR_PATH,
+        })?;
+        r.regras_jogadores = self.regras_jogadores.ok_or(PackError::MissingFile {
+            caminho: PLAYER_RULES_PATH,
+        })?;
+        if r.regras.is_empty() {
+            return Err(PackError::MissingFile {
+                caminho: "regras/<id>.ron",
+            });
+        }
+        Ok(r)
     }
-    Ok(r)
 }
 
 /// Assinatura de arquivo PNG.
-const PNG_MAGIC: &[u8; 8] = b"\x89PNG\r\n\x1a\n";
+pub(crate) const PNG_MAGIC: &[u8; 8] = b"\x89PNG\r\n\x1a\n";
 
 /// Valida o caminho e o cabecalho PNG de um asset opcional em `assets/`.
 fn parse_asset(
@@ -205,10 +245,11 @@ fn parse_asset(
     Ok(())
 }
 
-/// Extrai o `id` da entidade (clube ou selecao) a partir de `(pasta, stem)` em `assets/`.
+/// Extrai o `id` da entidade (clube ou selecao; competicao em `trofeus/`) a
+/// partir de `(pasta, stem)` em `assets/`.
 fn asset_entity_id<'a>(kind: &str, stem: &'a str) -> Option<&'a str> {
     match kind {
-        "escudos" | "escudos-mini" => Some(stem),
+        "escudos" | "escudos-mini" | "trofeus" => Some(stem),
         "camisas" => {
             let (id, kit) = stem.rsplit_once('-')?;
             matches!(kit, "1" | "2" | "3").then_some(id)
@@ -379,6 +420,72 @@ fn check_player_rules(regras: &PlayerRulesDef) -> Result<(), PackError> {
         }
     }
     check_recovery_rules(&regras.recuperacao)?;
+    check_compatibilidade(regras).map_err(error)
+}
+
+/// A matriz de compatibilidade (vazia = desligada): goleiro so com goleiro,
+/// cada linha de campo com todas as posicoes de linha, diagonal 0, perdas
+/// abaixo da de emergencia e os lados espelhados (LD/LE, PD/PE).
+fn check_compatibilidade(regras: &PlayerRulesDef) -> Result<(), String> {
+    let matriz = &regras.compatibilidade;
+    if u32::from(regras.perda_emergencia_bps) > PESO_TOTAL_BPS {
+        return Err("perda_emergencia_bps deve ser 0..=10000".to_owned());
+    }
+    if matriz.is_empty() {
+        return Ok(());
+    }
+    let nome = |p: Position| format!("{p:?}").to_uppercase();
+    let espelho = |p| match p {
+        Position::Ld => Position::Le,
+        Position::Le => Position::Ld,
+        Position::Pd => Position::Pe,
+        Position::Pe => Position::Pd,
+        outra => outra,
+    };
+    let perda = |de: Position, em: Position| matriz.get(&de).and_then(|l| l.get(&em)).copied();
+    for de in Position::ALL {
+        if !matriz.contains_key(&de) {
+            return Err(format!("compatibilidade sem a linha {}", nome(de)));
+        }
+        for em in Position::ALL {
+            let goleiro = (de == Position::Gol) != (em == Position::Gol);
+            match perda(de, em) {
+                Some(_) if goleiro => {
+                    return Err(format!(
+                        "compatibilidade: GOL so com GOL ({} em {})",
+                        nome(de),
+                        nome(em)
+                    ));
+                }
+                None if !goleiro => {
+                    return Err(format!("compatibilidade sem {} em {}", nome(de), nome(em)));
+                }
+                Some(v) if de == em && v != 0 => {
+                    return Err(format!(
+                        "compatibilidade: diagonal de {} deve ser 0",
+                        nome(de)
+                    ));
+                }
+                Some(v) if v >= regras.perda_emergencia_bps => {
+                    return Err(format!(
+                        "compatibilidade de {} em {} deve ficar abaixo de perda_emergencia_bps",
+                        nome(de),
+                        nome(em)
+                    ));
+                }
+                _ => {}
+            }
+            if perda(de, em) != perda(espelho(de), espelho(em)) {
+                return Err(format!(
+                    "compatibilidade: {} em {} deve espelhar {} em {}",
+                    nome(de),
+                    nome(em),
+                    nome(espelho(de)),
+                    nome(espelho(em))
+                ));
+            }
+        }
+    }
     Ok(())
 }
 
@@ -935,11 +1042,34 @@ fn check_references(r: &Records) -> Result<(), PackError> {
         let path = format!("clubes/{id}.json");
         check_ref(&r.selecoes, "selecao", &path, id, &clube.pais)?;
         check_ref(&r.estadios, "estadio", &path, id, &clube.estadio)?;
+        for rival in &clube.rivais {
+            check_ref(&r.clubes, "clube", &path, id, rival)?;
+            if rival == id {
+                return Err(invalid(&path, id, "o clube nao pode ser rival de si mesmo"));
+            }
+        }
         let kits = clube
             .uniformes
             .iter()
             .flat_map(|u| [&u.camisa, &u.calcao, &u.meiao]);
         check_colors(&path, id, pair(&clube.cores).into_iter().chain(kits))?;
+        // frente SD: o clube so das continentais precisa de uma
+        // confederacao, que diz em quais ele joga
+        if clube.so_continental
+            && r.selecoes.get(&clube.pais).is_some_and(|s| {
+                s.geracao
+                    .as_ref()
+                    .map(|g| g.confederacao)
+                    .or(s.confederacao)
+                    .is_none()
+            })
+        {
+            return Err(invalid(
+                &path,
+                id,
+                "clube so continental sem confederacao no pais",
+            ));
+        }
 
         let tecnico = &clube.tecnico;
         if !(1..=20).contains(&tecnico.tatica) {
@@ -990,6 +1120,7 @@ fn check_references(r: &Records) -> Result<(), PackError> {
             }
             if !selecao {
                 check_ref(&r.clubes, "clube", &path, id, clube)?;
+                so_de_liga(r, &path, clube)?;
             }
             unique(&mut seen, "participante", &path, clube)?;
         }
@@ -1003,11 +1134,13 @@ fn check_references(r: &Records) -> Result<(), PackError> {
     let mut seen = BTreeSet::new();
     for id in &r.calendario.ranking_cbf {
         check_ref(&r.clubes, "clube", CALENDAR_PATH, "ranking_cbf", id)?;
+        so_de_liga(r, CALENDAR_PATH, id)?;
         unique(&mut seen, "clube no ranking", CALENDAR_PATH, id)?;
     }
     seen.clear();
     for id in &r.calendario.conmebol {
         check_ref(&r.clubes, "clube", CALENDAR_PATH, "conmebol", id)?;
+        so_de_liga(r, CALENDAR_PATH, id)?;
         unique(&mut seen, "clube na conmebol", CALENDAR_PATH, id)?;
     }
     seen.clear();
@@ -1026,16 +1159,38 @@ fn check_references(r: &Records) -> Result<(), PackError> {
             && let Some((kind, file)) = subpath.split_once('/')
             && let Some(stem) = file.strip_suffix(".png")
             && let Some(entity_id) = asset_entity_id(kind, stem)
-            && !r.clubes.contains_key(entity_id)
-            && !r.selecoes.contains_key(entity_id)
         {
-            return Err(PackError::UnknownReference {
-                caminho: path.clone(),
-                registro: entity_id.to_owned(),
-                tipo: "clube ou selecao",
-                id: entity_id.to_owned(),
-            });
+            // a taca e da competicao; escudos e camisas, de clube ou selecao
+            let (existe, tipo) = if kind == "trofeus" {
+                (r.competicoes.contains_key(entity_id), "competicao")
+            } else {
+                (
+                    r.clubes.contains_key(entity_id) || r.selecoes.contains_key(entity_id),
+                    "clube ou selecao",
+                )
+            };
+            if !existe {
+                return Err(PackError::UnknownReference {
+                    caminho: path.clone(),
+                    registro: entity_id.to_owned(),
+                    tipo,
+                    id: entity_id.to_owned(),
+                });
+            }
         }
+    }
+    Ok(())
+}
+
+/// Frente SD: o clube `so_continental` entra nas continentais pela
+/// classificacao dos estrangeiros, nunca como participante nem no ranking.
+fn so_de_liga(r: &Records, path: &str, clube: &str) -> Result<(), PackError> {
+    if r.clubes.get(clube).is_some_and(|c| c.so_continental) {
+        return Err(invalid(
+            path,
+            clube,
+            "clube so continental listado como participante",
+        ));
     }
     Ok(())
 }

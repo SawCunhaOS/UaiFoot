@@ -1,0 +1,76 @@
+# pt-BR	en	es
+Editor de packs	Pack editor	Editor de packs
+Escolha um pack para abrir. Os editados valem só para jogos novos.	Choose a pack to open. Edited packs only apply to new games.	Elige un pack para abrir. Los editados solo valen para partidas nuevas.
+Clubes ({})	Clubs ({})	Clubes ({})
+Jogadores ({})	Players ({})	Jugadores ({})
+Competições ({})	Competitions ({})	Competiciones ({})
+Exemplo (embutido)	Sample (built in)	Ejemplo (integrado)
+.uaipack	.uaipack	.uaipack
+Packs instalados	Installed packs	Packs instalados
+Base do Brasfoot	Brasfoot database	Base de Brasfoot
+Importar do Brasfoot	Import from Brasfoot	Importar de Brasfoot
+Válido: pode exportar	Valid: ready to export	Válido: se puede exportar
+Com erro: {}	With error: {}	Con error: {}
+Buscar por nome ou id	Search by name or id	Buscar por nombre o id
+ · júnior	 · youth	 · juvenil
+{} clubes · {} fase(s)	{} clubs · {} stage(s)	{} clubes · {} fase(s)
+{}–{} de {}	{}–{} of {}	{}–{} de {}
+Nome	Name	Nombre
+Clube · id {} (não muda)	Club · id {} (does not change)	Club · id {} (no cambia)
++ Novo clube	+ New club	+ Nuevo club
+Cor 1	Colour 1	Color 1
+Cor 2	Colour 2	Color 2
+Uniformes	Kits	Uniformes
+ (falta)	 (missing)	 (falta)
+{}/23 profissionais{} · {} · {}/7 juniores{}	{}/23 professionals{} · {} · {}/7 youth{}	{}/23 profesionales{} · {} · {}/7 juveniles{}
+Novo jogador:	New player:	Nuevo jugador:
+ (jr)	 (yth)	 (juv)
+Jogador · id {} (não muda)	Player · id {} (does not change)	Jugador · id {} (no cambia)
+Remover	Remove	Quitar
+Idade	Age	Edad
+Categoria	Category	Categoría
+Júnior	Youth	Juvenil
+Profissional	Professional	Profesional
+Potencial	Potential	Potencial
+Posições (clique: natural, adaptado, improvisado, nenhuma)	Positions (click: natural, adapted, makeshift, none)	Posiciones (clic: natural, adaptado, improvisado, ninguna)
+Atributos (1 a 99)	Attributes (1 to 99)	Atributos (1 a 99)
+Posic. (goleiro)	Posit. (goalkeeper)	Posic. (portero)
+Características (até 2)	Traits (up to 2)	Características (hasta 2)
+Competição · id {} (não muda)	Competition · id {} (does not change)	Competición · id {} (no cambia)
+sem fim	no end	sin fin
+Vigência	Validity	Vigencia
+Participantes ({}) · clique para tirar	Participants ({}) · click to remove	Participantes ({}) · clic para quitar
+Adicionar	Add	Añadir
++ Pôr	+ Add	+ Poner
+Pontos corridos	League	Liga
+Grupos	Groups	Grupos
+Mata-mata	Knockout	Eliminatorias
+Playoff	Playoff	Playoff
+Fase {} · {} · {} clubes	Stage {} · {} · {} clubs	Fase {} · {} · {} clubes
+Vagas	Places	Plazas
+Entrada	Entry	Entrada
+Turnos	Legs	Vueltas
+Turno único	Single round	Vuelta única
+Turno e returno	Home and away	Ida y vuelta
+Desempates (clique sobe um)	Tiebreakers (click moves one up)	Desempates (clic sube uno)
+De	From	De
+Até	To	Hasta
+Pontos	Points	Puntos
+Vitórias	Wins	Victorias
+Saldo	Goal difference	Diferencia de goles
+Gols pró	Goals for	Goles a favor
+Confronto direto	Head-to-head	Enfrentamiento directo
+Menos vermelhos	Fewer reds	Menos rojas
+Menos amarelos	Fewer yellows	Menos amarillas
+Sorteio	Draw	Sorteo
+{} participantes	{} participants	{} participantes
+{}º a {}º de {}, fase {}	{}th to {}th of {}, stage {}	{}.º a {}.º de {}, fase {}
+{} do estadual {}	{} from state league {}	{} del estatal {}
+{} do ranking a partir do {}º	{} from the ranking from {}th	{} del ranking a partir del {}.º
+participantes {} a {}	participants {} to {}	participantes {} a {}
+classificados continentais {} a {}	continental qualifiers {} to {}	clasificados continentales {} a {}
+{} estrangeiros sorteados	{} foreign clubs drawn	{} extranjeros sorteados
+{} da confederação ({}º a {}º das ligas ativas)	{} from the confederation ({}th to {}th of the active leagues)	{} de la confederación ({}.º a {}.º de las ligas activas)
+1 alteração não salva	1 unsaved change	1 cambio sin guardar
+{} alterações não salvas	{} unsaved changes	{} cambios sin guardar
+‹ Título	‹ Title	‹ Título

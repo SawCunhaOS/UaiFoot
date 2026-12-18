@@ -146,6 +146,38 @@ pub struct RecoveryRules {
     pub delta_moral_derrota: i8,
     pub delta_moral_titular: i8,
     pub delta_moral_banco: i8,
+    /// Story 10.3: risco extra de lesão pela sequência de jogos.
+    #[serde(default)]
+    pub lesao: RegrasLesao,
+}
+
+/// Story 10.3: quanto a sequência de jogos e o treino aumentam o risco de lesão.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RegrasLesao {
+    /// Dois jogos a no máximo este intervalo, em dias, contam como sequência.
+    pub janela_dias: u8,
+    /// Risco extra por jogo anterior da sequência, em pontos-base sobre a chance base.
+    pub acrescimo_por_jogo_bps: u16,
+    /// Jogos da sequência que ainda somam risco.
+    pub teto_jogos: u8,
+}
+
+impl Default for RegrasLesao {
+    fn default() -> Self {
+        Self {
+            janela_dias: 4,
+            acrescimo_por_jogo_bps: 2_500,
+            teto_jogos: 4,
+        }
+    }
+}
+
+impl RegrasLesao {
+    /// Acréscimo em pontos-base para quem chega com `jogos` jogos seguidos.
+    pub fn acrescimo_bps(&self, jogos: u8) -> u32 {
+        u32::from(jogos.min(self.teto_jogos)) * u32::from(self.acrescimo_por_jogo_bps)
+    }
 }
 
 impl Default for RecoveryRules {
@@ -164,6 +196,7 @@ impl Default for RecoveryRules {
             delta_moral_derrota: -2,
             delta_moral_titular: 1,
             delta_moral_banco: -1,
+            lesao: RegrasLesao::default(),
         }
     }
 }
@@ -200,6 +233,21 @@ pub struct PlayerRulesDef {
     pub pesos: BTreeMap<Position, BTreeMap<Attribute, u16>>,
     /// Tabela de recuperacao diaria, janela de forma e deltas de moral.
     pub recuperacao: RecoveryRules,
+    /// Perda, em pontos-base, de quem e natural da posicao da chave externa
+    /// jogando na da chave interna (`Docs/regras-posicoes-taticas.md`, 3.1).
+    /// Par ausente e proibido fora de emergencia; goleiro so com goleiro.
+    /// Vazia: a matriz fica desligada e vale so [`Self::perdas_bps`].
+    #[serde(default)]
+    pub compatibilidade: BTreeMap<Position, BTreeMap<Position, u16>>,
+    /// Perda de quem atravessa a fronteira goleiro/linha (ou um par ausente
+    /// da matriz): so para nao deixar o gol vazio.
+    #[serde(default = "perda_emergencia_padrao")]
+    pub perda_emergencia_bps: u16,
+}
+
+/// 60%: jogador de linha no gol ou goleiro na linha (3.1).
+fn perda_emergencia_padrao() -> u16 {
+    6_000
 }
 
 impl PlayerRulesDef {

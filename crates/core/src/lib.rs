@@ -10,13 +10,17 @@ pub mod cycle;
 pub mod entities;
 pub mod error;
 pub mod events;
+pub mod gestao;
 pub mod ids;
 pub mod inbox;
+pub mod indices;
 pub mod living_world;
 pub mod match_sim;
+pub mod mercado;
 pub mod names;
 pub mod national;
 pub mod parallel;
+pub mod records;
 pub mod rng;
 pub mod tactics;
 pub mod types;
@@ -24,6 +28,15 @@ pub mod world;
 
 pub use apply::{AllocatedId, Applied, apply, apply_stage_batch, check_options};
 pub use arena::Arena;
+pub use career::{
+    AlvoMeta, EstadoMeta, Meta, MetaCompeticao, MetasTemporada, SituacaoCompeticao, SituacaoMeta,
+    situacao_metas, situacao_na_competicao,
+};
+pub use career::{
+    AmostraConfianca, AtributoTecnico, Auxiliar, CarreiraUsuario, ComandoCarreira,
+    CursoEmAndamento, CursoTecnico, CursosTecnico, EfeitoNoTime, PedidoCarreira, PerfilAuxiliar,
+    RecusaCurso, Requisito, confianca_ha_uma_semana,
+};
 pub use career::{
     BoardCommentCode, Career, ClubGoal, CoachRanking, CoachRankingEntry, Contraoferta, Desempenho,
     Negociacao, OPCAO_ACEITAR, OPCAO_CIENTE, OPCAO_NEGOCIAR, OPCAO_RECUSAR, Proposta, ResignResult,
@@ -33,28 +46,50 @@ pub use career::{
     renovacao_aberta, reputacao_inicial, request_contract_renewal, request_resignation,
     resignation, salario_de, termos_de, validar_ficha, validar_vinculo,
 };
-pub use command::{Command, CommandKindTag, NewEntity, OrderKey, Ref, Stage, System, UserCommand};
+pub use career::{
+    Campanha, FORMACAO_SELECAO, Premiacoes, Premiado, Premio, TemporadaCarreira, TipoPremio,
+    TituloJogador, VagaAberta, campanha, campanhas, candidatura, premios_anuais, tecnico_do_mes,
+    vagas_abertas,
+};
+pub use career::{
+    CursoLicenca, Lancamento, OrigemLancamento, Patrimonio, TaxaPendente, comandos_patrimonio,
+    curso_disponivel, despesas_na_fila, exigir_saldo, licenca_basta, licenca_efetiva,
+    parcela_mensal,
+};
+pub use command::{
+    AjusteJogador, Command, CommandKindTag, NewEntity, OrderKey, Ref, Stage, System, UserCommand,
+};
 pub use competitions::{
-    AberturaDeLigas, Agenda, Artilheiro, CalendarError, Candidato, Chave, ClubStats,
-    CompetitionSummary, Confronto, Desempate, FaseAgendada, FaseId, Fixture, FullSeasonHistory,
+    AberturaDeLigas, Agenda, AgendasEmCache, Artilheiro, CalendarError, Candidato, Chave,
+    ClubStats, CompetitionSummary, Confronto, DecididoNaTemporada, Desempate,
+    EncerramentoDeCompeticoes, FaseAgendada, FaseId, Fixture, FullSeasonHistory, HistoricoAnterior,
     LeagueRecord, Liga, Linha, PartidaLiga, ROLLOVER_ORDER, RegistroDeLigas, Rodada, RolloverStep,
-    SeasonArchive, SeasonSummary, TEMPORADAS_COMPLETAS, TipoPartida, VagasContinentais, Virada,
-    agenda_do_mundo, agendar, agregado, artilharia, classificar, classificar_fase,
+    SeasonArchive, SeasonSummary, TEMPORADAS_COMPLETAS, TipoPartida, TituloAnterior,
+    VagasContinentais, Virada, agenda_da_temporada, agenda_do_mundo, agendar, agregado, artilharia,
+    atualizar_agendas, classificacao_estrangeira, classificar, classificar_fase,
     comandos_da_rodada, comandos_de_calendario, desempate_da_partida, formar_grupos, gerar_rodadas,
-    gerar_rodadas_de_grupos, partidas_do_dia, plan_compaction, pontos_ponderados, resolve_tie,
-    run_virada, select_def, sortear_chave,
+    gerar_rodadas_de_grupos, lider_garantido, ligas_continentais, melhor_tecnico, partidas_do_dia,
+    plan_compaction, pontos_ponderados, resolve_tie, run_virada, select_def, sortear_chave,
+    tabelas_iniciais,
 };
 pub use cycle::{MatchDay, PostMatch, close_day, default_systems, run_day, run_stages};
 pub use entities::{
     AtributosTecnico, Attributes, BoardPressureState, Club, Coach, Confederation, Contract,
-    Controle, Cores, DesempenhoTemporada, EmployerKind, Ficha, GoalkeeperAttrs, Licenca,
-    MAX_HISTORICO_NOTAS, MAX_JANELA_FORMA, MentalAttrs, Nation, NationDef, NationalCooldown,
-    NationalVacancy, NivelPassado, PassadoAtleta, PhysicalAttrs, Player, PlayerState, Pretensoes,
-    RankingTecnico, Referee, SeasonRatingStats, Setor, Stadium, TechnicalAttrs, Termos, Uniforme,
-    VacancyReason, VarEfetivo, escalar_arbitro, forca_efetiva_posicao, var_efetivo,
+    Controle, Cores, DesempenhoTemporada, EmployerKind, Ficha, GoalkeeperAttrs, LIDERANCA_INICIAL,
+    Licenca, MAX_HISTORICO_NOTAS, MAX_JANELA_FORMA, MentalAttrs, Nation, NationDef,
+    NationalCooldown, NationalVacancy, NivelPassado, PassadoAtleta, PhysicalAttrs, Player,
+    PlayerState, Pretensoes, RankingTecnico, Referee, SeasonRatingStats, Setor, Stadium,
+    TechnicalAttrs, Termos, TituloTecnico, Uniforme, VacancyReason, VarEfetivo, escalar_arbitro,
+    forca_efetiva_posicao, var_efetivo,
 };
 pub use error::{CoreError, FichaError, RolloverError};
 pub use events::{EventKind, EventPriority, GameEvent, GameEventKind, Lance, LanceComissao};
+pub use gestao::{
+    Atividade, AvisoTreino, ComandoGestao, Gestao, GrupoTreino, Intensidade, PedidoClube,
+    PlanoTreino, PontosTreino, Previsao, Treinos, amistosos_na_fila, bonus_de_treino,
+    clube_do_usuario, plano_do_auxiliar, plano_do_clube, prever, prioridade_do_clube,
+    promocoes_pendentes, sequencia_ativa, sujeitos_do_evento,
+};
 pub use ids::{
     ClubId, CoachId, CompetitionId, ContractId, EntityId, InboxItemId, MatchId, NationId, PlayerId,
     RefereeId, StadiumId, TmpRef,
@@ -69,31 +104,44 @@ pub use living_world::{
     DailyRecovery, Entrada, Lesao, PostMatchRecovery, queda_condicao, sortear_lesao,
 };
 pub use match_sim::{
-    AdjudicationResult, Arbitro, Atuacao, ComandoAoVivo, DiaAberto, EmCampo, JogoAoVivo,
-    LimiteTrocas, Lineup, MatchInput, MatchPause, MatchPhase, MatchResult, MatchState,
-    MatchStepUntil, PlayCall, PlayTruth, PlayerMatchRating, Prelecao, RatingBreakdownItem,
-    RatingItemKind, Reacao, Reserva, SACRIFICIO_PERDA_BPS, Shootout, ShootoutKickOutcome,
-    ShootoutKickRecord, Sumula, Team, TeamOutcome, TiebreakMode, Usuario, VarAtivo, VarReviewMode,
-    adjudicate_play, apto, assign_man_of_the_match, compute_match_ratings,
-    compute_match_ratings_for_result, compute_match_ratings_from_state, compute_player_rating,
-    pode_substituir, simular, step_minute, team_outcome,
+    AdjudicationResult, Arbitro, Atuacao, ComandoAoVivo, DISTANCIA_CAMISAS, DiaAberto, EmCampo,
+    JogoAoVivo, LimiteTrocas, Lineup, MatchInput, MatchPause, MatchPhase, MatchResult, MatchState,
+    MatchStepUntil, OpcaoExpulsao, PlayCall, PlayTruth, PlayerMatchRating, Prelecao,
+    RatingBreakdownItem, RatingItemKind, Reacao, Reorganizacao, Reserva, SACRIFICIO_PERDA_BPS,
+    Shootout, ShootoutKickOutcome, ShootoutKickRecord, Sumula, Team, TeamOutcome, TiebreakMode,
+    Usuario, VarAtivo, VarReviewMode, adjudicate_play, apto, assign_man_of_the_match, bola_parada,
+    camisa_distinta, camisas_do_clube, compute_match_ratings, compute_match_ratings_for_result,
+    compute_match_ratings_from_state, compute_player_rating, cor_da_camisa, pode_substituir,
+    reorganizar_na_expulsao, simular, step_minute, team_outcome,
 };
+pub use mercado::{Assunto, ComandoMercado, ContratoJogador, EventoMercado, Mercado, MercadoDia};
 pub use names::{NameId, NameTable};
 pub use national::{
-    CallupAssignment, OPCAO_CONVOCAR, comandos_convocar, comandos_de_convocacao,
-    generate_foreign_based_players, limite_de_trocas, melhor_lista, register_national_teams,
-    run_national_appointments, schedule_fifa_window_fixtures, validate_callup_list,
+    CallupAssignment, DIVISAO_LIGA_PROPRIA, OPCAO_CONVOCAR, PosicaoRanking, comandos_convocar,
+    comandos_de_convocacao, criar_ligas_estrangeiras, generate_foreign_based_players,
+    generate_foreign_clubs, limite_de_trocas, melhor_lista, ranking_selecoes,
+    register_national_teams, run_national_appointments, schedule_fifa_window_fixtures,
+    validate_callup_list,
 };
 pub use parallel::par_map_sorted;
+pub use records::{ClubRecords, CompetitionRecords, Placar, RecordsBook, Retrospecto};
 pub use rng::{ChaCha8Rng, Rng, Sampling, SeedTree, SystemTag};
+pub use tactics::posicoes::{
+    Classe, Gravidade, MotivoProblema, MotivoSugestao, Problema, Sugestao, Troca, Urgencia, classe,
+    eh_goleiro, melhor_para, perda_bps, sugestoes, sugestoes_ao_vivo, troca_com_remanejamento,
+    validar_escalacao, validar_troca,
+};
 pub use tactics::{
-    AjusteTatico, Escalacao, ForcaTime, GridSlotAssignment, Instrucao, Rodizio, SetPieceTakers,
-    TaticaEmJogo, aplicar_rodizio, autoescalar, definir_tatica, elegivel, escalacao_automatica,
-    escalacao_prevista, escalar, escalar_automatico, forca_do_time, mover_na_grade,
-    numeracao_prevista, ordem_penaltis, sugestao_rodizio,
+    AjusteTatico, Contra, Escalacao, ForcaTime, GridSlotAssignment, Impedimento, Instrucao,
+    LugarPortavel, Rodizio, SetPieceTakers, TaticaEmJogo, TaticaPortavel, VERSAO_TATICA,
+    aplicar_rodizio, aplicar_tatica_portavel, autoescalar, definir_tatica, elegivel,
+    escalacao_automatica, escalacao_prevista, escalar, escalar_automatico,
+    escalar_automatico_contra, escalar_contra, escolher_formacao_ia, forca_do_time, impedimento,
+    mover_na_grade, numeracao_prevista, ordem_penaltis, postura_pre_jogo, sugestao_rodizio,
 };
 pub use types::{
-    Date, FixedSaveOptions, ModoJogo, Money, OpcaoAjustavel, OpcaoFixa, SaveOptions, Slug, Weekday,
+    Date, FixedSaveOptions, GrupoCompeticao, ModoJogo, Money, OpcaoAjustavel, OpcaoFixa, Recorte,
+    SaveOptions, Slug, Weekday,
 };
 /// As regras embutidas no [`World`], para quem so depende do core.
 pub use uaifoot_rules as rules;
@@ -391,14 +439,17 @@ mod tests {
         let date =
             |days: i32| Date::deserialize(IntoDeserializer::<DeError>::into_deserializer(days));
         assert_eq!(date(0).ok(), Date::new(1970, 1, 1).ok());
-        assert!(date(i32::MAX).is_err());
+        assert!(matches!(date(i32::MAX), Err(e) if e.to_string().contains("data fora da faixa")));
         let slug = |s: &str| Slug::deserialize(IntoDeserializer::<DeError>::into_deserializer(s));
         assert_eq!(
             slug("jog-fonte-007").as_ref().map(Slug::as_str).ok(),
             Some("jog-fonte-007")
         );
         for bad in ["", "Galo", "a b", "../a", "a/b", "jo\u{e3}o"] {
-            assert!(slug(bad).is_err(), "{bad:?}");
+            assert!(
+                matches!(slug(bad), Err(e) if e.to_string().contains("slug invalido")),
+                "{bad:?}"
+            );
         }
     }
 
@@ -442,7 +493,13 @@ mod tests {
         let b = table.intern("Bia")?;
         assert_eq!((a, b, table.intern("Ana")?), (NameId(0), NameId(1), a));
         assert_eq!((table.len(), table.get(b)?), (2, "Bia"));
-        assert!(table.get(NameId(2)).is_err());
+        assert!(matches!(
+            table.get(NameId(2)),
+            Err(crate::CoreError::NotFound {
+                kind: "NameId",
+                id: 2
+            })
+        ));
 
         let list: Vec<String> = table.clone().into();
         let mut loaded =
@@ -467,7 +524,10 @@ mod tests {
         // mapa de 2 entradas: (id, valor)
         let load = |bytes: &[u8]| postcard::from_bytes::<Arena<PlayerId, u8>>(bytes);
         assert!(load(&[2, 1, 10, 2, 20]).is_ok());
-        assert!(load(&[2, 1, 10, 1, 20]).is_err());
+        assert!(matches!(
+            load(&[2, 1, 10, 1, 20]),
+            Err(postcard::Error::SerdeDeCustom)
+        ));
     }
 
     #[test]

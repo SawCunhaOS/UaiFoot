@@ -1,0 +1,408 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1440" height="900" viewBox="0 0 1440 900"><rect width="1440" height="900" fill="#0f1512"/><g>
+<g>
+<rect x="0.0" y="0.0" width="210.0" height="900.0" rx="0" fill="#17201b"/>
+<rect x="209.0" y="0.0" width="1" height="900.0" fill="#2a3830"/>
+<g>
+<g>
+<text x="18.0" y="35.0" font-family="Inter" font-size="19" font-weight="800" fill="#4ade80" text-anchor="start">UaiFoot</text>
+<text x="98.5" y="37.5" font-family="Inter" font-size="12" font-weight="700" fill="#9fb0a5" text-anchor="start">1.0</text>
+</g>
+<text x="18.0" y="55.7" font-family="Inter" font-size="12" font-weight="400" fill="#9fb0a5" text-anchor="start">Temporada 2027</text>
+</g>
+<g>
+</g>
+<g>
+<text x="20.0" y="84.9" font-family="Inter" font-size="11" font-weight="700" fill="#9fb0a5" text-anchor="start" letter-spacing="1">PRINCIPAL</text>
+</g>
+<g>
+<path d="M3 11 L12 4 L21 11 M5 10 V20 H19 V10" transform="translate(18.0 97.7) scale(0.667)" fill="none" stroke="#9fb0a5" stroke-width="1.80" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="41.0" y="109.9" font-family="Inter" font-size="13" font-weight="400" fill="#9fb0a5" text-anchor="start">Início</text>
+<g>
+</g>
+<text x="184.3" y="109.3" font-family="Inter" font-size="11" font-weight="600" fill="#9fb0a5" text-anchor="start">H</text>
+</g>
+<g>
+<path d="M3 13 L6 5 H18 L21 13 V19 H3 Z M3 13 H8 L9.5 15.5 H14.5 L16 13 H21" transform="translate(18.0 125.7) scale(0.667)" fill="none" stroke="#9fb0a5" stroke-width="1.80" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="41.0" y="137.9" font-family="Inter" font-size="13" font-weight="400" fill="#9fb0a5" text-anchor="start">Caixa de entrada</text>
+<g>
+</g>
+<g>
+<rect x="156.7" y="123.3" width="22.8" height="20.9" rx="5" fill="#f5b841"/>
+<text x="164.7" y="137.3" font-family="Inter" font-size="11" font-weight="700" fill="#0f1512" text-anchor="start">5</text>
+</g>
+<text x="186.4" y="137.3" font-family="Inter" font-size="11" font-weight="600" fill="#9fb0a5" text-anchor="start">I</text>
+</g>
+<g>
+<path d="M4 6 H20 V20 H4 Z M4 10 H20 M8 3 V7 M16 3 V7" transform="translate(18.0 153.7) scale(0.667)" fill="none" stroke="#9fb0a5" stroke-width="1.80" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="41.0" y="165.9" font-family="Inter" font-size="13" font-weight="400" fill="#9fb0a5" text-anchor="start">Calendário</text>
+<g>
+</g>
+<text x="184.3" y="165.3" font-family="Inter" font-size="11" font-weight="600" fill="#9fb0a5" text-anchor="start">C</text>
+</g>
+<g>
+<text x="20.0" y="194.7" font-family="Inter" font-size="11" font-weight="700" fill="#9fb0a5" text-anchor="start" letter-spacing="1">TIME</text>
+</g>
+<g>
+<path d="M9 11 A3.5 3.5 0 1 0 9 4 A3.5 3.5 0 1 0 9 11 M3 20 C3 15 15 15 15 20 M16 4.5 A3 3 0 0 1 16 10.5 M18 14.5 C20 15.5 21 17 21 20" transform="translate(18.0 207.6) scale(0.667)" fill="none" stroke="#9fb0a5" stroke-width="1.80" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="41.0" y="219.8" font-family="Inter" font-size="13" font-weight="400" fill="#9fb0a5" text-anchor="start">Elenco</text>
+<g>
+</g>
+<text x="184.3" y="219.1" font-family="Inter" font-size="11" font-weight="600" fill="#9fb0a5" text-anchor="start">E</text>
+</g>
+<g>
+<path d="M4 4 H20 V20 H4 Z M4 12 H20 M9.5 12 A2.5 2.5 0 1 0 14.5 12 A2.5 2.5 0 1 0 9.5 12" transform="translate(18.0 235.6) scale(0.667)" fill="none" stroke="#9fb0a5" stroke-width="1.80" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="41.0" y="247.8" font-family="Inter" font-size="13" font-weight="400" fill="#9fb0a5" text-anchor="start">Tática</text>
+<g>
+</g>
+<text x="184.3" y="247.1" font-family="Inter" font-size="11" font-weight="600" fill="#9fb0a5" text-anchor="start">A</text>
+</g>
+<g>
+<path d="M12 3 A9 9 0 1 0 12 21 A9 9 0 1 0 12 3 M12 8 L15.5 10.5 L14 14.5 H10 L8.5 10.5 Z" transform="translate(18.0 263.6) scale(0.667)" fill="none" stroke="#9fb0a5" stroke-width="1.80" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="41.0" y="275.8" font-family="Inter" font-size="13" font-weight="400" fill="#9fb0a5" text-anchor="start">Partidas</text>
+<g>
+</g>
+<text x="184.3" y="275.1" font-family="Inter" font-size="11" font-weight="600" fill="#9fb0a5" text-anchor="start">P</text>
+</g>
+<g>
+<path d="M6 8 V16 M3 10 V14 M18 8 V16 M21 10 V14 M6 12 H18" transform="translate(18.0 291.6) scale(0.667)" fill="none" stroke="#9fb0a5" stroke-width="1.80" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="41.0" y="303.8" font-family="Inter" font-size="13" font-weight="400" fill="#9fb0a5" text-anchor="start">Treinos &amp; Base</text>
+<g>
+</g>
+<text x="184.3" y="303.1" font-family="Inter" font-size="11" font-weight="600" fill="#9fb0a5" text-anchor="start">R</text>
+</g>
+<g>
+<path d="M16 7 C15 5 9 5 9 8 C9 11 16 10.5 16 14.5 C16 18 9.5 18 8 16 M12 4 V20" transform="translate(18.0 319.6) scale(0.667)" fill="none" stroke="#9fb0a5" stroke-width="1.80" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="41.0" y="331.8" font-family="Inter" font-size="13" font-weight="400" fill="#9fb0a5" text-anchor="start">Finanças</text>
+<g>
+</g>
+<text x="184.3" y="331.1" font-family="Inter" font-size="11" font-weight="600" fill="#9fb0a5" text-anchor="start">F</text>
+</g>
+<g>
+<path d="M12 3 L20 6 V12 C20 16.5 16.5 19.5 12 21 C7.5 19.5 4 16.5 4 12 V6 Z" transform="translate(18.0 347.6) scale(0.667)" fill="none" stroke="#9fb0a5" stroke-width="1.80" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="41.0" y="359.8" font-family="Inter" font-size="13" font-weight="400" fill="#9fb0a5" text-anchor="start">Meu clube</text>
+<g>
+</g>
+<text x="182.1" y="359.1" font-family="Inter" font-size="11" font-weight="600" fill="#9fb0a5" text-anchor="start">M</text>
+</g>
+<g>
+<path d="M4 8 H18 M14 4 L18 8 L14 12 M20 16 H6 M10 12 L6 16 L10 20" transform="translate(18.0 375.6) scale(0.667)" fill="none" stroke="#9fb0a5" stroke-width="1.80" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="41.0" y="387.8" font-family="Inter" font-size="13" font-weight="400" fill="#9fb0a5" text-anchor="start">Contratações</text>
+<g>
+</g>
+<text x="184.3" y="387.1" font-family="Inter" font-size="11" font-weight="600" fill="#9fb0a5" text-anchor="start">J</text>
+</g>
+<g>
+<text x="20.0" y="416.6" font-family="Inter" font-size="11" font-weight="700" fill="#9fb0a5" text-anchor="start" letter-spacing="1">MUNDO</text>
+</g>
+<g>
+<path d="M4 4 H10 V10 H4 Z M14 4 H20 V10 H14 Z M4 14 H10 V20 H4 Z M14 14 H20 V20 H14 Z" transform="translate(18.0 429.4) scale(0.667)" fill="none" stroke="#9fb0a5" stroke-width="1.80" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="41.0" y="441.6" font-family="Inter" font-size="13" font-weight="400" fill="#9fb0a5" text-anchor="start">Clubes</text>
+<g>
+</g>
+<text x="184.3" y="441.0" font-family="Inter" font-size="11" font-weight="600" fill="#9fb0a5" text-anchor="start">B</text>
+</g>
+<g>
+<path d="M4 6 H20 M4 12 H20 M4 18 H14" transform="translate(18.0 457.4) scale(0.667)" fill="none" stroke="#9fb0a5" stroke-width="1.80" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="41.0" y="469.6" font-family="Inter" font-size="13" font-weight="400" fill="#9fb0a5" text-anchor="start">Feed</text>
+<g>
+</g>
+<text x="184.3" y="469.0" font-family="Inter" font-size="11" font-weight="600" fill="#9fb0a5" text-anchor="start">N</text>
+</g>
+<g>
+<path d="M7 4 H17 V9 C17 12 14.5 14 12 14 C9.5 14 7 12 7 9 Z M7 6 H4 C4 9 5.5 10 7 10 M17 6 H20 C20 9 18.5 10 17 10 M12 14 V18 M8 20 H16" transform="translate(18.0 485.4) scale(0.667)" fill="none" stroke="#9fb0a5" stroke-width="1.80" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="41.0" y="497.6" font-family="Inter" font-size="13" font-weight="400" fill="#9fb0a5" text-anchor="start">Competições</text>
+<g>
+</g>
+<text x="184.3" y="497.0" font-family="Inter" font-size="11" font-weight="600" fill="#9fb0a5" text-anchor="start">T</text>
+</g>
+<g>
+<path d="M12 11 A4 4 0 1 0 12 3 A4 4 0 1 0 12 11 M4 21 C4 15 20 15 20 21" transform="translate(18.0 513.4) scale(0.667)" fill="none" stroke="#9fb0a5" stroke-width="1.80" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="41.0" y="525.6" font-family="Inter" font-size="13" font-weight="400" fill="#9fb0a5" text-anchor="start">Técnicos</text>
+<g>
+</g>
+<text x="184.3" y="525.0" font-family="Inter" font-size="11" font-weight="600" fill="#9fb0a5" text-anchor="start">O</text>
+</g>
+<g>
+<text x="20.0" y="554.4" font-family="Inter" font-size="11" font-weight="700" fill="#9fb0a5" text-anchor="start" letter-spacing="1">GESTÃO</text>
+</g>
+<g>
+<path d="M5 21 V4 M5 4 H17 L15 8 L17 12 H5" transform="translate(18.0 567.3) scale(0.667)" fill="none" stroke="#9fb0a5" stroke-width="1.80" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="41.0" y="579.5" font-family="Inter" font-size="13" font-weight="400" fill="#9fb0a5" text-anchor="start">Seleção</text>
+<g>
+</g>
+<text x="184.3" y="578.8" font-family="Inter" font-size="11" font-weight="600" fill="#9fb0a5" text-anchor="start">L</text>
+</g>
+<g>
+<rect x="10.0" y="589.3" width="190.0" height="28.0" rx="6" fill="#4ade80" fill-opacity="0.13"/>
+<rect x="10.0" y="589.3" width="3" height="28.0" fill="#4ade80"/>
+<path d="M4 20 H20 M6 16 L10 11 L13 14 L19 7 M15 7 H19 V11" transform="translate(18.0 595.3) scale(0.667)" fill="none" stroke="#4ade80" stroke-width="1.80" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="41.0" y="607.5" font-family="Inter" font-size="13" font-weight="600" fill="#e8efea" text-anchor="start">Carreira</text>
+<g>
+</g>
+<text x="184.3" y="606.8" font-family="Inter" font-size="11" font-weight="600" fill="#9fb0a5" text-anchor="start">K</text>
+</g>
+<g>
+<text x="20.0" y="636.3" font-family="Inter" font-size="11" font-weight="700" fill="#9fb0a5" text-anchor="start" letter-spacing="1">SISTEMA</text>
+</g>
+<g>
+<path d="M5 4 H16 L20 8 V20 H5 Z M8 4 V9 H15 V4 M8 20 V14 H16 V20" transform="translate(18.0 649.1) scale(0.667)" fill="none" stroke="#9fb0a5" stroke-width="1.80" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="41.0" y="661.3" font-family="Inter" font-size="13" font-weight="400" fill="#9fb0a5" text-anchor="start">Saves</text>
+<g>
+</g>
+<text x="184.3" y="660.7" font-family="Inter" font-size="11" font-weight="600" fill="#9fb0a5" text-anchor="start">V</text>
+</g>
+<g>
+<path d="M12 9 A3 3 0 1 0 12 15 A3 3 0 1 0 12 9 M12 2 V5 M12 19 V22 M2 12 H5 M19 12 H22 M4.9 4.9 L7 7 M17 17 L19.1 19.1 M4.9 19.1 L7 17 M17 7 L19.1 4.9" transform="translate(18.0 677.1) scale(0.667)" fill="none" stroke="#9fb0a5" stroke-width="1.80" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="41.0" y="689.3" font-family="Inter" font-size="13" font-weight="400" fill="#9fb0a5" text-anchor="start">Configurações</text>
+<g>
+</g>
+<text x="184.3" y="688.7" font-family="Inter" font-size="11" font-weight="600" fill="#9fb0a5" text-anchor="start">G</text>
+</g>
+<g>
+</g>
+<g>
+<g>
+<rect x="10.0" y="820.0" width="190.0" height="30.0" rx="7" fill="none" stroke="#2a3830" stroke-width="1"/>
+<text x="69.4" y="838.9" font-family="Inter" font-size="12" font-weight="600" fill="#9fb0a5" text-anchor="start">Salvar</text>
+<g>
+<rect x="116.1" y="826.6" width="24.5" height="16.9" rx="4" fill="none" stroke="#2a3830" stroke-width="1"/>
+<text x="121.1" y="838.6" font-family="Inter" font-size="11" font-weight="600" fill="#9fb0a5" text-anchor="start">F5</text>
+</g>
+</g>
+<g>
+<path d="M10 4 H5 V20 H10 M14 8 L18 12 L14 16 M18 12 H9" transform="translate(20.0 862.0) scale(0.583)" fill="none" stroke="#9fb0a5" stroke-width="1.80" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="42.0" y="872.9" font-family="Inter" font-size="12" font-weight="600" fill="#9fb0a5" text-anchor="start">Sair ao título</text>
+<g>
+</g>
+<text x="153.0" y="872.6" font-family="Inter" font-size="11" font-weight="600" fill="#9fb0a5" text-anchor="start">Ctrl+Q</text>
+</g>
+</g>
+</g>
+<g>
+<g>
+<rect x="210.0" y="0.0" width="1230.0" height="60.0" rx="0" fill="#17201b"/>
+<rect x="210.0" y="59.0" width="1230.0" height="1" fill="#2a3830"/>
+<g>
+<rect x="234.0" y="15.0" width="76.8" height="30.0" rx="7" fill="none" stroke="#2a3830" stroke-width="1"/>
+<text x="248.0" y="33.9" font-family="Inter" font-size="12" font-weight="600" fill="#9fb0a5" text-anchor="start">‹ Voltar</text>
+</g>
+<g>
+<circle cx="337.8" cy="30.0" r="15.0" fill="#2563eb" stroke="#ffffff" stroke-width="1.875"/>
+<text x="337.8" y="33.3" font-family="Inter" font-size="10.200000000000001" font-weight="800" fill="#ffffff" text-anchor="middle">GB</text>
+</g>
+<g>
+<text x="364.8" y="27.1" font-family="Inter" font-size="14" font-weight="700" fill="#e8efea" text-anchor="start">Grêmio Bagadal</text>
+<text x="364.8" y="43.0" font-family="Inter" font-size="11" font-weight="400" fill="#9fb0a5" text-anchor="start">Sex, 02/01/2027</text>
+</g>
+<g>
+<rect x="483.7" y="14.9" width="246.3" height="30.2" rx="7" fill="#1e2a23" stroke="#2a3830" stroke-width="1"/>
+<text x="495.7" y="33.9" font-family="Inter" font-size="12" font-weight="600" fill="#e8efea" text-anchor="start">Próximo: Casa vs União Zanto · 11/01</text>
+</g>
+<g>
+</g>
+<g>
+<rect x="1003.5" y="14.9" width="120.9" height="30.2" rx="7" fill="none" stroke="#2a3830" stroke-width="1"/>
+<text x="1015.5" y="33.9" font-family="Inter" font-size="12" font-weight="600" fill="#e8efea" text-anchor="start">Saldo R$ 727 mil</text>
+</g>
+<g>
+<rect x="1136.5" y="13.0" width="88.0" height="34.0" rx="7" fill="#25342b"/>
+<text x="1150.5" y="33.9" font-family="Inter" font-size="12" font-weight="600" fill="#e8efea" text-anchor="start">+1 dia</text>
+<g>
+<rect x="1192.8" y="21.6" width="17.7" height="16.9" rx="4" fill="none" stroke="#2a3830" stroke-width="1"/>
+<text x="1197.8" y="33.6" font-family="Inter" font-size="11" font-weight="600" fill="#9fb0a5" text-anchor="start">D</text>
+</g>
+</g>
+<g>
+<rect x="1236.5" y="13.0" width="137.5" height="34.0" rx="7" fill="#4ade80"/>
+<text x="1250.5" y="34.2" font-family="Inter" font-size="13" font-weight="700" fill="#0f1512" text-anchor="start">Avançar</text>
+<g>
+<rect x="1311.4" y="21.6" width="48.6" height="16.9" rx="4" fill="none" stroke="#0f1512" stroke-width="1" stroke-opacity="0.30"/>
+<text x="1316.4" y="33.6" font-family="Inter" font-size="11" font-weight="600" fill="#0f1512" text-anchor="start">Espaço</text>
+</g>
+</g>
+<g>
+<rect x="1386.0" y="13.2" width="30.0" height="33.5" rx="7" fill="none" stroke="#2a3830" stroke-width="1"/>
+<text x="1401.0" y="34.2" font-family="Inter" font-size="13" font-weight="700" fill="#9fb0a5" text-anchor="middle">?</text>
+</g>
+</g>
+<g>
+<g>
+<g>
+<text x="238.0" y="106.0" font-family="Inter" font-size="24" font-weight="800" fill="#e8efea" text-anchor="start">Carreira</text>
+</g>
+<g>
+</g>
+</g>
+<g>
+<g>
+<rect x="238.0" y="132.4" width="578.0" height="520.5" rx="10" fill="#17201b" stroke="#2a3830" stroke-width="1"/>
+<g>
+<text x="256.0" y="165.4" font-family="Inter" font-size="15" font-weight="700" fill="#e8efea" text-anchor="start">Cursos do técnico</text>
+<g>
+</g>
+<text x="671.0" y="164.4" font-family="Inter" font-size="12" font-weight="400" fill="#9fb0a5" text-anchor="start">Patrimônio R$ 41,3 mil</text>
+</g>
+<text x="256.0" y="198.7" font-family="Inter" font-size="12" font-weight="400" fill="#9fb0a5" text-anchor="start">Pagos do seu patrimônio, nunca do caixa do clube. Pode fazer vários ao mesmo tempo.</text>
+<g>
+<g>
+<text x="256.0" y="232.9" font-family="Inter" font-size="14" font-weight="700" fill="#e8efea" text-anchor="start">Licença B</text>
+<text x="256.0" y="251.8" font-family="Inter" font-size="12" font-weight="400" fill="#9fb0a5" text-anchor="start">R$ 15 mil · 90 dias · abre propostas da Série C</text>
+</g>
+<g>
+</g>
+<g>
+<g>
+<rect x="632.8" y="218.9" width="165.2" height="30.0" rx="7" fill="#4ade80"/>
+<text x="646.8" y="238.1" font-family="Inter" font-size="13" font-weight="700" fill="#0f1512" text-anchor="start">Inscrever · R$ 15 mil</text>
+</g>
+</g>
+</g>
+<g>
+<g>
+<text x="256.0" y="286.0" font-family="Inter" font-size="14" font-weight="700" fill="#e8efea" text-anchor="start">Exterior</text>
+<text x="256.0" y="304.9" font-family="Inter" font-size="12" font-weight="400" fill="#9fb0a5" text-anchor="start">R$ 30 mil · 90 dias · treinar clubes de outro país</text>
+</g>
+<g>
+</g>
+<g>
+<g>
+<rect x="591.3" y="272.0" width="206.7" height="30.0" rx="7" fill="#4ade80" fill-opacity="0.12" stroke="#4ade80" stroke-width="1"/>
+<text x="605.3" y="291.2" font-family="Inter" font-size="13" font-weight="700" fill="#4ade80" text-anchor="start">✓ Inscrito · começa amanhã</text>
+</g>
+</g>
+</g>
+<g>
+<g>
+<text x="256.0" y="339.1" font-family="Inter" font-size="14" font-weight="700" fill="#e8efea" text-anchor="start">Seleções</text>
+<text x="256.0" y="358.0" font-family="Inter" font-size="12" font-weight="400" fill="#9fb0a5" text-anchor="start">R$ 60 mil · 120 dias · convites de seleção</text>
+</g>
+<g>
+</g>
+<g>
+<g>
+<rect x="702.5" y="325.1" width="95.5" height="30.0" rx="7" fill="#25342b"/>
+<text x="716.5" y="344.3" font-family="Inter" font-size="13" font-weight="600" fill="#e8efea" text-anchor="start">Inscrever</text>
+</g>
+<text x="705.8" y="373.1" font-family="Inter" font-size="12" font-weight="500" fill="#f5b841" text-anchor="start">Exige a licença A</text>
+</g>
+</g>
+<g>
+<g>
+<text x="256.0" y="407.2" font-family="Inter" font-size="14" font-weight="700" fill="#e8efea" text-anchor="start">Tática +2</text>
+<text x="256.0" y="426.1" font-family="Inter" font-size="12" font-weight="400" fill="#9fb0a5" text-anchor="start">R$ 10 mil · 60 dias · repetível</text>
+</g>
+<g>
+</g>
+<g>
+<g>
+<rect x="606.7" y="393.2" width="191.3" height="30.0" rx="7" fill="#93c5fd" fill-opacity="0.12" stroke="#93c5fd" stroke-width="1"/>
+<text x="620.7" y="412.5" font-family="Inter" font-size="13" font-weight="700" fill="#93c5fd" text-anchor="start">Em andamento até 03/03</text>
+</g>
+</g>
+</g>
+<g>
+<g>
+<text x="256.0" y="460.4" font-family="Inter" font-size="14" font-weight="700" fill="#e8efea" text-anchor="start">Liderança +2</text>
+<text x="256.0" y="479.2" font-family="Inter" font-size="12" font-weight="400" fill="#9fb0a5" text-anchor="start">R$ 10 mil · 60 dias · amortece a moral nas derrotas</text>
+</g>
+<g>
+</g>
+<g>
+<g>
+<rect x="702.5" y="446.4" width="95.5" height="30.0" rx="7" fill="#25342b"/>
+<text x="716.5" y="465.6" font-family="Inter" font-size="13" font-weight="600" fill="#e8efea" text-anchor="start">Inscrever</text>
+</g>
+<text x="700.2" y="494.4" font-family="Inter" font-size="12" font-weight="500" fill="#fca5a5" text-anchor="start">Faltam R$ 8,7 mil</text>
+</g>
+</g>
+<g>
+<g>
+<text x="256.0" y="528.6" font-family="Inter" font-size="14" font-weight="700" fill="#e8efea" text-anchor="start">Leitura de jogo +2</text>
+<text x="256.0" y="547.5" font-family="Inter" font-size="12" font-weight="400" fill="#9fb0a5" text-anchor="start">concluído 2× · 20 de 20</text>
+</g>
+<g>
+</g>
+<g>
+<g>
+<rect x="702.5" y="514.6" width="95.5" height="30.0" rx="7" fill="#25342b"/>
+<text x="716.5" y="533.8" font-family="Inter" font-size="13" font-weight="600" fill="#e8efea" text-anchor="start">Inscrever</text>
+</g>
+<text x="739.1" y="562.6" font-family="Inter" font-size="12" font-weight="500" fill="#9fb0a5" text-anchor="start">Já no teto</text>
+</g>
+</g>
+<g>
+<g>
+<text x="256.0" y="596.8" font-family="Inter" font-size="14" font-weight="700" fill="#e8efea" text-anchor="start">Auxiliar · nível 2</text>
+<text x="256.0" y="615.6" font-family="Inter" font-size="12" font-weight="400" fill="#9fb0a5" text-anchor="start">R$ 24 mil · 45 dias</text>
+</g>
+<g>
+</g>
+<g>
+<g>
+<rect x="702.5" y="582.8" width="95.5" height="30.0" rx="7" fill="#25342b"/>
+<text x="716.5" y="602.0" font-family="Inter" font-size="13" font-weight="600" fill="#e8efea" text-anchor="start">Inscrever</text>
+</g>
+<text x="681.4" y="630.8" font-family="Inter" font-size="12" font-weight="500" fill="#f5b841" text-anchor="start">Contrate um auxiliar</text>
+</g>
+</g>
+</g>
+<g>
+<rect x="834.0" y="132.4" width="578.0" height="599.5" rx="10" fill="#17201b" stroke="#2a3830" stroke-width="1"/>
+<text x="852.0" y="165.4" font-family="Inter" font-size="15" font-weight="700" fill="#e8efea" text-anchor="start">Auxiliar técnico</text>
+<text x="852.0" y="194.7" font-family="Inter" font-size="12" font-weight="400" fill="#9fb0a5" text-anchor="start">Três perfis, cada um com um ponto forte e um fraco no controle do time.</text>
+<g>
+<rect x="852.0" y="210.9" width="542.0" height="113.3" rx="8" fill="#1e2a23" stroke="#2a3830" stroke-width="1"/>
+<text x="864.0" y="234.9" font-family="Inter" font-size="14" font-weight="700" fill="#e8efea" text-anchor="start">Motivador</text>
+<text x="864.0" y="255.8" font-family="Inter" font-size="12" font-weight="500" fill="#4ade80" text-anchor="start">Forte: +1 de moral na vitória (do nível 3, também na derrota)</text>
+<text x="864.0" y="276.0" font-family="Inter" font-size="12" font-weight="500" fill="#fca5a5" text-anchor="start">Fraco: entrosamento cresce 20% mais devagar</text>
+<g>
+<g>
+<rect x="864.0" y="284.2" width="165.2" height="30.0" rx="7" fill="#4ade80"/>
+<text x="878.0" y="303.4" font-family="Inter" font-size="13" font-weight="700" fill="#0f1512" text-anchor="start">Contratar · R$ 20 mil</text>
+</g>
+</g>
+</g>
+<g>
+<rect x="852.0" y="336.1" width="542.0" height="113.3" rx="8" fill="#1e2a23" stroke="#4ade80" stroke-width="1"/>
+<text x="864.0" y="360.1" font-family="Inter" font-size="14" font-weight="700" fill="#e8efea" text-anchor="start">Estrategista</text>
+<text x="864.0" y="381.0" font-family="Inter" font-size="12" font-weight="500" fill="#4ade80" text-anchor="start">Forte: entrosamento cresce 15% mais rápido (+5% por nível)</text>
+<text x="864.0" y="401.2" font-family="Inter" font-size="12" font-weight="500" fill="#fca5a5" text-anchor="start">Fraco: a derrota pesa 1 ponto a mais na moral</text>
+<g>
+<g>
+<rect x="864.0" y="409.4" width="165.2" height="30.0" rx="7" fill="none" stroke="#4ade80" stroke-width="1"/>
+<text x="876.0" y="428.7" font-family="Inter" font-size="13" font-weight="700" fill="#4ade80" text-anchor="start">✓ Seu auxiliar · nível 1</text>
+</g>
+</g>
+</g>
+<g>
+<rect x="852.0" y="461.5" width="542.0" height="113.3" rx="8" fill="#1e2a23" stroke="#2a3830" stroke-width="1"/>
+<text x="864.0" y="485.5" font-family="Inter" font-size="14" font-weight="700" fill="#e8efea" text-anchor="start">Disciplinador</text>
+<text x="864.0" y="506.4" font-family="Inter" font-size="12" font-weight="500" fill="#4ade80" text-anchor="start">Forte: a derrota pesa 1 ponto a menos; entrosamento +3%</text>
+<text x="864.0" y="526.6" font-family="Inter" font-size="12" font-weight="500" fill="#fca5a5" text-anchor="start">Fraco: a vitória anima 1 ponto a menos</text>
+<g>
+<g>
+<rect x="864.0" y="534.8" width="143.3" height="30.0" rx="7" fill="#25342b"/>
+<text x="878.0" y="554.0" font-family="Inter" font-size="13" font-weight="600" fill="#e8efea" text-anchor="start">Trocar · R$ 20 mil</text>
+</g>
+</g>
+</g>
+<g>
+<text x="852.0" y="601.8" font-family="Inter" font-size="15" font-weight="700" fill="#e8efea" text-anchor="start">Entrosamento do time</text>
+<g>
+<text x="852.0" y="645.0" font-family="Inter" font-size="30" font-weight="800" fill="#4ade80" text-anchor="start">62</text>
+<text x="896.9" y="651.3" font-family="Inter" font-size="12" font-weight="400" fill="#9fb0a5" text-anchor="start">de 100 · acima do neutro (50)</text>
+</g>
+<g>
+<rect x="852.0" y="663.5" width="480.0" height="8.0" rx="4.0" fill="#25342b"/>
+<rect x="852.0" y="663.5" width="297.6" height="8.0" rx="4.0" fill="#4ade80"/>
+</g>
+<g>
+<text x="852.0" y="691.5" font-family="Inter" font-size="12" font-weight="400" fill="#9fb0a5" text-anchor="start">+3 por jogo com a mesma escalação, −2 por titular novo. Vale até ±3% na</text>
+<text x="852.0" y="709.7" font-family="Inter" font-size="12" font-weight="400" fill="#9fb0a5" text-anchor="start">força em campo e ±1 de moral.</text>
+</g>
+</g>
+</g>
+</g>
+</g>
+</g>
+</g></svg>

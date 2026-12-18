@@ -1,6 +1,6 @@
 (
     id: "serie-c",
-    nome: "Serie C",
+    nome: "Brasileiro Série C",
     regras: "padrao",
     participantes: [
         "zimladal-es",
@@ -86,6 +86,8 @@
     )),
     world_cup_pause: false,
     exclude_continental: false,
+    virada: None,
+    divisao: Some(3),
     fases: [
         Groups((
             liga: (
@@ -129,8 +131,10 @@
             restricao: (
                 max_per_state: None,
                 regional: false,
+                potes: false,
             ),
             pareamento: IntraGroup,
+            classificacao_geral: false,
         )),
         Groups((
             liga: (
@@ -173,8 +177,10 @@
             restricao: (
                 max_per_state: None,
                 regional: false,
+                potes: false,
             ),
             pareamento: IntraGroup,
+            classificacao_geral: false,
         )),
         Final((
             entrada: FromOutcome(

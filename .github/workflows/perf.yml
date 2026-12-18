@@ -34,5 +34,5 @@ jobs:
       - uses: actions/checkout@v4
       - run: rustup toolchain install
       - run: rustup target add wasm32-unknown-unknown
-      - run: cargo build --locked -p uaifoot-web --target wasm32-unknown-unknown --release
+      - run: cargo build --locked -p uaifoot-engine --target wasm32-unknown-unknown --release
       - run: cargo run --locked --release -p uaifoot-cli -- bench --pack data/sample --threads 1 --wasm --check-budgets

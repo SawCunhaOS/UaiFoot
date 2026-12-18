@@ -55,6 +55,9 @@ fn competicao(world: &World, partida: Option<MatchId>) -> Option<CompetitionId> 
 
 /// O clube do lance ou, nos demais eventos de partida, um dos dois do jogo.
 fn do_clube(world: &World, e: &GameEvent, clube: ClubId) -> bool {
+    if let Some((c, _)) = uaifoot_core::sujeitos_do_evento(e.kind) {
+        return c == clube;
+    }
     if e.kind.lance().is_some_and(|l| l.clube == clube) {
         return true;
     }

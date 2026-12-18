@@ -1,0 +1,269 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="360" height="640" viewBox="0 0 360 640"><rect width="360" height="640" fill="#0f1512"/><g>
+<g>
+<g>
+<rect x="0.0" y="0.0" width="360.0" height="52.0" rx="0" fill="#17201b"/>
+<rect x="0.0" y="51.0" width="360.0" height="1" fill="#2a3830"/>
+<g>
+<circle cx="26.0" cy="26.0" r="12.0" fill="#2563eb" stroke="#fff" stroke-width="1.5"/>
+<text x="26.0" y="28.7" font-family="Inter" font-size="8.16" font-weight="800" fill="#fff" text-anchor="middle">GB</text>
+</g>
+<text x="48.0" y="31.9" font-family="Inter" font-size="18" font-weight="700" fill="#e8efea" text-anchor="start">2 × 1</text>
+<g>
+<circle cx="112.5" cy="26.0" r="12.0" fill="#eab308" stroke="#111" stroke-width="1.5"/>
+<text x="112.5" y="28.7" font-family="Inter" font-size="8.16" font-weight="800" fill="#111" text-anchor="middle">UZ</text>
+</g>
+<g>
+</g>
+<text x="225.7" y="30.9" font-family="Inter" font-size="15" font-weight="800" fill="#4ade80" text-anchor="start">71'</text>
+<g>
+<rect x="258.3" y="15.6" width="87.7" height="20.9" rx="5" fill="#f5b841" fill-opacity="0.15"/>
+<text x="266.3" y="29.6" font-family="Inter" font-size="11" font-weight="700" fill="#f5b841" text-anchor="start">⏸ editar time</text>
+</g>
+</g>
+<g>
+<g>
+<rect x="12.0" y="64.0" width="247.0" height="34.2" rx="8" fill="#17201b" stroke="#2a3830" stroke-width="1"/>
+<g>
+<rect x="15.0" y="67.0" width="106.4" height="28.2" rx="6" fill="#4ade80"/>
+<text x="27.0" y="85.0" font-family="Inter" font-size="12" font-weight="700" fill="#0f1512" text-anchor="start">Substituições</text>
+</g>
+<g>
+<text x="135.4" y="85.0" font-family="Inter" font-size="12" font-weight="500" fill="#9fb0a5" text-anchor="start">Tática</text>
+</g>
+<g>
+<text x="197.9" y="85.0" font-family="Inter" font-size="12" font-weight="500" fill="#9fb0a5" text-anchor="start">Funções</text>
+</g>
+</g>
+<g>
+<rect x="12.0" y="108.2" width="336.0" height="420.0" rx="8" fill="#2a6338"/>
+<rect x="12.0" y="108.2" width="336.0" height="60.5" rx="0" fill="#2d6b3c"/>
+<rect x="12.0" y="228.2" width="336.0" height="60.5" rx="0" fill="#2d6b3c"/>
+<rect x="12.0" y="348.2" width="336.0" height="60.5" rx="0" fill="#2d6b3c"/>
+<rect x="12.0" y="468.2" width="336.0" height="60.5" rx="0" fill="#2d6b3c"/>
+<rect x="22.0" y="118.2" width="316.0" height="400.0" rx="0" fill="none" stroke-opacity="0.35" stroke="#ffffff" stroke-width="2"/>
+<rect x="22.0" y="317.2" width="316.0" height="2.0" rx="0" fill="#ffffff" fill-opacity="0.35"/>
+<circle cx="180.0" cy="318.2" r="35.7" fill="none" stroke-opacity="0.35" stroke="#ffffff" stroke-width="2"/>
+<rect x="82.6" y="118.2" width="194.9" height="58.8" rx="0" fill="none" stroke-opacity="0.35" stroke="#ffffff" stroke-width="2"/>
+<rect x="82.6" y="459.4" width="194.9" height="58.8" rx="0" fill="none" stroke-opacity="0.35" stroke="#ffffff" stroke-width="2"/>
+<rect x="136.3" y="118.2" width="87.4" height="23.1" rx="0" fill="none" stroke-opacity="0.35" stroke="#ffffff" stroke-width="2"/>
+<rect x="136.3" y="495.1" width="87.4" height="23.1" rx="0" fill="none" stroke-opacity="0.35" stroke="#ffffff" stroke-width="2"/>
+<g>
+<path d="M174.9 456.5 L167.9 459.7 L164.7 466.7 L170.5 469.3 L171.7 466.7 L171.7 483.9 L188.3 483.9 L188.3 466.7 L189.5 469.3 L195.3 466.7 L192.1 459.7 L185.1 456.5 C183.2 459.7 176.8 459.7 174.9 456.5 Z" fill="#d1d5db" stroke="#2563eb" stroke-width="3" stroke-linejoin="round"/>
+<text x="180.0" y="475.4" font-family="Inter" font-size="11" font-weight="800" fill="#0f1512" text-anchor="middle">1</text>
+<g>
+<rect x="149.0" y="487.9" width="62.0" height="18.0" rx="9" fill="#0f1512" fill-opacity="0.85"/>
+<text x="157.3" y="500.5" font-family="Inter" font-size="11" font-weight="700" fill="#e8efea" text-anchor="start">Timassu</text>
+</g>
+<g>
+<rect x="152.9" y="507.9" width="54.3" height="15.0" rx="7" fill="#0f1512" fill-opacity="0.90"/>
+<text x="158.9" y="519.0" font-family="Inter" font-size="11" font-weight="700" fill="#4ade80" text-anchor="start">92%</text>
+<text x="181.6" y="519.0" font-family="Inter" font-size="11" font-weight="700" fill="#9fb0a5" text-anchor="start">·</text>
+<text x="187.6" y="519.0" font-family="Inter" font-size="11" font-weight="700" fill="#e8efea" text-anchor="start">59</text>
+</g>
+</g>
+<g>
+<path d="M57.3 364.1 L50.3 367.3 L47.1 374.3 L52.9 376.9 L54.1 374.3 L54.1 391.5 L70.7 391.5 L70.7 374.3 L71.9 376.9 L77.7 374.3 L74.5 367.3 L67.5 364.1 C65.6 367.3 59.2 367.3 57.3 364.1 Z" fill="#2563eb" stroke="#ffffff" stroke-width="2" stroke-linejoin="round"/>
+<text x="62.4" y="383.0" font-family="Inter" font-size="11" font-weight="800" fill="#ffffff" text-anchor="middle">3</text>
+<g>
+<rect x="31.4" y="395.5" width="62.0" height="18.0" rx="9" fill="#0f1512" fill-opacity="0.85"/>
+<text x="50.9" y="408.1" font-family="Inter" font-size="11" font-weight="700" fill="#e8efea" text-anchor="start">Laxi</text>
+</g>
+<g>
+<rect x="35.3" y="415.5" width="54.3" height="15.0" rx="7" fill="#0f1512" fill-opacity="0.90"/>
+<text x="41.3" y="426.6" font-family="Inter" font-size="11" font-weight="700" fill="#f5b841" text-anchor="start">74%</text>
+<text x="64.0" y="426.6" font-family="Inter" font-size="11" font-weight="700" fill="#9fb0a5" text-anchor="start">·</text>
+<text x="70.0" y="426.6" font-family="Inter" font-size="11" font-weight="700" fill="#e8efea" text-anchor="start">64</text>
+</g>
+</g>
+<g>
+<path d="M134.6 380.9 L127.6 384.1 L124.4 391.1 L130.1 393.7 L131.4 391.1 L131.4 408.3 L148.0 408.3 L148.0 391.1 L149.2 393.7 L155.0 391.1 L151.8 384.1 L144.8 380.9 C142.9 384.1 136.5 384.1 134.6 380.9 Z" fill="#2563eb" stroke="#ffffff" stroke-width="2" stroke-linejoin="round"/>
+<text x="139.7" y="399.8" font-family="Inter" font-size="11" font-weight="800" fill="#ffffff" text-anchor="middle">4</text>
+<g>
+<rect x="108.7" y="412.3" width="62.0" height="18.0" rx="9" fill="#0f1512" fill-opacity="0.85"/>
+<text x="126.6" y="424.9" font-family="Inter" font-size="11" font-weight="700" fill="#e8efea" text-anchor="start">Tivel</text>
+</g>
+<g>
+<rect x="112.5" y="432.3" width="54.3" height="15.0" rx="7" fill="#0f1512" fill-opacity="0.90"/>
+<text x="118.5" y="443.4" font-family="Inter" font-size="11" font-weight="700" fill="#f5b841" text-anchor="start">81%</text>
+<text x="141.3" y="443.4" font-family="Inter" font-size="11" font-weight="700" fill="#9fb0a5" text-anchor="start">·</text>
+<text x="147.3" y="443.4" font-family="Inter" font-size="11" font-weight="700" fill="#e8efea" text-anchor="start">64</text>
+</g>
+</g>
+<g>
+<path d="M215.2 380.9 L208.2 384.1 L205.0 391.1 L210.8 393.7 L212.0 391.1 L212.0 408.3 L228.6 408.3 L228.6 391.1 L229.9 393.7 L235.6 391.1 L232.4 384.1 L225.4 380.9 C223.5 384.1 217.1 384.1 215.2 380.9 Z" fill="#2563eb" stroke="#ffffff" stroke-width="2" stroke-linejoin="round"/>
+<text x="220.3" y="399.8" font-family="Inter" font-size="11" font-weight="800" fill="#ffffff" text-anchor="middle">5</text>
+<g>
+<rect x="189.3" y="412.3" width="62.0" height="18.0" rx="9" fill="#0f1512" fill-opacity="0.85"/>
+<text x="200.7" y="424.9" font-family="Inter" font-size="11" font-weight="700" fill="#e8efea" text-anchor="start">Zimres</text>
+</g>
+<g>
+<rect x="193.2" y="432.3" width="54.3" height="15.0" rx="7" fill="#0f1512" fill-opacity="0.90"/>
+<text x="199.2" y="443.4" font-family="Inter" font-size="11" font-weight="700" fill="#f5b841" text-anchor="start">79%</text>
+<text x="221.9" y="443.4" font-family="Inter" font-size="11" font-weight="700" fill="#9fb0a5" text-anchor="start">·</text>
+<text x="227.9" y="443.4" font-family="Inter" font-size="11" font-weight="700" fill="#e8efea" text-anchor="start">62</text>
+</g>
+</g>
+<g>
+<path d="M292.5 364.1 L285.5 367.3 L282.3 374.3 L288.1 376.9 L289.3 374.3 L289.3 391.5 L305.9 391.5 L305.9 374.3 L307.1 376.9 L312.9 374.3 L309.7 367.3 L302.7 364.1 C300.8 367.3 294.4 367.3 292.5 364.1 Z" fill="#2563eb" stroke="#ffffff" stroke-width="2" stroke-linejoin="round"/>
+<text x="297.6" y="383.0" font-family="Inter" font-size="11" font-weight="800" fill="#ffffff" text-anchor="middle">2</text>
+<g>
+<rect x="266.6" y="395.5" width="62.0" height="18.0" rx="9" fill="#0f1512" fill-opacity="0.85"/>
+<text x="273.7" y="408.1" font-family="Inter" font-size="11" font-weight="700" fill="#e8efea" text-anchor="start">Henrique</text>
+</g>
+<g>
+<rect x="270.5" y="415.5" width="54.3" height="15.0" rx="7" fill="#0f1512" fill-opacity="0.90"/>
+<text x="276.5" y="426.6" font-family="Inter" font-size="11" font-weight="700" fill="#4ade80" text-anchor="start">88%</text>
+<text x="299.2" y="426.6" font-family="Inter" font-size="11" font-weight="700" fill="#9fb0a5" text-anchor="start">·</text>
+<text x="305.2" y="426.6" font-family="Inter" font-size="11" font-weight="700" fill="#e8efea" text-anchor="start">50</text>
+</g>
+<g>
+<rect x="278.7" y="432.5" width="37.9" height="16.9" rx="8" fill="#0f1512" fill-opacity="0.90" stroke="#f5b841" stroke-width="1.5"/>
+<text x="284.7" y="444.5" font-family="Inter" font-size="11" font-weight="800" fill="#f5b841" text-anchor="start">−15%</text>
+</g>
+</g>
+<g>
+<path d="M174.9 305.3 L167.9 308.5 L164.7 315.5 L170.5 318.1 L171.7 315.5 L171.7 332.7 L188.3 332.7 L188.3 315.5 L189.5 318.1 L195.3 315.5 L192.1 308.5 L185.1 305.3 C183.2 308.5 176.8 308.5 174.9 305.3 Z" fill="#2563eb" stroke="#ffffff" stroke-width="2" stroke-linejoin="round"/>
+<text x="180.0" y="324.2" font-family="Inter" font-size="11" font-weight="800" fill="#ffffff" text-anchor="middle">8</text>
+<g>
+<rect x="149.0" y="336.7" width="62.0" height="18.0" rx="9" fill="#0f1512" fill-opacity="0.85"/>
+<text x="163.9" y="349.3" font-family="Inter" font-size="11" font-weight="700" fill="#e8efea" text-anchor="start">Ravixi</text>
+</g>
+<g>
+<rect x="152.9" y="356.7" width="54.3" height="15.0" rx="7" fill="#0f1512" fill-opacity="0.90"/>
+<text x="158.9" y="367.8" font-family="Inter" font-size="11" font-weight="700" fill="#f5b841" text-anchor="start">70%</text>
+<text x="181.6" y="367.8" font-family="Inter" font-size="11" font-weight="700" fill="#9fb0a5" text-anchor="start">·</text>
+<text x="187.6" y="367.8" font-family="Inter" font-size="11" font-weight="700" fill="#e8efea" text-anchor="start">65</text>
+</g>
+</g>
+<g>
+<rect x="81.4" y="248.3" width="42.5" height="40.0" rx="10" fill="none" stroke="#4ade80" stroke-width="3"/>
+<path d="M97.6 254.9 L90.6 258.1 L87.4 265.1 L93.2 267.7 L94.4 265.1 L94.4 282.3 L111.0 282.3 L111.0 265.1 L112.3 267.7 L118.0 265.1 L114.8 258.1 L107.8 254.9 C105.9 258.1 99.5 258.1 97.6 254.9 Z" fill="#2563eb" stroke="#ffffff" stroke-width="2" stroke-linejoin="round"/>
+<text x="102.7" y="273.8" font-family="Inter" font-size="11" font-weight="800" fill="#ffffff" text-anchor="middle">6</text>
+<g>
+<rect x="71.7" y="286.3" width="62.0" height="18.0" rx="9" fill="#4ade80"/>
+<text x="86.5" y="298.9" font-family="Inter" font-size="11" font-weight="700" fill="#0f1512" text-anchor="start">Dassu</text>
+</g>
+<g>
+<rect x="75.6" y="306.3" width="54.3" height="15.0" rx="7" fill="#0f1512" fill-opacity="0.90"/>
+<text x="81.6" y="317.4" font-family="Inter" font-size="11" font-weight="700" fill="#fca5a5" text-anchor="start">58%</text>
+<text x="104.3" y="317.4" font-family="Inter" font-size="11" font-weight="700" fill="#9fb0a5" text-anchor="start">·</text>
+<text x="110.3" y="317.4" font-family="Inter" font-size="11" font-weight="700" fill="#e8efea" text-anchor="start">62</text>
+</g>
+</g>
+<g>
+<path d="M252.2 254.9 L245.2 258.1 L242.0 265.1 L247.7 267.7 L249.0 265.1 L249.0 282.3 L265.6 282.3 L265.6 265.1 L266.8 267.7 L272.6 265.1 L269.4 258.1 L262.4 254.9 C260.5 258.1 254.1 258.1 252.2 254.9 Z" fill="#2563eb" stroke="#ffffff" stroke-width="2" stroke-linejoin="round"/>
+<text x="257.3" y="273.8" font-family="Inter" font-size="11" font-weight="800" fill="#ffffff" text-anchor="middle">10</text>
+<g>
+<rect x="226.3" y="286.3" width="62.0" height="18.0" rx="9" fill="#0f1512" fill-opacity="0.85"/>
+<text x="243.1" y="298.9" font-family="Inter" font-size="11" font-weight="700" fill="#e8efea" text-anchor="start">Mivel</text>
+</g>
+<g>
+<rect x="230.1" y="306.3" width="54.3" height="15.0" rx="7" fill="#0f1512" fill-opacity="0.90"/>
+<text x="236.1" y="317.4" font-family="Inter" font-size="11" font-weight="700" fill="#f5b841" text-anchor="start">77%</text>
+<text x="258.9" y="317.4" font-family="Inter" font-size="11" font-weight="700" fill="#9fb0a5" text-anchor="start">·</text>
+<text x="264.9" y="317.4" font-family="Inter" font-size="11" font-weight="700" fill="#e8efea" text-anchor="start">57</text>
+</g>
+<g>
+<rect x="238.3" y="323.3" width="37.9" height="16.9" rx="8" fill="#0f1512" fill-opacity="0.90" stroke="#4ade80" stroke-width="1.5"/>
+<text x="244.3" y="335.3" font-family="Inter" font-size="11" font-weight="800" fill="#4ade80" text-anchor="start">−10%</text>
+</g>
+</g>
+<g>
+<path d="M57.3 175.1 L50.3 178.3 L47.1 185.3 L52.9 187.9 L54.1 185.3 L54.1 202.5 L70.7 202.5 L70.7 185.3 L71.9 187.9 L77.7 185.3 L74.5 178.3 L67.5 175.1 C65.6 178.3 59.2 178.3 57.3 175.1 Z" fill="#2563eb" stroke="#ffffff" stroke-width="2" stroke-linejoin="round"/>
+<text x="62.4" y="194.0" font-family="Inter" font-size="11" font-weight="800" fill="#ffffff" text-anchor="middle">11</text>
+<g>
+<rect x="31.4" y="206.5" width="62.0" height="18.0" rx="9" fill="#0f1512" fill-opacity="0.85"/>
+<text x="44.7" y="219.1" font-family="Inter" font-size="11" font-weight="700" fill="#e8efea" text-anchor="start">Gorlan</text>
+</g>
+<g>
+<rect x="35.3" y="226.5" width="54.3" height="15.0" rx="7" fill="#0f1512" fill-opacity="0.90"/>
+<text x="41.3" y="237.6" font-family="Inter" font-size="11" font-weight="700" fill="#4ade80" text-anchor="start">96%</text>
+<text x="64.0" y="237.6" font-family="Inter" font-size="11" font-weight="700" fill="#9fb0a5" text-anchor="start">·</text>
+<text x="70.0" y="237.6" font-family="Inter" font-size="11" font-weight="700" fill="#e8efea" text-anchor="start">60</text>
+</g>
+</g>
+<g>
+<path d="M174.9 149.9 L167.9 153.1 L164.7 160.1 L170.5 162.7 L171.7 160.1 L171.7 177.3 L188.3 177.3 L188.3 160.1 L189.5 162.7 L195.3 160.1 L192.1 153.1 L185.1 149.9 C183.2 153.1 176.8 153.1 174.9 149.9 Z" fill="#2563eb" stroke="#ffffff" stroke-width="2" stroke-linejoin="round"/>
+<text x="180.0" y="168.8" font-family="Inter" font-size="11" font-weight="800" fill="#ffffff" text-anchor="middle">9</text>
+<g>
+<rect x="149.0" y="181.3" width="62.0" height="18.0" rx="9" fill="#0f1512" fill-opacity="0.85"/>
+<text x="163.8" y="193.9" font-family="Inter" font-size="11" font-weight="700" fill="#e8efea" text-anchor="start">Canto</text>
+</g>
+<g>
+<rect x="152.9" y="201.3" width="54.3" height="15.0" rx="7" fill="#0f1512" fill-opacity="0.90"/>
+<text x="158.9" y="212.4" font-family="Inter" font-size="11" font-weight="700" fill="#f5b841" text-anchor="start">66%</text>
+<text x="181.6" y="212.4" font-family="Inter" font-size="11" font-weight="700" fill="#9fb0a5" text-anchor="start">·</text>
+<text x="187.6" y="212.4" font-family="Inter" font-size="11" font-weight="700" fill="#e8efea" text-anchor="start">61</text>
+</g>
+</g>
+<g>
+<path d="M292.5 175.1 L285.5 178.3 L282.3 185.3 L288.1 187.9 L289.3 185.3 L289.3 202.5 L305.9 202.5 L305.9 185.3 L307.1 187.9 L312.9 185.3 L309.7 178.3 L302.7 175.1 C300.8 178.3 294.4 178.3 292.5 175.1 Z" fill="#2563eb" stroke="#ffffff" stroke-width="2" stroke-linejoin="round"/>
+<text x="297.6" y="194.0" font-family="Inter" font-size="11" font-weight="800" fill="#ffffff" text-anchor="middle">7</text>
+<g>
+<rect x="266.6" y="206.5" width="62.0" height="18.0" rx="9" fill="#0f1512" fill-opacity="0.85"/>
+<text x="271.8" y="219.1" font-family="Inter" font-size="11" font-weight="700" fill="#e8efea" text-anchor="start">Brimnara</text>
+</g>
+<g>
+<rect x="270.5" y="226.5" width="54.3" height="15.0" rx="7" fill="#0f1512" fill-opacity="0.90"/>
+<text x="276.5" y="237.6" font-family="Inter" font-size="11" font-weight="700" fill="#f5b841" text-anchor="start">72%</text>
+<text x="299.2" y="237.6" font-family="Inter" font-size="11" font-weight="700" fill="#9fb0a5" text-anchor="start">·</text>
+<text x="305.2" y="237.6" font-family="Inter" font-size="11" font-weight="700" fill="#e8efea" text-anchor="start">57</text>
+</g>
+</g>
+</g>
+</g>
+</g>
+<rect x="0.0" y="0.0" width="360.0" height="640.0" rx="0" fill="#000000" fill-opacity="0.40"/>
+<g>
+<rect x="0.0" y="477.8" width="360.0" height="168.2" rx="16" fill="#000000" fill-opacity="0.35"/>
+<rect x="0.0" y="471.8" width="360.0" height="168.2" rx="16" fill="#1e2a23" stroke="#2a3830" stroke-width="1"/>
+<g>
+<rect x="160.0" y="481.8" width="40.0" height="4.0" rx="2" fill="#9fb0a5"/>
+</g>
+<g>
+<text x="14.0" y="510.8" font-family="Inter" font-size="15" font-weight="700" fill="#e8efea" text-anchor="start">Trocar Dassu (MC)</text>
+<g>
+</g>
+<text x="299.6" y="509.8" font-family="Inter" font-size="12" font-weight="700" fill="#fca5a5" text-anchor="start">58% · 62</text>
+</g>
+<g>
+<g>
+<rect x="14.0" y="538.6" width="36.0" height="18.9" rx="4" fill="#4ade80" fill-opacity="0.14"/>
+<text x="32.0" y="551.6" font-family="Inter" font-size="11" font-weight="800" fill="#4ade80" text-anchor="middle">MC</text>
+</g>
+<g>
+<text x="58.0" y="544.1" font-family="Inter" font-size="14" font-weight="600" fill="#e8efea" text-anchor="start">Jonas Prado</text>
+<text x="58.0" y="562.0" font-family="Inter" font-size="11" font-weight="400" fill="#9fb0a5" text-anchor="start">Natural</text>
+</g>
+<g>
+<rect x="237.9" y="537.9" width="30.0" height="20.2" rx="4" fill="none" stroke="#2a3830" stroke-width="1"/>
+<text x="252.9" y="551.9" font-family="Inter" font-size="12" font-weight="800" fill="#e8efea" text-anchor="middle">58</text>
+</g>
+<g>
+<rect x="275.9" y="526.0" width="70.1" height="44.0" rx="7" fill="#4ade80"/>
+<text x="289.9" y="551.9" font-family="Inter" font-size="12" font-weight="700" fill="#0f1512" text-anchor="start">Entrar</text>
+</g>
+</g>
+<g>
+<g>
+<rect x="14.0" y="592.6" width="36.0" height="18.9" rx="4" fill="#fca5a5" fill-opacity="0.14"/>
+<text x="32.0" y="605.6" font-family="Inter" font-size="11" font-weight="800" fill="#fca5a5" text-anchor="middle">ATA</text>
+</g>
+<g>
+<text x="58.0" y="595.1" font-family="Inter" font-size="14" font-weight="600" fill="#e8efea" text-anchor="start">Igor Sabre</text>
+<g>
+<rect x="58.0" y="602.0" width="78.0" height="20.9" rx="5" fill="#f87171" fill-opacity="0.15"/>
+<text x="66.0" y="616.0" font-family="Inter" font-size="11" font-weight="700" fill="#fca5a5" text-anchor="start">Ruim · −30%</text>
+</g>
+</g>
+<g>
+<rect x="237.9" y="591.9" width="30.0" height="20.2" rx="4" fill="none" stroke="#2a3830" stroke-width="1"/>
+<text x="252.9" y="605.9" font-family="Inter" font-size="12" font-weight="800" fill="#e8efea" text-anchor="middle">40</text>
+</g>
+<g>
+<rect x="275.9" y="580.0" width="70.1" height="44.0" rx="7" fill="#25342b"/>
+<text x="289.9" y="605.9" font-family="Inter" font-size="12" font-weight="600" fill="#e8efea" text-anchor="start">Entrar</text>
+</g>
+</g>
+</g>
+</g></svg>

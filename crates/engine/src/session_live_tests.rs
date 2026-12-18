@@ -3,6 +3,7 @@
 use std::collections::BTreeMap;
 use std::error::Error;
 
+use uaifoot_core::rules::Dificuldade;
 use uaifoot_core::{EventKind, MatchResult, PlayerId, Reacao, run_day};
 
 use super::*;
@@ -53,6 +54,27 @@ fn estado(s: &GameSession) -> Result<&uaifoot_core::MatchState, Box<dyn Error>> 
         .ok_or("sem partida aberta")?)
 }
 
+/// O primeiro reserva que pode entrar no lugar de `sai` sem quebrar a regra
+/// de posicao: goleiro so no gol, jogador de linha so na linha.
+fn reserva_para(
+    s: &GameSession,
+    time: &uaifoot_core::Team,
+    sai: PlayerId,
+) -> Result<PlayerId, Box<dyn Error>> {
+    let world = &s.sim_state().world;
+    let no_gol = time
+        .jogadores
+        .iter()
+        .any(|j| j.id == sai && j.posicao == uaifoot_core::rules::Position::Gol);
+    let reserva = time.banco.iter().find(|r| {
+        world
+            .jogadores
+            .get(r.id)
+            .is_ok_and(|p| uaifoot_core::eh_goleiro(p) == no_gol)
+    });
+    Ok(reserva.ok_or("sem reserva")?.id)
+}
+
 fn ao_vivo(s: &mut GameSession, c: ComandoAoVivo) -> Result<(), EngineError> {
     s.send(UserCommand::AoVivo(c))
 }
@@ -67,7 +89,17 @@ fn sem_ninguem(antes: SimState) -> Result<World, Box<dyn Error>> {
     let carreira = Career { seed };
     run_day(
         &mut world,
-        &default_systems(&partidas, &abertura, &virada, &carreira),
+        &default_systems(
+            &partidas,
+            &abertura,
+            &virada,
+            &carreira,
+            &uaifoot_core::Treinos { seed },
+            &uaifoot_core::MercadoDia { seed },
+            &uaifoot_core::PostMatch { seed },
+            &uaifoot_core::gestao::financas::Financas { seed },
+            &uaifoot_core::EncerramentoDeCompeticoes { seed },
+        ),
     )?;
     Ok(world)
 }
@@ -125,20 +157,51 @@ fn session_live_match_pre_match_stops_before_match_day() -> TestResult {
     let lado = estado(&s)?.usuario.as_ref().ok_or("sem usuario")?.lado;
     let time = &estado(&s)?.times[lado];
     let sai = time.jogadores.last().ok_or("sem titular")?.id;
-    let entra = time.banco.first().ok_or("sem banco")?.id;
-    assert!(ao_vivo(&mut s, ComandoAoVivo::Substituir { sai, entra }).is_err());
-    assert!(ao_vivo(&mut s, ComandoAoVivo::Postura(Posture::Ofensiva)).is_err());
+    let entra = reserva_para(&s, time, sai)?;
+    assert!(matches!(
+        ao_vivo(&mut s, ComandoAoVivo::Substituir { sai, entra }),
+        Err(crate::EngineError::Core(
+            uaifoot_core::CoreError::AcaoInvalida {
+                motivo: "a bola ainda nao rolou"
+            }
+        ))
+    ));
+    assert!(matches!(
+        ao_vivo(&mut s, ComandoAoVivo::Postura(Posture::Ofensiva)),
+        Err(crate::EngineError::Core(
+            uaifoot_core::CoreError::AcaoInvalida {
+                motivo: "a bola ainda nao rolou"
+            }
+        ))
+    ));
     let tatica = ComandoAoVivo::Tatica {
         formacao: FormationId("4-4-2".to_owned()),
         estilos: Vec::new(),
     };
-    assert!(ao_vivo(&mut s, tatica).is_err());
+    assert!(matches!(
+        ao_vivo(&mut s, tatica),
+        Err(crate::EngineError::Core(
+            uaifoot_core::CoreError::AcaoInvalida {
+                motivo: "a bola ainda nao rolou"
+            }
+        ))
+    ));
     assert_eq!(
         (s.content_hash()?, s.replay_entries().len()),
         (hash, entradas)
     );
     let bytes = uaifoot_save::encode(&SaveFile::new(s.sim_state().clone(), "teste")?)?;
-    assert!(load(&bytes).is_err(), "save com o dia aberto");
+    assert!(
+        matches!(
+            load(&bytes),
+            Err(crate::EngineError::Core(
+                uaifoot_core::CoreError::AcaoInvalida {
+                    motivo: "mundo com partida aberta"
+                }
+            ))
+        ),
+        "save com o dia aberto"
+    );
     s.pular_partida()?;
     let solto = ao_vivo(&mut s, ComandoAoVivo::Postura(Posture::Ofensiva));
     assert!(matches!(solto, Err(EngineError::NoOpenMatch)));
@@ -177,16 +240,53 @@ fn session_live_match_steps_equal_jumping_and_the_unwatched_day() -> TestResult 
 fn session_live_match_interventions_apply_now_and_replay() -> TestResult {
     let (mut s, _) = em_pre_jogo(42)?;
     let fala = ComandoAoVivo::Prelecao(Prelecao::Elogiar);
-    assert!(ao_vivo(&mut s, fala.clone()).is_err(), "fora do intervalo");
+    assert!(
+        matches!(
+            ao_vivo(&mut s, fala.clone()),
+            Err(crate::EngineError::Core(
+                uaifoot_core::CoreError::AcaoInvalida {
+                    motivo: "a bola ainda nao rolou"
+                }
+            ))
+        ),
+        "antes do apito"
+    );
     let solto = ComandoAoVivo::SeguirNoSacrificio {
         jogador: uaifoot_core::PlayerId(0),
     };
-    assert!(ao_vivo(&mut s, solto).is_err(), "sem lesao pendente");
+    assert!(
+        matches!(
+            ao_vivo(&mut s, solto.clone()),
+            Err(crate::EngineError::Core(
+                uaifoot_core::CoreError::AcaoInvalida {
+                    motivo: "a bola ainda nao rolou"
+                }
+            ))
+        ),
+        "antes do apito"
+    );
     s.match_step(MatchStepUntil::Minutes(10))?;
+    // com a bola rolando, cada recusa tem o motivo proprio
+    assert!(matches!(
+        ao_vivo(&mut s, fala.clone()),
+        Err(crate::EngineError::Core(
+            uaifoot_core::CoreError::AcaoInvalida {
+                motivo: "prelecao so no intervalo"
+            }
+        ))
+    ));
+    assert!(matches!(
+        ao_vivo(&mut s, solto),
+        Err(crate::EngineError::Core(
+            uaifoot_core::CoreError::AcaoInvalida {
+                motivo: "nao ha lesao pendente"
+            }
+        ))
+    ));
     let lado = estado(&s)?.usuario.as_ref().ok_or("sem usuario")?.lado;
     let time = &estado(&s)?.times[lado];
     let sai = time.jogadores.last().ok_or("sem titular")?.id;
-    let entra = time.banco.first().ok_or("sem banco")?.id;
+    let entra = reserva_para(&s, time, sai)?;
     ao_vivo(&mut s, ComandoAoVivo::Substituir { sai, entra })?;
     let log = s.replay_entries().last().ok_or("sem log")?;
     assert_eq!((log.stamp.etapa, log.stamp.minuto), (Stage::MatchDay, 10));
@@ -202,7 +302,14 @@ fn session_live_match_interventions_apply_now_and_replay() -> TestResult {
         sai: entra,
         entra: sai,
     };
-    assert!(ao_vivo(&mut s, volta).is_err());
+    assert!(matches!(
+        ao_vivo(&mut s, volta),
+        Err(crate::EngineError::Core(
+            uaifoot_core::CoreError::IllegalSubstitution {
+                motivo: "quem entra nao esta disponivel no banco"
+            }
+        ))
+    ));
     assert_eq!(s.replay_entries().len(), entradas);
     let ataque = estado(&s)?.times[lado].ataque;
     ao_vivo(&mut s, ComandoAoVivo::Postura(Posture::Ofensiva))?;
@@ -226,15 +333,39 @@ fn session_live_match_interventions_apply_now_and_replay() -> TestResult {
         formacao: FormationId("4-4-2".to_owned()),
         estilos: vec![PlayStyle::ToqueCurto, PlayStyle::BolaLonga],
     };
-    assert!(ao_vivo(&mut s, contraditorios).is_err());
+    assert!(matches!(
+        ao_vivo(&mut s, contraditorios),
+        Err(crate::EngineError::Core(
+            uaifoot_core::CoreError::AcaoInvalida {
+                motivo: "estilos repetidos ou contraditorios"
+            }
+        ))
+    ));
     let sem_formacao = ComandoAoVivo::Tatica {
         formacao: FormationId("nao-existe".to_owned()),
         estilos: Vec::new(),
     };
-    assert!(ao_vivo(&mut s, sem_formacao).is_err());
+    assert!(matches!(
+        ao_vivo(&mut s, sem_formacao),
+        Err(crate::EngineError::Core(
+            uaifoot_core::CoreError::AcaoInvalida {
+                motivo: "formacao desconhecida"
+            }
+        ))
+    ));
     ate_o_intervalo(&mut s)?;
     ao_vivo(&mut s, fala.clone())?;
-    assert!(ao_vivo(&mut s, fala).is_err(), "so uma prelecao");
+    assert!(
+        matches!(
+            ao_vivo(&mut s, fala),
+            Err(crate::EngineError::Core(
+                uaifoot_core::CoreError::AcaoInvalida {
+                    motivo: "a prelecao ja foi feita"
+                }
+            ))
+        ),
+        "so uma prelecao"
+    );
     let dia = s.dia_aberto().ok_or("sem dia")?;
     let jogo = dia.jogos.iter().find(|j| j.partida == dia.partida);
     let reacoes: Vec<Reacao> = jogo
@@ -288,12 +419,29 @@ fn session_live_match_injury_pauses_and_takes_the_answer() -> TestResult {
     // nada andou: o lesionado ainda esta inteiro no estado
     let lado = estado(&s)?.usuario.as_ref().ok_or("sem usuario")?.lado;
     let outro = ComandoAoVivo::Postura(Posture::Defensiva);
-    assert!(ao_vivo(&mut s, outro.clone()).is_err());
+    assert!(matches!(
+        ao_vivo(&mut s, outro.clone()),
+        Err(crate::EngineError::Core(
+            uaifoot_core::CoreError::AcaoInvalida {
+                motivo: "ha uma lesao pendente: responda a ela"
+            }
+        ))
+    ));
     ao_vivo(
         &mut s,
         ComandoAoVivo::SeguirNoSacrificio { jogador: lesionado },
     )?;
-    assert!(ao_vivo(&mut s, outro).is_err(), "minuto por rodar");
+    assert!(
+        matches!(
+            ao_vivo(&mut s, outro),
+            Err(crate::EngineError::Core(
+                uaifoot_core::CoreError::AcaoInvalida {
+                    motivo: "a lesao ja foi respondida: o jogo segue no proximo minuto"
+                }
+            ))
+        ),
+        "minuto por rodar"
+    );
     s.match_step(MatchStepUntil::Minutes(1))?;
     assert_eq!(s.dia_aberto().ok_or("sem dia")?.passos, passos + 1);
     let no_sacrificio = estado(&s)?.times[lado]
@@ -330,13 +478,20 @@ fn session_live_match_injury_pauses_and_takes_the_answer() -> TestResult {
 fn session_live_match_injury_substitution_comes_on_and_replays() -> TestResult {
     let (_, mut s, lesionado) = em_lesao()?;
     let lado = estado(&s)?.usuario.as_ref().ok_or("sem usuario")?.lado;
-    let entra = estado(&s)?.times[lado].banco.first().ok_or("sem banco")?.id;
+    let entra = reserva_para(&s, &estado(&s)?.times[lado], lesionado)?;
     let entradas = s.replay_entries().len();
     let invalida = ComandoAoVivo::Substituir {
         sai: lesionado,
         entra: lesionado,
     };
-    assert!(ao_vivo(&mut s, invalida).is_err());
+    assert!(matches!(
+        ao_vivo(&mut s, invalida),
+        Err(crate::EngineError::Core(
+            uaifoot_core::CoreError::IllegalSubstitution {
+                motivo: "quem entra nao esta disponivel no banco"
+            }
+        ))
+    ));
     assert_eq!(s.replay_entries().len(), entradas);
     ao_vivo(
         &mut s,
@@ -494,11 +649,17 @@ fn pre_match_view_is_a_deterministic_read_only_projection() -> TestResult {
         // media dos pontos-base arredondada: a um ponto da media dos arredondados
         assert!(u32::from(lado.average_strength).abs_diff(soma / 11) <= 1);
         assert!(lado.form.results.len() <= 5);
+        // item 14 da 4.3: o entrosamento do clube, o do core
+        let clube = ClubId(lado.club.id);
+        let world = &s.sim_state().world;
+        let esperado = uaifoot_core::gestao::entrosamento::valor(world, clube);
+        assert_eq!(lado.entrosamento, esperado);
         let datas: Vec<_> = lado.form.results.iter().map(|r| &r.date).collect();
         assert!(datas.windows(2).all(|d| d[0] >= d[1]));
     }
     // o primeiro jogo da temporada nao tem historico
     assert!(view.home.form.results.is_empty() && view.away.form.results.is_empty());
+    assert!(view.head_to_head.is_empty());
     let json = dto::serialize_view(Some(&s), dto::ViewKey::PreMatch)?;
     assert!(json.contains("\"averageStrength\""));
     let fora = GameSession::from_sim_state(antes);
@@ -720,6 +881,90 @@ fn com_definida(seed: u64) -> Result<(SimState, usize), Box<dyn Error>> {
     Ok((state, lado))
 }
 
+/// P1 (secao 1 das pendencias): cada impedimento de um titular aparece na view
+/// do pre-jogo e recusa o apito com o mesmo motivo, sem mudar nada.
+#[test]
+fn pre_match_lists_every_lineup_issue_and_refuses_the_kickoff_with_it() -> TestResult {
+    let (base, lado) = com_definida(42)?;
+    let clube = base.world.dia_aberto.as_ref().ok_or("sem dia")?.inscritos[lado].clube;
+    let titular = base
+        .world
+        .clubes
+        .get(clube)?
+        .escalacao
+        .as_ref()
+        .ok_or("sem XI")?
+        .starters[1]
+        .jogador;
+    let hoje = base.world.data;
+    type Mudar = fn(&mut SimState, ClubId, PlayerId, Date) -> TestResult;
+    let casos: [(Mudar, dto::BlockReasonDto, &str); 4] = [
+        (
+            |s, _, id, _| lesionar(s, id),
+            dto::BlockReasonDto::Lesionado { dias: 5 },
+            "titular lesionado",
+        ),
+        (
+            |s, _, id, _| {
+                let e = &mut s.world.jogadores.get_mut(id)?.estado;
+                (e.suspensao, e.suspensao_desde) = (2, None);
+                Ok(())
+            },
+            dto::BlockReasonDto::Suspenso { jogos: 2 },
+            "titular suspenso",
+        ),
+        (
+            |s, _, id, data| {
+                s.world.convocacoes.push(uaifoot_core::CallupAssignment {
+                    nation: uaifoot_core::NationId(0),
+                    players: vec![id],
+                    from: data,
+                    until: data,
+                    confirmada_em: data,
+                });
+                Ok(())
+            },
+            dto::BlockReasonDto::Convocado,
+            "titular convocado",
+        ),
+        (
+            |s, clube, id, _| {
+                s.world
+                    .clubes
+                    .get_mut(clube)?
+                    .profissionais
+                    .retain(|&p| p != id);
+                Ok(())
+            },
+            dto::BlockReasonDto::ForaDoClube,
+            "titular fora do clube",
+        ),
+    ];
+    for (mudar, razao, motivo) in casos {
+        let mut state = base.clone();
+        mudar(&mut state, clube, titular, hoje)?;
+        let mut s = GameSession::from_sim_state(state);
+        let view = pre_jogo_view(&s)?;
+        assert!(!view.can_start, "{motivo}");
+        assert_eq!(
+            view.lineup_issues,
+            vec![dto::LineupIssueDto {
+                player_id: titular.0,
+                reason: razao,
+                message: motivo.to_owned(),
+            }]
+        );
+        let hash = s.content_hash()?;
+        let apito = dto::apply_user_command_dto(&mut s, UserCommandDto::IniciarPartida);
+        assert!(matches!(apito, Err(EngineError::InvalidLineup(m)) if m == motivo));
+        assert_eq!(s.content_hash()?, hash);
+    }
+    // sem impedimento, nada a listar e o apito liberado
+    let view = pre_jogo_view(&GameSession::from_sim_state(base))?;
+    assert!(view.can_start && view.lineup_issues.is_empty());
+    Ok(())
+}
+
 #[test]
 fn pre_match_first_minute_injury_answer_does_not_return_to_pre_match() -> TestResult {
     let (s, _) = em_pre_jogo(42)?;
@@ -849,7 +1094,15 @@ fn match_live_view_projects_stats_and_parallel_scores() -> TestResult {
     );
     assert!(pre.user_match.home.is_user != pre.user_match.away.is_user);
 
-    s.match_step(MatchStepUntil::Minutes(30))?;
+    // um penalti a favor pausa o salto (K2): o passo seguinte cobra com o
+    // batedor da ordem e o salto continua ate o minuto 30
+    for _ in 0..5 {
+        let falta = 30 - ao_vivo_view(&s)?.user_match.minute;
+        if falta == 0 {
+            break;
+        }
+        s.match_step(MatchStepUntil::Minutes(u16::from(falta)))?;
+    }
     let hash = s.content_hash()?;
     let meio = ao_vivo_view(&s)?;
     assert_eq!(meio, ao_vivo_view(&s)?);
@@ -975,7 +1228,14 @@ fn match_live_view_refuses_a_command_on_another_match() -> TestResult {
     let sai = time.jogadores.first().ok_or("sem titular")?.id;
     let entra = time.banco.first().ok_or("sem banco")?.id;
     let antes = s.content_hash()?;
-    assert!(ao_vivo(&mut s, ComandoAoVivo::Substituir { sai, entra }).is_err());
+    assert!(matches!(
+        ao_vivo(&mut s, ComandoAoVivo::Substituir { sai, entra }),
+        Err(crate::EngineError::Core(
+            uaifoot_core::CoreError::IllegalSubstitution {
+                motivo: "quem sai nao esta em campo"
+            }
+        ))
+    ));
     assert_eq!(s.content_hash()?, antes);
     Ok(())
 }
@@ -1021,7 +1281,8 @@ fn session_live_team_view_follows_the_hosts_interventions() -> TestResult {
     let reserva = time
         .players
         .iter()
-        .find(|p| p.player.slot.is_none())
+        // o goleiro reserva nao entra na linha
+        .find(|p| p.player.slot.is_none() && p.player.pos != "GOL")
         .ok_or("sem banco")?;
     assert!(!reserva.fits.is_empty());
     let entra = reserva.player.id;
@@ -1043,7 +1304,10 @@ fn session_live_team_view_follows_the_hosts_interventions() -> TestResult {
     );
     let chave = slot.cell.map(|c| (c.col, c.row));
     assert_eq!(celulas(&depois).get(&chave), Some(&entra));
-    assert!(depois.players.iter().all(|p| p.player.id != sai));
+    // quem saiu fica na lista, sem vaga e marcado como substituido
+    assert!(depois.players.iter().any(|p| p.player.id == sai
+        && p.player.slot.is_none()
+        && p.left == Some(dto::LiveLeftDto::SubbedOff)));
 
     // a formacao nova move quem esta em campo
     let nova = depois
@@ -1108,6 +1372,13 @@ fn session_live_team_view_exposes_the_pending_injury() -> TestResult {
     assert_eq!(lesao.player_id, lesionado.0);
     assert_eq!(lesao.sacrifice_loss_percent, 40);
     assert!(!time.can_intervene && live.started);
+    // item 14 da 4.3: o entrosamento do time do usuario, o do core
+    let world = &s.sim_state().world;
+    let meu = crate::views::home::contrato_de_clube(world)
+        .ok_or("sem clube")?
+        .0;
+    let esperado = uaifoot_core::gestao::entrosamento::valor(world, meu);
+    assert_eq!(time.entrosamento, esperado);
     dto::apply_user_command_dto(
         &mut s,
         UserCommandDto::AoVivo {
@@ -1227,6 +1498,7 @@ fn session_live_formation_keeps_sacrifice_talk_roles_and_styles() -> TestResult 
     let (mut s, armador) = com_armador()?;
     ate_o_intervalo(&mut s)?;
     let lado = lado_de(&s)?;
+    let em_campo = estado(&s)?.times[lado].jogadores.len();
     // com um a menos e um lesionado no sacrificio
     let mut ferido = PlayerId(0);
     forcar(&mut s, |e| {
@@ -1261,7 +1533,7 @@ fn session_live_formation_keeps_sacrifice_talk_roles_and_styles() -> TestResult 
         comando(sessao, nova.clone())?;
     }
     let (falado, mudo, inteiro) = (forcas(&s)?, forcas(&calado)?, forcas(&sao)?);
-    assert_eq!(falado.len(), 10);
+    assert_eq!(falado.len(), em_campo - 1);
     assert_eq!(mudo[&ferido], inteiro[&ferido] * 6_000 / 10_000);
     let dia = s.dia_aberto().ok_or("sem dia")?;
     let mut ouvidas = 0;
@@ -1278,10 +1550,10 @@ fn session_live_formation_keeps_sacrifice_talk_roles_and_styles() -> TestResult 
             ouvidas += 1;
         }
     }
-    assert_eq!(ouvidas, 10);
+    assert_eq!(ouvidas, em_campo - 1);
     let e = escalacao(&s)?;
     assert_eq!(e.styles, [PlayStyle::ToqueCurto]);
-    assert_eq!(e.starters.len(), 10);
+    assert_eq!(e.starters.len(), em_campo - 1);
     let slot = e.starters.iter().find(|slot| slot.jogador == armador);
     assert_eq!(
         slot.ok_or("sem vaga")?.funcao,
@@ -1289,7 +1561,7 @@ fn session_live_formation_keeps_sacrifice_talk_roles_and_styles() -> TestResult 
     );
     assert_eq!(e.takers.falta, Some(armador));
     let celulas: std::collections::BTreeSet<_> = e.starters.iter().map(|s| s.celula).collect();
-    assert_eq!(celulas.len(), 10);
+    assert_eq!(celulas.len(), em_campo - 1);
     Ok(())
 }
 
@@ -1332,3 +1604,185 @@ fn session_live_injury_view_says_whether_a_substitution_still_fits() -> TestResu
     assert!(!presente);
     Ok(())
 }
+
+/// Story 20.3: o Classico e identico ao jogo sem preset; o Desafiador muda o
+/// conjunto de regras e pesa mais na fadiga e nas lesoes.
+#[test]
+fn presets_de_dificuldade() -> TestResult {
+    let (pack, _) = crate::build_pack(&sample_files()?)?;
+    let opcoes = || FixedSaveOptions {
+        pack_id: String::new(),
+        seed: 3,
+        modo: ModoJogo::Livre,
+        selecao_alvo: None,
+    };
+    let novo = |p| new_game_com_dificuldade(&pack, 3, opcoes(), "padrao", ficha_de_referencia(), p);
+    let base = new_game_com_ficha(&pack, 3, opcoes(), "padrao", ficha_de_referencia())?;
+    let classico = novo(DifficultyPreset::Classico)?;
+    assert_eq!(classico.content_hash()?, base.content_hash()?);
+
+    let duro = novo(DifficultyPreset::Desafiador)?;
+    let (w0, w1) = (&base.sim_state().world, &duro.sim_state().world);
+    assert_ne!(w0.regras, w1.regras);
+    assert!(w1.queda_condicao(90, 50) > w0.queda_condicao(90, 50));
+    assert!(w1.dias_de_lesao(10) > w0.dias_de_lesao(10));
+    assert_eq!(w1.dias_de_lesao(0), 0);
+    let (c0, c1) = (w0.regras_carreira()?, w1.regras_carreira()?);
+    assert!(c1.confianca.derrota_diretoria < c0.confianca.derrota_diretoria);
+    assert!(c1.ia.espera_proposta_dias < c0.ia.espera_proposta_dias);
+
+    // o personalizado neutro e o classico
+    let neutro = novo(DifficultyPreset::Personalizado(Dificuldade::default()))?;
+    assert_eq!(neutro.content_hash()?, base.content_hash()?);
+    Ok(())
+}
+
+/// O desfazer de `no_lugar` com o log ja com entradas: a escalacao recusada no
+/// pre-jogo (pela copia), um erro no meio do dia (pelo replay de `reaplicar`)
+/// e o replay que nao fecha (volta ao ultimo save) nunca mudam o estado pela
+/// metade.
+#[test]
+fn erro_com_log_cheio_devolve_o_estado_de_antes() -> TestResult {
+    let (mut s, _) = em_pre_jogo(42)?;
+    assert!(!s.replay_entries().is_empty() && s.base.is_some());
+    let hash = s.content_hash()?;
+
+    // escalacao com um titular do adversario: recusada, nada muda
+    let lado = estado(&s)?.usuario.as_ref().ok_or("sem usuario")?.lado;
+    let dia = s.dia_aberto().ok_or("sem dia")?;
+    let clube = dia.inscritos[lado].clube;
+    let mut escalacao = dia.inscritos[lado].tatica.clone().ok_or("sem XI")?;
+    let alheio = dia.inscritos[1 - lado].tatica.as_ref().ok_or("sem XI")?;
+    escalacao.starters[1].jogador = alheio.starters[1].jogador;
+    let recusada = s.send(UserCommand::DefinirEscalacao { clube, escalacao });
+    assert!(
+        matches!(recusada, Err(EngineError::Core(_))),
+        "{recusada:?}"
+    );
+    assert_eq!(s.content_hash()?, hash);
+
+    // um dia comum que falha no meio: o replay do log devolve o de antes
+    s.pular_partida()?;
+    assert!(!s.replay_entries().is_empty());
+    let hash = s.content_hash()?;
+    let seed = s.state.opcoes_fixas.seed;
+    let falhou = s.no_lugar(Desfazer::Replay, |world| {
+        rodar(seed, world, &Stage::ALL[..2], &mut Vec::new())?;
+        Err::<(), _>(EngineError::NoOpenMatch)
+    });
+    assert!(matches!(falhou, Err(EngineError::NoOpenMatch)));
+    assert_eq!(s.content_hash()?, hash);
+    // e a sessao segue: o proximo dia sai igual ao de uma sessao intocada
+    let mut intocada = replay(uaifoot_save::decode(&s.save()?)?)?;
+    s.advance()?;
+    intocada.advance()?;
+    assert_eq!(s.content_hash()?, intocada.content_hash()?);
+
+    // o replay que nao fecha (entrada fora de ordem) volta ao ultimo save
+    let save = s.estado_da_base()?;
+    let ultimo_save = GameSession::from_sim_state(save).content_hash()?;
+    let mut stamp = s.stamp();
+    stamp.minuto = 99;
+    let action = ReplayAction::Advance;
+    s.log.entries.push(ReplayEntry { stamp, action });
+    let perdido = s.no_lugar(Desfazer::Replay, |world| {
+        rodar(seed, world, &Stage::ALL[..1], &mut Vec::new())?;
+        Err::<(), _>(EngineError::NoOpenMatch)
+    });
+    assert!(matches!(perdido, Err(EngineError::DesfazerPeloSave(_))));
+    assert_eq!(s.content_hash()?, ultimo_save);
+    // a base fica: ela e o estado atual
+    assert!(s.replay_entries().is_empty() && s.base.is_some());
+    Ok(())
+}
+
+/// Secao 5: a camisa da partida. O usuario escolhe no pre-jogo, o adversario
+/// foge dela pelas cores do pack, a escolha sobrevive a troca de escalacao e
+/// ao replay, e nao muda com a bola rolando.
+#[test]
+fn pre_match_kit_choice_sets_both_kits_and_replays() -> TestResult {
+    let (mut s, _) = em_pre_jogo(42)?;
+    let lado = estado(&s)?.usuario.as_ref().ok_or("sem usuario")?.lado;
+    let kits = |v: &dto::PreMatchDto| [v.home.kit.clone(), v.away.kit.clone()];
+    let view = pre_jogo_view(&s)?;
+    let [meu, rival] = {
+        let [casa, fora] = kits(&view);
+        if lado == 0 {
+            [casa, fora]
+        } else {
+            [fora, casa]
+        }
+    };
+    assert_eq!(meu.number, 1, "o usuario comeca com a camisa 1");
+    let world = &s.sim_state().world;
+    let inscritos = &s.dia_aberto().ok_or("sem dia")?.inscritos;
+    let clube_rival = world.clubes.get(inscritos[1 - lado].clube)?;
+    assert_eq!(
+        rival.number,
+        uaifoot_core::camisa_distinta(clube_rival, &meu.shirt)
+    );
+    assert!(
+        meu.available >= 2,
+        "o pack de exemplo tem ao menos duas camisas"
+    );
+
+    // camisa que o clube nao tem: recusada sem mudar nada
+    let hash = s.content_hash()?;
+    for numero in [0, meu.available + 1] {
+        let fora = dto::apply_user_command_dto(
+            &mut s,
+            UserCommandDto::AoVivo {
+                command: dto::LiveCommandDto::Camisa { number: numero },
+            },
+        );
+        assert!(fora.is_err(), "camisa {numero}");
+        assert_eq!(s.content_hash()?, hash);
+    }
+
+    dto::apply_user_command_dto(
+        &mut s,
+        UserCommandDto::AoVivo {
+            command: dto::LiveCommandDto::Camisa { number: 2 },
+        },
+    )?;
+    assert!(s.pre_jogo().is_some(), "a camisa nao tira do pre-jogo");
+    let view = pre_jogo_view(&s)?;
+    let [casa, fora] = kits(&view);
+    let (meu, rival) = if lado == 0 {
+        (casa, fora)
+    } else {
+        (fora, casa)
+    };
+    assert_eq!(meu.number, 2);
+    let world = &s.sim_state().world;
+    let clube_rival = world.clubes.get(inscritos_do(&s, 1 - lado)?)?;
+    assert_eq!(
+        rival.number,
+        uaifoot_core::camisa_distinta(clube_rival, &meu.shirt)
+    );
+    // a rodada ao vivo mostra as mesmas camisas
+    let live = ao_vivo_view(&s)?;
+    assert_eq!([live.home_kit, live.away_kit], kits(&view));
+
+    // reabrir o dia pela escalacao guarda a escolha
+    dto::apply_user_command_dto(&mut s, UserCommandDto::AplicarEscalacaoAutomatica)?;
+    assert_eq!(kits(&pre_jogo_view(&s)?), kits(&view));
+    // o log reproduz a escolha (com o dia aberto nao ha save)
+    let base = s.replay_log()?.base.ok_or("log sem base")?;
+    let refeita = reaplicar(base, None, s.replay_entries().to_vec())?;
+    assert_eq!(refeita.content_hash()?, s.content_hash()?);
+
+    // com a bola rolando, nao se troca mais
+    s.iniciar_partida()?;
+    let tarde = ao_vivo(&mut s, ComandoAoVivo::Camisa(1));
+    assert!(tarde.is_err());
+    assert_eq!(ao_vivo_view(&s)?.home_kit, kits(&view)[0]);
+    Ok(())
+}
+
+fn inscritos_do(s: &GameSession, lado: usize) -> Result<ClubId, Box<dyn Error>> {
+    Ok(s.dia_aberto().ok_or("sem dia")?.inscritos[lado].clube)
+}
+
+#[path = "session_fila_tests.rs"]
+mod fila;

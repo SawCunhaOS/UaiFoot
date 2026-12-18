@@ -114,6 +114,105 @@ impl MatchState {
         })
     }
 
+    /// FR-58: os cobradores de `lado` que ainda nao bateram nesta volta da
+    /// fila, o proximo primeiro; vazio fora da disputa.
+    pub fn proximos_cobradores(&self, world: &World, lado: usize) -> Vec<PlayerId> {
+        if self.fase != MatchPhase::PenaltyShootout || lado > 1 {
+            return Vec::new();
+        }
+        let (fila, feitas) = match &self.penaltis {
+            Some(d) => (d.filas[lado].clone(), self.batidas(d, lado)),
+            None => {
+                let [casa, fora] = &self.times;
+                let menor = casa.jogadores.len().min(fora.jogadores.len());
+                let fila = fila_de_cobradores(world, &self.times[lado], menor).unwrap_or_default();
+                (fila, 0)
+            }
+        };
+        match feitas.checked_rem(fila.len()) {
+            Some(p) => fila[p..].to_vec(),
+            None => Vec::new(),
+        }
+    }
+
+    /// Cobrancas ja feitas por `lado`.
+    fn batidas(&self, d: &Shootout, lado: usize) -> usize {
+        let clube = self.times[lado].clube;
+        d.cobrancas.iter().filter(|c| c.club == clube).count()
+    }
+
+    /// FR-58: `jogador`, que ainda nao bateu nesta volta, cobra o proximo
+    /// penalti de `lado`; os outros seguem na ordem.
+    pub(super) fn escolher_batedor(
+        &mut self,
+        world: &World,
+        seed: u64,
+        lado: usize,
+        jogador: PlayerId,
+    ) -> Result<(), CoreError> {
+        let recusa = |motivo| CoreError::AcaoInvalida { motivo };
+        if self.fase != MatchPhase::PenaltyShootout || lado > 1 {
+            return Err(recusa("fora da disputa de penaltis"));
+        }
+        let mut disputa = match self.penaltis.take() {
+            Some(d) => d,
+            None => self.abrir_disputa(world, seed)?,
+        };
+        let feitas = self.batidas(&disputa, lado);
+        let fila = &mut disputa.filas[lado];
+        let proximo = feitas.checked_rem(fila.len()).unwrap_or(0);
+        let r = match fila.iter().position(|&j| j == jogador) {
+            Some(i) if i >= proximo => {
+                let j = fila.remove(i);
+                fila.insert(proximo, j);
+                Ok(())
+            }
+            _ => Err(recusa("o jogador ja bateu ou nao esta em campo")),
+        };
+        self.penaltis = Some(disputa);
+        r
+    }
+
+    /// 4.3, item 5: a ordem inteira dos cobradores de `lado`, escolhida antes
+    /// da 1a cobranca dele. `ordem` traz quem bate primeiro, sem repetir e so
+    /// com gente da fila de agora; quem ficou de fora segue depois, na ordem
+    /// de antes (a fila mantem o tamanho e o corte do time com mais gente).
+    pub(super) fn ordenar_batedores(
+        &mut self,
+        world: &World,
+        seed: u64,
+        lado: usize,
+        ordem: &[PlayerId],
+    ) -> Result<(), CoreError> {
+        let recusa = |motivo| CoreError::AcaoInvalida { motivo };
+        if self.fase != MatchPhase::PenaltyShootout || lado > 1 {
+            return Err(recusa("fora da disputa de penaltis"));
+        }
+        let mut disputa = match self.penaltis.take() {
+            Some(d) => d,
+            None => self.abrir_disputa(world, seed)?,
+        };
+        let fila = &disputa.filas[lado];
+        let repetido = ordem
+            .iter()
+            .enumerate()
+            .any(|(i, id)| ordem[..i].contains(id));
+        let r = if self.batidas(&disputa, lado) > 0 {
+            Err(recusa("a ordem se escolhe antes da primeira cobranca"))
+        } else if ordem.is_empty() || repetido {
+            Err(recusa("ordem vazia ou com cobrador repetido"))
+        } else if ordem.iter().any(|id| !fila.contains(id)) {
+            Err(recusa("o cobrador nao esta na fila da disputa"))
+        } else {
+            let resto = fila.iter().filter(|id| !ordem.contains(id));
+            let nova = ordem.iter().chain(resto).copied().collect();
+            disputa.filas[lado] = nova;
+            Ok(())
+        };
+        self.penaltis = Some(disputa);
+        r
+    }
+
     /// A proxima cobranca da disputa; a que decide encerra a partida.
     pub(super) fn cobrar_penalti_da_disputa(
         &mut self,

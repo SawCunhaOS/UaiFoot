@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 use uaifoot_rules::{Position, RatingTableDef};
 
 use super::{Atuacao, MatchPhase, MatchResult, MatchState};
-use crate::{ClubId, CoreError, Fixture, PlayerId, World, queda_condicao};
+use crate::{ClubId, CoreError, Fixture, PlayerId, World};
 
 /// Resultado coletivo do clube do atleta na partida.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -312,7 +312,8 @@ pub fn compute_match_ratings_for_result(
         let outcome = team_outcome(atuacao.clube, mandante, visitante, resultado);
         let condicao_final = match world.jogadores.get(atuacao.jogador) {
             Ok(player) => {
-                let queda = queda_condicao(atuacao.minutos, player.atributos.fisicos.resistencia);
+                let queda =
+                    world.queda_condicao(atuacao.minutos, player.atributos.fisicos.resistencia);
                 if queda > 0 {
                     player.estado.condicao.saturating_sub(queda).min(100)
                 } else {
@@ -570,8 +571,8 @@ mod tests {
         }];
 
         let mut clone = world.clone();
-        let events = run_day(&mut world, &[&PostMatch])?;
-        let events_clone = run_day(&mut clone, &[&PostMatch])?;
+        let events = run_day(&mut world, &[&PostMatch { seed: 0 }])?;
+        let events_clone = run_day(&mut clone, &[&PostMatch { seed: 0 }])?;
         assert_eq!(world, clone);
         assert_eq!(events, events_clone);
 
@@ -656,7 +657,7 @@ mod tests {
     fn ratings_end_to_end_match_day_and_post_match_populate_stats_and_items() -> TestResult {
         let mut world = world()?;
         let match_day = crate::MatchDay { seed: 42 };
-        run_day(&mut world, &[&match_day, &PostMatch])?;
+        run_day(&mut world, &[&match_day, &PostMatch { seed: 0 }])?;
 
         let fixture = world.partidas.get(MatchId(0))?;
         assert!(fixture.resultado.is_some());

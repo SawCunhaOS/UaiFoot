@@ -1,8 +1,6 @@
 //! Ficha do jogador.
 
-use uaifoot_core::{
-    PlayerId, SimState, World, apto, divisao_do_clube, forca_efetiva_posicao, numeracao_prevista,
-};
+use uaifoot_core::{PlayerId, SimState, World, apto, divisao_do_clube, forca_efetiva_posicao};
 
 use crate::dto::{
     AttributeDto, AttributeGroupDto, AttributeGroupKey, EscudoCores, PadraoVisual,
@@ -42,7 +40,9 @@ pub fn player_drawer_view(world: &World, id: PlayerId) -> Result<PlayerDrawerVie
     });
     let junior = clube.is_some_and(|(_, c)| c.juniores.contains(&id));
     let shirt_number = match clube {
-        Some((clube, _)) => numeracao_prevista(world, clube)?.get(&id).copied(),
+        Some((clube, _)) => crate::views::squad::numeros_exibidos(world, clube)?
+            .get(&id)
+            .copied(),
         None => None,
     };
     let club = match clube {
@@ -362,7 +362,9 @@ mod tests {
                 Err(EngineError::NotFound(_))
             ));
         }
-        assert!(serialize_player(Some(&session), u32::MAX).is_err());
+        assert!(
+            matches!(serialize_player(Some(&session), u32::MAX), Err(e) if e.to_string().contains("jogador nao encontrado"))
+        );
         Ok(())
     }
 }

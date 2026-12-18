@@ -1,0 +1,958 @@
+# pt-BR	en	es
+Clique para fechar	Click to close	Haz clic para cerrar
+crítica	critical	crítica
+atenção	warning	atención
+Pegador de pênalti	Penalty saver	Parapenaltis
+Cobrador de falta	Free-kick taker	Lanzador de faltas
+Líder	Leader	Líder
+Início	Home	Inicio
+Propostas	Offers	Ofertas
+Caixa	Inbox	Buzón
+Temporada {}	Season {}	Temporada {}
+PRINCIPAL	MAIN	PRINCIPAL
+Caixa de entrada	Inbox	Buzón
+Calendário	Calendar	Calendario
+TIME	TEAM	EQUIPO
+Partidas	Matches	Partidos
+Treinos & Base	Training & Academy	Entrenamientos y Cantera
+MUNDO	WORLD	MUNDO
+Competições	Competitions	Competiciones
+Técnicos	Managers	Entrenadores
+GESTÃO	MANAGEMENT	GESTIÓN
+Carreira	Career	Carrera
+SISTEMA	SYSTEM	SISTEMA
+Salvar	Save	Guardar
+Sair	Quit	Salir
+‹ Voltar	‹ Back	‹ Volver
+Espaço	Space	Espacio
+Decisões pendentes ({})	Pending decisions ({})	Decisiones pendientes ({})
+Apito inicial	Kick-off	Pitido inicial
+Ir para o jogo	Go to the match	Ir al partido
+Próxima temporada	Next season	Próxima temporada
+Parar	Stop	Parar
++1 dia	+1 day	+1 día
+Avançar	Advance	Avanzar
+Um jogador	A player	Un jugador
+o treinador	the manager	el entrenador
+O jogo	The match	El partido
+Jogo	Match	Partido
+{} não aconteceu.	{} did not take place.	{} no se jugó.
+{} termina em W.O.	{} ends in a walkover.	{} termina por incomparecencia.
+{} demite {}.	{} sacks {}.	{} destituye a {}.
+{} anuncia {} como técnico.	{} announces {} as manager.	{} anuncia a {} como entrenador.
+Diretoria do {} dá ultimato ao treinador.	{} board gives the manager an ultimatum.	La directiva del {} da un ultimátum al entrenador.
+Diretoria do {} chama o treinador para uma conversa.	{} board calls the manager in for a talk.	La directiva del {} llama al entrenador para una charla.
+{} já sonda outros treinadores no mercado.	{} is already sounding out other managers.	{} ya sondea a otros entrenadores en el mercado.
+Torcida	Fans	Afición
+Torcida do {} protesta contra o time.	{} fans protest against the team.	La afición del {} protesta contra el equipo.
+{} convida um treinador.	{} invites a manager.	{} invita a un entrenador.
+{}: abriu a janela de convocação.	{}: the call-up window opened.	{}: se abrió la ventana de convocatoria.
+{} aplica goleada histórica.	{} records a historic thrashing.	{} logra una goleada histórica.
+{} vira o artilheiro histórico do {}.	{} becomes {}'s all-time top scorer.	{} se convierte en el máximo goleador histórico del {}.
+{} bate o recorde de invencibilidade.	{} breaks the unbeaten record.	{} bate el récord de imbatibilidad.
+Clássico	Derby	Clásico
+Clássico encerrado: {}.	Derby over: {}.	Clásico terminado: {}.
+Prêmios	Awards	Premios
+{} leva o prêmio de {}.	{} wins the {} award.	{} gana el premio de {}.
+{} conquista o título de Craque.	{} wins the Star Player title.	{} conquista el título de Crack.
+Estádio do {} recebe um show.	{} stadium hosts a concert.	El estadio del {} acoge un concierto.
+Marca faz proposta ao {}.	A brand makes an offer to {}.	Una marca hace una oferta al {}.
+{} bate a meta e ganha bônus.	{} hits the target and earns a bonus.	{} cumple la meta y gana un bono.
+Patrocínio do {} chega ao fim.	{} sponsorship comes to an end.	El patrocinio del {} llega a su fin.
+Temporada encerrada. Bola rolando em um novo ciclo.	Season over. The ball rolls on in a new cycle.	Temporada terminada. El balón rueda en un nuevo ciclo.
+Começa um novo mês.	A new month begins.	Empieza un nuevo mes.
+Lesão	Injury	Lesión
+{} se machuca ({}).	{} gets hurt ({}).	{} se lesiona ({}).
+{} se lesiona no treino ({}).	{} is injured in training ({}).	{} se lesiona en el entrenamiento ({}).
+{} é expulso ({}).	{} is sent off ({}).	{} es expulsado ({}).
+Balanço do mês do {} fechado.	{} monthly balance closed.	Balance del mes del {} cerrado.
+{} atrasa os salários.	{} pays wages late.	{} retrasa los salarios.
+{} é obrigado a vender {} para fechar as contas.	{} is forced to sell {} to balance the books.	{} se ve obligado a vender a {} para cuadrar las cuentas.
+Mundo	World	Mundo
+Técnico do Mês	Manager of the Month	Entrenador del Mes
+Melhor Técnico	Best Manager	Mejor Entrenador
+Técnico Revelação	Breakthrough Manager	Entrenador Revelación
+Melhor Clube	Best Club	Mejor Club
+Melhor País	Best Country	Mejor País
+Melhor da Posição	Best in Position	Mejor de la Posición
+Bola de Ouro	Golden Ball	Balón de Oro
+Prêmio	Award	Premio
+Seu jogo	Your match	Tu partido
+Resultado	Result	Resultado
+e mais {} jogo(s) nas suas competições	and {} more match(es) in your competitions	y {} partido(s) más en tus competiciones
+Proposta	Offer	Oferta
+Simulando o dia…	Simulating the day…	Simulando el día…
+Dia tranquilo, nada de novo.	Quiet day, nothing new.	Día tranquilo, nada nuevo.
+Clássicos	Derbies	Clásicos
+Craque do jogo	Player of the match	Mejor jugador del partido
+Demissões	Sackings	Destituciones
+Técnicos contratados	Managers hired	Entrenadores contratados
+Feed do mundo	World feed	Feed del mundo
+Notícias	News	Noticias
+{} evento(s) · {} a {}	{} event(s) · {} to {}	{} evento(s) · {} a {}
+Nada com esses filtros nesta temporada nem na anterior.	Nothing with these filters this season or the previous one.	Nada con esos filtros esta temporada ni la anterior.
+Evento	Event	Evento
+Mais novos	Newest	Más recientes
+Mais antigos	Oldest	Más antiguos
+Motor em Rust · 100% offline	Rust engine · 100% offline	Motor en Rust · 100% offline
+Futebol brasileiro em que o mundo vive sozinho. Você é o técnico: comece de baixo e construa uma carreira de décadas.	Brazilian football where the world lives on its own. You are the manager: start at the bottom and build a career spanning decades.	Fútbol brasileño en el que el mundo vive solo. Tú eres el entrenador: empieza desde abajo y construye una carrera de décadas.
+Continuar carreira	Continue career	Continuar carrera
+Novo jogo (assistente)	New game (wizard)	Nueva partida (asistente)
+Carregar jogo	Load game	Cargar partida
+Espaço (Avançar) · letras abrem as telas · Esc (Voltar)	Space (Advance) · letters open the screens · Esc (Back)	Espacio (Avanzar) · las letras abren las pantallas · Esc (Volver)
+Temporada {} · {} · pack {}{}	Season {} · {} · pack {}{}	Temporada {} · {} · pack {}{}
+ · autosave	 · autosave	 · autoguardado
+Leitura de jogo	Game reading	Lectura de juego
+Motivação	Motivation	Motivación
+Gestão de elenco	Squad management	Gestión de plantilla
+Desenvolvimento	Development	Desarrollo
+Negociação	Negotiation	Negociación
+CBF C	CBF C	CBF C
+CBF B	CBF B	CBF B
+CBF A	CBF A	CBF A
+CBF Pro	CBF Pro	CBF Pro
+Marcação alta	High press	Presión alta
+Marcação média	Mid press	Presión media
+Marcação baixa	Low block	Bloque bajo
+Toque curto	Short passing	Toque corto
+Bola longa	Long ball	Balón largo
+Contra-ataque	Counter-attack	Contraataque
+Pelo meio	Through the middle	Por el centro
+Pelas laterais	Down the flanks	Por las bandas
+Nenhum	None	Ninguno
+Amador	Amateur	Aficionado
+Internacional	International	Internacional
+ZAG	CB	DFC
+LD	RB	LD
+LE	LB	LI
+ALA	WB	CAR
+VOL	DM	MCD
+MC	CM	MC
+PD	RW	ED
+PE	LW	EI
+SA	SS	SD
+CA	ST	DC
+Sem exigência	No requirement	Sin exigencia
+R$ 300 mil	R$ 300K	R$ 300 mil
+R$ 1 mi	R$ 1M	R$ 1 M
+R$ 2,5 mi	R$ 2.5M	R$ 2,5 M
+R$ 5 mi	R$ 5M	R$ 5 M
+Série A	Série A	Série A
+Série B	Série B	Série B
+Série C	Série C	Série C
+Série D	Série D	Série D
+Estaduais	State leagues	Estatales
+Novo jogo	New game	Nueva partida
+Próximo: {}	Next: {}	Siguiente: {}
+Começar carreira	Start career	Empezar carrera
+Mundo e seed	World and seed	Mundo y semilla
+Mesmo pack + mesma seed + mesmas decisões = o mesmo mundo.	Same pack + same seed + same decisions = the same world.	Mismo pack + misma semilla + mismas decisiones = el mismo mundo.
+Pack	Pack	Pack
+Importar .uaipack	Import .uaipack	Importar .uaipack
+Seed (clique para digitar)	Seed (click to type)	Semilla (haz clic para escribir)
+Sortear	Randomise	Sortear
+Mais de {} países ativos: os dias ficam mais lentos e a carreira ocupa mais espaço.	More than {} active countries: days get slower and the career takes more space.	Más de {} países activos: los días se vuelven más lentos y la carrera ocupa más espacio.
+Os outros países seguem como seleções e adversários continentais, sem liga.	The other countries remain as national teams and continental opponents, without a league.	Los demás países siguen como selecciones y rivales continentales, sin liga.
+Competições (desligadas não geram jogos nem vagas)	Competitions (disabled ones create no matches or places)	Competiciones (las desactivadas no generan partidos ni plazas)
+Copas regionais	Regional cups	Copas regionales
+Continentais	Continental	Continentales
+Seleções	National teams	Selecciones
+Nacionalidade	Nationality	Nacionalidad
+Estado natal (clubes do seu estado preferem você)	Home state (clubs from your state prefer you)	Estado natal (los clubes de tu estado te prefieren)
+Licença	Licence	Licencia
+Estilo de jogo (pesa na afinidade com os clubes)	Playing style (weighs on affinity with clubs)	Estilo de juego (pesa en la afinidad con los clubes)
+Passado como atleta (sem passado, só Série D e estaduais fazem proposta)	Playing past (with no past, only Série D and state league clubs make offers)	Pasado como jugador (sin pasado, solo la Série D y los estatales hacen ofertas)
+Posição em que jogou	Position played	Posición en la que jugó
+Formação preferida	Preferred formation	Formación preferida
+Pretensão salarial por ano (quanto mais alta, menos clubes pequenos ligam)	Salary expectation per year (the higher, the fewer small clubs call)	Pretensión salarial por año (cuanto más alta, menos clubes pequeños llaman)
+Divisão mais baixa que aceita treinar	Lowest division you accept to manage	División más baja que aceptas entrenar
+Seleção-alvo (o sonho: a tela Seleção mostra o caminho até ela)	Target national team (the dream: the National team screen shows the path to it)	Selección objetivo (el sueño: la pantalla Selección muestra el camino hasta ella)
+Nenhuma	None	Ninguna
+Apresentação (opcional, clique para digitar)	Introduction (optional, click to type)	Presentación (opcional, haz clic para escribir)
+Opções	Options	Opciones
+Tudo aqui muda depois em Configurações, inclusive o VAR por competição.	Everything here can be changed later in Settings, including VAR by competition.	Todo aquí se cambia después en Ajustes, incluido el VAR por competición.
+Modo de jogo	Game mode	Modo de juego
+Carreira (propostas)	Career (offers)	Carrera (ofertas)
+Livre (escolha qualquer clube)	Free (choose any club)	Libre (elige cualquier club)
+Dificuldade	Difficulty	Dificultad
+Desafiador (Overhaul)	Challenging (Overhaul)	Desafiante (Overhaul)
+Personalizado	Custom	Personalizado
+Fadiga	Fatigue	Fatiga
+Duração das lesões	Injury length	Duración de las lesiones
+Agressividade da IA no mercado	AI transfer aggressiveness	Agresividad de la IA en el mercado
+Rigor da diretoria	Board strictness	Rigor de la directiva
+Resumo	Summary	Resumen
+Atributos	Attributes	Atributos
+Seed	Seed	Semilla
+Livre	Free	Libre
+Modo	Mode	Modo
+Ficha incompleta: confira o nome e distribua os 30 pontos.	Incomplete profile: check the name and distribute the 30 points.	Ficha incompleta: revisa el nombre y distribuye los 30 puntos.
+Divisão {} · {}	Division {} · {}	División {} · {}
+Série {}	Série {}	Série {}
+Estadual	State league	Estatal
+Modo livre: escolha qualquer clube para começar. Sem propostas nem disputa.	Free mode: choose any club to start. No offers or competition.	Modo libre: elige cualquier club para empezar. Sin ofertas ni competencia.
+Mercado de técnicos	Manager market	Mercado de entrenadores
+Resposta enviada. A posse (ou a resposta da diretoria) sai quando o dia virar.	Reply sent. You take charge (or the board answers) when the day turns.	Respuesta enviada. La toma de posesión (o la respuesta de la directiva) llega cuando cambie el día.
+Nenhuma proposta na mesa. Avance os dias: os clubes ligam quando há vaga.	No offers on the table. Advance the days: clubs call when there is a vacancy.	Ninguna oferta sobre la mesa. Avanza los días: los clubes llaman cuando hay vacante.
+Escolha onde começar. Compare a força do elenco com a meta: a diretoria cobra o que prometeu.	Choose where to start. Compare the squad strength with the goal: the board demands what was promised.	Elige dónde empezar. Compara la fuerza de la plantilla con la meta: la directiva exige lo prometido.
+Contraproposta da diretoria	Board counter-offer	Contraoferta de la directiva
+Força do elenco	Squad strength	Fuerza de la plantilla
+Meta	Goal	Meta
+Terminar até {}º	Finish in the top {}	Terminar entre los {} primeros
+Salário	Salary	Salario
+Contrato	Contract	Contrato
+{} ano(s)	{} year(s)	{} año(s)
+Verba	Budget	Presupuesto
+Negociar	Negotiate	Negociar
+Atalhos	Shortcuts	Atajos
+Confirmar proposta	Confirm offer	Confirmar oferta
+Ao assinar, as outras propostas são recusadas e a posse sai no dia seguinte.	On signing, the other offers are declined and you take charge the next day.	Al firmar, las demás ofertas se rechazan y asumes el cargo al día siguiente.
+Assinar	Sign	Firmar
+Convocação aberta: escolha a lista da seleção.	Call-up open: choose the national team squad.	Convocatoria abierta: elige la lista de la selección.
+Convocar	Call up	Convocar
+Sob meta curta da diretoria.	Under a short-term board target.	Bajo meta corta de la directiva.
+Nada rolou ainda. Avance o calendário.	Nothing has happened yet. Advance the calendar.	No ha pasado nada aún. Avanza el calendario.
+Ver todas	See all	Ver todas
+Sem jogo marcado por enquanto.	No match scheduled for now.	Sin partido programado por ahora.
+ · rodada {}	 · round {}	 · jornada {}
+Ajustar tática	Adjust tactics	Ajustar táctica
+SG	GD	DG
+Zona	Zone	Zona
+A diretoria quer falar com você	The board wants to talk to you	La directiva quiere hablar contigo
+A paciência acabou: cumpra a meta curta de pontos ou será demitido.	Patience has run out: meet the short points target or you will be sacked.	Se acabó la paciencia: cumple la meta corta de puntos o serás destituido.
+Os resultados preocupam. A diretoria cobra reação.	The results are worrying. The board demands a reaction.	Los resultados preocupan. La directiva exige una reacción.
+Proposta de clube	Club offer	Oferta de club
+{} oferece {} por {} ano(s).	{} offers {} for {} year(s).	{} ofrece {} por {} año(s).
+Convite da seleção	National team invitation	Invitación de la selección
+A federação quer você no comando da seleção.	The federation wants you in charge of the national team.	La federación te quiere al mando de la selección.
+Data FIFA	FIFA date	Fecha FIFA
+Hora de convocar. O auxiliar sugere a lista padrão.	Time to call up. The assistant suggests the default list.	Hora de convocar. El ayudante sugiere la lista predeterminada.
+Licença suspensa	Licence suspended	Licencia suspendida
+Sem patrimônio para a taxa anual da licença: até {} pague, ou as propostas seguem vendo o nível abaixo. O pagamento sai assim que houver saldo.	Not enough wealth for the annual licence fee: pay by {}, or offers keep seeing the level below. Payment goes out as soon as there is a balance.	Sin patrimonio para la tasa anual de la licencia: paga antes del {}, o las ofertas seguirán viendo el nivel inferior. El pago sale en cuanto haya saldo.
+Candidatura recusada	Application rejected	Candidatura rechazada
+{} preferiu outro nome. Reputação, licença e títulos pesam na escolha.	{} preferred another name. Reputation, licence and titles weigh in the choice.	{} prefirió otro nombre. Reputación, licencia y títulos pesan en la elección.
+Aviso	Notice	Aviso
+Há uma novidade para você.	There is news for you.	Hay una novedad para ti.
+Ciente	Got it	Entendido
+Contrapropor	Counter-offer	Contraofertar
+Colocar à venda	Put up for sale	Poner a la venta
+Aceitar o pedido	Accept the request	Aceptar la petición
+Aprovar os melhores	Approve the best	Aprobar a los mejores
+Responder	Reply	Responder
+Pendentes	Pending	Pendientes
+Urgentes	Urgent	Urgentes
+Urgente	Urgent	Urgente
+Resposta enviada: {}. Vale quando o dia virar.	Reply sent: {}. Valid when the day turns.	Respuesta enviada: {}. Vale cuando cambie el día.
+O prazo venceu e o auxiliar decidiu: {}.	The deadline passed and the assistant decided: {}.	El plazo venció y el ayudante decidió: {}.
+O prazo venceu.	The deadline passed.	El plazo venció.
+Decisão: {}.	Decision: {}.	Decisión: {}.
+Resolvido.	Resolved.	Resuelto.
+sáb	sat	sáb
+Janeiro	January	Enero
+Fevereiro	February	Febrero
+Março	March	Marzo
+Abril	April	Abril
+Maio	May	Mayo
+Junho	June	Junio
+Julho	July	Julio
+Agosto	August	Agosto
+Setembro	September	Septiembre
+Outubro	October	Octubre
+Novembro	November	Noviembre
+Dezembro	December	Diciembre
+Calendário — {} {}	Calendar — {} {}	Calendario — {} {}
+‹ Mês anterior	‹ Previous month	‹ Mes anterior
+Próximo mês ›	Next month ›	Mes siguiente ›
+Borda grossa: o dia aberto no detalhe ao lado.	Thick border: the day open in the detail alongside.	Borde grueso: el día abierto en el detalle al lado.
+Data FIFA / prazo	FIFA date / deadline	Fecha FIFA / plazo
+Detalhe do dia	Day detail	Detalle del día
+Nenhum compromisso oficial neste dia.	No official fixture on this day.	Ningún compromiso oficial este día.
+Próximos compromissos	Upcoming fixtures	Próximos compromisos
+Nada marcado por enquanto.	Nothing scheduled for now.	Nada programado por ahora.
+Prazo da diretoria	Board deadline	Plazo de la directiva
+Se classificar	If qualified	Si se clasifica
+A definir	To be decided	Por definir
+HOJE	TODAY	HOY
+Apto	Fit	Apto
+Pendurado	One booking from a ban	Apercibido
+Dúvida	Doubtful	Duda
+Suspenso {}j	Suspended {}m	Sancionado {}p
+Lesão {}d	Injured {}d	Lesión {}d
+Finalização	Finishing	Remate
+Passe	Passing	Pase
+Drible	Dribbling	Regate
+Cruzamento	Crossing	Centro
+Desarme	Tackling	Entrada
+Cabeceio	Heading	Cabezazo
+Velocidade	Pace	Velocidad
+Resistência	Stamina	Resistencia
+Força	Strength	Fuerza
+Posicionamento	Positioning	Colocación
+Decisão	Decisions	Decisión
+Liderança	Leadership	Liderazgo
+Temperamento	Temperament	Temperamento
+Reflexo	Reflexes	Reflejos
+Saída do gol	Rushing out	Salida del arco
+Ficha do jogador	Player profile	Ficha del jugador
+Comparando	Comparing	Comparando
+Comparar	Compare	Comparar
+Comparar com o marcado	Compare with the marked one	Comparar con el marcado
+{} · {} · {} anos · {}	{} · {} · {} years old · {}	{} · {} · {} años · {}
+Camisa	Shirt	Dorsal
+Dar a {} (a do setor)	Give number {} (the sector's)	Dar el {} (el del sector)
+muda no próximo dia	changes on the next day	cambia al día siguiente
+Estado	Status	Estado
+Condição	Fitness	Condición
+Moral	Morale	Moral
+Forma	Form	Forma
+Média na temporada	Season average	Media de la temporada
+{} ({} jogo(s))	{} ({} match(es))	{} ({} partido(s))
+Físicos	Physical	Físicos
+Mentais	Mental	Mentales
+Goleiro	Goalkeeper	Portero
+Comparar jogadores	Compare players	Comparar jugadores
+{} profissionais · {} na base sub-21	{} professionals · {} in the U-21 academy	{} profesionales · {} en la cantera sub-21
+Ir para Tática	Go to Tactics	Ir a Táctica
+Filtrar por nome ou posição	Filter by name or position	Filtrar por nombre o posición
+Clique no título de uma coluna para ordenar.	Click a column title to sort.	Haz clic en el título de una columna para ordenar.
+MORAL	MORALE	MORAL
+SALÁRIO	SALARY	SALARIO
+CONTRATO	CONTRACT	CONTRATO
+SITUAÇÃO	STATUS	SITUACIÓN
+Ninguém com esse filtro.	No one with this filter.	Nadie con ese filtro.
+Retranca	Park the bus	Cerrojo
+Defensiva	Defensive	Defensiva
+Equilibrada	Balanced	Equilibrada
+Ofensiva	Attacking	Ofensiva
+Tudo ao ataque	All-out attack	Todo al ataque
+Sem clube, sem tática.	No club, no tactics.	Sin club, sin táctica.
+Força {} · defesa {} · meio {} · ataque {}	Strength {} · defence {} · midfield {} · attack {}	Fuerza {} · defensa {} · medio {} · ataque {}
+Sugestão de rodízio	Rotation suggestion	Sugerencia de rotación
+Exportar tática	Export tactics	Exportar táctica
+Importar tática	Import tactics	Importar táctica
+Formação	Formation	Formación
+Postura	Stance	Postura
+Estilos	Styles	Estilos
+Funções-chave	Key roles	Funciones clave
+Capitão	Captain	Capitán
+Faltas	Free kicks	Faltas
+Escanteios	Corners	Córners
+Marcador	Marker	Marcador
+Armador	Playmaker	Organizador
+Finalizador	Finisher	Rematador
+Subir ao ataque	Push forward	Subir al ataque
+Ficar na defesa	Stay back	Quedarse atrás
+Jogador escolhido	Selected player	Jugador elegido
+Função	Role	Función
+Postura individual	Individual stance	Postura individual
+Marcar um adversário	Mark an opponent	Marcar a un rival
+Sem próximo adversário definido.	No next opponent set.	Sin próximo rival definido.
+Ninguém	Nobody	Nadie
+Clique em outro jogador para trocar os dois.	Click another player to swap the two.	Haz clic en otro jugador para cambiar a los dos.
+Continentais:	Continental:	Continentales:
+Filtrar por clube	Filter by club	Filtrar por club
+Todas as fases e chaves	All stages and brackets	Todas las fases y cuadros
+Ninguém marcou ainda. Jogue a primeira rodada.	Nobody has scored yet. Play the first round.	Nadie ha marcado aún. Juega la primera jornada.
+Carreira — {}	Career — {}	Carrera — {}
+de 10	of 10	de 10
+Resultados acima do esperado, títulos e acessos sobem a reputação e trazem propostas melhores.	Results above expectations, titles and promotions raise reputation and bring better offers.	Resultados por encima de lo esperado, títulos y ascensos suben la reputación y traen mejores ofertas.
+Sem contrato. As propostas chegam na Caixa de entrada.	No contract. Offers arrive in the Inbox.	Sin contrato. Las ofertas llegan al Buzón.
+Multa para sair	Release fee	Cláusula de salida
+Exclusividade	Exclusivity	Exclusividad
+Renovar com +10%	Renew with +10%	Renovar con +10%
+Renovar com +25%	Renew with +25%	Renovar con +25%
+Renovação já pedida ou a diretoria não quer conversar agora.	Renewal already requested or the board does not want to talk now.	Renovación ya pedida o la directiva no quiere hablar ahora.
+Pedir demissão	Resign	Dimitir
+Multa	Fee	Cláusula
+Patrimônio	Wealth	Patrimonio
+Faltam {} para pagar a multa.	{} short to pay the fee.	Faltan {} para pagar la cláusula.
+Histórico de carreira	Career history	Historial de carrera
+Cada temporada encerrada entra aqui: clubes, campanha, títulos e prêmios.	Each finished season goes here: clubs, campaign, titles and awards.	Cada temporada terminada entra aquí: clubes, campaña, títulos y premios.
+Melhor aproveitamento	Best win rate	Mejor rendimiento
+Melhor posição no ranking	Best ranking position	Mejor posición en el ranking
+Mais títulos num ano	Most titles in a year	Más títulos en un año
+Jogos na carreira	Career matches	Partidos en la carrera
+Títulos na carreira	Career titles	Títulos en la carrera
+Prêmios na carreira	Career awards	Premios en la carrera
+Década de {} · {} jogos · {}% · {} título(s)	{}s · {} matches · {}% · {} title(s)	Década de {} · {} partidos · {}% · {} título(s)
+ · nota {}	 · rating {}	 · nota {}
+ · {}º no ranking	 · #{} in the ranking	 · {}.º en el ranking
+Títulos: {}	Titles: {}	Títulos: {}
+Prêmios: {}	Awards: {}	Premios: {}
+Vagas abertas	Open positions	Vacantes
+Nenhum cargo vago agora. Demissões abrem vagas ao longo da temporada.	No vacancies now. Sackings open positions over the season.	Ningún cargo vacante ahora. Las destituciones abren vacantes a lo largo de la temporada.
+A resposta depende da sua reputação, da licença e do histórico de títulos e prêmios.	The answer depends on your reputation, licence and record of titles and awards.	La respuesta depende de tu reputación, la licencia y el historial de títulos y premios.
+vaga desde {}	vacant since {}	vacante desde {}
+Candidatar-se	Apply	Postularse
+Melhor {}	Best {}	Mejor {}
+Galeria de troféus	Trophy cabinet	Vitrina de trofeos
+Nenhum prêmio ainda. Técnico do mês sai todo dia 1; os anuais, na virada.	No awards yet. Manager of the month comes out every day 1; the annual ones at the season turn.	Ningún premio aún. El entrenador del mes sale cada día 1; los anuales, en el cambio de temporada.
+Título	Title	Título
+Troféu	Trophy	Trofeo
+Prêmios do futebol	Football awards	Premios del fútbol
+O histórico de premiações começa no fim do primeiro mês.	The award history starts at the end of the first month.	El historial de premios empieza al final del primer mes.
+Atributos do técnico	Manager attributes	Atributos del entrenador
+Jogos e títulos da temporada viram pontos na virada; cursos de licença somam mais.	The season's matches and titles become points at the turn; licence courses add more.	Los partidos y títulos de la temporada se convierten en puntos al cambiar; los cursos de licencia suman más.
+Pro	Pro	Pro
+Suspensa: taxa anual em atraso	Suspended: annual fee overdue	Suspendida: tasa anual atrasada
+Até pagar, as propostas consideram o nível abaixo.	Until you pay, offers consider the level below.	Hasta que pagues, las ofertas consideran el nivel inferior.
+Em dia de aula, o auxiliar comanda o jogo do clube.	On class days, the assistant manages the club's match.	En día de clase, el ayudante dirige el partido del club.
+Salário e bônus entram todo mês; cursos e multas saem daqui.	Salary and bonuses come in every month; courses and fees go out from here.	El salario y los bonos entran cada mes; los cursos y las cláusulas salen de aquí.
+Salário do clube	Club salary	Salario del club
+Salário da seleção	National team salary	Salario de la selección
+Bônus por meta	Goal bonus	Bono por meta
+Multa rescisória	Termination fee	Cláusula de rescisión
+Curso de licença	Licence course	Curso de licencia
+Taxa anual da licença	Annual licence fee	Tasa anual de la licencia
+Lançamento	Entry	Movimiento
+Ir para a partida	Go to the match	Ir al partido
+Dia de jogo	Match day	Día de partido
+{} · {} · público estimado {}	{} · {} · estimated attendance {}	{} · {} · público estimado {}
+CLÁSSICO	DERBY	CLÁSICO
+Simular direto	Simulate directly	Simular directo
+{} · força média {}	{} · average strength {}	{} · fuerza media {}
+Forma:	Form:	Forma:
+Confrontos já ocorridos	Previous meetings	Enfrentamientos anteriores
+Os dois ainda não se enfrentaram.	The two have not met yet.	Los dos aún no se han enfrentado.
+{} jogos · {} {} vitórias · {} empates · {} derrotas	{} matches · {} {} wins · {} draws · {} losses	{} partidos · {} {} victorias · {} empates · {} derrotas
+GOL! {} ({}), assistência de {}	GOAL! {} ({}), assisted by {}	¡GOL! {} ({}), asistencia de {}
+GOL! {} ({})	GOAL! {} ({})	¡GOL! {} ({})
+Gol contra de {} ({}): gol do {}	Own goal by {} ({}): goal to {}	Gol en propia puerta de {} ({}): gol de {}
+{} finaliza ({})	{} shoots ({})	{} remata ({})
+Defesaça de {}!	Great save by {}!	¡Paradón de {}!
+Amarelo para {} ({})	Yellow for {} ({})	Amarilla para {} ({})
+Vermelho! {} ({}) expulso	Red! {} ({}) sent off	¡Roja! {} ({}) expulsado
+Escanteio para o {}	Corner for {}	Córner para el {}
+Impedimento de {}	Offside by {}	Fuera de juego de {}
+{} recebe atendimento	{} receives treatment	{} recibe atención médica
+{} se machuca ({})	{} gets hurt ({})	{} se lesiona ({})
+VAR revisa o lance de {}	VAR reviews {}'s play	El VAR revisa la jugada de {}
+, entra {}	, {} comes on	, entra {}
+Troca no {}: sai {}{}	Change for {}: {} off{}	Cambio en el {}: sale {}{}
+Pênalti para o {}!	Penalty for {}!	¡Penalti para el {}!
+Intervalo	Half-time	Descanso
+Fim de jogo	Full-time	Final del partido
+VOCÊ	YOU	TÚ
+{} expulso(s)	{} sent off	{} expulsado(s)
+GOL!	GOAL!	¡GOL!
+Pular	Skip	Saltar
+Estatísticas	Statistics	Estadísticas
+Posse	Possession	Posesión
+Finalizações	Shots	Remates
+No alvo	On target	A puerta
+Narração	Commentary	Narración
+A bola vai rolar.	The ball is about to roll.	El balón va a rodar.
+Rodada	Round	Jornada
+Nenhum outro jogo agora.	No other match now.	Ningún otro partido ahora.
+Sem partida aberta.	No open match.	Sin partido abierto.
+Visualizador 2D	2D viewer	Visor 2D
+Continuar	Continue	Continuar
+Pausar	Pause	Pausar
+Campo 2D (Minha partida)	2D pitch (My match)	Campo 2D (Mi partido)
+Todas as partidas simultâneas ({} jogos)	All simultaneous matches ({} matches)	Todos los partidos simultáneos ({} partidos)
+POSTURA:	STANCE:	POSTURA:
+FORMAÇÃO:	FORMATION:	FORMACIÓN:
+Substituição ({}/{})	Substitution ({}/{})	Sustitución ({}/{})
+Posse %	Possession %	Posesión %
+Todas as partidas simultâneas	All simultaneous matches	Todos los partidos simultáneos
+Classificação ao vivo	Live standings	Clasificación en vivo
+EM TEMPO REAL	IN REAL TIME	EN TIEMPO REAL
+Na frente. Segurar ou matar o jogo?	Ahead. Hold on or finish the game off?	Por delante. ¿Aguantar o sentenciar el partido?
+Tudo igual. A conversa no vestiário decide.	All level. The dressing-room talk decides.	Todo igual. La charla en el vestuario decide.
+Atrás no placar. O time precisa de uma reação.	Behind on the scoreboard. The team needs a reaction.	Por detrás en el marcador. El equipo necesita una reacción.
+Reação: {} animados, {} indiferentes, {} abalados.	Reaction: {} fired up, {} indifferent, {} shaken.	Reacción: {} animados, {} indiferentes, {} afectados.
+Substituições ({}/{})	Substitutions ({}/{})	Sustituciones ({}/{})
+Fazer substituições	Make substitutions	Hacer sustituciones
+Preleção (uma vez):	Team talk (once):	Charla (una vez):
+Elogiar	Praise	Elogiar
+Cobrar intensidade	Demand intensity	Exigir intensidad
+Pedir calma	Ask for calm	Pedir calma
+A postura do 2º tempo muda nos botões da partida (Q W E R Y).	The second-half stance changes with the match buttons (Q W E R Y).	La postura del 2.º tiempo cambia en los botones del partido (Q W E R Y).
+Voltar para o 2º tempo	Back for the second half	Volver para el 2.º tiempo
+Dê a preleção para seguir ao 2º tempo	Give the team talk to go on to the second half	Da la charla para seguir al 2.º tiempo
+Vitória	Win	Victoria
+Derrota	Loss	Derrota
+Empate	Draw	Empate
+Notas do seu time	Your team's ratings	Notas de tu equipo
+Notas indisponíveis.	Ratings unavailable.	Notas no disponibles.
+Clique na nota para ver o cálculo.	Click the rating to see the calculation.	Haz clic en la nota para ver el cálculo.
+Gols	Goals	Goles
+ (contra)	 (own goal)	 (en propia)
+Ninguém balançou a rede.	Nobody found the net.	Nadie movió la red.
+Base pela força do time	Base from team strength	Base por la fuerza del equipo
+Pênalti sofrido	Penalty won	Penalti recibido
+Finalizações no alvo	Shots on target	Remates a puerta
+Desarmes	Tackles	Entradas
+Cortes	Clearances	Despejes
+Passes decisivos	Key passes	Pases decisivos
+Cruzamentos	Crosses	Centros
+Faltas sofridas	Fouls suffered	Faltas recibidas
+Defesas	Saves	Paradas
+Gols sofridos	Goals conceded	Goles recibidos
+Pênalti perdido	Penalty missed	Penalti fallado
+Faltas cometidas	Fouls committed	Faltas cometidas
+Cartão amarelo	Yellow card	Tarjeta amarilla
+Gol contra	Own goal	Gol en propia puerta
+Condição física baixa	Low fitness	Condición física baja
+Seleção da rodada	Team of the round	Equipo de la jornada
+Sem nota: jogou menos de 15 minutos e não participou de lance decisivo.	No rating: played less than 15 minutes and was not involved in a decisive play.	Sin nota: jugó menos de 15 minutos y no participó en una jugada decisiva.
+Soma {}: a nota é arredondada para a meia estrela mais próxima (0,5 a 10).	Sum {}: the rating is rounded to the nearest half star (0.5 to 10).	Suma {}: la nota se redondea a la media estrella más cercana (0,5 a 10).
+Classificação — {}	Standings — {}	Clasificación — {}
+A meta não foi cumprida.	The goal was not met.	La meta no se cumplió.
+A meta foi cumprida.	The goal was met.	La meta se cumplió.
+A meta foi superada!	The goal was exceeded!	¡La meta fue superada!
+Teve título na temporada!	There was a title this season!	¡Hubo título en la temporada!
+O clube caiu de divisão.	The club was relegated.	El club descendió de división.
+O clube subiu de divisão!	The club was promoted!	¡El club ascendió de división!
+As contas fecharam no azul.	The books closed in the black.	Las cuentas cerraron en positivo.
+O clube termina o ano no vermelho.	The club ends the year in the red.	El club termina el año en rojo.
+A base revelou jogadores para o elenco.	The academy produced players for the squad.	La cantera reveló jugadores para la plantilla.
+Temporada {} encerrada	Season {} over	Temporada {} terminada
+Meta para {}: terminar até {}º.	Goal for {}: finish in the top {}.	Meta para {}: terminar entre los {} primeros.
+Campeões	Champions	Campeones
+Você foi demitido	You have been sacked	Has sido destituido
+Partidas — temporada {}	Matches — season {}	Partidos — temporada {}
+{} jogos · {}V {}E {}D	{} matches · {}W {}D {}L	{} partidos · {}G {}E {}P
+Filtrar por clube ou competição	Filter by club or competition	Filtrar por club o competición
+Nenhuma partida marcada nesta temporada.	No matches scheduled this season.	Ningún partido programado esta temporada.
+Técnicos — ranking nacional	Managers — national ranking	Entrenadores — ranking nacional
+Atualizado no início de cada mês pelos resultados e pela reputação.	Updated at the start of each month by results and reputation.	Actualizado al inicio de cada mes por los resultados y la reputación.
+Filtrar por técnico ou clube	Filter by manager or club	Filtrar por entrenador o club
+Rep.	Rep.	Rep.
+Caminho até a seleção-alvo	Path to the target national team	Camino hacia la selección objetivo
+Reputação {} de {} exigidos · faltam {}	Reputation {} of {} required · {} to go	Reputación {} de {} exigidos · faltan {}
+O cargo está ocupado agora.	The job is taken now.	El cargo está ocupado ahora.
+Técnico atual:	Current manager:	Entrenador actual:
+Você ainda não tem uma seleção-alvo.	You do not have a target national team yet.	Aún no tienes una selección objetivo.
+Choque de agenda · {}	Fixture clash · {}	Choque de agenda · {}
+Clube e seleção jogam no mesmo dia. Escolha a partida que você dirige; o auxiliar comanda a outra (sem escolha, vale a da seleção).	Club and national team play on the same day. Choose the match you manage; the assistant takes the other (with no choice, the national team's applies).	El club y la selección juegan el mismo día. Elige el partido que diriges; el ayudante dirige el otro (sin elección, vale el de la selección).
+Convocação	Call-up	Convocatoria
+A lista abre na Caixa de entrada antes de cada data FIFA; aqui você escolhe os nomes.	The list opens in the Inbox before each FIFA date; here you choose the names.	La lista se abre en el Buzón antes de cada fecha FIFA; aquí eliges los nombres.
+{} de {} a {} · {} goleiro(s), mínimo {}	{} of {} to {} · {} goalkeeper(s), minimum {}	{} de {} a {} · {} portero(s), mínimo {}
+Sugestão do auxiliar	Assistant's suggestion	Sugerencia del ayudante
+Confirmar convocação	Confirm call-up	Confirmar convocatoria
+Atleta	Player	Jugador
+Pos	Pos	Pos
+Ranking mundial de seleções	World national team ranking	Ranking mundial de selecciones
+Resultados ponderados pela força do adversário e pelo peso do jogo; define os potes dos sorteios.	Results weighted by opponent strength and match importance; it sets the draw pots.	Resultados ponderados por la fuerza del rival y el peso del partido; define los bombos de los sorteos.
+nenhum save	no save	ninguna partida
+A vaga já foi preenchida.	The position has already been filled.	La vacante ya fue ocupada.
+pendurado com amarelo	one booking from a ban	apercibido de sanción
+competição	competition	competición
+A formação não tem quem encaixe em todas as posições	The formation has no one to fill every position	La formación no tiene a nadie para todas las posiciones
+Sem troca ou sem janela agora	No substitution or window left now	Sin cambio ni ventana ahora
+Avisos do time	Team warnings	Avisos del equipo
+Escalação inválida	Invalid line-up	Alineación no válida
+Escalação com avisos	Line-up with warnings	Alineación con avisos
+{} está impedido de jogar	{} is not allowed to play	{} no puede jugar
+{}, goleiro, escalado na linha ({})	{}, a goalkeeper, picked as an outfielder ({})	{}, portero, alineado en el campo ({})
+{} no gol com goleiro disponível	{} in goal while a goalkeeper is available	{} en la portería con un portero disponible
+{} improvisado no gol: não há goleiro (−{}%)	{} filling in as goalkeeper: no keeper left (−{}%)	{} improvisado en la portería: no hay portero (−{}%)
+{} fora de posição em {} (−{}%)	{} out of position at {} (−{}%)	{} fuera de posición en {} (−{}%)
+AVANÇANDO	ADVANCING	AVANZANDO
+AVANÇO PARADO	ADVANCE STOPPED	AVANCE DETENIDO
+Domingo	Sunday	Domingo
+Segunda-feira	Monday	Lunes
+Terça-feira	Tuesday	Martes
+Quarta-feira	Wednesday	Miércoles
+Quinta-feira	Thursday	Jueves
+Sexta-feira	Friday	Viernes
+Sábado	Saturday	Sábado
+Resumo: {}	Summary: {}	Resumen: {}
+Ritmo: {}	Pace: {}	Ritmo: {}
+falta 1 dia para o jogo	1 day to the match	falta 1 día para el partido
+faltam {} dias para o jogo	{} days to the match	faltan {} días para el partido
+hoje tem jogo	match day today	hoy hay partido
+e mais {} no Feed	and {} more in the Feed	y {} más en el Feed
+AO VIVO	LIVE	EN VIVO
+Com um modal aberto, só os atalhos dele valem (ex.: 1 2 3 na preleção).	With a dialog open, only its shortcuts work (e.g. 1 2 3 in the team talk).	Con un diálogo abierto, solo valen sus atajos (ej.: 1 2 3 en la charla).
+Menos	Fewer	Menos
+Outras ···	Others ···	Otras ···
+TELAS	SCREENS	PANTALLAS
+botão principal (Avançar, Apito, Continuar)	main button (Advance, Kick-off, Continue)	botón principal (Avanzar, Pitido, Continuar)
+buscar qualquer nome	search any name	buscar cualquier nombre
+outras formações	other formations	otras formaciones
+pausar	pause	pausar
+postura	stance	postura
+pular para o fim	skip to the end	saltar al final
+sair ao título	back to title	volver al título
+salvar	save	guardar
+substituir	substitute	sustituir
+velocidade	speed	velocidad
+voltar ou fechar	back or close	volver o cerrar
+Esperar	Wait	Esperar
+GOL do {}	{} SCORE	GOL de {}
+Pausa curta	Short pause	Pausa corta
+Substituir	Substitute	Sustituir
+gol contra	own goal	gol en contra
+muda em Configurações › Pausar a partida em	change it in Settings › Pause the match on	cámbialo en Configuración › Pausar el partido en
+o jogo continua em {} s	the match resumes in {} s	el partido sigue en {} s
+Nada por aqui ainda	Nothing here yet	Nada por aquí todavía
+Nenhuma decisão pendente	No pending decisions	Ninguna decisión pendiente
+Propostas, avisos e decisões chegam aqui conforme os dias passam.	Offers, notices and decisions arrive here as the days go by.	Ofertas, avisos y decisiones llegan aquí a medida que pasan los días.
+Tudo respondido por enquanto.	All answered for now.	Todo respondido por ahora.
+C	H	L
+F	A	V
+C em casa	H home	L local
+F fora	A away	V visitante
+sigla do adversário · nome inteiro na dica	opponent initials · full name on hover	sigla del rival · nombre completo en la pista
+{} técnicos · filtre ou ordene para ver todos	{} coaches · filter or sort to see all	{} técnicos · filtra u ordena para ver todos
+# ao vivo: fila de trocas, gaveta, faixa de avisos e pausas (G2/G3)
+Ver opções	See options	Ver opciones
+Fila de avisos · Tab abre	Alert queue · Tab opens	Cola de avisos · Tab abre
+Jogo pausado	Match paused	Partido en pausa
+o jogo espera a sua decisão	the match waits for your call	el partido espera tu decisión
+Quem entra?	Who comes on?	¿Quién entra?
+mesma posição · entra no lugar direto	same position · straight swap	misma posición · entra directo
+Entrar	Bring on	Entrar
+Decidir depois (fica com 10)	Decide later (play with 10)	Decidir después (queda con 10)
+Ver todo o banco	See the whole bench	Ver todo el banquillo
+Manter a formação	Keep the formation	Mantener la formación
+Recompor o gol	Fill the goal	Recomponer el arco
+Recompor a defesa	Rebuild the defence	Recomponer la defensa
+Ir para o ataque	Go on the attack	Ir al ataque
+Postura ofensiva, sem troca	Attacking posture, no substitution	Postura ofensiva, sin cambio
+Como reorganizar? · teclas 1 2 3	How to reorganise? · keys 1 2 3	¿Cómo reorganizar? · teclas 1 2 3
+sugerido	suggested	sugerido
+Decidir depois	Decide later	Decidir después
+Abrir tática	Open tactics	Abrir táctica
+Aplicar	Apply	Aplicar
+esperando: cobre quando quiser	waiting: take it when you want	esperando: patea cuando quieras
+Quem bate? · teclas 1 2 3	Who takes it? · keys 1 2 3	¿Quién patea? · teclas 1 2 3
+fora da ordem	not in the order	fuera del orden
+Cobrar	Take it	Patear
+EDITAR TIME · JOGO PAUSADO	EDIT TEAM · MATCH PAUSED	EDITAR EQUIPO · PARTIDO EN PAUSA
+Fechar e voltar ao jogo	Close and back to the match	Cerrar y volver al partido
+Clique em quem sai no campo ou na lista. Clicar em quem entra põe a troca na fila.	Click who goes off on the pitch or in the list. Clicking who comes on queues the substitution.	Haz clic en quien sale en el campo o en la lista. Hacer clic en quien entra pone el cambio en la cola.
+Sai	Off	Sale
+Cond. · For.	Cond. · Str.	Cond. · Fue.
+trocar?	swap?	¿cambiar?
+Cond. · Encaixe · For.	Cond. · Fit · Str.	Cond. · Encaje · Fue.
+Natural	Natural	Natural
+AUXILIAR SUGERE	ASSISTANT SUGGESTS	EL AYUDANTE SUGIERE
+Entra	On	Entra
+Vai para a fila: entra na próxima bola parada	Goes to the queue: comes on at the next stoppage	Va a la cola: entra en la próxima pelota parada
+Trocas	Substitutions	Cambios
+contando as da fila	counting the queued ones	contando los de la cola
+o intervalo conta	half-time counts	el descanso cuenta
+o intervalo não conta	half-time does not count	el descanso no cuenta
+Janelas	Windows	Ventanas
+Esc fecha e mantém a fila. Sem botão de confirmar.	Esc closes and keeps the queue. No confirm button.	Esc cierra y mantiene la cola. Sin botón de confirmar.
+Fila de trocas	Substitution queue	Cola de cambios
+a bola está parada: entram no próximo lance	the ball is dead: they come on at the next play	la pelota está parada: entran en la próxima jugada
+entram na próxima bola parada	they come on at the next stoppage	entran en la próxima pelota parada
+muda já, sem gastar janela	changes now, no window used	cambia ya, sin gastar ventana
+O que muda	What changes	Qué cambia
+Nada mudou ainda: escolha formação, postura ou estilo.	Nothing changed yet: pick a formation, posture or style.	Nada cambió aún: elige formación, postura o estilo.
+Ataque	Attack	Ataque
+Meio	Midfield	Medio
+Defesa	Defence	Defensa
+Voltar ao que estava	Back to what it was	Volver a lo que estaba
+Nada a aplicar	Nothing to apply	Nada que aplicar
++{} na fila · some em {} s	+{} queued · hides in {} s	+{} en la cola · se va en {} s
+some em {} s	hides in {} s	se va en {} s
+LESÃO · {}'	INJURY · {}'	LESIÓN · {}'
+{} não pode continuar	{} cannot go on	{} no puede seguir
+previsão: {} dia(s) fora	expected: {} day(s) out	previsión: {} día(s) fuera
+Trocas: {} de {} · janelas: {} de {}	Substitutions: {} of {} · windows: {} of {}	Cambios: {} de {} · ventanas: {} de {}
+perde {}% na vaga	loses {}% in the slot	pierde {}% en el puesto
+cond. {}%	cond. {}%	cond. {}%
+{} em campo, ninguém muda	{} on the pitch, nobody moves	{} en el campo, nadie cambia
+Sai {}, entra {} · vai para a fila	{} off, {} on · goes to the queue	Sale {}, entra {} · va a la cola
+EXPULSÃO · {}'	RED CARD · {}'	EXPULSIÓN · {}'
+{} ({}) expulso	{} ({}) sent off	{} ({}) expulsado
+o time fica com {} em campo	the team is down to {}	el equipo queda con {} en el campo
+PÊNALTI · {}'	PENALTY · {}'	PENAL · {}'
+bate o 1º da ordem em {} s	the first in the order takes it in {} s	patea el 1º del orden en {} s
+{}º da ordem	{} in the order	{}º del orden
+Goleiro deles: {}	Their keeper: {}	Su arquero: {}
+Quem sai: {} ({}, cond. {}%). A coluna Encaixe diz quanto cada reserva perde na vaga dele.	Going off: {} ({}, cond. {}%). The Fit column shows how much each sub loses in his slot.	Sale: {} ({}, cond. {}%). La columna Encaje dice cuánto pierde cada suplente en su puesto.
+Entra no {}	Comes on at {}	Entra en {}
+Troca travada: {}	Substitution locked: {}	Cambio bloqueado: {}
+atual {}	current {}	actual {}
+fila de avisos	alert queue	cola de avisos
+FÍSICO	PHYSICAL	FÍSICO
+rende menos e corre risco de lesão	plays worse and risks injury	rinde menos y arriesga lesión
+AMARELO	YELLOW	AMARILLA
+fora do próximo jogo	out of the next match	fuera del próximo partido
+pendurado: o segundo expulsa	on a booking: a second one sends him off	al límite: la segunda lo expulsa
+LESÃO LEVE	KNOCK	LESIÓN LEVE
+pode seguir	can carry on	puede seguir
+AUXILIAR	ASSISTANT	AYUDANTE
+VAR	VAR	VAR
+EXPULSÃO	RED CARD	EXPULSIÓN
+Troca na fila: entra na próxima bola parada.	Substitution queued: comes on at the next stoppage.	Cambio en la cola: entra en la próxima pelota parada.
+Troca tirada da fila.	Substitution removed from the queue.	Cambio quitado de la cola.
+Tática aplicada.	Tactic applied.	Táctica aplicada.
+Ele sai e o time fica com um a menos.	He goes off and the team is a man down.	Sale y el equipo queda con uno menos.
+{} cansado · condição {}%	{} tired · condition {}%	{} cansado · condición {}%
+{} · {}º amarelo	{} · yellow no. {}	{} · {}ª amarilla
+{} sentiu	{} took a knock	{} sintió un golpe
+Outro jogo: {} {} × {} {}	Other match: {} {} × {} {}	Otro partido: {} {} × {} {}
+Auxiliar: entra {}	Assistant: bring on {}	Ayudante: entra {}
+VAR revisou o lance de {}	VAR reviewed {}'s play	El VAR revisó la jugada de {}
+Gol de {} ({})	Goal by {} ({})	Gol de {} ({})
+Funções	Roles	Funciones
+Capitão e cobradores mudam na Tática, antes do jogo	Captain and takers change in Tactics, before the match	Capitán y lanzadores cambian en la Táctica, antes del partido
+expulso	sent off	expulsado
+lesionado	injured	lesionado
+substituído	subbed off	sustituido
+■ cartão vermelho	■ red card	■ tarjeta roja
+A bola ainda não rolou ou há uma lesão a responder	The ball has not rolled yet or there is an injury to answer	El balón aún no rodó o hay una lesión por responder
+As {} trocas já foram usadas (contando a fila)	All {} substitutions are used (counting the queue)	Los {} cambios ya se usaron (contando la cola)
+As {} paradas para trocar já foram usadas; só no intervalo ou na prorrogação	All {} substitution windows are used; only at half-time or in extra time	Las {} ventanas de cambio ya se usaron; solo en el descanso o en la prórroga
+Posições trocadas.	Positions swapped.	Posiciones cambiadas.
+Ou clique em outro titular no campo: os dois trocam de vaga, sem gastar troca.	Or click another starter on the pitch: the two swap places, no substitution used.	O haz clic en otro titular en el campo: los dos cambian de puesto, sin gastar cambio.
+
+# C3 (16/12/2026): carreira internacional, ranking, rivalidades e amistosos
+Rival	Rival	Rival
+Nenhum clássico oficial ainda.	No official derby yet.	Ningún clásico oficial todavía.
+Pontuação no ranking	Ranking points	Puntuación en el ranking
+Resultados (vitória 3, empate 1) e títulos valem conforme o nível da competição; cada temporada vale 60% da seguinte.	Results (win 3, draw 1) and titles count by the level of the competition; each season is worth 60% of the next.	Resultados (victoria 3, empate 1) y títulos valen según el nivel de la competición; cada temporada vale el 60% de la siguiente.
+Resultados	Results	Resultados
+Peso	Weight	Peso
+Total	Total	Total
+{} clássicos: {}V {}E {}D · gols {}–{}	{} derbies: {}W {}D {}L · goals {}–{}	{} clásicos: {}G {}E {}P · goles {}–{}
+{}: {} pts	{}: {} pts	{}: {} pts
+{} · {} vs {} (confirma ao avançar o dia)	{} · {} vs {} (confirmed when the day advances)	{} · {} vs {} (se confirma al avanzar el día)
+Sem exclusividade (−10%)	No exclusivity (−10%)	Sin exclusividad (−10%)
+Amistoso	Friendly	Amistoso
+A federação quer você no comando da seleção, mas o seu contrato é exclusivo: peça a liberação à diretoria antes de aceitar.	The federation wants you in charge of the national team, but your contract is exclusive: ask the board for a release before accepting.	La federación te quiere al mando de la selección, pero tu contrato es exclusivo: pide la liberación a la directiva antes de aceptar.
+Exclusividade retirada	Exclusivity removed	Exclusividad retirada
+A diretoria liberou você: agora pode acumular uma seleção.	The board released you: you can now also coach a national team.	La directiva te liberó: ahora puedes dirigir también una selección.
+Exclusividade mantida	Exclusivity kept	Exclusividad mantenida
+Resposta da diretoria	Board reply	Respuesta de la directiva
+A diretoria não aceitou o pedido de renovação agora.	The board did not accept the renewal request for now.	La directiva no aceptó el pedido de renovación por ahora.
+Pedir liberação à diretoria	Ask the board for a release	Pedir la liberación a la directiva
+Outras competições ▼	Other competitions ▼	Otras competiciones ▼
+América do Sul	South America	América del Sur
+Europa	Europe	Europa
+América do Norte e Central	North and Central America	América del Norte y Central
+África	Africa	África
+Ásia	Asia	Asia
+Oceania	Oceania	Oceanía
+Outras	Others	Otras
+Filtrar por nome, país ou continente	Filter by name, country or continent	Filtrar por nombre, país o continente
+Nenhuma competição com esse filtro.	No competition matches this filter.	Ninguna competición con ese filtro.
+Pedir liberação	Ask for release	Pedir liberación
+A diretoria retirou a exclusividade.	The board removed the exclusivity.	La directiva retiró la exclusividad.
+Exclusividade: o contrato impede assumir uma seleção ao mesmo tempo.	Exclusivity: the contract forbids coaching a national team at the same time.	Exclusividad: el contrato impide dirigir una selección al mismo tiempo.
+A diretoria não abre mão: {}	The board won't give it up: {}	La directiva no cede: {}
+A diretoria recusou: {}	The board refused: {}	La directiva rechazó: {}
+Continentais · {}	Continental · {}	Continentales · {}
+Novo pedido a partir de {}.	New request from {}.	Nuevo pedido a partir del {}.
+Liberação recusada: {}	Release refused: {}	Liberación rechazada: {}
+a confiança dela em você é {}, e ela exige {}.	its confidence in you is {}, and it requires {}.	su confianza en ti es {}, y exige {}.
+sua reputação é {}, e ela exige {}.	your reputation is {}, and it requires {}.	tu reputación es {}, y exige {}.
+Clássico: público {}% maior e o resultado mexe {}% na moral.	Derby: {}% bigger crowd and the result moves morale by {}%.	Clásico: público {}% mayor y el resultado mueve la moral un {}%.
+Pedido enviado: a diretoria responde amanhã na Caixa de entrada.	Request sent: the board replies tomorrow in the Inbox.	Pedido enviado: la directiva responde mañana en la Bandeja de entrada.
+Dia tranquilo: nada de novo no clube.	Quiet day: nothing new at the club.	Día tranquilo: nada nuevo en el club.
+Ver no Feed	See in Feed	Ver en el Feed
+Ver	View	Ver
+Decisões pendentes	Pending decisions	Decisiones pendientes
+Aceitar a melhor	Accept the best	Aceptar la mejor
+Nenhuma decisão pendente. Tudo respondido por enquanto.	No pending decisions. Everything answered for now.	Ninguna decisión pendiente. Todo respondido por ahora.
+Mais um amarelo e fica fora do jogo seguinte	One more yellow and he misses the next match	Una amarilla más y se pierde el siguiente partido
+Ver ›	View ›	Ver ›
+Metas da temporada	Season goals	Metas de la temporada
+A diretoria ainda não definiu as metas.	The board has not set the goals yet.	La directiva aún no definió las metas.
+Escalação	Lineup	Alineación
+válida	valid	válida
+no caminho	on track	en camino
+em risco	at risk	en riesgo
+cumprida	achieved	cumplida
+perdida	missed	perdida
+Metas	Goals	Metas
+Próximo jogo	Next match	Próximo partido
+em casa	at home	en casa
+fora	away	fuera
+Escalação válida	Valid lineup	Alineación válida
+Ver adversário	View opponent	Ver rival
+Competições em disputa	Competitions in play	Competiciones en disputa
+eliminado	eliminated	eliminado
+Fora da disputa nesta temporada	Out of contention this season	Fuera de la disputa esta temporada
+Sem jogo marcado	No match scheduled	Sin partido programado
+Tabela	Table	Tabla
+{}{} · técnico {}	{}{} · coach {}	{}{} · entrenador {}
+Ontem · {}	Yesterday · {}	Ayer · {}
+{} propostas de patrocínio · até {}	{} sponsorship offers · until {}	{} ofertas de patrocinio · hasta {}
+Melhor: {}, {}/mês por {} meses	Best: {}, {}/month for {} months	Mejor: {}, {}/mes por {} meses
+{} propostas por {}	{} offers for {}	{} ofertas por {}
+Melhor: {}, {}	Best: {}, {}	Mejor: {}, {}
+{} · até {}	{} · until {}	{} · hasta {}
+{} está pendurado	{} is one booking away	{} está al límite de amarillas
+{} está suspenso	{} is suspended	{} está suspendido
+Cumpre {} jogo(s)	Serves {} match(es)	Cumple {} partido(s)
+{} está lesionado	{} is injured	{} está lesionado
+Volta em {} dias	Back in {} days	Vuelve en {} días
+{} está cansado	{} is tired	{} está cansado
+Condição {}%	Condition {}%	Condición {}%
+{}: até {}º	{}: top {}	{}: hasta {}º
+{}: passar {} fase(s)	{}: get through {} round(s)	{}: pasar {} fase(s)
+Folha até {}/mês	Wages up to {}/month	Planilla hasta {}/mes
+{} · +{} na semana	{} · +{} this week	{} · +{} en la semana
+{} · {} na semana	{} · {} this week	{} · {} en la semana
+{} · estável na semana	{} · steady this week	{} · estable en la semana
+{} em risco	{} at risk	{} en riesgo
+Próximo jogo · {}	Next match · {}	Próximo partido · {}
+força {}{}	strength {}{}	fuerza {}{}
+{}º de {}	{} of {}	{}º de {}
+{}ª fase	round {}	{}ª fase
+Próx.: {} ({}) · {}	Next: {} ({}) · {}	Próx.: {} ({}) · {}
+‹ Caixa	‹ Inbox	‹ Bandeja
+Itens urgentes travam o Avançar. Sem resposta no prazo, vale a política padrão.	Urgent items block Advance. With no answer by the deadline, the default policy applies.	Los ítems urgentes traban el Avanzar. Sin respuesta en plazo, vale la política por defecto.
+Uma linha por cota.	One row per slot.	Una fila por cuota.
+Uma linha por cota; as ofertas ficam no detalhe. Itens respondidos ficam em Todas.	One row per slot; the offers are in the detail. Answered items stay in All.	Una fila por cuota; las ofertas están en el detalle. Los ítems respondidos quedan en Todas.
+urgente	urgent	urgente
+Aceitar uma oferta fecha a cota: as outras saem da Caixa.	Accepting an offer closes the slot: the others leave the Inbox.	Aceptar una oferta cierra la cuota: las demás salen de la Bandeja.
+Recusar tira só aquela marca, que não volta nesta temporada.	Declining removes only that brand, which won't return this season.	Rechazar quita solo esa marca, que no vuelve esta temporada.
+Valor	Value	Valor
+Duração	Length	Duración
+Bônus	Bonus	Bono
+se você rescindir	if you terminate	si rescindes
+Comparado às outras ofertas	Compared with the other offers	Comparado con las otras ofertas
+{} ofertas · melhor {}/mês	{} offers · best {}/month	{} ofertas · mejor {}/mes
+escolha uma · até {}	pick one · until {}	elige una · hasta {}
+Sem resposta até {}, a diretoria assina a melhor da cota.	With no answer by {}, the board signs the best of the slot.	Sin respuesta hasta {}, la directiva firma la mejor de la cuota.
+{} no contrato	{} over the contract	{} en el contrato
+terminar até o {}º lugar	finish in the top {}	terminar hasta el {}º lugar
+Responder até {}	Reply by {}	Responder hasta {}
+Ofertas que ficam	Offers that remain	Ofertas que quedan
+Você deixa de ganhar	You give up	Dejas de ganar
+no contrato inteiro	over the whole contract	en el contrato entero
+Depois de recusar	After declining	Después de rechazar
+A oferta sai da Caixa e a marca não volta nesta temporada.	The offer leaves the Inbox and the brand won't return this season.	La oferta sale de la Bandeja y la marca no vuelve esta temporada.
+sai do caixa agora	paid from cash now	sale de la caja ahora
+Deixa de receber	You stop receiving	Dejas de recibir
+Saldo depois	Balance after	Saldo después
+Depois de rescindir	After terminating	Después de rescindir
+A cota fica vaga e as marcas voltam a propor no dia 1.	The slot becomes vacant and brands make offers again on day 1.	La cuota queda vacante y las marcas vuelven a ofertar el día 1.
+A multa e o fim do contrato valem no próximo dia.	The fee and the end of the contract apply the next day.	La multa y el fin del contrato valen al día siguiente.
+a maior das {} ofertas	the highest of {} offers	la mayor de {} ofertas
+uma das {} ofertas	one of {} offers	una de {} ofertas
+melhor: {}/mês	best: {}/month	mejor: {}/mes
+nova leva em {}	new batch on {}	nueva tanda el {}
+Sem {} até {}, a cota fica vaga até a próxima leva.	Without {} by {}, the slot stays vacant until the next batch.	Sin {} hasta {}, la cuota queda vacante hasta la próxima tanda.
+Sem resposta até {}, vale a política padrão: a diretoria aceita a melhor.	With no answer by {}, the default policy applies: the board accepts the best.	Sin respuesta hasta {}, vale la política por defecto: la directiva acepta la mejor.
+Recusar a {}?	Decline {}?	¿Rechazar a {}?
+{}/mês por {} meses · {}	{}/month for {} months · {}	{}/mes por {} meses · {}
+{} meses restantes	{} months left	{} meses restantes
+hoje {}	today {}	hoy {}
+Rescindir com a {}?	Terminate with {}?	¿Rescindir con {}?
+{}/mês · multa de {}	{}/month · fee of {}	{}/mes · multa de {}
+Escalar melhores	Pick the best	Alinear los mejores
+92% · 74 = condição · força · C capitão · F faltas · P pênaltis · E escanteios ·	92% · 74 = condition · strength · C captain · F free kicks · P penalties · E corners ·	92% · 74 = condición · fuerza · C capitán · F faltas · P penales · E córners ·
+pendurado · + lesão	one booking away · + injury	al límite · + lesión
+Titulares	Starters	Titulares
+Toque num titular para trocar.	Tap a starter to swap.	Toca a un titular para cambiar.
+Cond.	Cond.	Cond.
+suspenso	suspended	suspendido
+convocado	called up	convocado
+fora do clube	away from club	fuera del club
+{} ({}) escolhido no campo: clique num reserva para trocar.	{} ({}) picked on the pitch: click a substitute to swap.	{} ({}) elegido en el campo: haz clic en un suplente para cambiar.
+Trocar {} ({})	Swap {} ({})	Cambiar {} ({})
+Reservas para {}	Substitutes for {}	Suplentes para {}
+Pênaltis	Penalties	Penales
+clique para subir na ordem	click to move up the order	haz clic para subir en el orden
+Outras formações	Other formations	Otras formaciones
+Contrato acaba	Contract ending	Contrato termina
+COND.	COND.	COND.
+Folha	Payroll	Planilla
+Marque dois jogadores	Pick two players	Marca dos jugadores
+O + de cada linha marca para comparar.	Use + on each row to mark for comparison.	Usa + en cada fila para marcar y comparar.
+Elenco · {}	Squad · {}	Plantel · {}
+titulares {}	starters {}	titulares {}
+teto {}	cap {}	tope {}
+{} abaixo de 85%	{} below 85%	{} por debajo del 85%
+{} acabam	{} ending	{} terminan
+em {}	in {}	en {}
+Comparar ({})	Compare ({})	Comparar ({})
+{} anos · cond. {}% · moral {}%	{} yrs · cond. {}% · morale {}%	{} años · cond. {}% · moral {}%
+Outros	Others	Otros
+Países com liga simulada	Countries with a simulated league	Países con liga simulada
+Selecionar todos	Select all	Seleccionar todos
+Limpar	Clear	Limpiar
+Só o meu país	Only my country	Solo mi país
+Buscar país	Search country	Buscar país
+Marque ao menos um país para seguir.	Pick at least one country to continue.	Marca al menos un país para seguir.
+Fácil	Easy	Fácil
+Difícil	Hard	Difícil
+Sem divisão	No division	Sin división
+Buscar clube ou estado	Search club or state	Buscar club o estado
+SALDO	BALANCE	SALDO
+DIFICULDADE	DIFFICULTY	DIFICULTAD
+Nenhum clube com esse filtro.	No club matches this filter.	Ningún club con ese filtro.
+Teto	Cap	Tope
+1º jogo	1st match	1.er partido
+Meta da diretoria	Board goal	Meta de la directiva
+participar	take part	participar
+{} países · {} clubes selecionados	{} countries · {} clubs selected	{} países · {} clubes seleccionados
+{} de {} países · {} clubes	{} of {} countries · {} clubs	{} de {} países · {} clubes
+{} clubes · {} competições	{} clubs · {} competitions	{} clubes · {} competiciones
+Divisão {}	Division {}	División {}
+Mostrar mais {}	Show {} more	Mostrar {} más
+até o {}º	top {}	hasta el {}º
+passar {} fases	go through {} rounds	pasar {} fases
+Assumir {}	Take charge of {}	Asumir {}
+Marque ao menos um país	Pick at least one country	Marca al menos un país
+1 país · {} clubes selecionados	1 country · {} clubs selected	1 país · {} clubes seleccionados
+cerca de {} MB de memória · {} ms por dia	about {} MB of memory · {} ms per day	cerca de {} MB de memoria · {} ms por día
+Como chega o convite	How the invitation arrives	Cómo llega la invitación
+Quando uma seleção fica sem técnico (demissão, saída ou fim do ciclo da Copa), ela convida um técnico cuja reputação passa da exigida por ela. O convite chega na Caixa de entrada.	When a national team loses its manager (sacking, departure or the end of the World Cup cycle), it invites a manager whose reputation is above what it requires. The invitation arrives in the Inbox.	Cuando una selección se queda sin técnico (despido, salida o fin del ciclo del Mundial), invita a un técnico cuya reputación supera la que exige. La invitación llega al Buzón.
+Técnico de clube também pode aceitar e dirigir os dois, com os salários somados, desde que o contrato com o clube não tenha exclusividade. Quando clube e seleção jogam no mesmo dia, você escolhe qual dirige; o outro fica com o auxiliar.	A club manager can also accept and run both, with both wages added up, as long as the club contract has no exclusivity. When club and national team play on the same day, you choose which one to manage; the other goes to the assistant.	Un técnico de club también puede aceptar y dirigir ambos, con los salarios sumados, siempre que el contrato con el club no tenga exclusividad. Si club y selección juegan el mismo día, eliges a cuál diriges; el otro queda con el ayudante.
+# Frente UA: mata-mata no placar e disputa de pênaltis (tela 74)
+jogo único	single match	partido único
+ida	first leg	ida
+volta	second leg	vuelta
+o empate vale	a draw is fine	el empate sirve
+empate vai aos pênaltis	a draw goes to penalties	el empate va a penales
+DEFESA	SAVE	ATAJADA
+FORA	WIDE	FUERA
+a disputa começa quando você mandar	the shootout starts when you say so	la tanda empieza cuando lo digas
+a próxima cobrança espera você	the next kick waits for you	el próximo penal te espera
+Se empatar: alternadas.	If level: sudden death.	Si empatan: muerte súbita.
+Ver pós-jogo	See post-match	Ver pospartido
+Pular para o fim	Skip to the end	Saltar al final
+Começar a disputa	Start the shootout	Empezar la tanda
+A classificação é sua.	You go through.	La clasificación es tuya.
+Fim da linha nesta competição.	End of the road in this competition.	Fin del camino en esta competición.
+O gol fecha a disputa.	A goal ends the shootout.	El gol cierra la tanda.
+O sorteio decide quem começa na 1ª cobrança.	The toss decides who goes first on the 1st kick.	El sorteo decide quién empieza en el 1.er penal.
+Cada gol conta: a série é de 5.	Every goal counts: it is best of 5.	Cada gol cuenta: la serie es de 5.
+Se marcar, eles passam.	If they score, they go through.	Si marcan, pasan.
+Se errar, você passa.	If they miss, you go through.	Si fallan, pasas.
+O seu goleiro tenta a defesa.	Your keeper tries to save it.	Tu arquero intenta atajarlo.
+Ordem dos batedores	Penalty order	Orden de pateadores
+▲ ▼ mudam a ordem antes da 1ª cobrança	▲ ▼ change the order before the 1st kick	▲ ▼ cambian el orden antes del 1.er penal
+vem da Tática › Funções	from Tactics › Roles	viene de Táctica › Funciones
+convertido	scored	convertido
+perdeu	missed	falló
+bate agora	up now	patea ahora
+Ida {} × {}	First leg {} × {}	Ida {} × {}
+agregado {} × {}	aggregate {} × {}	global {} × {}
+{} bate firme e marca: {} vai para um lado, a bola para o outro.	{} strikes it firmly and scores: {} dives one way, the ball goes the other.	{} patea firme y marca: {} se tira a un lado, la pelota va al otro.
+{} defende a cobrança de {}!	{} saves {}'s penalty!	¡{} ataja el penal de {}!
+{} manda para fora!	{} puts it wide!	¡{} la manda afuera!
+DISPUTA DE PÊNALTIS · {} × {} NO TEMPO NORMAL	PENALTY SHOOTOUT · {} × {} IN NORMAL TIME	TANDA DE PENALES · {} × {} EN EL TIEMPO REGULAR
+{}ª cobrança	kick {}	{}.º penal
+bate em {} s · cada cobrança espera {} s	kicks in {} s · each kick waits {} s	patea en {} s · cada penal espera {} s
+{} passa: {} × {} nos pênaltis	{} go through: {} × {} on penalties	{} pasa: {} × {} en penales
+{} precisa marcar	{} must score	{} tiene que marcar
+{} marca e classifica	{} scores and you go through	{} marca y clasifica
+{} bate agora	{} is up now	{} patea ahora
+Se perder, o {} passa.	If he misses, {} go through.	Si falla, pasa {}.
+Vez do {}	{} to kick	Turno de {}
+comparar, na ficha do jogador	compare, on the player card	comparar, en la ficha del jugador
+Começar	Start	Empezar
+Ordem dos batedores alterada.	Penalty order changed.	Orden de pateadores cambiada.
+Lances	Plays	Jugadas
+Lance a lance	Play by play	Jugada a jugada
+Jogos agora	Live games	Partidos ahora
+Classificação	Standings	Clasificación
+Substituir · {}	Substitute · {}	Sustituir · {}
+# frente PQ: o feed agrupado por dia e tipo (F10)
+Hoje · {}	Today · {}	Hoy · {}
+{} notícias de {}	{} news: {}	{} noticias de {}
+{} · e mais {}	{} · and {} more	{} · y {} más
+Recolher ‹	Collapse ‹	Contraer ‹
+Ver {} ›	See {} ›	Ver {} ›

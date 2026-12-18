@@ -6,8 +6,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use uaifoot_rules::RecoveryRules;
 
 use crate::{
-    ClubId, Command, PlayerId, Ref, Stage, System, SystemTag, TeamOutcome, World, apto,
-    team_outcome,
+    AjusteJogador, ClubId, Command, Player, PlayerId, Ref, Stage, System, SystemTag, TeamOutcome,
+    World, apto, par_map_sorted, team_outcome,
 };
 
 /// Efeitos pos-jogo de participacao e resultado coletivo na moral e marcacao
@@ -24,11 +24,21 @@ impl System for PostMatchRecovery {
     }
 
     fn run(&self, world: &World) -> Vec<Command> {
+        let mut commands = Vec::new();
+        // story 11.10: o elenco contra o técnico derruba a moral toda segunda
+        if world.data.weekday() == crate::Weekday::Segunda
+            && let Some(clube) = crate::mercado::satisfacao::motim(world)
+            && let Ok(c) = world.clubes.get(clube)
+            && !c.profissionais.is_empty()
+        {
+            commands.push(Command::AjustarJogadores(
+                c.profissionais.iter().map(|&id| (id, moral(-3))).collect(),
+            ));
+        }
         if world.pos_jogo.is_empty() {
-            return Vec::new();
+            return commands;
         }
         let rules = &world.regras_jogadores.recuperacao;
-        let mut commands = Vec::new();
         for sumula in &world.pos_jogo {
             let Ok(fixture) = world.partidas.get(sumula.partida) else {
                 continue;
@@ -36,7 +46,61 @@ impl System for PostMatchRecovery {
             let Some(resultado) = fixture.resultado else {
                 continue;
             };
+            // o classico pesa mais na moral do resultado
+            let moral_pct = if world.classico(fixture) {
+                i64::from(world.regras_classico(fixture).moral_pct)
+            } else {
+                100
+            };
+            // itens 11, 12 e 14 da 4.3: o tecnico, o auxiliar e o entrosamento
+            // de cada lado somam a moral de todo o elenco do jogo
+            let efeito = |clube: ClubId, o: TeamOutcome| {
+                let e = crate::career::cursos::efeito_no_time(world, clube);
+                let entrosamento = crate::gestao::entrosamento::valor(world, clube);
+                crate::gestao::entrosamento::moral(entrosamento)
+                    + match o {
+                        TeamOutcome::Vitoria => e.moral_vitoria,
+                        TeamOutcome::Derrota => e.moral_derrota,
+                        TeamOutcome::Empate => 0,
+                    }
+            };
+            let resultado_moral =
+                |clube, o| outcome_moral_delta(o, rules) * moral_pct / 100 + efeito(clube, o);
+            for clube in [fixture.mandante, fixture.visitante] {
+                let titulares: Vec<PlayerId> = sumula
+                    .atuacoes
+                    .iter()
+                    .filter(|a| a.clube == clube && a.titular)
+                    .map(|a| a.jogador)
+                    .collect();
+                if titulares.is_empty() {
+                    continue;
+                }
+                let pct = crate::career::cursos::efeito_no_time(world, clube).entrosamento_pct;
+                let ausentes = ausentes(world, &fixture.regras, clube, sumula);
+                let mut entrosamento = crate::gestao::entrosamento::depois_do_jogo(
+                    world.gestao.entrosamento.get(&clube),
+                    &titulares,
+                    &ausentes,
+                    pct,
+                );
+                // so a satisfacao do elenco do usuario le as ausencias
+                if crate::gestao::clube_do_usuario(world) == Some(clube) {
+                    crate::gestao::entrosamento::registrar_ausencias(
+                        &mut entrosamento,
+                        world.data,
+                        &ausentes,
+                    );
+                }
+                commands.push(Command::Gestao(crate::gestao::ComandoGestao::Entrosar {
+                    clube,
+                    entrosamento,
+                }));
+            }
             let mut atuaram = BTreeSet::new();
+            // perf item M: a moral dos dois elencos da partida vai num lote
+            // so, na ordem em que os deltas avulsos eram emitidos
+            let mut lote = Vec::new();
             for atuacao in &sumula.atuacoes {
                 atuaram.insert(atuacao.jogador);
                 commands.push(Command::RegistrarAtuacaoDia {
@@ -49,15 +113,12 @@ impl System for PostMatchRecovery {
                     fixture.visitante,
                     resultado,
                 );
-                let mut delta = outcome_moral_delta(outcome, rules);
+                let mut delta = resultado_moral(atuacao.clube, outcome);
                 if atuacao.titular {
                     delta += i64::from(rules.delta_moral_titular);
                 }
                 if delta != 0 {
-                    commands.push(Command::DeltaMoral {
-                        jogador: Ref::Id(atuacao.jogador),
-                        delta,
-                    });
+                    lote.push((atuacao.jogador, moral(delta)));
                 }
             }
             for clube_id in [fixture.mandante, fixture.visitante] {
@@ -66,8 +127,7 @@ impl System for PostMatchRecovery {
                 };
                 let outcome =
                     team_outcome(clube_id, fixture.mandante, fixture.visitante, resultado);
-                let delta =
-                    outcome_moral_delta(outcome, rules) + i64::from(rules.delta_moral_banco);
+                let delta = resultado_moral(clube_id, outcome) + i64::from(rules.delta_moral_banco);
                 if delta == 0 {
                     continue;
                 }
@@ -78,12 +138,12 @@ impl System for PostMatchRecovery {
                     if let Ok(player) = world.jogadores.get(player_id)
                         && apto(player, world.data)
                     {
-                        commands.push(Command::DeltaMoral {
-                            jogador: Ref::Id(player_id),
-                            delta,
-                        });
+                        lote.push((player_id, moral(delta)));
                     }
                 }
+            }
+            if !lote.is_empty() {
+                commands.push(Command::AjustarJogadores(lote));
             }
         }
         commands
@@ -125,50 +185,111 @@ impl System for DailyRecovery {
             }
         }
 
-        let mut commands = Vec::new();
-        for (player_id, player) in world.jogadores.iter() {
-            let jogador = Ref::Id(player_id);
-            let jogou_hoje = player.estado.atuou_no_dia == Some(world.data);
-            if !jogou_hoje && player.estado.condicao < 100 {
-                let idade = player.idade_em(world.data);
-                let ganho = rules.ganho_condicao_para(player.atributos.fisicos.resistencia, idade);
-                if ganho > 0 {
-                    commands.push(Command::DeltaCondicao {
-                        jogador,
-                        delta: i64::from(ganho),
-                    });
-                }
-            }
+        // perf item M: um `AjustarJogadores` por faixa de IDs, as faixas em
+        // paralelo (AD-10) e concatenadas em ordem; os campos de cada atleta
+        // sao independentes e nenhum outro sistema da etapa mexe neles, entao
+        // a faixa (e nao o clube) nao muda o resultado e cobre os sem clube
+        let jogadores: Vec<_> = world.jogadores.iter().collect();
+        let faixas: Vec<_> = jogadores.chunks(FAIXA_RECUPERACAO).collect();
+        par_map_sorted(&faixas, |faixa| {
+            let lote: Vec<_> = faixa
+                .iter()
+                .map(|&(id, p)| {
+                    (
+                        id,
+                        recuperar(world, rules, &jogos_do_clube_por_jogador, id, p),
+                    )
+                })
+                .filter(|(_, a)| !a.vazio())
+                .collect();
+            (!lote.is_empty()).then_some(Command::AjustarJogadores(lote))
+        })
+        .into_iter()
+        .flatten()
+        .collect()
+    }
+}
 
-            if player.estado.lesao > 0 && player.estado.lesao_desde.is_none_or(|d| d <= world.data)
-            {
-                commands.push(Command::DecrementarLesao { jogador, dias: 1 });
-            }
+/// Atletas por lote da recuperacao diaria: grande o bastante para poucos
+/// comandos, pequeno o bastante para dividir o trabalho entre as threads.
+const FAIXA_RECUPERACAO: usize = 1024;
 
-            if player.estado.suspensao > 0
-                && player
-                    .estado
-                    .suspensao_desde
-                    .is_none_or(|d| d <= world.data)
-                && let Some(&jogos) = jogos_do_clube_por_jogador.get(&player_id)
-            {
-                commands.push(Command::DecrementarSuspensao { jogador, jogos });
-            }
-
-            if let Some(meias) = player
-                .notas_temporada
-                .forma_meias_estrelas(rules.janela_forma)
-            {
-                let nova_forma = meias.saturating_mul(5);
-                if nova_forma != player.estado.forma {
-                    commands.push(Command::AtualizarForma {
-                        jogador,
-                        forma: nova_forma,
-                    });
-                }
-            }
+/// A recuperacao do dia de um atleta: condicao em dia sem jogo, desconto de
+/// lesao e suspensao ativas e a forma pelas ultimas notas.
+fn recuperar(
+    world: &World,
+    rules: &RecoveryRules,
+    jogos_do_clube_por_jogador: &BTreeMap<PlayerId, u8>,
+    player_id: PlayerId,
+    player: &Player,
+) -> AjusteJogador {
+    let mut a = AjusteJogador::default();
+    let jogou_hoje = player.estado.atuou_no_dia == Some(world.data);
+    if !jogou_hoje && player.estado.condicao < 100 {
+        let idade = player.idade_em(world.data);
+        a.condicao =
+            i64::from(rules.ganho_condicao_para(player.atributos.fisicos.resistencia, idade));
+    }
+    if player.estado.lesao > 0 && player.estado.lesao_desde.is_none_or(|d| d <= world.data) {
+        a.lesao = 1;
+    }
+    if player.estado.suspensao > 0
+        && player
+            .estado
+            .suspensao_desde
+            .is_none_or(|d| d <= world.data)
+        && let Some(&jogos) = jogos_do_clube_por_jogador.get(&player_id)
+    {
+        a.suspensao = jogos;
+    }
+    if let Some(meias) = player
+        .notas_temporada
+        .forma_meias_estrelas(rules.janela_forma)
+    {
+        let nova_forma = meias.saturating_mul(5);
+        if nova_forma != player.estado.forma {
+            a.forma = Some(nova_forma);
         }
-        commands
+    }
+    a
+}
+
+/// Item 7 de 17/12/2026: os atletas do `clube` que nao atuaram na partida
+/// da `sumula` porque nao podiam (lesao, suspensao, convocacao) ou estavam
+/// cansados (condicao abaixo da `condicao_rodizio` das Leis da partida, a
+/// mesma da escalacao automatica), em ordem de ID. Roda na `PostMatch`,
+/// antes da recuperacao do dia: a lesao e a suspensao cumpridas hoje e a
+/// condicao ainda sao as de antes do jogo.
+fn ausentes(world: &World, regras: &str, clube: ClubId, sumula: &crate::Sumula) -> Vec<PlayerId> {
+    let Ok(c) = world.clubes.get(clube) else {
+        return Vec::new();
+    };
+    let limite = world
+        .conjunto(regras)
+        .map_or(0, |r| r.tatica.condicao_rodizio);
+    let mut v: Vec<PlayerId> = c
+        .profissionais
+        .iter()
+        .chain(&c.juniores)
+        .copied()
+        .filter(|&id| sumula.atuacoes.iter().all(|a| a.jogador != id))
+        .filter(|&id| {
+            world.jogadores.get(id).is_ok_and(|p| {
+                !apto(p, world.data)
+                    || p.estado.condicao < limite
+                    || (c.selecao.is_none() && world.convocado(id, world.data))
+            })
+        })
+        .collect();
+    v.sort_unstable();
+    v
+}
+
+/// Um ajuste so de moral.
+fn moral(delta: i64) -> AjusteJogador {
+    AjusteJogador {
+        moral: delta,
+        ..AjusteJogador::default()
     }
 }
 
@@ -358,7 +479,10 @@ mod tests {
                 ..Atuacao::nova(id)
             }],
         }];
-        run_day(&mut w, &[&PostMatch, &PostMatchRecovery, &DailyRecovery])?;
+        run_day(
+            &mut w,
+            &[&PostMatch { seed: 0 }, &PostMatchRecovery, &DailyRecovery],
+        )?;
         let p = w.jogadores.get(id)?;
         // Nao descontou em D pois lesao_desde == D+1.
         assert_eq!(p.estado.lesao, 3);
@@ -366,6 +490,58 @@ mod tests {
         assert!(!apto(p, amanha));
         // Nao recuperou condicao em D pois atuou na partida.
         assert!(p.estado.condicao < 100);
+        Ok(())
+    }
+
+    /// Story 20.4: entre rivais o resultado pesa `moral_pct` na moral, e o
+    /// classico gera evento no feed.
+    #[test]
+    fn classico_pesa_na_moral_e_vai_ao_feed() -> TestResult {
+        let base = |rivais: bool| -> Result<World, CoreError> {
+            let mut w = world()?;
+            if rivais {
+                w.clubes.get_mut(ClubId(0))?.rivais = vec![ClubId(1)];
+            }
+            w.partidas.get_mut(MatchId(0))?.resultado = Some(MatchResult {
+                gols_mandante: 1,
+                gols_visitante: 0,
+                acrescimos: [0, 0],
+                penaltis: None,
+                vencedor_desempate: None,
+            });
+            w.jogadores.get_mut(PlayerId(0))?.estado.moral = 50;
+            w.pos_jogo = vec![Sumula {
+                partida: MatchId(0),
+                atuacoes: vec![Atuacao {
+                    clube: ClubId(0),
+                    titular: false,
+                    minutos: 90,
+                    ..Atuacao::nova(PlayerId(0))
+                }],
+            }];
+            Ok(w)
+        };
+        let (mut comum, mut classico) = (base(false)?, base(true)?);
+        assert!(classico.classico(classico.partidas.get(MatchId(0))?));
+        assert!(classico.rivais(ClubId(1), ClubId(0)));
+        run_day(&mut comum, &[&PostMatchRecovery])?;
+        run_day(&mut classico, &[&PostMatchRecovery])?;
+        let ganho = |w: &World| -> Result<i64, CoreError> {
+            Ok(i64::from(w.jogadores.get(PlayerId(0))?.estado.moral) - 50)
+        };
+        let pct = i64::from(uaifoot_rules::ClassicoRules::default().moral_pct);
+        assert!(ganho(&comum)? > 0);
+        assert_eq!(ganho(&classico)?, ganho(&comum)? * pct / 100);
+
+        let mut w = base(true)?;
+        run_day(&mut w, &[&crate::PostMatch { seed: 0 }])?;
+        assert!(w.eventos.iter().any(|e| matches!(
+            e.kind,
+            crate::GameEventKind::ClassicoDisputado {
+                mandante: ClubId(0),
+                ..
+            }
+        )));
         Ok(())
     }
 
@@ -413,6 +589,106 @@ mod tests {
         assert_eq!(w.jogadores.get(titular_vencedor)?.estado.moral, 100);
         assert_eq!(w.jogadores.get(reserva_perdedor)?.estado.moral, 0);
         assert_eq!(w.jogadores.get(reserva_perdedor_zero)?.estado.moral, 0);
+        Ok(())
+    }
+
+    /// Item 14 da 4.3: cada jogo grava o entrosamento dos dois times; a
+    /// mesma escalacao sobe, e o time bem entrosado ganha moral a mais.
+    #[test]
+    fn jogo_com_a_mesma_escalacao_sobe_o_entrosamento_e_a_moral() -> TestResult {
+        use crate::gestao::entrosamento::{Entrosamento, NEUTRO, valor};
+        let base = || -> Result<World, CoreError> {
+            let mut w = world()?;
+            w.partidas.get_mut(MatchId(0))?.resultado = Some(MatchResult {
+                gols_mandante: 1,
+                gols_visitante: 1,
+                acrescimos: [0, 0],
+                penaltis: None,
+                vencedor_desempate: None,
+            });
+            w.jogadores.get_mut(PlayerId(0))?.estado.moral = 50;
+            w.pos_jogo = vec![Sumula {
+                partida: MatchId(0),
+                atuacoes: vec![Atuacao {
+                    clube: ClubId(0),
+                    titular: true,
+                    minutos: 90,
+                    ..Atuacao::nova(PlayerId(0))
+                }],
+            }];
+            Ok(w)
+        };
+        let mut w = base()?;
+        run_day(&mut w, &[&PostMatchRecovery])?;
+        assert_eq!(valor(&w, ClubId(0)), NEUTRO);
+        assert_eq!(w.gestao.entrosamento[&ClubId(0)].onze, [PlayerId(0)]);
+        // segundo jogo, mesmo titular: sobe
+        let mut w2 = base()?;
+        w2.gestao.entrosamento = w.gestao.entrosamento.clone();
+        run_day(&mut w2, &[&PostMatchRecovery])?;
+        assert!(valor(&w2, ClubId(0)) > NEUTRO);
+        // empate com o time entrosado: +1 de moral (o titular ja ganha 1)
+        let mut alto = base()?;
+        alto.gestao.entrosamento.insert(
+            ClubId(0),
+            Entrosamento {
+                valor: 80,
+                onze: vec![PlayerId(0)],
+                ausencias: Vec::new(),
+            },
+        );
+        run_day(&mut alto, &[&PostMatchRecovery])?;
+        let moral = |w: &World| w.jogadores.get(PlayerId(0)).map(|p| p.estado.moral);
+        assert_eq!(moral(&alto)?, moral(&w)? + 1);
+        Ok(())
+    }
+
+    /// Item 7 de 17/12/2026: o titular que ficou de fora lesionado nao conta
+    /// troca pelo substituto; o barrado apto, sim.
+    #[test]
+    fn substituto_do_lesionado_nao_derruba_o_entrosamento() -> TestResult {
+        use crate::gestao::entrosamento::{Entrosamento, valor};
+        let jogo = |lesionado: bool| -> Result<World, CoreError> {
+            let mut w = world()?;
+            w.partidas.get_mut(MatchId(0))?.resultado = Some(MatchResult {
+                gols_mandante: 0,
+                gols_visitante: 0,
+                acrescimos: [0, 0],
+                penaltis: None,
+                vencedor_desempate: None,
+            });
+            if lesionado {
+                w.jogadores.get_mut(PlayerId(1))?.estado.lesao = 5;
+            }
+            w.gestao.entrosamento.insert(
+                ClubId(0),
+                Entrosamento {
+                    valor: 60,
+                    onze: vec![PlayerId(0), PlayerId(1)],
+                    ausencias: Vec::new(),
+                },
+            );
+            let titular = |j| Atuacao {
+                clube: ClubId(0),
+                titular: true,
+                minutos: 90,
+                ..Atuacao::nova(j)
+            };
+            w.pos_jogo = vec![Sumula {
+                partida: MatchId(0),
+                atuacoes: vec![titular(PlayerId(0)), titular(PlayerId(2))],
+            }];
+            run_day(&mut w, &[&PostMatchRecovery])?;
+            Ok(w)
+        };
+        let w = jogo(true)?;
+        assert_eq!(valor(&w, ClubId(0)), 63);
+        assert!(
+            w.gestao.entrosamento[&ClubId(0)]
+                .onze
+                .contains(&PlayerId(1))
+        );
+        assert_eq!(valor(&jogo(false)?, ClubId(0)), 62);
         Ok(())
     }
 
@@ -726,5 +1002,140 @@ mod tests {
                 com_sn.forma_meias_estrelas(janela)
             );
         }
+    }
+
+    /// O caminho antigo do perf item M: cada lote desdobrado nos comandos
+    /// avulsos, um por atleta e por campo, na ordem das entradas.
+    fn por_jogador(c: Command) -> Vec<Command> {
+        let Command::AjustarJogadores(lote) = c else {
+            return vec![c];
+        };
+        let mut v = Vec::new();
+        for (id, a) in lote {
+            let jogador = Ref::Id(id);
+            if a.moral != 0 {
+                v.push(Command::DeltaMoral {
+                    jogador,
+                    delta: a.moral,
+                });
+            }
+            if a.condicao != 0 {
+                v.push(Command::DeltaCondicao {
+                    jogador,
+                    delta: a.condicao,
+                });
+            }
+            if a.pontos != [0; 3] {
+                v.push(Command::Gestao(crate::gestao::ComandoGestao::Treinar {
+                    jogador: id,
+                    pontos: a.pontos,
+                }));
+            }
+            if a.lesao > 0 {
+                v.push(Command::DecrementarLesao {
+                    jogador,
+                    dias: a.lesao,
+                });
+            }
+            if a.suspensao > 0 {
+                v.push(Command::DecrementarSuspensao {
+                    jogador,
+                    jogos: a.suspensao,
+                });
+            }
+            if let Some(forma) = a.forma {
+                v.push(Command::AtualizarForma { jogador, forma });
+            }
+        }
+        v
+    }
+
+    /// Um sistema com a saida desdobrada por [`por_jogador`].
+    struct PorJogador<'a>(&'a dyn System);
+
+    impl System for PorJogador<'_> {
+        fn stage(&self) -> Stage {
+            self.0.stage()
+        }
+
+        fn tag(&self) -> SystemTag {
+            self.0.tag()
+        }
+
+        fn run(&self, world: &World) -> Vec<Command> {
+            self.0
+                .run(world)
+                .into_iter()
+                .flat_map(por_jogador)
+                .collect()
+        }
+
+        fn try_run(&self, world: &World) -> Result<Vec<Command>, CoreError> {
+            Ok(self
+                .0
+                .try_run(world)?
+                .into_iter()
+                .flat_map(por_jogador)
+                .collect())
+        }
+    }
+
+    /// Perf item M: treino e recuperacao em lote dao, dia a dia, o mesmo
+    /// mundo e os mesmos eventos que os comandos avulsos por atleta.
+    #[test]
+    fn batched_adjustments_match_the_per_player_path() -> Result<(), Box<dyn std::error::Error>> {
+        // os sistemas que mexem em atletas: o mundo de teste nao tem o
+        // resto (carreira, competicoes) montado
+        let seed = 42;
+        let partidas = crate::MatchDay { seed };
+        let pos_jogo = PostMatch { seed };
+        let treinos = crate::Treinos { seed };
+        let financas = crate::gestao::financas::Financas { seed };
+        let lote: [&dyn System; 6] = [
+            &partidas,
+            &pos_jogo,
+            &PostMatchRecovery,
+            &treinos,
+            &DailyRecovery,
+            &financas,
+        ];
+        let avulsos: Vec<PorJogador<'_>> = lote.iter().map(|&s| PorJogador(s)).collect();
+        let avulsos: Vec<&dyn System> = avulsos.iter().map(|s| s as &dyn System).collect();
+
+        let mut novo = world()?;
+        // condicao e moral no meio da faixa, para a saturacao nao esconder
+        // diferencas, e uma lesao e uma suspensao para descontar
+        for (n, (_, p)) in (0u8..).zip(novo.jogadores.iter_mut()) {
+            p.estado.condicao = 60 + n % 41;
+            p.estado.moral = 40 + n % 61;
+        }
+        novo.jogadores.get_mut(PlayerId(3))?.estado.lesao = 4;
+        novo.jogadores.get_mut(PlayerId(5))?.estado.suspensao = 2;
+        // metade das partidas fica para daqui a tres dias: jogo, treino e
+        // folga se alternam
+        let depois = novo.data.add_days(3)?;
+        for n in 2..4 {
+            novo.partidas.get_mut(MatchId(n))?.data = depois;
+        }
+        let mut antigo = novo.clone();
+        let mut lotes = 0;
+        for _ in 0..21 {
+            lotes += lote
+                .iter()
+                .flat_map(|s| s.run(&novo))
+                .filter(|c| matches!(c, Command::AjustarJogadores(_)))
+                .count();
+            let e_novo = run_day(&mut novo, &lote)?;
+            let e_antigo = run_day(&mut antigo, &avulsos)?;
+            assert_eq!(e_novo, e_antigo);
+            assert_eq!(
+                postcard::to_allocvec(&novo)?,
+                postcard::to_allocvec(&antigo)?
+            );
+        }
+        // os lotes de fato rodaram, com jogo, treino e recuperacao
+        assert!(lotes > 21);
+        assert!(!novo.gestao.treino_pontos.is_empty());
+        Ok(())
     }
 }

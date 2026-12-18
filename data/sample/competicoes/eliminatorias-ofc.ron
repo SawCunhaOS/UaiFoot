@@ -1,6 +1,6 @@
 (
     id: "eliminatorias-ofc",
-    nome: "Eliminatorias Ofc",
+    nome: "Eliminatórias Ofc",
     regras: "padrao",
     participantes: [
         "zelandia",
@@ -20,6 +20,8 @@
     window: None,
     world_cup_pause: false,
     exclude_continental: false,
+    virada: None,
+    divisao: None,
     fases: [
         League((
             entrada: Fixed(4),

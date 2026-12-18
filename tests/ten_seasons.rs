@@ -1,9 +1,6 @@
 //! Marco 0.1 (Story 3.9): `uaifoot sim --seasons 10` sobre `data/sample`
 //! termina sem erro, com todas as competicoes encerradas a cada ano.
 
-// o teste roda o binario e le o pack em disco
-#![allow(clippy::disallowed_types, clippy::disallowed_methods)]
-
 use std::path::Path;
 use std::process::Command;
 

@@ -2,7 +2,7 @@
 //! RAM contra os tetos fixos do NFR-1.
 
 // host: o relogio de parede so mede; a simulacao nao o le
-#![allow(clippy::disallowed_types, clippy::disallowed_methods)]
+#![expect(clippy::disallowed_types, clippy::disallowed_methods)]
 
 use std::ffi::OsString;
 use std::path::Path;
@@ -27,14 +27,16 @@ const DESKTOP: BenchBudgets = BenchBudgets {
     season_ms: 30_000,
     new_game_ms: 3_000,
     load_ms: 2_000,
-    max_rss_mib: 1024,
+    // teto do PC subido de 1 GiB para 8 GiB em 17/12/2026 (decisão do usuário)
+    max_rss_mib: 8192,
 };
 const WASM: BenchBudgets = BenchBudgets {
     full_day_ms: 500,
     season_ms: 120_000,
     new_game_ms: 3_000,
     load_ms: 2_000,
-    max_rss_mib: 512,
+    // teto da web subido de 512 MiB para 2 GiB em 17/12/2026 (pack full do Brasfoot)
+    max_rss_mib: 2048,
 };
 
 /// Um dia so conta como "cheio" com partidas perto das ~200 do calendario
@@ -100,6 +102,17 @@ fn peak_rss_mib() -> Option<u64> {
     Some(kib.div_ceil(1024))
 }
 
+/// p95 (posto mais próximo) e máximo; `(0, 0)` sem dias.
+fn p95_e_maximo(dias: &mut [u64]) -> (u64, u64) {
+    dias.sort_unstable();
+    let Some(&max) = dias.last() else {
+        return (0, 0);
+    };
+    // posto mais próximo: ceil(0,95 · n), em inteiros
+    let posto = (dias.len() * 95).div_ceil(100);
+    (dias[posto - 1], max)
+}
+
 /// O que `bench` mediu.
 struct Measured {
     new_game_ms: u64,
@@ -107,6 +120,10 @@ struct Measured {
     full_day_ms: u64,
     full_day_matches: usize,
     season_ms: u64,
+    /// p95 e maximo do tempo de um dia na temporada medida (NFR-1 da UI:
+    /// acima de ~33 ms, dois quadros, o avanço precisa ficar fora da tela).
+    day_p95_ms: u64,
+    day_max_ms: u64,
     /// `None` fora do Linux.
     rss_mib: Option<u64>,
 }
@@ -143,7 +160,7 @@ pub fn bench(args: BenchArgs) -> CmdResult {
             .filter(|k| *k >= 1)
             .ok_or_else(|| format!("--threads {t:?}: esperado um inteiro >= 1"))?,
         None if args.wasm => 1,
-        None => 8,
+        None => uaifoot_engine::threads_do_motor(),
     };
     let budgets = if args.wasm { &WASM } else { &DESKTOP };
     let bytes = pack_bytes(args.pack)?;
@@ -166,6 +183,7 @@ pub fn bench(args: BenchArgs) -> CmdResult {
         let (mut full_day_ms, mut full_day_matches, mut season_ms) = (0, 0, 0);
         let mut viradas = 0;
         let mut started = Instant::now();
+        let mut dias_ms = Vec::with_capacity(400);
         let mut limit = 800;
         while viradas < 2 {
             limit -= 1;
@@ -180,8 +198,11 @@ pub fn bench(args: BenchArgs) -> CmdResult {
                 .and_then(AdvanceOutcome::fechado)
                 .map_err(|e| e.to_string())?;
             let dia = ms(t.elapsed());
-            if viradas == 1 && jogos >= FULL_DAY_MATCHES && dia >= full_day_ms {
-                (full_day_ms, full_day_matches) = (dia, jogos);
+            if viradas == 1 {
+                dias_ms.push(dia);
+                if jogos >= FULL_DAY_MATCHES && dia >= full_day_ms {
+                    (full_day_ms, full_day_matches) = (dia, jogos);
+                }
             }
             if session.sim_state().world.season != antes {
                 viradas += 1;
@@ -192,19 +213,22 @@ pub fn bench(args: BenchArgs) -> CmdResult {
                 }
             }
         }
+        let (day_p95_ms, day_max_ms) = p95_e_maximo(&mut dias_ms);
         Ok(Measured {
             new_game_ms,
             load_ms,
             full_day_ms,
             full_day_matches,
             season_ms,
+            day_p95_ms,
+            day_max_ms,
             rss_mib: peak_rss_mib(),
         })
     })?;
 
     println!(
         "bench ({}, {threads} threads): new_game {} ms, load {} ms, \
-         dia cheio {} ms ({} jogos), temporada {} ms, rss {}",
+         dia cheio {} ms ({} jogos), dia p95 {} ms (max {} ms), temporada {} ms, rss {}",
         if args.wasm {
             "tetos wasm"
         } else {
@@ -214,6 +238,8 @@ pub fn bench(args: BenchArgs) -> CmdResult {
         m.load_ms,
         m.full_day_ms,
         m.full_day_matches,
+        m.day_p95_ms,
+        m.day_max_ms,
         m.season_ms,
         m.rss_mib.map_or("n/d".to_owned(), |r| format!("{r} MiB"))
     );
@@ -239,6 +265,8 @@ mod tests {
             full_day_ms: 50,
             full_day_matches: 108,
             season_ms: 5_000,
+            day_p95_ms: 20,
+            day_max_ms: 50,
             rss_mib: Some(100),
         }
     }
@@ -252,10 +280,10 @@ mod tests {
         };
         assert_eq!(violations(&m, &DESKTOP), ["full_day_ms 101 > 100"]);
         let m = Measured {
-            rss_mib: Some(1025),
+            rss_mib: Some(8193),
             ..ok()
         };
-        assert_eq!(violations(&m, &DESKTOP), ["max_rss_mib 1025 > 1024"]);
+        assert_eq!(violations(&m, &DESKTOP), ["max_rss_mib 8193 > 8192"]);
     }
 
     #[test]
@@ -263,11 +291,11 @@ mod tests {
         let m = Measured {
             full_day_ms: 300,
             season_ms: 100_000,
-            rss_mib: Some(600),
+            rss_mib: Some(2049),
             ..ok()
         };
         assert_eq!(violations(&m, &DESKTOP).len(), 2); // dia cheio e temporada
-        assert_eq!(violations(&m, &WASM), ["max_rss_mib 600 > 512"]);
+        assert_eq!(violations(&m, &WASM), ["max_rss_mib 2049 > 2048"]);
     }
 
     #[test]
@@ -278,5 +306,13 @@ mod tests {
             ..ok()
         };
         assert_eq!(violations(&m, &DESKTOP).len(), 2);
+    }
+
+    #[test]
+    fn p95_usa_o_posto_mais_proximo() {
+        let mut dias: Vec<u64> = (1..=100).rev().collect();
+        assert_eq!(p95_e_maximo(&mut dias), (95, 100));
+        assert_eq!(p95_e_maximo(&mut [7]), (7, 7));
+        assert_eq!(p95_e_maximo(&mut []), (0, 0));
     }
 }

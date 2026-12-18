@@ -1,0 +1,197 @@
+# pt-BR	en	es
+Seg	Mon	Lun
+Ter	Tue	Mar
+Qua	Wed	Mié
+Qui	Thu	Jue
+Sex	Fri	Vie
+Sáb	Sat	Sáb
+Dom	Sun	Dom
+Físico	Physical	Físico
+Tático	Tactical	Táctico
+Técnico§treino	Technical	Técnico
+Bolas paradas	Set pieces	Balón parado
+Recuperação	Recovery	Recuperación
+Folga	Day off	Descanso
+Treino físico na véspera do jogo.	Physical training on the eve of the match.	Entrenamiento físico en la víspera del partido.
+Nenhum treino tático na semana.	No tactical training this week.	Ningún entrenamiento táctico en la semana.
+Intensidade forte com o time desgastado.	High intensity with a worn-out team.	Intensidad alta con el equipo desgastado.
+Treinos & Base Sub-21	Training & U-21 Academy	Entrenamientos y Cantera Sub-21
+Sem clube no momento.	No club at the moment.	Sin club por el momento.
+Intensidade da semana	Week intensity	Intensidad de la semana
+Leve	Light	Ligera
+Forte	High	Alta
+Plano padrão	Default plan	Plan predeterminado
+Delegar ao auxiliar	Delegate to the assistant	Delegar al ayudante
+O auxiliar planeja a semana: recuperação depois do jogo, bolas paradas na véspera e carga leve com o elenco cansado. Mudar um dia retoma o treino.	The assistant plans the week: recovery after the match, set pieces on the eve and a light load with a tired squad. Changing a day takes training back.	El ayudante planifica la semana: recuperación tras el partido, balón parado en la víspera y carga ligera con la plantilla cansada. Cambiar un día retoma el entrenamiento.
+Plano por dia (dia de jogo é fixo)	Plan per day (match day is fixed)	Plan por día (el día de partido es fijo)
+jogo nesta semana	match this week	partido esta semana
+Efeito previsto para o próximo jogo	Expected effect for the next match	Efecto previsto para el próximo partido
+sem jogo marcado	no match scheduled	sin partido programado
+Condição média hoje {}%, prevista no jogo ({}) {}%.	Average fitness today {}%, expected at the match ({}) {}%.	Condición media hoy {}%, prevista en el partido ({}) {}%.
+dia de jogo	match day	día de partido
+Hoje: {}.	Today: {}.	Hoy: {}.
+Peneira da base ({})	Academy trial ({})	Prueba de cantera ({})
+Decisão enviada: vale no próximo dia.	Decision sent: valid on the next day.	Decisión enviada: vale al día siguiente.
+Marque quem entra nos juniores ({} vaga(s) no teto da academia). Sem decisão no prazo, entram os de maior potencial.	Mark who joins the youth team ({} place(s) under the academy cap). With no decision by the deadline, those with the highest potential join.	Marca quién entra en juveniles ({} plaza(s) en el tope de la academia). Sin decisión en el plazo, entran los de mayor potencial.
+Muito alto	Very high	Muy alto
+força {}	strength {}	fuerza {}
+potencial {}	potential {}	potencial {}
+Aprovado	Approved	Aprobado
+Aprovar	Approve	Aprobar
+Acima do teto da academia.	Above the academy cap.	Por encima del tope de la academia.
+Confirmar {} aprovado(s)	Confirm {} approved	Confirmar {} aprobado(s)
+Dispensar todos	Release all	Descartar a todos
+Elenco sub-21 ({})	U-21 squad ({})	Plantilla sub-21 ({})
+Promover sobe o júnior ao profissional antes dos jogos do próximo dia.	Promote moves the youth player to the first team before the next day's matches.	Ascender sube al juvenil al primer equipo antes de los partidos del día siguiente.
+Promover	Promote	Ascender
+Torneio amistoso	Friendly tournament	Torneo amistoso
+pontos corridos	league format	liga
+Campeão: {}	Champion: {}	Campeón: {}
+{}. {} · {} pts · {} J · saldo {}	{}. {} · {} pts · {} P · GD {}	{}. {} · {} pts · {} PJ · dif. {}
+Na pré-temporada: a sede é o seu estádio, os jogos rendem bilheteria e o campeão ganha moral.	In pre-season: the venue is your stadium, the matches earn gate receipts and the champion gains morale.	En pretemporada: la sede es tu estadio, los partidos dan taquilla y el campeón gana moral.
+Quadrangular (pontos corridos)	Four-team (league)	Cuadrangular (liga)
+Quadrangular (mata-mata)	Four-team (knockout)	Cuadrangular (eliminatorias)
+Triangular	Three-team	Triangular
+{}: sem data ou convidados	{}: no date or guests	{}: sin fecha o invitados
+Amistosos	Friendlies	Amistosos
+Casa	Home	Local
+Fora	Away	Visitante
+{} · {} vs {}	{} · {} vs {}	{} · {} vs {}
+Bilheteria	Gate receipts	Taquilla
+Cota de TV	TV rights	Derechos de TV
+Premiação	Prize money	Premios
+Venda de atletas	Player sales	Venta de jugadores
+Empréstimo	Loan	Préstamo
+Folha salarial	Wage bill	Masa salarial
+Bicho	Match bonus	Prima por partido
+Manutenção do estádio	Stadium maintenance	Mantenimiento del estadio
+Juros	Interest	Intereses
+Parcela de empréstimo	Loan instalment	Cuota del préstamo
+Compra de atletas	Player purchases	Compra de jugadores
+Luvas	Signing bonuses	Primas de fichaje
+Multas de atletas	Player fines	Multas a jugadores
+Obras	Construction	Obras
+Aluguel do estádio	Stadium rental	Alquiler del estadio
+Patrocínio	Sponsorship	Patrocinio
+Jan	Jan	Ene
+Fev	Feb	Feb
+Mar	Mar	Mar
+Abr	Apr	Abr
+Mai	May	May
+Jun	Jun	Jun
+Jul	Jul	Jul
+Ago	Aug	Ago
+Set	Sep	Sep
+Out	Oct	Oct
+Nov	Nov	Nov
+Dez	Dec	Dic
+Finanças	Finances	Finanzas
+Saldo§dinheiro	Balance	Saldo
+Receita (12 meses fechados)	Revenue (last 12 closed months)	Ingresos (12 meses cerrados)
+Folha salarial/mês	Wage bill/month	Masa salarial/mes
+Caixa no vermelho há {} mês(es): salários atrasados derrubam a moral e, a partir do 3º, a diretoria vende atletas e veta contratações.	Cash in the red for {} month(s): late wages hurt morale and, from the 3rd on, the board sells players and blocks signings.	Caja en rojo desde hace {} mes(es): los salarios atrasados hunden la moral y, a partir del 3.º, la directiva vende jugadores y veta fichajes.
+Orçamento da diretoria	Board budget	Presupuesto de la directiva
+Verba para reforços	Transfer budget	Presupuesto para fichajes
+Teto da folha mensal	Monthly wage cap	Tope salarial mensual
+Empréstimo bancário	Bank loan	Préstamo bancario
+Saldo devedor	Outstanding balance	Saldo deudor
+Parcela mensal	Monthly instalment	Cuota mensual
+Quitar	Pay off	Liquidar
+Teto do banco: {}. Juros de 24% em 12 parcelas.	Bank limit: {}. 24% interest over 12 instalments.	Tope del banco: {}. Intereses del 24% en 12 cuotas.
+Pedir {}	Request {}	Pedir {}
+Mês corrente	Current month	Mes en curso
+Nenhum lançamento ainda.	No entries yet.	Ningún movimiento aún.
+Relatórios mensais	Monthly reports	Informes mensuales
+O primeiro fecha no dia 1.	The first one closes on day 1.	El primero cierra el día 1.
+{}/{} · caixa {}	{}/{} · cash {}	{}/{} · caja {}
+Arquibancada	Terraces	Grada
+Cadeiras	Seats	Asientos
+Camarotes	Boxes	Palcos
+Visitante	Away fans	Visitante
+Ampliar arquibancada	Expand terraces	Ampliar grada
+Ampliar cadeiras	Expand seating	Ampliar asientos
+Novos camarotes	New boxes	Nuevos palcos
+Cobertura	Roof	Cubierta
+Reforma do gramado	Pitch renovation	Reforma del césped
+Iluminação	Floodlights	Iluminación
+Centro de treinamento	Training centre	Centro de entrenamiento
+Categoria de base	Youth academy	Cantera
+Master	Main	Principal
+Material esportivo	Kit supplier	Material deportivo
+Secundária	Secondary	Secundario
+Naming rights	Naming rights	Derechos de nombre
+Meu clube	My club	Mi club
+Público projetado	Projected attendance	Público previsto
+Renda por jogo	Income per match	Ingresos por partido
+Gramado	Pitch	Césped
+Fator casa	Home advantage	Factor local
+um jogo de liga hoje	a league match today	un partido de liga hoy
+o próximo jogo, contra {}	the next match, against {}	el próximo partido, contra {}
+{} · projeção para {}	{} · projection for {}	{} · proyección para {}
+Preços só para {}	Prices only for {}	Precios solo para {}
+Setor	Sector	Sector
+Lugares	Seats	Plazas
+Ocupação	Occupancy	Ocupación
+Público	Attendance	Público
+Preço	Price	Precio
+{} de {}	{} of {}	{} de {}
+Sócios-torcedores: {} (vêm sempre e pagam com desconto). Preço acima da referência afasta público e irrita a torcida.	Season-ticket members: {} (always come and pay a discount). A price above the reference keeps fans away and annoys them.	Socios: {} (vienen siempre y pagan con descuento). Un precio por encima de la referencia aleja al público e irrita a la afición.
+Gramado e estrutura	Pitch and facilities	Césped e infraestructura
+Gramado {}/100	Pitch {}/100	Césped {}/100
+com iluminação	with floodlights	con iluminación
+sem iluminação	without floodlights	sin iluminación
+sem cobertura	without roof	sin cubierta
+altitude {} m	altitude {} m	altitud {} m
+O estádio não cumpre as exigências da divisão (capacidade ou iluminação): jogos oficiais em estádio emprestado, sem fator casa e com renda menor.	The stadium does not meet the division's requirements (capacity or floodlights): official matches at a borrowed stadium, with no home advantage and lower income.	El estadio no cumple las exigencias de la división (capacidad o iluminación): partidos oficiales en estadio prestado, sin factor local y con menos ingresos.
+Manutenção:	Maintenance:	Mantenimiento:
+Alugar para shows	Rent out for concerts	Alquilar para conciertos
+Obras · CT nível {}/{} · base nível {}/{}	Construction · training centre level {}/{} · academy level {}/{}	Obras · CE nivel {}/{} · cantera nivel {}/{}
+{} dias	{} days	{} días
+em obra até {}	under construction until {}	en obras hasta {}
+começa no próximo avanço	starts on the next advance	empieza en el próximo avance
+Iniciar	Start	Iniciar
+Aceitar	Accept	Aceptar
+Recusar	Decline	Rechazar
+Patrocínios	Sponsorships	Patrocinios
+Nenhuma cota. As marcas fazem propostas no dia 1 de cada mês.	No deals. Brands make offers on day 1 of each month.	Ningún contrato. Las marcas hacen ofertas el día 1 de cada mes.
+{}/mês	{}/month	{}/mes
+{} meses	{} months	{} meses
+pago {}	paid {}	pagado {}
+a conquistar {}	to earn {}	por conseguir {}
+rescisão na fila	termination queued	rescisión en cola
+Rescindir	Terminate	Rescindir
+Diretoria	Board	Directiva
+Paciente	Patient	Paciente
+Exigente	Demanding	Exigente
+Política	Political	Política
+Perfil: {}	Profile: {}	Perfil: {}
+Confiança da diretoria: {}% · da torcida: {}%	Board confidence: {}% · fans: {}%	Confianza de la directiva: {}% · de la afición: {}%
+Galeria de troféus ({})	Trophy cabinet ({})	Vitrina de trofeos ({})
+Nenhum título ainda.	No titles yet.	Ningún título aún.
+Baixa	Low	Baja
+Alta	High	Alta
+melhor da cota	best for the slot	mejor de la cuota
+Na fila: vale no próximo dia	Queued: takes effect the next day	En la cola: vale el próximo día
+Patrocínio {}	Sponsorship {}	Patrocinio {}
+{} ofertas para a mesma cota · escolha uma	{} offers for the same slot · pick one	{} ofertas para la misma cuota · elige una
+Responder até {} · faltam {} dias	Reply by {} · {} days left	Responder hasta {} · faltan {} días
+Aceitar uma oferta fecha a cota: as outras saem da Caixa. Recusar tira só aquela marca, que não volta nesta temporada. Sem resposta até {}, a diretoria assina a melhor da cota.	Accepting an offer closes the slot: the others leave the Inbox. Refusing removes only that brand, which won't return this season. With no reply by {}, the board signs the best offer for the slot.	Aceptar una oferta cierra la cuota: las demás salen del Buzón. Rechazar quita solo esa marca, que no vuelve esta temporada. Sin respuesta hasta {}, la directiva firma la mejor de la cuota.
+{} meses · bônus {}	{} months · bonus {}	{} meses · bono {}
+{} no total	{} in total	{} en total
+
+# itens 8 e 16: metas de patrocínio por competição
+Rebaixamento encerra o contrato.	Relegation ends the contract.	El descenso termina el contrato.
+Meta {}: {}	Goal {}: {}	Meta {}: {}
+ser campeão	win the title	ser campeón
+chegar à final	reach the final	llegar a la final
+chegar à semifinal	reach the semifinal	llegar a la semifinal
+chegar às quartas de final	reach the quarterfinals	llegar a cuartos de final
+chegar às oitavas de final	reach the round of 16	llegar a octavos de final
+ficar entre os {} melhores	finish among the best {}	quedar entre los {} mejores
+subir de divisão	win promotion	ascender de división
+não cair	avoid relegation	no descender
+vencer {} jogos	win {} matches	ganar {} partidos
+ter média de {} mil torcedores em casa	average {} thousand fans at home	tener un promedio de {} mil aficionados en casa
+terminar entre os {} primeiros	finish in the top {}	terminar entre los {} primeros
+{}: {} · bônus {}	{}: {} · bonus {}	{}: {} · bono {}
+Mínimo para o bônus · {}	Minimum for the bonus · {}	Mínimo para el bono · {}

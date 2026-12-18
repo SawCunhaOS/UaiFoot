@@ -36,4 +36,22 @@
         delta_moral_titular: 1,
         delta_moral_banco: -1,
     ),
+    // perda (pontos-base) do natural da linha jogando na coluna; par ausente
+    // = proibido fora de emergencia (Docs/regras-posicoes-taticas.md, 3.1)
+    compatibilidade: {
+        GOL: {GOL: 0},
+        ZAG: {ZAG: 0, LD: 1500, LE: 1500, ALA: 2500, VOL: 1000, MC: 2000, MEI: 3500, PD: 4000, PE: 4000, SA: 3500, CA: 3000},
+        LD: {ZAG: 1500, LD: 0, LE: 1000, ALA: 500, VOL: 2000, MC: 2500, MEI: 3000, PD: 1500, PE: 2500, SA: 3500, CA: 4000},
+        LE: {ZAG: 1500, LD: 1000, LE: 0, ALA: 500, VOL: 2000, MC: 2500, MEI: 3000, PD: 2500, PE: 1500, SA: 3500, CA: 4000},
+        ALA: {ZAG: 2500, LD: 1000, LE: 1000, ALA: 0, VOL: 2500, MC: 2000, MEI: 2500, PD: 1000, PE: 1000, SA: 3000, CA: 3500},
+        VOL: {ZAG: 1500, LD: 2000, LE: 2000, ALA: 2500, VOL: 0, MC: 1000, MEI: 2000, PD: 3500, PE: 3500, SA: 3000, CA: 3500},
+        MC: {ZAG: 2500, LD: 2500, LE: 2500, ALA: 2000, VOL: 1000, MC: 0, MEI: 1000, PD: 2500, PE: 2500, SA: 2000, CA: 3000},
+        MEI: {ZAG: 4000, LD: 3500, LE: 3500, ALA: 2500, VOL: 2500, MC: 1000, MEI: 0, PD: 1500, PE: 1500, SA: 1000, CA: 2500},
+        PD: {ZAG: 4000, LD: 2000, LE: 3000, ALA: 1000, VOL: 3500, MC: 2500, MEI: 1500, PD: 0, PE: 1000, SA: 1500, CA: 2000},
+        PE: {ZAG: 4000, LD: 3000, LE: 2000, ALA: 1000, VOL: 3500, MC: 2500, MEI: 1500, PD: 1000, PE: 0, SA: 1500, CA: 2000},
+        SA: {ZAG: 4000, LD: 3500, LE: 3500, ALA: 3000, VOL: 3000, MC: 2000, MEI: 1000, PD: 1500, PE: 1500, SA: 0, CA: 1000},
+        CA: {ZAG: 3000, LD: 4000, LE: 4000, ALA: 3500, VOL: 3500, MC: 3000, MEI: 2500, PD: 2000, PE: 2000, SA: 1000, CA: 0},
+    },
+    // jogador de linha no gol ou goleiro na linha
+    perda_emergencia_bps: 6000,
 )

@@ -201,6 +201,11 @@ A interface se adapta de 360 px de largura até HiDPI e segue o protótipo `Docs
 - Valores monetários não quebram linha; mensagens dizem o que de fato aconteceu.
 - Nenhum texto fica abaixo de 11 px, cortado ou com palavra partida; nenhum rótulo interno de desenvolvimento aparece.
 - O visual é minimalista, com foco no conteúdo e no uso rápido, em tons suaves derivados das cores do clube dirigido, mantendo o contraste de NFR-5.
+- **Adaptação em tempo real:** a interface se reorganiza no momento em que a janela muda de tamanho, de proporção ou de monitor, sem recarregar, sem perder o estado e sem pausar o que está acontecendo. Isso vale em toda tela, inclusive na partida ao vivo, no intervalo e com gaveta ou diálogo aberto.
+  - Ao mudar de monitor com outra densidade (HiDPI, fator de escala do sistema), tamanho de texto e de controles se mantém legível, e nenhum elemento fica borrado ou fora da tela.
+  - A escala da interface acompanha a janela: cresce em monitores grandes e encolhe em janelas pequenas, sem passar do texto mínimo de 11 px.
+  - Cada tela troca de arranjo por faixa de largura, e não só de escala. Exemplos: barra lateral completa ou só com ícones, colunas lado a lado ou empilhadas, e informação secundária movida, nunca removida.
+  - Teste de aceitação: com o jogo em andamento, redimensionar a janela entre 960×600, 1366×768, 1920×1080 e uma proporção alta (ex.: 1400×1000). Em cada passo, toda tela mostra todo o conteúdo e todos os controles, sem corte e sem reiniciar.
 
 #### FR-19: Feed e notificações
 O mundo publica um feed (resultados, demissões, recordes, convites) filtrável por clube, competição e tipo, com ticker no rodapé; prioridade Interrompe / Feed / Silencioso por tipo.
@@ -289,12 +294,12 @@ O usuário edita times, jogadores e competições dentro do app e salva no forma
 
 ## 5. Requisitos não funcionais transversais
 
-- **NFR-1 Desempenho (desktop, 8 threads):** dia cheio (~200 partidas) ≤ 100 ms; temporada sem UI ≤ 30 s; novo jogo ≤ 3 s; carregar save ≤ 2 s; memória ≤ 1 GB. No navegador `[ASSUMPTION: metas relaxadas — temporada ≤ 2 min, dia cheio ≤ 500 ms]`. A UI nunca espera a simulação.
+- **NFR-1 Desempenho (desktop, 8 threads):** dia cheio (~200 partidas) ≤ 100 ms; temporada sem UI ≤ 30 s; novo jogo ≤ 3 s; carregar save ≤ 2 s; memória ≤ 8 GB (era 1 GB; decisão de 17/12/2026: o jogo roda com 2 GB e pode chegar a 8 GB). No navegador `[ASSUMPTION: metas relaxadas — temporada ≤ 2 min, dia cheio ≤ 500 ms]`. A UI nunca espera a simulação.
 - **NFR-2 Determinismo:** mesma seed + mesmos comandos ⇒ mesmo save (mesmo hash) com 1 ou N threads, entre Windows, Linux **e navegador**; salvar-carregar-continuar dá o mesmo hash que simular direto.
 - **NFR-3 Offline:** nenhum conteúdo remoto em tempo de jogo; o jogo funciona sem internet após carregado/instalado.
 - **NFR-4 Tamanho do save:** histórico completo só das 2 últimas temporadas; o resto vira resumo. Save de 30 temporadas ≤ 50 MB `[ASSUMPTION]`.
 - **NFR-5 Acessibilidade:** tema claro/escuro, nada depende só de cor, contraste AA, escala de fonte, navegação completa por teclado, alvos ≥ 36 px (44 px nos principais e em todos os alvos no celular); contraste mínimo 4,5:1 em texto e 3:1 em bordas de campo e foco.
-- **NFR-6 Tela:** web responsiva a partir de **360×640**; app desktop com janela mínima **1366×768**; HiDPI. Nenhum conteúdo cortado em qualquer tamanho suportado.
+- **NFR-6 Tela:** web responsiva a partir de **360×640**; app desktop com janela mínima **960×600** (era 1366×768; reduzida com o host Bevy, AD-29); HiDPI e troca de monitor com escala diferente. A interface se adapta em tempo real ao redimensionar (FR-50). Nenhum conteúdo cortado em qualquer tamanho suportado.
 - **NFR-7 Idioma:** pt-BR no lançamento, textos externalizados para tradução futura.
 - **NFR-8 Reproduzir bugs:** relatório de erro com último autosave, log de comandos e log técnico reproduz o problema.
 

@@ -1,14 +1,7 @@
 target/
-node_modules/
 # pack real e cache do data-builder: gerados, nunca versionados
 data/generated/
 .cache/
 graphify-out/
-# artefatos gerados pela UI web e host Tauri
-app/ui/dist/
-app/ui/public/packs/*.uaipack
-app/ui/src/wasm/
-app/ui/test-results/
-app/ui/playwright-report/
-app/src-tauri/target/
-app/src-tauri/gen/
+# build do host Bevy (workspace proprio)
+/game/target

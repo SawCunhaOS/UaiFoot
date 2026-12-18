@@ -25,15 +25,20 @@ impl PackManifest {
     /// Le `manifest.ron`. A versao e conferida antes do resto, para um schema
     /// futuro com campos novos dar o erro certo.
     pub fn read(files: &Files) -> Result<Self, PackError> {
+        let bytes = files.get(MANIFEST_PATH).ok_or(PackError::MissingFile {
+            caminho: MANIFEST_PATH,
+        })?;
+        Self::from_bytes(bytes)
+    }
+
+    /// [`Self::read`] dos bytes de `manifest.ron`.
+    pub(crate) fn from_bytes(bytes: &[u8]) -> Result<Self, PackError> {
         #[derive(Deserialize)]
         #[serde(rename = "PackManifest")]
         struct Version {
             schema_version: u32,
         }
 
-        let bytes = files.get(MANIFEST_PATH).ok_or(PackError::MissingFile {
-            caminho: MANIFEST_PATH,
-        })?;
         let Version { schema_version } = parse(bytes)?;
         if schema_version != SCHEMA_VERSION {
             return Err(PackError::UnknownSchemaVersion {
@@ -69,11 +74,15 @@ impl PackManifest {
     /// `pack_id` do conteudo: blake3 de cada `(caminho, conteudo)` em ordem,
     /// com tamanhos prefixados; o manifesto entra sem o `pack_id`.
     pub fn compute_pack_id(&self, files: &Files) -> Result<String, PackError> {
-        let unsigned = Self {
-            pack_id: String::new(),
-            ..self.clone()
-        }
-        .to_bytes()?;
+        self.pack_id_das(files.iter().map(|(p, c)| (p.as_str(), c.as_slice())))
+    }
+
+    /// [`Self::compute_pack_id`] de entradas emprestadas, em ordem de caminho.
+    pub(crate) fn pack_id_das<'a>(
+        &self,
+        files: impl IntoIterator<Item = (&'a str, &'a [u8])>,
+    ) -> Result<String, PackError> {
+        let unsigned = self.unsigned_bytes()?;
         let mut hasher = blake3::Hasher::new();
         for (path, content) in files {
             let content = if path == MANIFEST_PATH {
@@ -81,17 +90,32 @@ impl PackManifest {
             } else {
                 content
             };
-            for part in [path.as_bytes(), content] {
-                hasher.update(&(part.len() as u64).to_le_bytes());
-                hasher.update(part);
-            }
+            hash_entry(&mut hasher, path, content);
         }
-        Ok(format!(
-            "{}@{}+{}",
-            self.name,
-            self.date,
-            hasher.finalize().to_hex()
-        ))
+        Ok(self.pack_id_of(&hasher))
+    }
+
+    /// Os bytes do manifesto como entram no hash do `pack_id`: sem ele.
+    pub(crate) fn unsigned_bytes(&self) -> Result<Vec<u8>, PackError> {
+        Self {
+            pack_id: String::new(),
+            ..self.clone()
+        }
+        .to_bytes()
+    }
+
+    /// `<name>@<date>+<hash>` com o hash de todas as entradas.
+    pub(crate) fn pack_id_of(&self, hasher: &blake3::Hasher) -> String {
+        format!("{}@{}+{}", self.name, self.date, hasher.finalize().to_hex())
+    }
+}
+
+/// Uma entrada no hash do `pack_id`: caminho e conteudo, cada um com o
+/// tamanho prefixado. Em ordem de caminho, como no `.uaipack`.
+pub(crate) fn hash_entry(hasher: &mut blake3::Hasher, path: &str, content: &[u8]) {
+    for part in [path.as_bytes(), content] {
+        hasher.update(&(part.len() as u64).to_le_bytes());
+        hasher.update(part);
     }
 }
 

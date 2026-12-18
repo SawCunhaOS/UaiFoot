@@ -1,9 +1,6 @@
 //! Calendario integrado ponta a ponta: janelas do pack -> `World` -> ciclo ->
 //! View.
 
-// o teste le os fontes do pack
-#![allow(clippy::disallowed_types, clippy::disallowed_methods)]
-
 use std::collections::BTreeSet;
 use std::error::Error;
 use std::fs;
@@ -195,11 +192,12 @@ fn windowed_rounds_are_played_without_clashes_and_shown_in_the_calendar() -> Tes
     assert_eq!(
         rodadas(&session, CalendarFilter::default())?,
         [
+            // as rodadas se espalham pela janela, uma por semana (frente CA)
             (d(11, 29)?, 0, 1),
             (d(11, 30)?, 1, 1),
-            (d(12, 2)?, 0, 2),
-            (d(12, 3)?, 1, 2),
-            (d(12, 5)?, 0, 3),
+            (d(12, 6)?, 0, 2),
+            (d(12, 7)?, 1, 2),
+            (d(12, 13)?, 0, 3),
         ]
     );
     assert_eq!(reservas(&session, ClubId(0))?, 1);
@@ -230,7 +228,7 @@ fn windowed_rounds_are_played_without_clashes_and_shown_in_the_calendar() -> Tes
         r.retain(|r| r.1 == 1);
         Ok(r)
     };
-    assert_eq!(na_regional(&session, vencedor)?, [(d(12, 3)?, 1, 2)]);
+    assert_eq!(na_regional(&session, vencedor)?, [(d(12, 7)?, 1, 2)]);
     assert_eq!(na_regional(&session, perdedor)?, []);
     assert_eq!(na_regional(&session, ClubId(5))?, []);
 
@@ -285,7 +283,8 @@ fn windows_skip_friendly_days() -> TestResult {
     let agenda = agenda_do_mundo(&session.sim_state().world, 2026)?;
     let datas = &agenda[&("a-liga".to_owned(), 0)].datas;
     let d = |mes, dia| Date::new(2026, mes, dia);
-    assert_eq!(datas, &[d(11, 30)?, d(12, 3)?, d(12, 6)?]);
+    // fora do dia do amistoso e uma rodada por semana
+    assert_eq!(datas, &[d(11, 30)?, d(12, 6)?, d(12, 13)?]);
     Ok(())
 }
 
@@ -400,7 +399,12 @@ fn calendar_view_marks_matches_conditional_dates_and_fifa_windows() -> TestResul
         format!("2026-{:02}-{:02}", datas[0].month(), datas[0].day())
     );
 
-    assert!(calendar_view(Some(&state), mes(2026, 13, CalendarScope::MyClub)).is_err());
+    assert!(matches!(
+        calendar_view(Some(&state), mes(2026, 13, CalendarScope::MyClub)),
+        Err(uaifoot_engine::EngineError::Core(
+            uaifoot_core::CoreError::InvalidDate { month: 13, .. }
+        ))
+    ));
     assert!(
         calendar_view(None, CalendarRequest::default())?
             .days
@@ -464,8 +468,10 @@ fn iso(data: Date) -> String {
     format!("{}-{:02}-{:02}", data.year(), data.month(), data.day())
 }
 
+/// Item 28 de 16/12/2026: o amistoso entra na agenda do clube (sem
+/// competicao), e as outras competicoes nao o mostram para quem nao joga.
 #[test]
-fn friendlies_are_left_out_of_the_month_and_of_upcoming() -> TestResult {
+fn friendlies_show_in_the_club_month_without_a_competition() -> TestResult {
     let amistoso = format!(
         r#"(amistosos: [(data: "2026-12-20", mandante: {:?}, visitante: {:?},
         regras: "padrao")])"#,
@@ -477,16 +483,14 @@ fn friendlies_are_left_out_of_the_month_and_of_upcoming() -> TestResult {
     let mut state = session.sim_state().clone();
     assert!(state.world.partidas.iter().any(|(_, f)| f.fase.is_none()));
     contratar(&mut state, ClubId(0), 1)?;
-    for scope in [CalendarScope::MyClub, CalendarScope::AllCompetitions] {
-        let view = calendar_view(Some(&state), mes(2026, 12, scope))?;
-        let eventos = view.days.iter().flat_map(|d| &d.events);
-        assert!(
-            eventos
-                .chain(&view.upcoming)
-                .filter(|e| e_jogo(e.kind))
-                .all(|e| e.competition.is_some())
-        );
-    }
+    let view = calendar_view(Some(&state), mes(2026, 12, CalendarScope::MyClub))?;
+    let amistosos = view
+        .days
+        .iter()
+        .flat_map(|d| &d.events)
+        .filter(|e| e_jogo(e.kind) && e.competition.is_none())
+        .count();
+    assert_eq!(amistosos, 1);
     Ok(())
 }
 

@@ -31,6 +31,237 @@ pub struct RegrasCarreira {
     /// Cargo vago de selecao: reputacao exigida, nacionalidade e resfriamento.
     #[serde(default)]
     pub selecao: SelecaoRules,
+    /// Cursos e taxa anual da licenca, pagos do patrimonio do tecnico.
+    #[serde(default)]
+    pub licenca: LicencaRules,
+    /// Evolucao anual dos atributos do tecnico (Story 14.1).
+    #[serde(default)]
+    pub evolucao: EvolucaoRules,
+    /// Premios mensais e anuais (Story 14.3).
+    #[serde(default)]
+    pub premios: PremiosRules,
+    /// Candidatura a vagas abertas (FR-53).
+    #[serde(default)]
+    pub candidatura: CandidaturaRules,
+    /// Itens 10 a 12 da 4.3 (17/12/2026): cursos de habilitacao e de
+    /// atributo e o auxiliar, pagos do patrimonio do tecnico.
+    #[serde(default)]
+    pub cursos: CursosRules,
+}
+
+/// Itens 10 a 12 da 4.3: custo (centavos) e duracao (dias) dos cursos que nao
+/// sao de licenca e do auxiliar. Tudo sai do patrimonio do tecnico, nunca do
+/// caixa do clube.
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields, default)]
+pub struct CursosRules {
+    /// Curso que habilita a treinar selecoes.
+    pub selecoes_custo: i64,
+    pub selecoes_dias: u16,
+    /// Licenca minima (nivel `0` = C a `3` = Pro) para se inscrever.
+    pub selecoes_licenca_minima: u8,
+    /// Curso que habilita a treinar clubes de outro pais.
+    pub exterior_custo: i64,
+    pub exterior_dias: u16,
+    pub exterior_licenca_minima: u8,
+    /// Curso de um atributo: soma `atributo_pontos` a ele, ate o teto da
+    /// evolucao. Repetivel.
+    pub atributo_custo: i64,
+    pub atributo_dias: u16,
+    pub atributo_pontos: u8,
+    /// Contratar (ou trocar) o auxiliar, que comeca no nivel 1.
+    pub auxiliar_contratacao: i64,
+    /// Curso do auxiliar: sobe um nivel, ate `auxiliar_nivel_max`; o custo
+    /// vale por nivel de destino.
+    pub auxiliar_curso_custo_por_nivel: i64,
+    pub auxiliar_curso_dias: u16,
+    pub auxiliar_nivel_max: u8,
+}
+
+impl Default for CursosRules {
+    fn default() -> Self {
+        // da mesma ordem dos cursos de licenca (B custa R$ 15 mil)
+        Self {
+            selecoes_custo: 6_000_000,
+            selecoes_dias: 120,
+            selecoes_licenca_minima: 2,
+            exterior_custo: 3_000_000,
+            exterior_dias: 90,
+            exterior_licenca_minima: 1,
+            atributo_custo: 1_000_000,
+            atributo_dias: 60,
+            atributo_pontos: 2,
+            auxiliar_contratacao: 500_000,
+            auxiliar_curso_custo_por_nivel: 400_000,
+            auxiliar_curso_dias: 45,
+            auxiliar_nivel_max: 5,
+        }
+    }
+}
+
+/// Candidatura a vagas abertas de clube e selecao (FR-53).
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields, default)]
+pub struct CandidaturaRules {
+    /// Dias que a vaga fica aberta a candidatura antes de a IA a preencher;
+    /// `0` = a IA contrata no dia.
+    pub espera_dias: u16,
+    /// Pontos de reputacao que cada titulo da carreira soma a candidatura.
+    pub bonus_por_titulo: u16,
+    /// Pontos de reputacao que cada premio do tecnico soma.
+    pub bonus_por_premio: u16,
+    /// Dias que o aviso de recusa fica na Caixa de entrada.
+    pub aviso_prazo_dias: u16,
+}
+
+impl Default for CandidaturaRules {
+    fn default() -> Self {
+        Self {
+            espera_dias: 0,
+            bonus_por_titulo: 200,
+            bonus_por_premio: 100,
+            aviso_prazo_dias: 7,
+        }
+    }
+}
+
+/// Premios de tecnicos, clubes, paises e jogadores (Story 14.3, FR-34). Tudo
+/// inteiro; medias em centesimos e forca em pontos-base.
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields, default)]
+pub struct PremiosRules {
+    /// Quanto um titulo vale, em pontos de jogo (3 por vitoria), na nota de
+    /// tecnicos, clubes e paises.
+    pub titulo_pontos: u32,
+    /// Temporadas no ranking ate as quais o tecnico concorre a revelacao.
+    pub revelacao_max_temporadas: u8,
+    /// Jogos avaliados minimos para concorrer aos premios de jogador.
+    pub jogador_min_jogos: u16,
+    /// Titulo de Craque: forca efetiva na posicao natural, em pontos-base.
+    pub craque_forca_bps: u16,
+    /// Titulo de Craque: media da temporada, em centesimos...
+    pub craque_media: u16,
+    /// ... com ao menos estes jogos avaliados.
+    pub craque_min_jogos: u16,
+}
+
+impl Default for PremiosRules {
+    fn default() -> Self {
+        Self {
+            titulo_pontos: 30,
+            revelacao_max_temporadas: 3,
+            jogador_min_jogos: 10,
+            craque_forca_bps: 8_500,
+            craque_media: 800,
+            craque_min_jogos: 15,
+        }
+    }
+}
+
+/// Evolucao dos atributos do tecnico com a experiencia (Story 14.1, FR-34):
+/// na virada, cada tecnico ganha pontos pelos jogos e titulos da temporada.
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields, default)]
+pub struct EvolucaoRules {
+    /// Jogos dirigidos na temporada que valem um ponto de atributo.
+    pub jogos_por_ponto: u16,
+    /// Pontos de atributo por titulo da temporada.
+    pub pontos_por_titulo: u8,
+    /// Teto de cada atributo.
+    pub teto: u8,
+}
+
+impl Default for EvolucaoRules {
+    fn default() -> Self {
+        Self {
+            jogos_por_ponto: 20,
+            pontos_por_titulo: 1,
+            teto: 20,
+        }
+    }
+}
+
+impl EvolucaoRules {
+    /// Os pontos de uma temporada com `jogos` dirigidos e `titulos`.
+    pub fn pontos(&self, jogos: u16, titulos: u16) -> u16 {
+        (jogos / self.jogos_por_ponto.max(1))
+            .saturating_add(titulos.saturating_mul(u16::from(self.pontos_por_titulo)))
+    }
+}
+
+/// Um valor inteiro por nivel de licenca.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ValorPorLicenca {
+    pub c: i64,
+    pub b: i64,
+    pub a: i64,
+    pub pro: i64,
+}
+
+impl ValorPorLicenca {
+    /// O valor do nivel `0` (C) a `3` (Pro); acima de `3`, o de Pro.
+    pub fn do_nivel(&self, nivel: u8) -> i64 {
+        match nivel {
+            0 => self.c,
+            1 => self.b,
+            2 => self.a,
+            _ => self.pro,
+        }
+    }
+}
+
+/// Cursos de licenca (Story 14.2) e taxa anual (FR-57). Niveis: `0` = C,
+/// `1` = B, `2` = A, `3` = Pro.
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields, default)]
+pub struct LicencaRules {
+    /// Taxa anual para manter cada nivel enquanto empregado, em centavos.
+    pub taxa_anual: ValorPorLicenca,
+    /// Custo do curso que leva ao nivel (o de C nao se usa), em centavos.
+    pub curso_custo: ValorPorLicenca,
+    /// Duracao do curso que leva ao nivel, em meses de 30 dias.
+    pub curso_meses: ValorPorLicenca,
+    /// Pontos que cada atributo do tecnico ganha ao concluir um curso.
+    pub curso_pontos_atributo: u8,
+    /// Dias que o aviso da taxa em atraso fica aberto na Caixa de entrada.
+    pub aviso_prazo_dias: u16,
+    /// Licenca minima (nivel) para receber proposta de cada divisao; divisao
+    /// ausente nao exige nada.
+    pub minima_por_divisao: BTreeMap<u8, u8>,
+    /// Dias entre as aulas do curso, contados para tras a partir da
+    /// conclusao; nesses dias o auxiliar comanda o jogo do clube. `0` = sem
+    /// ausencia.
+    pub curso_ausencia_dias: u16,
+}
+
+impl Default for LicencaRules {
+    fn default() -> Self {
+        Self {
+            taxa_anual: ValorPorLicenca {
+                c: 50_000,
+                b: 150_000,
+                a: 400_000,
+                pro: 1_000_000,
+            },
+            curso_custo: ValorPorLicenca {
+                c: 0,
+                b: 1_500_000,
+                a: 4_000_000,
+                pro: 10_000_000,
+            },
+            curso_meses: ValorPorLicenca {
+                c: 0,
+                b: 3,
+                a: 6,
+                pro: 12,
+            },
+            curso_pontos_atributo: 1,
+            aviso_prazo_dias: 30,
+            minima_por_divisao: BTreeMap::new(),
+            curso_ausencia_dias: 30,
+        }
+    }
 }
 
 /// Convite de selecao por reputacao. Tudo inteiro; `*_bps` sao pontos-base.
@@ -129,11 +360,29 @@ pub struct CoachRankingWeights {
     pub titulo_pontos: i64,
     pub acesso_pontos: i64,
     pub superacao_pontos: i64,
-    /// Peso das duas ultimas temporadas e das anteriores (pontos-base).
+    /// Obsoletos desde o item 27 de 16/12/2026 (o decaimento por ano,
+    /// `decaimento_bps`, os substitui); ficam para os packs que ainda os
+    /// trazem.
     pub peso_ultimas_duas_temporadas_bp: u32,
     pub peso_anteriores_bp: u32,
-    /// Pontos que valem `10_000` de reputacao-alvo: a reputacao caminha ate
-    /// `pontuacao * 10_000 / pontos_para_reputacao_maxima`.
+    /// Item 27: peso (pontos-base) de cada temporada em relacao a seguinte; a
+    /// atual vale `10_000`, a anterior `decaimento_bps`, a de antes o
+    /// quadrado, e assim por diante. 6_000: um titulo de tres anos atras vale
+    /// pouco mais de um terco do deste ano.
+    pub decaimento_bps: u32,
+    /// Item 27: nivel da competicao (%) sobre jogos e titulos, por divisao da
+    /// liga (`[0]` = elite). O campeao da Serie A vale quase tres vezes o da
+    /// Serie D, com o mesmo aproveitamento.
+    pub peso_divisao_pct: Vec<i32>,
+    /// Estaduais (competicao com `estado`), em %.
+    pub peso_estadual_pct: i32,
+    /// Copa nacional (nem liga, nem estadual, nem continental), em %.
+    pub peso_copa_nacional_pct: i32,
+    /// Continentais, em %.
+    pub peso_continental_pct: i32,
+    /// Obsoleto desde o item 13 da 4.3 (17/12/2026): a reputacao-alvo sai da
+    /// posicao no ranking, nao da pontuacao absoluta. Fica para os packs que
+    /// ainda o trazem.
     pub pontos_para_reputacao_maxima: i64,
     /// Maximo que a reputacao se move por mes (pontos-base).
     pub passo_reputacao_max: u16,
@@ -156,6 +405,11 @@ impl Default for CoachRankingWeights {
             superacao_pontos: 10_000,
             peso_ultimas_duas_temporadas_bp: 15_000,
             peso_anteriores_bp: 5_000,
+            decaimento_bps: 6_000,
+            peso_divisao_pct: vec![100, 70, 50, 35],
+            peso_estadual_pct: 30,
+            peso_copa_nacional_pct: 90,
+            peso_continental_pct: 150,
             pontos_para_reputacao_maxima: 400_000,
             passo_reputacao_max: 100,
             salario_por_reputacao: 20_000,
@@ -401,6 +655,10 @@ pub struct OfertasRules {
     pub peso_estilo: u16,
     pub peso_salario: u16,
     pub bonus_estado_natal: u16,
+    /// Story 18.3 (AD-20): clube do pais do tecnico e, fora dele, da mesma
+    /// confederacao.
+    pub bonus_pais_natal: u16,
+    pub bonus_continente: u16,
     pub afinidade_igual: u16,
     pub afinidade_familia: u16,
     /// Descontada do clube pior que a `divisao_minima` da ficha.
@@ -426,6 +684,11 @@ pub struct OfertasRules {
     /// Reputacao de fidelidade (pontos-base) perdida ao trocar de clube
     /// empregado.
     pub fidelidade_reducao_bps: u16,
+    /// Reputacao (pontos-base) que o tecnico perde ao pedir demissao (tela
+    /// 71). `200` = duas vezes o `passo_reputacao_max` do ranking (100 por
+    /// mes): o 1,7 → 1,5 do desenho; o ranking volta a puxa-la para a da
+    /// pontuacao no ritmo de sempre.
+    pub reputacao_demissao_bps: u16,
     /// Desconto da multa de troca a cada contraproposta.
     pub desconto_multa_bps: u16,
     /// Quanto a reputacao do tecnico pode ficar abaixo da do clube que o
@@ -433,6 +696,39 @@ pub struct OfertasRules {
     pub empregado_folga_reputacao: u16,
     /// Confianca minima da diretoria para sequer ouvir um pedido de renovacao.
     pub renovacao_confianca_min: u8,
+    /// Ruido sorteado (`0..=ruido_escore`) somado ao escore de cada clube na
+    /// leva de propostas, por seed e data: sem ele a leva era so a ordem do
+    /// escore, e o mesmo punhado de clubes voltava a cada demissao.
+    pub ruido_escore: u16,
+    /// Item 5 de 16/12/2026: reputacao minima (pontos-base, `10_000` = 10,0)
+    /// para a leva do desempregado trazer clubes de outros paises do pack. O
+    /// padrao e a reputacao da faixa da divisao 3: quem ja serviria a um clube
+    /// de Serie C em casa interessa a um clube de fora.
+    pub estrangeiro_reputacao_min: u16,
+    /// Fatia maxima da leva (pontos-base) reservada a clubes de fora, na
+    /// reputacao `10_000`; cresce em linha reta a partir de uma vaga no
+    /// `estrangeiro_reputacao_min`. Sem ela, o bonus de pais natal e os
+    /// centenas de clubes da casa tiravam os de fora de toda leva.
+    pub estrangeiro_fracao_max_bps: u16,
+    /// Item 6 de 16/12/2026: desconto no salario (pontos-base) quando a
+    /// diretoria aceita tirar a exclusividade na contraproposta. 10%: o
+    /// tecnico que divide o tempo com uma selecao vale menos ao clube, e o
+    /// desconto fica abaixo da `tolerancia_salario_bps` (15%) para a troca
+    /// nao anular a negociacao.
+    pub sem_exclusividade_desconto_bps: u16,
+    /// Confianca minima da diretoria (0..=100) para liberar o tecnico da
+    /// exclusividade no meio do contrato ou para o convite da selecao. O
+    /// padrao fica acima do `limiar_alerta` (50): a
+    /// diretoria so cede a quem vai bem.
+    pub liberacao_confianca_min: u8,
+    /// Quanto a reputacao do tecnico pode ficar abaixo da faixa da divisao do
+    /// clube e ainda assim a diretoria ceder (pontos-base). Na contraproposta
+    /// a folga e zero: o clube so abre mao de quem ja esta no nivel dele.
+    pub liberacao_folga_reputacao: u16,
+    /// Dias de espera depois de um pedido de liberacao recusado.
+    pub liberacao_intervalo_dias: u16,
+    /// Confianca da diretoria perdida a cada pedido de liberacao recusado.
+    pub liberacao_queda_confianca: u8,
 }
 
 impl Default for OfertasRules {
@@ -476,6 +772,8 @@ impl Default for OfertasRules {
             peso_estilo: 1_500,
             peso_salario: 3_000,
             bonus_estado_natal: 1_000,
+            bonus_pais_natal: 1_000,
+            bonus_continente: 400,
             afinidade_igual: 1_500,
             afinidade_familia: 700,
             penalidade_divisao: 2_000,
@@ -492,9 +790,21 @@ impl Default for OfertasRules {
             clausula_saida_a_partir_divisao: 5,
             multa_teto_bps: 5_000,
             fidelidade_reducao_bps: 1_500,
+            reputacao_demissao_bps: 200,
             desconto_multa_bps: 2_000,
             empregado_folga_reputacao: 1_500,
             renovacao_confianca_min: 50,
+            // da ordem do bonus de estado natal mais o de pais: embaralha os
+            // degraus vizinhos do escore sem trazer a divisao errada
+            ruido_escore: 2_000,
+            estrangeiro_reputacao_min: 4_000,
+            estrangeiro_fracao_max_bps: 5_000,
+            sem_exclusividade_desconto_bps: 1_000,
+            liberacao_confianca_min: 60,
+            liberacao_folga_reputacao: 1_000,
+            // um mes: a diretoria nao reabre o assunto toda semana
+            liberacao_intervalo_dias: 30,
+            liberacao_queda_confianca: 3,
         }
     }
 }

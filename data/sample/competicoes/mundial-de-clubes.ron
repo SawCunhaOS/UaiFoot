@@ -1,0 +1,99 @@
+(
+    id: "mundial-de-clubes",
+    nome: "Mundial de Clubes",
+    regras: "padrao",
+    participantes: [],
+    estado: None,
+    serie: None,
+    renovacao: None,
+    valid_from: 2027,
+    valid_until: None,
+    var_disponivel: false,
+    var_padrao_ativo: false,
+    impedimento_semiautomatico: false,
+    var_revisa_escanteio: false,
+    window: None,
+    world_cup_pause: false,
+    exclude_continental: false,
+    virada: None,
+    divisao: None,
+    fases: [
+        Playoff((
+            entrada: Combined([
+                FromOutcome(
+                    comp_id: "liga-concacaf",
+                    stage_idx: 0,
+                    from_rank: 1,
+                    to_rank: 1,
+                ),
+                FromOutcome(
+                    comp_id: "liga-caf",
+                    stage_idx: 0,
+                    from_rank: 1,
+                    to_rank: 1,
+                ),
+                FromOutcome(
+                    comp_id: "liga-afc",
+                    stage_idx: 0,
+                    from_rank: 1,
+                    to_rank: 1,
+                ),
+                ConfederationQualifiers(
+                    confederacao: Ofc,
+                    from_pos: 1,
+                    to_pos: 1,
+                    from_rank: 1,
+                    count: 1,
+                ),
+            ]),
+            jogos: Single,
+            mando: NeutralVenue(
+                stadium: "estadio-neutro",
+            ),
+            sorteio: Seeded,
+            datas: [
+                (
+                    mes: 12,
+                    dia: 9,
+                ),
+            ],
+        )),
+        Knockout((
+            entrada: Combined([
+                FromOutcome(
+                    comp_id: "libertadores",
+                    stage_idx: 7,
+                    from_rank: 1,
+                    to_rank: 1,
+                ),
+                FromOutcome(
+                    comp_id: "liga-dos-campeoes",
+                    stage_idx: 4,
+                    from_rank: 1,
+                    to_rank: 1,
+                ),
+                FromOutcome(
+                    comp_id: "mundial-de-clubes",
+                    stage_idx: 0,
+                    from_rank: 1,
+                    to_rank: 2,
+                ),
+            ]),
+            jogos: Single,
+            mando: NeutralVenue(
+                stadium: "estadio-neutro",
+            ),
+            sorteio: Seeded,
+            datas: [
+                (
+                    mes: 12,
+                    dia: 12,
+                ),
+                (
+                    mes: 12,
+                    dia: 16,
+                ),
+            ],
+        )),
+    ],
+)

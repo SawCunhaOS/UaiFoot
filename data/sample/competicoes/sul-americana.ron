@@ -1,0 +1,230 @@
+(
+    id: "sul-americana",
+    nome: "Copa Sul-Americana",
+    regras: "padrao",
+    participantes: [],
+    estado: None,
+    serie: None,
+    renovacao: None,
+    valid_from: 2027,
+    valid_until: None,
+    var_disponivel: false,
+    var_padrao_ativo: false,
+    impedimento_semiautomatico: false,
+    var_revisa_escanteio: false,
+    window: None,
+    world_cup_pause: false,
+    exclude_continental: false,
+    virada: None,
+    divisao: None,
+    fases: [
+        Groups((
+            liga: (
+                entrada: Combined([
+                    ContinentalQualifiers(
+                        from_pos: 8,
+                        to_pos: 13,
+                    ),
+                    ConfederationQualifiers(
+                        confederacao: Conmebol,
+                        from_pos: 5,
+                        to_pos: 8,
+                        from_rank: 41,
+                        count: 22,
+                    ),
+                    FromOutcome(
+                        comp_id: "libertadores",
+                        stage_idx: 2,
+                        from_rank: 5,
+                        to_rank: 8,
+                    ),
+                ]),
+                turnos: TurnoEReturno,
+                datas: [
+                    (
+                        mes: 4,
+                        dia: 7,
+                    ),
+                    (
+                        mes: 4,
+                        dia: 28,
+                    ),
+                    (
+                        mes: 5,
+                        dia: 6,
+                    ),
+                    (
+                        mes: 5,
+                        dia: 20,
+                    ),
+                    (
+                        mes: 5,
+                        dia: 27,
+                    ),
+                    (
+                        mes: 6,
+                        dia: 3,
+                    ),
+                ],
+                pontos: (
+                    vitoria: 3,
+                    empate: 1,
+                    derrota: 0,
+                ),
+                desempates: [
+                    Points,
+                    HeadToHead,
+                    GoalDiff,
+                    GoalsFor,
+                    FewestRedCards,
+                    FewestYellowCards,
+                    DrawLot,
+                ],
+                zonas: [
+                    (
+                        from_pos: 1,
+                        to_pos: 1,
+                        label: "Oitavas de final",
+                        kind: Qualification,
+                    ),
+                    (
+                        from_pos: 2,
+                        to_pos: 2,
+                        label: "Playoffs",
+                        kind: Qualification,
+                    ),
+                ],
+                premios: [],
+                folga_prevista: false,
+                zera_pontos: true,
+            ),
+            grupos: 8,
+            restricao: (
+                max_per_state: None,
+                regional: false,
+                potes: false,
+            ),
+            pareamento: IntraGroup,
+            classificacao_geral: false,
+        )),
+        Playoff((
+            entrada: Combined([
+                FromOutcome(
+                    comp_id: "sul-americana",
+                    stage_idx: 0,
+                    from_rank: 9,
+                    to_rank: 16,
+                ),
+                FromOutcome(
+                    comp_id: "libertadores",
+                    stage_idx: 3,
+                    from_rank: 17,
+                    to_rank: 24,
+                ),
+            ]),
+            jogos: TwoLegs,
+            mando: BetterSeed,
+            sorteio: Seeded,
+            datas: [
+                (
+                    mes: 7,
+                    dia: 22,
+                ),
+                (
+                    mes: 7,
+                    dia: 29,
+                ),
+            ],
+        )),
+        Playoff((
+            entrada: Combined([
+                FromOutcome(
+                    comp_id: "sul-americana",
+                    stage_idx: 0,
+                    from_rank: 1,
+                    to_rank: 8,
+                ),
+                FromOutcome(
+                    comp_id: "sul-americana",
+                    stage_idx: 1,
+                    from_rank: 1,
+                    to_rank: 8,
+                ),
+            ]),
+            jogos: TwoLegs,
+            mando: BetterSeed,
+            sorteio: TwoPots,
+            datas: [
+                (
+                    mes: 8,
+                    dia: 12,
+                ),
+                (
+                    mes: 8,
+                    dia: 19,
+                ),
+            ],
+        )),
+        Playoff((
+            entrada: FromOutcome(
+                comp_id: "sul-americana",
+                stage_idx: 2,
+                from_rank: 1,
+                to_rank: 8,
+            ),
+            jogos: TwoLegs,
+            mando: BetterSeed,
+            sorteio: Seeded,
+            datas: [
+                (
+                    mes: 9,
+                    dia: 16,
+                ),
+                (
+                    mes: 9,
+                    dia: 23,
+                ),
+            ],
+        )),
+        Playoff((
+            entrada: FromOutcome(
+                comp_id: "sul-americana",
+                stage_idx: 3,
+                from_rank: 1,
+                to_rank: 4,
+            ),
+            jogos: TwoLegs,
+            mando: BetterSeed,
+            sorteio: Seeded,
+            datas: [
+                (
+                    mes: 10,
+                    dia: 17,
+                ),
+                (
+                    mes: 10,
+                    dia: 24,
+                ),
+            ],
+        )),
+        Final((
+            entrada: FromOutcome(
+                comp_id: "sul-americana",
+                stage_idx: 4,
+                from_rank: 1,
+                to_rank: 2,
+            ),
+            jogos: Single,
+            mando: NeutralVenue(
+                stadium: "estadio-neutro",
+            ),
+            sorteio: Open,
+            datas: [
+                (
+                    mes: 10,
+                    dia: 31,
+                ),
+            ],
+        )),
+    ],
+)

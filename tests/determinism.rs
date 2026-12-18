@@ -1,8 +1,5 @@
 //! Escrita unica (AD-2) e determinismo entre 1 e N threads (AD-10).
 
-// o teste le os fontes do pack
-#![allow(clippy::disallowed_types, clippy::disallowed_methods)]
-
 use std::collections::BTreeSet;
 use std::error::Error;
 use std::fs;
@@ -147,7 +144,7 @@ impl System for Busy {
 /// exercita paralelismo de verdade; a juncao paralela e coberta por
 /// [`parallel_systems_agree_between_thread_counts`].
 #[test]
-#[allow(clippy::print_stdout)]
+#[expect(clippy::print_stdout)]
 fn reference_session_agrees_between_thread_counts() -> TestResult {
     let (pack, _) = build_pack(&sample_files()?)?;
     let spec = ReferenceSessionSpec::epic7_live();
@@ -242,12 +239,29 @@ fn ficha() -> FichaDto {
             gestao_de_elenco: 4,
             desenvolvimento: 4,
             negociacao: 3,
+            lideranca: 5,
         },
     }
 }
 
 /// `match_step(1)` x N e `match_step(Fim)` dao o mesmo hash, com 1 ou 8
 /// threads, e uma partida com intervencao reproduz pelo log.
+/// O primeiro reserva de linha do banco: a regra de posicao recusa goleiro
+/// entrando na linha.
+fn reserva_de_linha<'a>(
+    world: &uaifoot_core::World,
+    mut banco: impl Iterator<Item = &'a uaifoot_core::Reserva>,
+) -> Option<PlayerId> {
+    banco
+        .find(|r| {
+            world
+                .jogadores
+                .get(r.id)
+                .is_ok_and(|p| !uaifoot_core::eh_goleiro(p))
+        })
+        .map(|r| r.id)
+}
+
 #[test]
 fn live_match_steps_equal_the_jump_and_interventions_replay() -> TestResult {
     let jogar = |until, intervir: bool| -> Result<GameSession, Box<dyn Error>> {
@@ -260,7 +274,8 @@ fn live_match_steps_equal_the_jump_and_interventions_replay() -> TestResult {
                 .and_then(|e| e.usuario.as_ref().map(|u| &e.times[u.lado]))
                 .ok_or("sem partida")?;
             let sai = time.jogadores.last().ok_or("sem titular")?.id;
-            let entra = time.banco.first().ok_or("sem banco")?.id;
+            let entra =
+                reserva_de_linha(&s.sim_state().world, time.banco.iter()).ok_or("sem banco")?;
             s.send(UserCommand::AoVivo(ComandoAoVivo::Substituir {
                 sai,
                 entra,
@@ -335,7 +350,12 @@ fn reference_session_matches_a_run_without_save_load() -> TestResult {
         ..spec.clone()
     };
     assert_ne!(hash, run_reference_session(&pack, &other_seed)?);
-    assert!(run_reference_session(b"lixo", &spec).is_err());
+    assert!(matches!(
+        run_reference_session(b"lixo", &spec),
+        Err(uaifoot_engine::EngineError::Pack(
+            uaifoot_pack::PackError::Archive { .. }
+        ))
+    ));
     Ok(())
 }
 
@@ -412,7 +432,17 @@ fn parallel_systems_agree_between_thread_counts() -> TestResult {
         let matches = MatchDay { seed: 42 };
         let opening = AberturaDeLigas { seed: 42 };
         let virada = Virada { seed: 42 };
-        let defaults = default_systems(&matches, &opening, &virada, &Career { seed: 42 });
+        let defaults = default_systems(
+            &matches,
+            &opening,
+            &virada,
+            &Career { seed: 42 },
+            &uaifoot_core::Treinos { seed: 42 },
+            &uaifoot_core::MercadoDia { seed: 42 },
+            &uaifoot_core::PostMatch { seed: 42 },
+            &uaifoot_core::gestao::financas::Financas { seed: 42 },
+            &uaifoot_core::EncerramentoDeCompeticoes { seed: 42 },
+        );
         let mut systems: Vec<&dyn System> = vec![&market, &career];
         systems.extend(defaults);
         let events = pool(threads)?.install(|| -> Result<_, CoreError> {
@@ -844,7 +874,12 @@ fn a_failed_day_leaves_the_state_untouched() -> TestResult {
     let before = session.sim_state().clone();
     let log = session.replay_entries().to_vec();
     assert_eq!(log.len(), 1);
-    assert!(session.advance().is_err());
+    assert!(matches!(
+        session.advance(),
+        Err(uaifoot_engine::EngineError::Core(
+            uaifoot_engine::CoreError::DateOutOfRange
+        ))
+    ));
     assert_eq!(session.sim_state(), &before);
     assert_eq!(session.replay_entries(), log);
     Ok(())
@@ -889,6 +924,20 @@ fn every_mutable_field_has_one_owner() -> TestResult {
         delegacoes: _,
         convocacoes: _,
         dia_aberto: _,
+        patrimonio: _,
+        recordes: _,
+        // imutavel depois da criacao
+        clubes_estrangeiros: _,
+        premiacoes: _,
+        historico_carreira: _,
+        gestao: _,
+        mercado: _,
+        // imutavel depois da criacao (Story 18.1)
+        recorte: _,
+        // derivado e fora do save: so o ciclo o monta e apaga (perf item F)
+        indices: _,
+        // cache derivado, fora do save; so `atualizar_agendas` escreve (item G)
+        agendas: _,
     } = world;
     let table: Vec<(Campo, Dono)> = Campo::ALL.iter().map(|&c| (c, c.dono())).collect();
     let club = Dono::Etapa(Stage::Club);
@@ -940,6 +989,33 @@ fn every_mutable_field_has_one_owner() -> TestResult {
             (Campo::SelecaoCargo, Dono::Etapa(Stage::Career)),
             (Campo::Convocacoes, Dono::Etapa(Stage::ComandosDoUsuario)),
             (Campo::DiaAberto, Dono::Etapa(Stage::MatchDay)),
+            (Campo::Patrimonio, Dono::Etapa(Stage::Career)),
+            (Campo::Recordes, Dono::Etapa(Stage::PostMatch)),
+            (Campo::Premiacoes, Dono::Etapa(Stage::Virada)),
+            (Campo::PremioDoMes, Dono::Etapa(Stage::MonthStart)),
+            (Campo::HistoricoCarreira, Dono::Etapa(Stage::Virada)),
+            (Campo::GestaoSequencia, Dono::Etapa(Stage::PostMatch)),
+            (Campo::GestaoTreinos, Dono::Etapa(Stage::ComandosDoUsuario)),
+            (Campo::GestaoTreinoPontos, Dono::Etapa(Stage::PostMatch)),
+            (Campo::GestaoFinancas, Dono::Etapa(Stage::Club)),
+            (
+                Campo::GestaoPedidosEmprestimo,
+                Dono::Etapa(Stage::ComandosDoUsuario),
+            ),
+            (Campo::Mercado, Dono::Etapa(Stage::Market)),
+            (Campo::MercadoPedidos, Dono::Etapa(Stage::ComandosDoUsuario)),
+            (
+                Campo::GestaoObservados,
+                Dono::Etapa(Stage::ComandosDoUsuario)
+            ),
+            (
+                Campo::GestaoConfigEstadio,
+                Dono::Etapa(Stage::ComandosDoUsuario)
+            ),
+            (Campo::GestaoEstadios, club),
+            (Campo::GestaoPedidos, Dono::Etapa(Stage::ComandosDoUsuario)),
+            (Campo::GestaoPatrocinios, club),
+            (Campo::GestaoTorneios, club),
         ]
     );
     Ok(())
@@ -1250,7 +1326,15 @@ fn player_view_shows_only_the_potential_band_of_juniors() -> TestResult {
     assert_eq!(view.atributos, player.atributos);
     assert_eq!(view.posicoes, player.posicoes);
     assert_eq!(view.estado, player.estado);
-    assert!(player_view(&world, PlayerId(u32::MAX)).is_err());
+    assert!(matches!(
+        player_view(&world, PlayerId(u32::MAX)),
+        Err(uaifoot_engine::EngineError::Core(
+            uaifoot_engine::CoreError::NotFound {
+                kind: "PlayerId",
+                ..
+            }
+        ))
+    ));
     Ok(())
 }
 
@@ -1415,7 +1499,10 @@ fn post_match_writes_wear_bans_and_injuries_from_the_next_day() -> TestResult {
             }
         }
         for (id, player) in world.jogadores.iter() {
-            let old = before.jogadores.get(id)?.estado;
+            // regens da virada nao existiam na vespera
+            let Ok(old) = before.jogadores.get(id).map(|p| p.estado) else {
+                continue;
+            };
             if player.estado.atuou_no_dia == Some(before.data) {
                 tired += u32::from(player.estado.condicao < old.condicao);
                 assert!(player.estado.condicao <= old.condicao);
@@ -1495,10 +1582,9 @@ fn single_matches_follow_the_saved_lineup() -> TestResult {
         .copied()
         .find(|&id| {
             escalacao.starters.iter().all(|s| s.jogador != id)
-                && world
-                    .jogadores
-                    .get(id)
-                    .is_ok_and(|p| p.estado.lesao == 0 && p.estado.suspensao == 0)
+                && world.jogadores.get(id).is_ok_and(|p| {
+                    p.estado.lesao == 0 && p.estado.suspensao == 0 && !uaifoot_core::eh_goleiro(p)
+                })
         })
         .ok_or("sem reserva")?;
     escalacao.starters.last_mut().ok_or("sem XI")?.jogador = reserva;
@@ -1959,7 +2045,17 @@ fn brackets_and_shootouts_are_deterministic_across_thread_counts() -> TestResult
         let matches = MatchDay { seed };
         let opening = AberturaDeLigas { seed };
         let virada = Virada { seed };
-        let systems = default_systems(&matches, &opening, &virada, &Career { seed: 42 });
+        let systems = default_systems(
+            &matches,
+            &opening,
+            &virada,
+            &Career { seed: 42 },
+            &uaifoot_core::Treinos { seed: 42 },
+            &uaifoot_core::MercadoDia { seed: 42 },
+            &uaifoot_core::PostMatch { seed: 42 },
+            &uaifoot_core::gestao::financas::Financas { seed: 42 },
+            &uaifoot_core::EncerramentoDeCompeticoes { seed: 42 },
+        );
         pool(threads)?.install(|| -> Result<_, CoreError> {
             for _ in 0..11 {
                 run_day(&mut state.world, &systems)?;
@@ -2134,7 +2230,17 @@ fn season_rollover_is_deterministic_across_thread_counts() -> TestResult {
         let matches = MatchDay { seed: 42 };
         let opening = AberturaDeLigas { seed: 42 };
         let virada = Virada { seed: 42 };
-        let systems = default_systems(&matches, &opening, &virada, &Career { seed: 42 });
+        let systems = default_systems(
+            &matches,
+            &opening,
+            &virada,
+            &Career { seed: 42 },
+            &uaifoot_core::Treinos { seed: 42 },
+            &uaifoot_core::MercadoDia { seed: 42 },
+            &uaifoot_core::PostMatch { seed: 42 },
+            &uaifoot_core::gestao::financas::Financas { seed: 42 },
+            &uaifoot_core::EncerramentoDeCompeticoes { seed: 42 },
+        );
         pool(threads)?.install(|| -> Result<_, CoreError> {
             for _ in 0..764 {
                 run_day(&mut state.world, &systems)?;
@@ -2151,6 +2257,22 @@ fn season_rollover_is_deterministic_across_thread_counts() -> TestResult {
     assert!(world.ligas.values().all(|l| l.temporada == 2028));
     assert_eq!(world.calendario.conmebol.len(), 3);
     assert!(!world.reputacao.is_empty());
+    // Story 21.2: os recordes atravessam duas viradas sem poda
+    assert!(
+        world
+            .recordes
+            .clubes
+            .values()
+            .any(|r| r.artilheiro.is_some())
+    );
+    assert!(
+        world
+            .recordes
+            .competicoes
+            .values()
+            .filter_map(|r| r.maior_goleada)
+            .any(|p| p.data.year() < 2028)
+    );
     for (_, c) in world.competicoes.iter() {
         let unicos: BTreeSet<_> = c.def.participantes.iter().collect();
         assert_eq!(unicos.len(), c.def.participantes.len(), "{}", c.def.id);
@@ -2251,6 +2373,66 @@ fn national_session_across_a_virada_agrees_between_thread_counts() -> TestResult
     Ok(())
 }
 
+/// Story 13.1: clubes estrangeiros com elenco, fora do mercado, e uma
+/// classificacao por confederacao sorteada a cada temporada.
+#[test]
+fn foreign_clubs_have_squads_and_a_reproducible_yearly_ranking() -> TestResult {
+    let mut files = PackFiles::new();
+    read_dir(
+        &Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data/sample"),
+        "",
+        &mut files,
+    )?;
+    let (pack, _) = build_pack(&files)?;
+    let game = || {
+        let options = FixedSaveOptions {
+            pack_id: String::new(),
+            seed: 0,
+            modo: ModoJogo::Carreira,
+            selecao_alvo: None,
+        };
+        new_game(&pack, 42, options)
+    };
+    let a = game()?;
+    let world = &a.sim_state().world;
+    assert!(!world.clubes_estrangeiros.is_empty());
+    for &id in &world.clubes_estrangeiros {
+        let clube = world.clubes.get(id)?;
+        let origem = clube.origem.as_ref().ok_or("sem origem")?.as_str();
+        assert!(origem.starts_with("ext-"), "{origem}");
+        assert!(clube.selecao.is_none());
+        assert_eq!(clube.profissionais.len(), 18);
+        assert!(world.estadios.get(clube.estadio).is_ok());
+        assert!(world.tecnicos.get(clube.tecnico).is_ok());
+        for &j in &clube.profissionais {
+            assert_eq!(world.jogadores.get(j)?.pais, clube.pais);
+        }
+    }
+    let conmebol = uaifoot_core::rules::Confederation::Conmebol;
+    let seed = a.sim_state().opcoes_fixas.seed;
+    let ordem = uaifoot_core::classificacao_estrangeira(world, seed, conmebol, 2027)?;
+    // a Sul-Americana pede as vagas 41 a 62 (frente LB: a Libertadores usa
+    // as 40 primeiras nas 3 fases preliminares e nos grupos)
+    assert_eq!(ordem.len(), 62);
+    assert!(ordem.iter().all(|c| world.clubes_estrangeiros.contains(c)));
+    let b = game()?;
+    let de_novo =
+        uaifoot_core::classificacao_estrangeira(&b.sim_state().world, seed, conmebol, 2027)?;
+    assert_eq!(ordem, de_novo);
+    let anos: BTreeSet<Vec<_>> = (2027..2032)
+        .map(|ano| uaifoot_core::classificacao_estrangeira(world, seed, conmebol, ano))
+        .collect::<Result<_, _>>()?;
+    assert!(anos.len() > 1, "a sorte muda a ordem de um ano para outro");
+    let uefa = uaifoot_core::rules::Confederation::Uefa;
+    assert_eq!(
+        // a Liga dos Campeões (32, frente CT) e a Liga Europa (vagas 33 e 34)
+        // pedem 34: o mundo gera os que faltam
+        uaifoot_core::classificacao_estrangeira(world, seed, uefa, 2027)?.len(),
+        34
+    );
+    Ok(())
+}
+
 /// Story 5.1 e 5.2: atletas no exterior gerados no `new_game` a partir de `data/sample`.
 #[test]
 fn foreign_based_players_are_reproducible_and_cover_every_sector() -> TestResult {
@@ -2282,7 +2464,15 @@ fn foreign_based_players_are_reproducible_and_cover_every_sector() -> TestResult
         .filter(|(_, p)| p.no_exterior)
         .collect();
     assert!(!fora.is_empty());
-    assert_eq!(world.jogadores.len(), summary.jogadores + fora.len());
+    let dos_estrangeiros: usize = world
+        .clubes_estrangeiros
+        .iter()
+        .map(|&c| world.clubes.get(c).map_or(0, |k| k.profissionais.len()))
+        .sum();
+    assert_eq!(
+        world.jogadores.len(),
+        summary.jogadores + fora.len() + dos_estrangeiros
+    );
     assert_eq!(world.ids.player as usize, world.jogadores.len());
     let brasil = world.selecoes.iter().next().ok_or("sem selecao")?;
     assert!(brasil.1.forca > 0 && brasil.1.confederacao.is_some());
@@ -2317,7 +2507,8 @@ fn half_time_interventions_and_the_stoppage_limit_replay() -> TestResult {
         let troca = |s: &mut GameSession| -> Result<(), Box<dyn Error>> {
             let t = time(s)?;
             let sai = t.jogadores.last().ok_or("sem titular")?.id;
-            let entra = t.banco.last().ok_or("sem banco")?.id;
+            let entra =
+                reserva_de_linha(&s.sim_state().world, t.banco.iter().rev()).ok_or("sem banco")?;
             s.send(UserCommand::AoVivo(ComandoAoVivo::Substituir {
                 sai,
                 entra,
@@ -2331,7 +2522,13 @@ fn half_time_interventions_and_the_stoppage_limit_replay() -> TestResult {
         }
         s.match_step(MatchStepUntil::Minutes(5))?;
         let antes = s.content_hash()?;
-        assert!(troca(&mut s).is_err(), "sem paradas");
+        assert!(
+            matches!(
+                troca(&mut s),
+                Err(e) if e.to_string().contains("limite_atingido")
+            ),
+            "sem paradas"
+        );
         assert_eq!(s.content_hash()?, antes);
         // ate o intervalo, sem passar de um tempo de passos
         for passo in 0.. {

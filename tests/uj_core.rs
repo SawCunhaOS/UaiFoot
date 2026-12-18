@@ -1,8 +1,5 @@
 //! Jornada UJ do core: ficha do tecnico (Story 4.1) sobre `data/mini`.
 
-// o teste le os fontes do pack em disco, o que o motor nao faz
-#![allow(clippy::disallowed_types, clippy::disallowed_methods)]
-
 use std::error::Error;
 use std::fs;
 use std::path::Path;
@@ -16,6 +13,7 @@ use uaifoot_engine::{
     SeasonReport, build_pack, carreira_view, new_game, new_game_com_ficha, previsao_reputacao,
     relatorio_temporada_view, tactics_view,
 };
+use uaifoot_engine::{ComandoCarreira, CursoTecnico};
 use uaifoot_engine::{
     Date, Delegacao, DelegationReason, EmployerKind, Fixture, VacancyReason, World, melhor_lista,
     progresso_selecao_view,
@@ -81,6 +79,7 @@ fn ficha() -> FichaDto {
             gestao_de_elenco: 4,
             desenvolvimento: 4,
             negociacao: 3,
+            lideranca: 5,
         },
     }
 }
@@ -268,7 +267,12 @@ fn resposta_valida_libera_e_invalida_nao_muda_nada() -> TestResult {
         opcao: InboxOptionId(1),
         negociacao: None,
     });
-    assert!(erro.is_err());
+    assert!(matches!(
+        erro,
+        Err(uaifoot_engine::EngineError::Core(
+            uaifoot_engine::CoreError::InboxRespostaInvalida { .. }
+        ))
+    ));
     Ok(())
 }
 
@@ -439,6 +443,38 @@ fn carreira_gera_propostas_aceita_e_assume_no_dia_seguinte() -> TestResult {
     Ok(())
 }
 
+/// FR-27: ao assinar, o clube passa a ter ao menos a verba de transferências
+/// do contrato, já na temporada da assinatura (não só depois da virada).
+#[test]
+fn contrato_aceito_garante_a_verba_minima_ao_clube() -> TestResult {
+    use uaifoot_engine::views::gestao::financas;
+    use uaifoot_engine::{OPCAO_ACEITAR, UserCommand, carreira_view};
+    let mut s = criar(ficha())?;
+    s.advance()?;
+    let view = carreira_view(&s.sim_state().world);
+    let escolhida = view.propostas.first().ok_or("sem proposta")?;
+    let verba = escolhida.termos.orcamento.0;
+    assert!(verba > 0, "proposta sem verba");
+    s.send(UserCommand::Responder {
+        id: escolhida.item,
+        opcao: OPCAO_ACEITAR,
+        negociacao: None,
+    })?;
+    s.advance()?;
+    s.advance()?;
+    let world = &s.sim_state().world;
+    assert_eq!(financas::verba_minima(world, escolhida.clube).0, verba);
+    assert!(financas::verba(world, escolhida.clube).0 >= verba);
+    // a garantia vale já na assinatura, antes da primeira virada
+    let garantida = world
+        .gestao
+        .financas
+        .get(&escolhida.clube)
+        .map(|f| f.verba_garantida.0);
+    assert_eq!(garantida, Some(verba));
+    Ok(())
+}
+
 #[test]
 fn modo_livre_assume_qualquer_clube_no_dia_zero() -> TestResult {
     use uaifoot_engine::{ClubId, ModoJogo, UserCommand};
@@ -465,10 +501,14 @@ fn modo_livre_assume_qualquer_clube_no_dia_zero() -> TestResult {
     );
     // no modo carreira o comando nunca entra
     let mut c = criar(ficha())?;
-    assert!(
-        c.send(UserCommand::EscolherClube { clube: ClubId(2) })
-            .is_err()
-    );
+    assert!(matches!(
+        c.send(UserCommand::EscolherClube { clube: ClubId(2) }),
+        Err(uaifoot_engine::EngineError::Core(
+            uaifoot_engine::CoreError::EscolhaClubeInvalida {
+                motivo: "so no modo livre"
+            }
+        ))
+    ));
     Ok(())
 }
 
@@ -478,7 +518,15 @@ fn relatorio_de_temporada_vazio_antes_da_virada_e_erro_so_para_tecnico_invalido(
     let world = &sessao.sim_state().world;
     let coach = world.tecnico_do_usuario().ok_or("sem tecnico")?;
     assert_eq!(relatorio_temporada_view(world, coach)?, None);
-    assert!(relatorio_temporada_view(world, CoachId(9_999)).is_err());
+    assert!(matches!(
+        relatorio_temporada_view(world, CoachId(9_999)),
+        Err(uaifoot_engine::EngineError::Core(
+            uaifoot_engine::CoreError::NotFound {
+                kind: "CoachId",
+                id: 9_999
+            }
+        ))
+    ));
     Ok(())
 }
 
@@ -520,11 +568,16 @@ fn pack_sample() -> Result<Vec<u8>, Box<dyn Error>> {
 
 const SEMENTE: u64 = 42;
 
+/// Brasil em `data/sample`: os clubes dele nao contam como exterior (item 10
+/// da 4.3).
+const BRASIL: NationId = NationId(2);
+
 /// Jogo novo sobre `data/sample` com uma ficha sem passado como atleta.
 fn novo_jogo(seed: u64) -> Result<GameSession, Box<dyn Error>> {
     let mut f = ficha();
     f.passado = None;
     f.licenca = Licenca::C;
+    f.nacionalidade = BRASIL;
     Ok(new_game_com_ficha(
         &pack_sample()?,
         seed,
@@ -563,6 +616,29 @@ fn dia_livre(s: &mut GameSession, log: &mut Vec<GameEvent>) -> TestResult {
         None => Ok(()),
         Some(ids) => Err(format!("avanco bloqueado pelos itens {ids:?}").into()),
     }
+}
+
+/// Como [`dia`], mas um bloqueio da caixa e respondido com a opcao padrao de
+/// cada item (o dia fica para o proximo passo).
+fn dia_com_padrao(s: &mut GameSession, log: &mut Vec<GameEvent>) -> TestResult {
+    let Some(ids) = dia(s, log)? else {
+        return Ok(());
+    };
+    for id in ids {
+        let item = s.sim_state().world.inbox.get(id)?;
+        let opcao = item
+            .opcoes
+            .iter()
+            .find(|o| o.padrao)
+            .ok_or("item sem padrao")?
+            .id;
+        s.send(UserCommand::Responder {
+            id,
+            opcao,
+            negociacao: None,
+        })?;
+    }
+    Ok(())
 }
 
 /// Avanca ate o tecnico ter propostas pendentes (no maximo `limite` dias).
@@ -691,13 +767,21 @@ fn run_uj3(seed: u64) -> Result<Uj3, Box<dyn Error>> {
     let mut demitido = false;
     for _ in 0..200 {
         let w = &s.sim_state().world;
-        // sequencia ruim legitima: todos os titulares fora do seu lugar
+        // sequencia ruim legitima: a linha de pernas para o ar, defensor no
+        // ataque e atacante na defesa (o goleiro fica: o motor trava goleiro
+        // na linha)
         let mut e = tactics_view(w, clube, "padrao", None)?
             .automatica
             .ok_or("sem escalacao")?;
-        let ids: Vec<_> = e.starters.iter().map(|x| x.jogador).collect();
-        for (i, slot) in e.starters.iter_mut().enumerate() {
-            slot.jogador = ids[(i + 1) % ids.len()];
+        let ids: Vec<_> = e
+            .starters
+            .iter()
+            .filter(|x| x.celula.is_some())
+            .map(|x| x.jogador)
+            .collect();
+        let linha = e.starters.iter_mut().filter(|x| x.celula.is_some());
+        for (slot, &id) in linha.zip(ids.iter().rev()) {
+            slot.jogador = id;
         }
         s.send(UserCommand::DefinirEscalacao {
             clube,
@@ -810,6 +894,7 @@ fn run_uj4(seed: u64) -> Result<([u8; 32], Vec<GameEvent>), Box<dyn Error>> {
     f.passado = None;
     f.licenca = Licenca::C;
     f.selecao_alvo = Some(NationId(2));
+    f.nacionalidade = BRASIL;
     let mut s = new_game_com_ficha(&pack_sample()?, seed, opcoes(), "padrao", f)?;
     let mut log = Vec::new();
     let clube = recusa_e_aceita(&mut s, &mut log)?;
@@ -827,6 +912,7 @@ fn run_uj4(seed: u64) -> Result<([u8; 32], Vec<GameEvent>), Box<dyn Error>> {
     );
 
     // a reputacao sobe, a selecao menor vaga e passa a observar
+    let hoje = s.sim_state().world.data;
     let s0 = aplicar(
         s,
         vec![
@@ -838,6 +924,15 @@ fn run_uj4(seed: u64) -> Result<([u8; 32], Vec<GameEvent>), Box<dyn Error>> {
                 nacao: menor,
                 motivo: VacancyReason::FimDeCiclo,
             },
+            // item 10 da 4.3: o convite de selecao pede o curso
+            Command::Carreira(ComandoCarreira::IniciarCursoTecnico {
+                curso: CursoTecnico::Selecoes,
+                custo: Money(0),
+                conclusao: hoje,
+            }),
+            Command::Carreira(ComandoCarreira::ConcluirCursoTecnico(
+                CursoTecnico::Selecoes,
+            )),
         ],
     )?;
     s = s0;
@@ -889,7 +984,29 @@ fn run_uj4(seed: u64) -> Result<([u8; 32], Vec<GameEvent>), Box<dyn Error>> {
     // o prazo de convocacao abre antes da janela FIFA de marco: o usuario convoca
     let mut convocou = false;
     for _ in 0..90 {
-        if dia(&mut s, &mut log)?.is_some() {
+        let Some(ids) = dia(&mut s, &mut log)? else {
+            continue;
+        };
+        // outro aviso urgente no caminho (a reunião da diretoria, conforme os
+        // resultados) fica com a opção padrão
+        let w = &s.sim_state().world;
+        let outros: Vec<_> = ids
+            .iter()
+            .filter_map(|&id| w.inbox.get(id).ok().map(|i| (id, i)))
+            .filter(|(_, i)| i.tipo != InboxKind::Convocacao)
+            .filter_map(|(id, i)| i.opcoes.iter().find(|o| o.padrao).map(|o| (id, o.id)))
+            .collect();
+        if outros.len() == ids.len() {
+            for (id, opcao) in outros {
+                s.send(UserCommand::Responder {
+                    id,
+                    opcao,
+                    negociacao: None,
+                })?;
+            }
+            continue;
+        }
+        {
             let lista = melhor_lista(&s.sim_state().world, menor).ok_or("sem lista")?;
             s.send(UserCommand::Convocar(lista))?;
             convocou = true;
@@ -938,12 +1055,15 @@ fn run_uj4(seed: u64) -> Result<([u8; 32], Vec<GameEvent>), Box<dyn Error>> {
                 fase: None,
                 resultado: None,
                 notas: Vec::new(),
+                publico: 0,
             }),
         }],
     )?;
-    // na vespera o auxiliar assume o clube
+    // na vespera o auxiliar assume o clube; uma reuniao da diretoria no
+    // caminho (pelos resultados do clube, que dependem do mercado da IA)
+    // fica com a opcao padrao
     while s.sim_state().world.data < dia_do_jogo {
-        dia_livre(&mut s, &mut log)?;
+        dia_com_padrao(&mut s, &mut log)?;
     }
     assert_eq!(
         s.sim_state().world.delegacoes.ativas,
@@ -973,5 +1093,31 @@ fn uj_4_selecao_alvo_convite_convocacao_e_delegacao() -> TestResult {
     let (hash_b, eventos_b) = run_uj4(SEMENTE)?;
     assert_eq!(hash, hash_b);
     assert_eq!(eventos, eventos_b);
+    Ok(())
+}
+
+/// Pack mini: a folha de cada clube cabe no teto que a IA aceita. A liga de
+/// Valdória sem `divisao` caía na divisão padrão (4): a cota de TV da 4ª
+/// divisão contra elencos de elite dava folha de até ~10 vezes a cota, e com o teto
+/// de folha a IA não contratava ninguém.
+#[test]
+fn pack_mini_folha_cabe_no_teto_da_ia() -> TestResult {
+    use uaifoot_engine::views::gestao::financas;
+    let sessao = criar(ficha())?;
+    // a liga vale de 2027 em diante (o pack abre em 29/11/2026, fora dela):
+    // a conta e a da primeira temporada inteira
+    let mut world = sessao.sim_state().world.clone();
+    world.season = 2027;
+    let world = &world;
+    let r = financas::regras(world);
+    assert!(!world.gestao.financas.is_empty());
+    for &clube in world.gestao.financas.keys() {
+        let folha = financas::folha(world, &r, clube);
+        let teto = financas::teto_folha(world, clube);
+        assert!(
+            folha <= teto,
+            "{clube:?}: folha {folha:?} acima do teto {teto:?}"
+        );
+    }
     Ok(())
 }

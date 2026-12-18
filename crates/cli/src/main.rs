@@ -1,6 +1,6 @@
 //! CLI `uaifoot`: ferramental.
 // host: a saida no terminal e o produto
-#![allow(clippy::print_stdout, clippy::print_stderr)]
+#![expect(clippy::print_stdout, clippy::print_stderr)]
 
 use std::ffi::OsString;
 #[cfg(unix)]
@@ -14,7 +14,6 @@ use anyhow::Context;
 use tracing_appender::rolling::{RollingFileAppender, Rotation};
 
 mod cmd_bench;
-mod cmd_bindings;
 mod cmd_calibrate;
 mod cmd_replay;
 mod cmd_sim;
@@ -23,13 +22,15 @@ mod cmd_validate;
 const USAGE: &str = "uso:
   uaifoot pack build <dir> [-o <arquivo.uaipack>]
   uaifoot pack validate <arquivo.uaipack|diretorio>
+  uaifoot pack unpack <arquivo.uaipack> <diretorio>
   uaifoot new --pack <arquivo.uaipack> [--seed <n>] --out <save>
   uaifoot sim --save <save> (--days <n> | --until <aaaa-mm-dd>) [--threads <k>]
       (sim atualiza o proprio <save> com os dias simulados e, na frequencia do
       save, grava <nome>.autosave-1.<ext> e guarda o anterior em autosave-2)
   uaifoot sim --pack <arquivo.uaipack|diretorio> --seasons <n> [--save-out <save>]
       [--seed <n>] [--threads <k>]
-      (joga <n> temporadas de um jogo novo, confere ao fim de cada uma que nao
+      (joga <n> temporadas de um jogo novo, imprime o nivel medio de cada
+      divisao a cada temporada, confere ao fim de cada uma que nao
       sobra partida sem resultado, grava o save se pedido e falha se ele passa
       de 50 MB; seed padrao 42)
   uaifoot bench --pack <arquivo.uaipack|diretorio> [--threads <k>] [--wasm]
@@ -47,9 +48,7 @@ const USAGE: &str = "uso:
       ver as bandas e tolerancias ativas)
   uaifoot replay <save>
       (reaplica o log do save e confere o content_hash; o log da execucao fica
-      em logs/, ao lado do save)
-  uaifoot bindings [--out <arquivo.ts>] [--check]
-      (gera ou verifica app/ui/src/bindings.ts a partir dos DTOs do motor)";
+      em logs/, ao lado do save)";
 
 fn main() -> ExitCode {
     let args: Vec<OsString> = std::env::args_os().skip(1).collect();
@@ -62,6 +61,9 @@ fn main() -> ExitCode {
         }
         [pack, validate, file] if pack == "pack" && validate == "validate" => {
             cmd_validate::validate(Path::new(file))
+        }
+        [pack, unpack, file, dir] if pack == "pack" && unpack == "unpack" => {
+            cmd_validate::unpack(Path::new(file), Path::new(dir))
         }
         [new, rest @ ..] if new == "new" => match cmd_sim::parse_new(rest) {
             Some(args) => cmd_sim::new(args),
@@ -103,10 +105,6 @@ fn main() -> ExitCode {
             // `{:#}` mantem a cadeia de contexto do anyhow
             cmd_replay::replay(save).map_err(|e| format!("{e:#}").into())
         }
-        [bindings, rest @ ..] if bindings == "bindings" => match cmd_bindings::parse(rest) {
-            Some(args) => cmd_bindings::run(args),
-            None => return usage(),
-        },
         _ => return usage(),
     };
     match result {

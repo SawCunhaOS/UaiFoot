@@ -1,13 +1,13 @@
 //! O ciclo fixo do dia: etapas-barreira sobre [`World`].
 
 use crate::{
-    AberturaDeLigas, Atuacao, Career, CoachRanking, Command, CoreError, DailyRecovery,
+    AberturaDeLigas, Atuacao, Career, CoachRanking, Command, Contra, CoreError, DailyRecovery,
     EventPriority, Fixture, GameEvent, GameEventKind, InboxStatus, MatchId, MatchInput,
     MatchResult, OrderKey, PostMatchRecovery, Ref, RegistroDeLigas, Stage, System, SystemTag,
     UserCommand, Virada, World, apply, apply_stage_batch, comandos_convocar,
     comandos_de_convocacao, compute_match_ratings, delegacoes_do_dia, desempate_da_partida,
-    escalar, escalar_arbitro, limite_de_trocas, par_map_sorted, partidas_do_dia,
-    politica_padrao_item, queda_condicao, request_contract_renewal, request_resignation, simular,
+    escalar_arbitro, escalar_contra, limite_de_trocas, par_map_sorted, partidas_do_dia,
+    politica_padrao_item, request_contract_renewal, request_resignation, simular,
 };
 
 impl Stage {
@@ -30,10 +30,13 @@ impl Stage {
     pub fn applies(self, world: &World) -> bool {
         match self {
             Self::MonthStart => world.data.day() == 1,
-            Self::Virada => world
-                .calendario
-                .virada
-                .is_some_and(|v| (v.mes, v.dia) == (world.data.month(), world.data.day())),
+            Self::Virada => {
+                world
+                    .calendario
+                    .virada
+                    .is_some_and(|v| (v.mes, v.dia) == (world.data.month(), world.data.day()))
+                    || crate::competitions::virada_propria_hoje(world).is_some()
+            }
             _ => true,
         }
     }
@@ -63,7 +66,17 @@ pub fn run_stages(
         if !stage.applies(world) {
             continue;
         }
-        let batch = collect(world, stage, systems)?;
+        // a agenda escreve no mundo (item G), então vem antes dos índices,
+        // que só valem com o mundo imutável
+        if stage == Stage::ComandosDoUsuario {
+            crate::atualizar_agendas(world);
+        }
+        // os índices valem só durante a leitura, com o mundo imutável; são
+        // apagados antes de qualquer `apply` (ver `crate::indices`)
+        crate::indices::montar(world);
+        let batch = collect(world, stage, systems);
+        crate::indices::apagar(world);
+        let batch = batch?;
         let emitted = apply_stage_batch(world, batch)?;
         let seq = u32::try_from(events.len()).unwrap_or(u32::MAX)..=u32::MAX;
         events.extend(
@@ -101,7 +114,7 @@ fn collect(
         .copied()
         .filter(|s| s.stage() == stage)
         .collect();
-    let mut batch: Vec<(OrderKey, Command)> = par_map_sorted(&of_stage, |system| {
+    let batch: Vec<(OrderKey, Command)> = par_map_sorted(&of_stage, |system| {
         let emitter = system.tag();
         // o indice e local ao sistema: nenhum contador compartilhado
         let commands = system.try_run(world)?;
@@ -124,12 +137,20 @@ fn collect(
     .into_iter()
     .flatten()
     .collect();
-    batch.sort_by_key(|(key, _)| *key);
+    // ordena so as chaves com o indice: mover o `Command` inteiro a cada troca
+    // era ~10% da temporada (memmove). As chaves sao unicas na etapa, entao a
+    // ordenacao instavel da a mesma ordem da estavel
+    let mut ordem: Vec<(OrderKey, usize)> = batch.iter().map(|(k, _)| *k).zip(0..).collect();
+    ordem.sort_unstable();
     debug_assert!(
-        batch.windows(2).all(|w| w[0].0 < w[1].0),
+        ordem.windows(2).all(|w| w[0].0 < w[1].0),
         "OrderKey duplicada na etapa {stage:?}"
     );
-    Ok(batch)
+    let mut comandos: Vec<Option<Command>> = batch.into_iter().map(|(_, c)| Some(c)).collect();
+    Ok(ordem
+        .into_iter()
+        .filter_map(|(k, i)| Some((k, comandos.get_mut(i)?.take()?)))
+        .collect())
 }
 
 /// Consome a fila do usuario.
@@ -194,8 +215,33 @@ impl System for UserCommands {
                 .unwrap_or_default(),
             // nunca entra na fila
             UserCommand::AoVivo(_) => Vec::new(),
+            // conferido ao entrar na fila; sem saldo agora, some sem efeito
+            UserCommand::InscreverCurso => crate::curso_disponivel(world, crate::Money::ZERO)
+                .map(|_| vec![Command::IniciarCurso])
+                .unwrap_or_default(),
+            // conferidos ao entrar na fila; o que deixou de caber some
+            UserCommand::Curso(curso) => crate::career::cursos::comandos_do_curso(world, *curso),
+            UserCommand::EscolherAuxiliar(perfil) => {
+                crate::career::cursos::comandos_do_auxiliar(world, *perfil)
+            }
+            // conferida ao entrar na fila; vaga que fechou some sem efeito
+            UserCommand::Candidatar(cargo) => {
+                crate::career::candidatura::candidatura(world, *cargo).unwrap_or_default()
+            }
             // conferida ao entrar na fila; o que a regra recusar agora some
             UserCommand::Convocar(lista) => comandos_convocar(world, lista).unwrap_or_default(),
+            UserCommand::Clube(pedido) => crate::gestao::comandos_do_pedido(world, pedido),
+            UserCommand::Mercado(pedido) => {
+                crate::mercado::pedidos::comandos_do_pedido(world, pedido)
+            }
+            UserCommand::Carreira(pedido) => {
+                crate::career::painel::comandos_do_pedido(world, pedido)
+            }
+            // conferido ao entrar na fila; o que mudou desde entao some
+            UserCommand::PedirFimExclusividade => coach
+                .filter(|&c| crate::career::offers::checar_pedido_exclusividade(world, c).is_ok())
+                .and_then(|c| crate::career::offers::responder_pedido_exclusividade(world, c).ok())
+                .unwrap_or_default(),
         });
         let dequeue = Command::Dequeue {
             quantidade: queue.len(),
@@ -310,12 +356,32 @@ pub(crate) fn entrada_da_partida(
     let competicao = fixture.fase.map(|f| f.competicao);
     let regras = world.conjunto(&fixture.regras)?;
     let desempate = desempate_da_partida(world, partida, fixture)?;
+    // a IA monta o time contra o adversario; campo neutro nao tem mando. O
+    // clube do usuario sem escalacao gravada joga a automatica que a Tatica
+    // mostra, nunca o plano da IA.
+    let usuario = crate::gestao::clube_do_usuario(world);
+    let contra = |clube, adversario, mando: i8| {
+        (usuario != Some(clube)).then_some(Contra {
+            adversario,
+            mando: if desempate.campo_neutro { 0 } else { mando },
+        })
+    };
     Ok(MatchInput {
         partida,
         data: fixture.data,
         tipo: fixture.tipo,
-        mandante: escalar(world, fixture.mandante, regras)?,
-        visitante: escalar(world, fixture.visitante, regras)?,
+        mandante: escalar_contra(
+            world,
+            fixture.mandante,
+            regras,
+            contra(fixture.mandante, fixture.visitante, 1),
+        )?,
+        visitante: escalar_contra(
+            world,
+            fixture.visitante,
+            regras,
+            contra(fixture.visitante, fixture.mandante, -1),
+        )?,
         caos: world.opcoes.caos,
         regras: fixture.regras.clone(),
         limite_trocas: limite_de_trocas(fixture.tipo),
@@ -366,7 +432,10 @@ pub(crate) fn comandos_da_partida(
 
 /// Suspensoes, lesoes (ambas a partir de D+1), desgaste, notas e moral das
 /// partidas do dia.
-pub struct PostMatch;
+pub struct PostMatch {
+    /// A seed do save: o clima do jogo (story 12.3) sai dela.
+    pub seed: u64,
+}
 
 impl System for PostMatch {
     fn stage(&self) -> Stage {
@@ -391,8 +460,28 @@ impl System for PostMatch {
             };
             let leis = &conjunto.leis;
             let tabela = &conjunto.notas;
+            if world.rivais(fixture.mandante, fixture.visitante) {
+                commands.push(Command::Emit {
+                    priority: EventPriority::Feed,
+                    kind: GameEventKind::ClassicoDisputado {
+                        partida: sumula.partida,
+                        mandante: fixture.mandante,
+                        visitante: fixture.visitante,
+                    },
+                });
+            }
+            // story 12.3: calor e altitude cansam mais
+            let extra = [fixture.mandante, fixture.visitante]
+                .map(|c| crate::gestao::estadio::desgaste_extra_pct(world, self.seed, fixture, c));
             for atuacao in &sumula.atuacoes {
-                pos_jogo(world, atuacao, leis.amarelos_suspensao, &mut commands);
+                let extra = extra[usize::from(atuacao.clube != fixture.mandante)];
+                pos_jogo(
+                    world,
+                    atuacao,
+                    leis.amarelos_suspensao,
+                    extra,
+                    &mut commands,
+                );
             }
             if let Ok(notas) = compute_match_ratings(world, fixture, &sumula.atuacoes, tabela) {
                 for rating in &notas {
@@ -442,11 +531,12 @@ impl System for PostMatch {
                 });
             }
         }
+        commands.extend(crate::records::comandos(world));
         commands
     }
 }
 
-fn pos_jogo(world: &World, a: &Atuacao, limite: u8, commands: &mut Vec<Command>) {
+fn pos_jogo(world: &World, a: &Atuacao, limite: u8, extra_pct: u16, commands: &mut Vec<Command>) {
     let Ok(player) = world.jogadores.get(a.jogador) else {
         return;
     };
@@ -488,7 +578,8 @@ fn pos_jogo(world: &World, a: &Atuacao, limite: u8, commands: &mut Vec<Command>)
         });
     }
     // sem queda nao ha comando
-    let queda = queda_condicao(a.minutos, player.atributos.fisicos.resistencia);
+    let queda = world.queda_condicao(a.minutos, player.atributos.fisicos.resistencia);
+    let queda = (u32::from(queda) * (100 + u32::from(extra_pct)) / 100).min(255) as u8;
     if queda > 0 {
         commands.push(Command::DeltaCondicao {
             jogador,
@@ -497,21 +588,31 @@ fn pos_jogo(world: &World, a: &Atuacao, limite: u8, commands: &mut Vec<Command>)
     }
 }
 
-/// Os sistemas do jogo.
+/// Os sistemas do jogo. Quem sorteia vem de fora, já com a seed do save.
+// um parâmetro por sistema com seed: agrupar só esconderia a lista
+#[expect(clippy::too_many_arguments)]
 pub fn default_systems<'a>(
     partidas: &'a MatchDay,
     abertura: &'a AberturaDeLigas,
     virada: &'a Virada,
     carreira: &'a Career,
-) -> [&'a dyn System; 13] {
+    treinos: &'a crate::Treinos,
+    mercado: &'a crate::MercadoDia,
+    pos_jogo: &'a PostMatch,
+    financas: &'a crate::gestao::financas::Financas,
+    encerramento: &'a crate::EncerramentoDeCompeticoes,
+) -> [&'a dyn System; 17] {
     [
         &UserCommands,
         abertura,
         partidas,
-        &PostMatch,
+        pos_jogo,
         &RegistroDeLigas,
         &PostMatchRecovery,
+        treinos,
         &DailyRecovery,
+        mercado,
+        financas,
         carreira,
         &ExpiracaoInbox,
         &Milestone(
@@ -525,6 +626,7 @@ pub fn default_systems<'a>(
             GameEventKind::MesIniciado,
         ),
         &CoachRanking,
+        encerramento,
         virada,
     ]
 }

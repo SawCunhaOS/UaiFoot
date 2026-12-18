@@ -25,7 +25,7 @@ pub fn squad_dto(state: Option<&SimState>) -> Result<SquadView, EngineError> {
 /// Projeta o elenco do clube na data atual do mundo.
 pub fn squad_view(world: &World, clube: ClubId) -> Result<SquadView, EngineError> {
     let club = world.clubes.get(clube)?;
-    let numeracao = numeracao_prevista(world, clube)?;
+    let numeracao = numeros_exibidos(world, clube)?;
     let regras = world
         .regras
         .get("padrao")
@@ -43,6 +43,7 @@ pub fn squad_view(world: &World, clube: ClubId) -> Result<SquadView, EngineError
             let forca = forca_efetiva_posicao(player, posicao, &world.regras_jogadores);
             let estado = &player.estado;
             let tired = estado.condicao < rodizio;
+            let contrato = world.mercado.contratos.get(&id);
             list.push(SquadPlayerDto {
                 id: id.0,
                 shirt_number: numeracao.get(&id).copied(),
@@ -67,6 +68,10 @@ pub fn squad_view(world: &World, clube: ClubId) -> Result<SquadView, EngineError
                 morale: estado.moral,
                 status_tag: status_tag(world, player, rodizio, amarelos),
                 potential_band: junior.then(|| potential_band(world, player)),
+                salary: contrato.map(|k| crate::dto::MoneyCents(k.salario.0)),
+                contract_end: contrato.map(|k| crate::dto::format_date(k.fim)),
+                satisfaction: uaifoot_core::mercado::satisfacao(world, id),
+                star: uaifoot_core::mercado::estrela(world, id),
             });
         }
         list.sort_by_key(|p| (p.sector as u8, Reverse(p.overall), p.id));
@@ -77,6 +82,7 @@ pub fn squad_view(world: &World, clube: ClubId) -> Result<SquadView, EngineError
         club_name: Some(world.nomes.get(club.nome)?.to_owned()),
         professionals: project(&club.profissionais, false)?,
         youth: project(&club.juniores, true)?,
+        entrosamento: Some(uaifoot_core::gestao::entrosamento::valor(world, clube)),
     })
 }
 
@@ -96,11 +102,17 @@ pub(crate) fn status_tag(
         }
     } else if estado.condicao < rodizio && apto(player, world.data) {
         SquadStatusDto::Duvida
-    } else if estado.amarelos > 0 && estado.amarelos.saturating_add(1) >= amarelos {
+    } else if pendurado(estado.amarelos, amarelos) {
         SquadStatusDto::Pendurado
     } else {
         SquadStatusDto::Apto
     }
+}
+
+/// Pendurado: tem amarelo e mais um o leva ao `limite` das regras
+/// (`leis.amarelos_suspensao`).
+pub(crate) const fn pendurado(amarelos: u8, limite: u8) -> bool {
+    amarelos > 0 && amarelos.saturating_add(1) >= limite
 }
 
 /// A faixa qualitativa; o potencial numerico nao sai do motor.
@@ -113,6 +125,36 @@ pub(crate) fn potential_band(world: &World, player: &Player) -> PotentialBandDto
 }
 
 /// A primeira posicao natural; sem nenhuma, a de maior forca.
+/// A numeracao para mostrar: a gravada (com a fila) e, para quem nao tem
+/// camisa, a menor livre, profissionais por posicao principal e depois os
+/// juniores. So apresentacao: nada disso vai para o estado.
+pub(crate) fn numeros_exibidos(
+    world: &World,
+    clube: ClubId,
+) -> Result<BTreeMap<PlayerId, u8>, EngineError> {
+    let club = world.clubes.get(clube)?;
+    let mut numeros = numeracao_prevista(world, clube)?;
+    let mut sem: Vec<(bool, Position, PlayerId)> = Vec::new();
+    for (junior, ids) in [(false, &club.profissionais), (true, &club.juniores)] {
+        for &id in ids {
+            if !numeros.contains_key(&id) {
+                let pos = posicao_principal(world, world.jogadores.get(id)?);
+                sem.push((junior, pos, id));
+            }
+        }
+    }
+    sem.sort();
+    let mut livres = (1..=99u8)
+        .filter(|n| !numeros.values().any(|v| v == n))
+        .collect::<Vec<_>>();
+    livres.reverse();
+    for (_, _, id) in sem {
+        let Some(n) = livres.pop() else { break };
+        numeros.insert(id, n);
+    }
+    Ok(numeros)
+}
+
 pub(crate) fn posicao_principal(world: &World, player: &Player) -> Position {
     player
         .posicoes
@@ -206,6 +248,26 @@ mod tests {
         assert!(!view.youth.is_empty());
         assert!(view.youth.iter().all(|p| p.potential_band.is_some()));
         assert!(view.professionals.iter().any(|p| p.pos == "GOL"));
+        Ok(())
+    }
+
+    /// Item 14 da 4.3: o elenco traz o entrosamento do clube, neutro sem
+    /// registro.
+    #[test]
+    fn squad_traz_o_entrosamento_do_clube() -> Result<(), Box<dyn Error>> {
+        let mut world = sample_game()?.sim_state().world.clone();
+        let clube = ClubId(0);
+        assert_eq!(squad_view(&world, clube)?.entrosamento, Some(50));
+        world.gestao.entrosamento.insert(
+            clube,
+            uaifoot_core::gestao::entrosamento::Entrosamento {
+                valor: 80,
+                onze: Vec::new(),
+                ausencias: Vec::new(),
+            },
+        );
+        assert_eq!(squad_view(&world, clube)?.entrosamento, Some(80));
+        assert_eq!(squad_dto(None)?.entrosamento, None);
         Ok(())
     }
 
@@ -378,6 +440,28 @@ mod tests {
     }
 
     #[test]
+    fn todo_jogador_tem_numero_unico_e_o_gravado_vale() -> Result<(), Box<dyn Error>> {
+        let mut world = sample_game()?.sim_state().world.clone();
+        let clube = ClubId(0);
+        let primeiro = world.clubes.get(clube)?.profissionais[0];
+        world.clubes.get_mut(clube)?.numeracao.insert(primeiro, 1);
+        let view = squad_view(&world, clube)?;
+        let mut nums: Vec<u8> = view
+            .professionals
+            .iter()
+            .chain(&view.youth)
+            .map(|p| p.shirt_number.ok_or("sem numero"))
+            .collect::<Result<_, _>>()?;
+        let total = nums.len();
+        nums.sort_unstable();
+        nums.dedup();
+        assert_eq!(nums.len(), total, "numero repetido");
+        let gravado = view.professionals.iter().find(|p| p.id == primeiro.0);
+        assert_eq!(gravado.and_then(|p| p.shirt_number), Some(1));
+        Ok(())
+    }
+
+    #[test]
     fn squad_command_swaps_the_queued_numbers_of_the_user_club() -> Result<(), Box<dyn Error>> {
         let mut session = sample_game()?;
         // sem clube: view vazia e comando recusado
@@ -385,7 +469,14 @@ mod tests {
         let numerar = |s: &mut crate::GameSession, player_id, numero| {
             apply_user_command_dto(s, UserCommandDto::DefinirNumero { player_id, numero })
         };
-        assert!(numerar(&mut session, 0, 10).is_err());
+        assert!(matches!(
+            numerar(&mut session, 0, 10),
+            Err(crate::EngineError::Core(
+                uaifoot_core::CoreError::AcaoInvalida {
+                    motivo: "sem clube"
+                }
+            ))
+        ));
 
         let (pack, _) = crate::build_pack(&crate::tests::sample_files()?)?;
         let mut session = new_game_from_request(
@@ -423,7 +514,22 @@ mod tests {
         let antes = session.sim_state().clone();
         let rival = antes.world.clubes.get(ClubId(clube.0 + 1))?.profissionais[0].0;
         for (id, numero) in [(a, 0), (a, 100), (rival, 5)] {
-            assert!(numerar(&mut session, id, numero).is_err());
+            let r = numerar(&mut session, id, numero);
+            // fora de 1..=99 e numero invalido; o atleta de outro clube, inelegivel
+            assert!(
+                matches!(
+                    r,
+                    Err(crate::EngineError::Core(
+                        uaifoot_core::CoreError::InvalidShirtNumber { numero: n }
+                    )) if n == numero
+                ) || matches!(
+                    r,
+                    Err(crate::EngineError::Core(
+                        uaifoot_core::CoreError::PlayerIneligible { jogador }
+                    )) if jogador == rival
+                ),
+                "{id} {numero}"
+            );
         }
         assert_eq!(session.sim_state(), &antes);
         session.advance()?;

@@ -597,6 +597,7 @@ fn dia_ao_vivo(input: &MatchInput, mut estado: MatchState) -> DiaAberto {
         }],
         eventos_do_dia: Vec::new(),
         passos: 0,
+        camisas: [1, 2],
     }
 }
 
@@ -685,4 +686,172 @@ fn a_live_knockout_to_penalties_equals_simular() -> TestResult {
     Err(CoreError::AcaoInvalida {
         motivo: "nenhum seed foi aos penaltis",
     })
+}
+
+#[test]
+fn fr58_the_user_picks_the_next_taker_among_who_has_not_kicked() -> TestResult {
+    let (world, input) = mata_mata(TiebreakMode::PenaltiesOnly)?;
+    let mut state = MatchState::new(&world, &input, 5)?;
+    assert!(state.proximos_cobradores(&world, 0).is_empty());
+    assert!(matches!(
+        state.escolher_batedor(&world, 5, 0, input.mandante.titulares[0].1),
+        Err(crate::CoreError::AcaoInvalida {
+            motivo: "fora da disputa de penaltis"
+        })
+    ));
+    state.fase = MatchPhase::PenaltyShootout;
+    let fila = state.proximos_cobradores(&world, 0);
+    assert_eq!(fila.len(), 11);
+    // o ultimo da ordem passa a frente
+    let ultimo = *fila.last().ok_or(CoreError::InvalidRange)?;
+    state.escolher_batedor(&world, 5, 0, ultimo)?;
+    assert_eq!(state.proximos_cobradores(&world, 0).first(), Some(&ultimo));
+    // bate as duas primeiras cobrancas: o escolhido ja cobrou
+    let mut eventos = Vec::new();
+    while state.penaltis.as_ref().map_or(0, |d| d.cobrancas.len()) < 2 {
+        eventos.extend(step_minute(&world, &mut state, 5)?);
+    }
+    let casa = cobrancas(&eventos)
+        .into_iter()
+        .find(|(c, _)| c.club == state.times[0].clube)
+        .ok_or(CoreError::InvalidRange)?;
+    assert_eq!(casa.0.taker, ultimo);
+    assert!(!state.proximos_cobradores(&world, 0).contains(&ultimo));
+    assert!(matches!(
+        state.escolher_batedor(&world, 5, 0, ultimo),
+        Err(crate::CoreError::AcaoInvalida {
+            motivo: "o jogador ja bateu ou nao esta em campo"
+        })
+    ));
+    Ok(())
+}
+
+/// 4.3, item 5: a ordem inteira escolhida pelo usuario vale cobranca a
+/// cobranca; quem nao veio segue depois, na ordem de antes.
+#[test]
+fn the_user_order_sets_every_taker_until_the_first_kick() -> TestResult {
+    let (world, input) = mata_mata(TiebreakMode::PenaltiesOnly)?;
+    let mut state = MatchState::new(&world, &input, 5)?;
+    state.fase = MatchPhase::PenaltyShootout;
+    let antes = state.proximos_cobradores(&world, 0);
+    // os tres ultimos, invertidos, passam a frente
+    let ordem: Vec<PlayerId> = antes.iter().rev().take(3).copied().collect();
+    state.ordenar_batedores(&world, 5, 0, &ordem)?;
+    let fila = state.proximos_cobradores(&world, 0);
+    assert_eq!(fila.len(), antes.len());
+    assert_eq!(fila.get(..3), Some(ordem.as_slice()));
+    let resto: Vec<_> = antes.iter().filter(|id| !ordem.contains(id)).collect();
+    assert_eq!(fila[3..].iter().collect::<Vec<_>>(), resto);
+    let mut eventos = Vec::new();
+    while state.fase == MatchPhase::PenaltyShootout {
+        eventos.extend(step_minute(&world, &mut state, 5)?);
+    }
+    let da_casa: Vec<PlayerId> = cobrancas(&eventos)
+        .into_iter()
+        .filter(|(c, _)| c.club == state.times[0].clube)
+        .map(|(c, _)| c.taker)
+        .take(3)
+        .collect();
+    assert_eq!(da_casa, ordem);
+    Ok(())
+}
+
+#[test]
+fn the_user_order_refuses_repeats_strangers_and_late_changes() -> TestResult {
+    let (world, input) = mata_mata(TiebreakMode::PenaltiesOnly)?;
+    let mut state = MatchState::new(&world, &input, 5)?;
+    let primeiro = input.mandante.titulares[0].1;
+    let recusa = |r: Result<(), CoreError>, esperado: &str| {
+        assert!(
+            matches!(r, Err(CoreError::AcaoInvalida { motivo }) if motivo == esperado),
+            "{esperado}"
+        );
+    };
+    recusa(
+        state.ordenar_batedores(&world, 5, 0, &[primeiro]),
+        "fora da disputa de penaltis",
+    );
+    state.fase = MatchPhase::PenaltyShootout;
+    recusa(
+        state.ordenar_batedores(&world, 5, 0, &[primeiro, primeiro]),
+        "ordem vazia ou com cobrador repetido",
+    );
+    recusa(
+        state.ordenar_batedores(&world, 5, 0, &[]),
+        "ordem vazia ou com cobrador repetido",
+    );
+    let de_fora = input.visitante.titulares[0].1;
+    recusa(
+        state.ordenar_batedores(&world, 5, 0, &[de_fora]),
+        "o cobrador nao esta na fila da disputa",
+    );
+    // depois que os dois lados cobraram, a ordem ja nao muda
+    while state.penaltis.as_ref().map_or(0, |d| d.cobrancas.len()) < 2 {
+        step_minute(&world, &mut state, 5)?;
+    }
+    let fila = state.proximos_cobradores(&world, 0);
+    recusa(
+        state.ordenar_batedores(&world, 5, 0, &fila[..1]),
+        "a ordem se escolhe antes da primeira cobranca",
+    );
+    Ok(())
+}
+
+/// 4.3, item 6: o dia ao vivo para na entrada da disputa, sem nenhuma
+/// cobranca; o passo seguinte (o comando do usuario) bate a 1a. O resultado
+/// segue o de `simular`.
+#[test]
+fn the_live_day_waits_at_the_shootout_before_the_first_kick() -> TestResult {
+    let (world, input) = mata_mata(TiebreakMode::PenaltiesOnly)?;
+    for seed in 0..150 {
+        let (r, eventos, _) = simular(&world, &input, seed)?;
+        if r.penaltis.is_none() {
+            continue;
+        }
+        let mut dia = dia_ao_vivo(&input, MatchState::new(&world, &input, seed)?);
+        let mut paradas = 0;
+        while !dia.encerrado() {
+            let (novo, _, pausa) = dia.passo(&world, seed);
+            dia = novo;
+            if pausa == Some(MatchPause::Disputa) {
+                paradas += 1;
+                let estado = dia.do_usuario().ok_or(CoreError::InvalidRange)?;
+                assert_eq!(estado.fase, MatchPhase::PenaltyShootout);
+                assert!(
+                    estado
+                        .penaltis
+                        .as_ref()
+                        .is_none_or(|d| d.cobrancas.is_empty())
+                );
+            }
+        }
+        assert_eq!(paradas, 1, "seed {seed}");
+        assert_eq!(dia.do_usuario().map(MatchState::resultado), Some(r));
+        assert_eq!(dia.jogos[0].eventos, eventos);
+        return Ok(());
+    }
+    Err(CoreError::AcaoInvalida {
+        motivo: "nenhum seed foi aos penaltis",
+    })
+}
+
+/// A ordem pelo comando ao vivo, na pausa da disputa.
+#[test]
+fn the_live_command_reorders_the_users_takers() -> TestResult {
+    let (world, input) = mata_mata(TiebreakMode::PenaltiesOnly)?;
+    let mut estado = MatchState::new(&world, &input, 5)?;
+    estado.fase = MatchPhase::PenaltyShootout;
+    let mut dia = dia_ao_vivo(&input, estado);
+    // a disputa vem depois do jogo: a bola ja rolou
+    dia.passos = 1;
+    let fila = dia
+        .do_usuario()
+        .ok_or(CoreError::InvalidRange)?
+        .proximos_cobradores(&world, 0);
+    let ultimo = *fila.last().ok_or(CoreError::InvalidRange)?;
+    let comando = ComandoAoVivo::OrdemDosBatedores(vec![ultimo]);
+    let dia = dia.intervir(&world, 5, &comando)?;
+    let estado = dia.do_usuario().ok_or(CoreError::InvalidRange)?;
+    assert_eq!(estado.proximos_cobradores(&world, 0).first(), Some(&ultimo));
+    Ok(())
 }

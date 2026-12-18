@@ -60,6 +60,10 @@ context:
   - `brasfoot-bra.uaipack`: 830 clubes, 682 estádios, 45 seleções, 4 competições, 27.181 jogadores, 830 escudos, 829 mini-escudos, 1.058 camisas (~25 MB).
   - `brasfoot-full.uaipack`: 8.396 clubes, 6.452 estádios, 224 seleções, 518 competições, 290.123 jogadores, 8.262 escudos, 7.490 camisas (~228 MB).
 - Pendente a integração com o host Tauri (`app/src-tauri`) e UI do assistente.
+- O `app/` saiu em 16/12/2026; o host desktop é o `game/` (Bevy). Pelo AD-29 o `game/` não depende do `data-builder`: chama o binário que vai ao lado do executável (AD-13, frente RL).
+- Já feito antes (frentes O, W, E9 e E9b): "Importar do Brasfoot" no Editor de packs (desktop; na web some e o `.uaipack` entra por "Importar"), pasta digitável (aceita aspas, `~/` e a pasta de cima da base), recusa antes de rodar a pasta sem `teams/`, conversão numa thread com a etapa à vista (3 etapas, barra e segundos) e Cancelar (mata o importador, apaga o temporário, nada se instala), arquivos ignorados contados no resumo, pack validado e instalado em streaming, e na hora em Novo jogo e no Editor. Teste: `career::side_tests::brasfoot_importado_e_editado_vira_jogo` (pasta só lida, Cancelar, pasta errada).
+- Fechamento (frente FE, 17/12/2026): o filtro de países passa de "Brasil ou todos" para os códigos digitados (`BRA`, `BRA,ARG`; vazio = todos; padrão `BRA`), e a opção "Com/Sem escudos e camisas" (`--no-assets`). Testes: `career::tests::opcoes_do_importador_do_brasfoot` e, no teste acima, a importação só de `SMR` sem imagens (2 clubes, nenhum `assets/`).
+- Fora: barra de progresso por registro (o `data-builder` só avisa o fim da leitura; a barra anda por etapa) e o aviso automático de omitir mini-escudos acima de 256 MiB (o pack de todos os países com imagens tem ~370 MB e cabe no teto do pack, hoje 1 GiB em `MAX_UNPACKED_BYTES`).
 
 ## Spec Change Log
 

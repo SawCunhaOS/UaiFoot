@@ -11,13 +11,13 @@ use crate::tactics::{
 };
 use crate::{
     BoardCommentCode, BoardPressureState, Contract, ContractId, Controle, EmployerKind, Ficha,
-    FichaError, ModoJogo, Money, Negociacao, OPCAO_ACEITAR, OPCAO_NEGOCIAR, OPCAO_RECUSAR, Termos,
-    data_fim, divisao_do_clube, faixa, multa_de_demissao, partidas_do_usuario, renovacao_aberta,
-    reputacao_inicial, request_resignation, resignation, salario_de, termos_de, validar_ficha,
-    validar_vinculo,
+    FichaError, ModoJogo, Money, Negociacao, OPCAO_ACEITAR, OPCAO_NEGOCIAR, OPCAO_RECUSAR,
+    OrigemLancamento, Termos, data_fim, divisao_do_clube, faixa, multa_de_demissao,
+    partidas_do_usuario, renovacao_aberta, reputacao_inicial, request_resignation, resignation,
+    salario_de, termos_de, validar_ficha, validar_vinculo,
 };
 use crate::{
-    Chave, ClubId, Coach, CoachId, Command, CompetitionId, Confronto, CoreError, EntityId,
+    Chave, Club, ClubId, Coach, CoachId, Command, CompetitionId, Confronto, CoreError, EntityId,
     EventPriority, FaseId, FullSeasonHistory, GameEventKind, InboxItemId, InboxKind, InboxOptionId,
     InboxStatus, Liga, MatchId, NewEntity, OpcaoAjustavel, OrderKey, PlayerId, Ref, StadiumId,
     Sumula, SystemTag, TmpRef, UserCommand, VagasContinentais, World,
@@ -57,10 +57,173 @@ pub enum Applied {
 /// aqui e erro. Em caso de erro o mundo nao muda.
 pub fn apply(world: &mut World, command: Command) -> Result<Applied, CoreError> {
     match command {
+        Command::DeltaMoral { .. }
+        | Command::DeltaCondicao { .. }
+        | Command::AjustarJogadores(..)
+        | Command::DeltaCapacidade { .. }
+        | Command::Suspender { .. }
+        | Command::DefinirAmarelos { .. }
+        | Command::Lesionar { .. }
+        | Command::DecrementarLesao { .. }
+        | Command::DecrementarSuspensao { .. }
+        | Command::AtualizarForma { .. }
+        | Command::RegistrarAtuacaoDia { .. }
+        | Command::EvoluirJogador { .. }
+        | Command::AposentarJogador { .. }
+        | Command::CriarRegen { .. }
+        | Command::PromoverJunior { .. }
+        | Command::ConcederCraque { .. }
+        | Command::DefinirEscalacao { .. }
+        | Command::DefinirNumero { .. }
+        | Command::RegistrarNotaJogador { .. }
+        | Command::DeltaPublico { .. } => return aplicar_elenco(world, command),
+        Command::DefinirOpcao(..)
+        | Command::Enqueue(..)
+        | Command::Dequeue { .. }
+        | Command::Emit { .. }
+        | Command::GravarEventos(..)
+        | Command::AdvanceDate
+        | Command::ZerarDiasDesdeAutosave
+        | Command::EncerrarPosJogo
+        | Command::GravarDiaAberto(..)
+        | Command::DefinirRecordes(..)
+        | Command::Intervir { .. }
+        | Command::RegistrarPremio(..) => return aplicar_dia(world, command),
+        Command::RegistrarResultado { .. }
+        | Command::RegistrarNotasPartida { .. }
+        | Command::AbrirFase { .. }
+        | Command::RegistrarJogoLiga { .. }
+        | Command::AbrirRodada { .. }
+        | Command::AvancarVencedor { .. }
+        | Command::SetSeasonParticipants { .. }
+        | Command::SetContinentalSlots(..)
+        | Command::SetCbfRanking(..)
+        | Command::SetTabelasContinentais(..)
+        | Command::ActivateCompetitionDef { .. }
+        | Command::AdvanceSeason { .. }
+        | Command::ArquivarTemporada(..)
+        | Command::EncerrarCompeticao { .. }
+        | Command::MarcarLiderGarantido { .. }
+        | Command::CompactarTemporada { .. }
+        | Command::DefinirDelegacoes(..) => return aplicar_competicao(world, command),
+        Command::LancarPatrimonio { .. }
+        | Command::SuspenderLicenca(..)
+        | Command::IniciarCurso
+        | Command::ConcluirCurso
+        | Command::EvoluirTecnico { .. }
+        | Command::RegistrarTemporadaCarreira(..)
+        | Command::ResponderInbox { .. }
+        | Command::ExpirarInbox { .. }
+        | Command::EscolherClube { .. }
+        | Command::AceitarProposta { .. }
+        | Command::EncerrarProposta { .. }
+        | Command::EfetivarContrato { .. }
+        | Command::DeltaBoardConfidence { .. }
+        | Command::DeltaFanConfidence { .. }
+        | Command::SetBoardPressure { .. }
+        | Command::TriggerBoardUltimatum { .. }
+        | Command::SackCoach { .. }
+        | Command::RescindirContrato { .. }
+        | Command::ContratarTecnicoIa { .. }
+        | Command::DefinirConfiancaDiretoria { .. }
+        | Command::CreditarTitulo { .. }
+        | Command::RegistrarRelatorioTemporada { .. }
+        | Command::RegistrarRankingTecnico { .. }
+        | Command::DeltaReputacaoTecnico { .. }
+        | Command::DeltaSalarioMercado { .. }
+        | Command::AbrirVagaSelecao { .. }
+        | Command::ContratarTecnicoSelecao { .. }
+        | Command::RegistrarResfriamento { .. }
+        | Command::RegistrarConvocacao(..) => return aplicar_carreira(world, command),
         Command::Create { entity, .. } => return create(world, entity).map(Applied::Created),
         Command::CriarTecnico { regras, ficha } => {
             return criar_tecnico(world, &regras, *ficha).map(Applied::Created);
         }
+        Command::Mercado(m) => crate::mercado::aplicar(world, m)?,
+        Command::Gestao(g) => crate::gestao::aplicar(world, g)?,
+        Command::Carreira(c) => crate::career::painel::aplicar(world, c)?,
+    }
+    Ok(Applied::Nothing)
+}
+
+/// Jogadores e clubes: estado fisico e disciplinar, evolucao, aposentadoria,
+/// regens, juniores, notas, escalacao, camisas, estadio e publico.
+/// So recebe os comandos do grupo ([`apply`] filtra).
+/// Os clubes (em ordem de `ClubId`) cujo elenco ou base cita `jogador`. O
+/// clube vem do contrato e as selecoes, que nao assinam contrato, de uma
+/// olhada no campo `selecao`: varrer os elencos de todos os clubes custava
+/// caro no pack full (milhares de clubes por aposentadoria). Sem contrato, ou
+/// com contrato de um clube que nao o tem no elenco (regen recem-criado, venda
+/// antes do `sem_contrato` do mercado), cai na varredura antiga.
+// ponytail: supoe que o atleta com contrato valido nao esta em outro elenco
+// de clube; vale enquanto so `transferir`/`vender`/`CriarRegen` mexem nos elencos
+fn clubes_do_jogador(world: &World, jogador: PlayerId) -> Vec<ClubId> {
+    let no_elenco = |c: &Club| c.profissionais.contains(&jogador) || c.juniores.contains(&jogador);
+    let contratado = world
+        .mercado
+        .contratos
+        .get(&jogador)
+        .map(|k| k.clube)
+        .filter(|&id| world.clubes.get(id).is_ok_and(no_elenco));
+    let Some(contratado) = contratado else {
+        return world
+            .clubes
+            .iter()
+            .filter(|(_, c)| no_elenco(c))
+            .map(|(id, _)| id)
+            .collect();
+    };
+    let mut clubes: Vec<ClubId> = world
+        .clubes
+        .iter()
+        .filter(|(id, c)| *id != contratado && c.selecao.is_some() && no_elenco(c))
+        .map(|(id, _)| id)
+        .collect();
+    clubes.push(contratado);
+    clubes.sort_unstable();
+    clubes
+}
+
+/// Um [`AjusteJogador`]: cada campo faz o mesmo que o comando avulso dele.
+fn ajustar_jogador(
+    world: &mut World,
+    id: PlayerId,
+    a: crate::AjusteJogador,
+) -> Result<(), CoreError> {
+    let estado = &mut world.jogadores.get_mut(id)?.estado;
+    if a.moral != 0 {
+        let moral = i64::from(estado.moral).saturating_add(a.moral);
+        // o clamp garante que cabe em u8
+        estado.moral = moral.clamp(MORAL_MIN, MORAL_MAX) as u8;
+    }
+    if a.condicao != 0 {
+        let condicao = i64::from(estado.condicao).saturating_add(a.condicao);
+        estado.condicao = condicao.clamp(CONDICAO_MIN, CONDICAO_MAX) as u8;
+    }
+    if a.lesao > 0 {
+        estado.lesao = estado.lesao.saturating_sub(a.lesao);
+        if estado.lesao == 0 {
+            estado.lesao_desde = None;
+        }
+    }
+    if a.suspensao > 0 {
+        estado.suspensao = estado.suspensao.saturating_sub(a.suspensao);
+        if estado.suspensao == 0 {
+            estado.suspensao_desde = None;
+        }
+    }
+    if let Some(forma) = a.forma {
+        estado.forma = forma.min(100);
+    }
+    // sem pontos nao cria a entrada (o `Treinar` avulso nem era emitido)
+    if a.pontos != [0; 3] {
+        crate::gestao::somar_pontos_treino(world, id, a.pontos);
+    }
+    Ok(())
+}
+
+fn aplicar_elenco(world: &mut World, command: Command) -> Result<Applied, CoreError> {
+    match command {
         Command::DeltaMoral { jogador, delta } => {
             let player = world.jogadores.get_mut(existing(jogador)?)?;
             let moral = i64::from(player.estado.moral).saturating_add(delta);
@@ -73,12 +236,188 @@ pub fn apply(world: &mut World, command: Command) -> Result<Applied, CoreError> 
             // o clamp garante que cabe em u8
             player.estado.condicao = condicao.clamp(CONDICAO_MIN, CONDICAO_MAX) as u8;
         }
+        Command::AjustarJogadores(lote) => {
+            // confere todos antes de mexer: um erro deixa o mundo como estava
+            for &(id, _) in &lote {
+                world.jogadores.get(id)?;
+            }
+            for (id, a) in lote {
+                ajustar_jogador(world, id, a)?;
+            }
+        }
         Command::DeltaCapacidade { estadio, delta } => {
             let stadium = world.estadios.get_mut(existing(estadio)?)?;
             let capacidade = i64::from(stadium.capacidade).saturating_add(delta);
             // o clamp garante que cabe em u32
             stadium.capacidade = capacidade.clamp(0, i64::from(u32::MAX)) as u32;
         }
+        Command::Suspender {
+            jogador,
+            jogos,
+            desde,
+        } => {
+            let estado = &mut world.jogadores.get_mut(existing(jogador)?)?.estado;
+            estado.suspensao = estado.suspensao.saturating_add(jogos);
+            estado.suspensao_desde = Some(desde);
+        }
+        Command::DefinirAmarelos { jogador, amarelos } => {
+            world.jogadores.get_mut(existing(jogador)?)?.estado.amarelos = amarelos;
+        }
+        Command::Lesionar {
+            jogador,
+            dias,
+            desde,
+        } => {
+            let estado = &mut world.jogadores.get_mut(existing(jogador)?)?.estado;
+            estado.lesao = estado.lesao.max(dias);
+            estado.lesao_desde = Some(desde);
+        }
+        Command::DecrementarLesao { jogador, dias } => {
+            let estado = &mut world.jogadores.get_mut(existing(jogador)?)?.estado;
+            estado.lesao = estado.lesao.saturating_sub(dias);
+            if estado.lesao == 0 {
+                estado.lesao_desde = None;
+            }
+        }
+        Command::DecrementarSuspensao { jogador, jogos } => {
+            let estado = &mut world.jogadores.get_mut(existing(jogador)?)?.estado;
+            estado.suspensao = estado.suspensao.saturating_sub(jogos);
+            if estado.suspensao == 0 {
+                estado.suspensao_desde = None;
+            }
+        }
+        Command::AtualizarForma { jogador, forma } => {
+            world.jogadores.get_mut(existing(jogador)?)?.estado.forma = forma.min(100);
+        }
+        Command::RegistrarAtuacaoDia { jogador, data } => {
+            let id = existing(jogador)?;
+            let janela = i32::from(world.regras_jogadores.recuperacao.lesao.janela_dias);
+            let player = world.jogadores.get_mut(id)?;
+            // story 10.3: a sequência cresce com jogos a no máximo `janela` dias
+            let seguido = player
+                .estado
+                .atuou_no_dia
+                .is_some_and(|d| (1..=janela).contains(&data.days_since(d)));
+            player.estado.atuou_no_dia = Some(data);
+            let jogos = world.gestao.sequencia.entry(id).or_insert(0);
+            *jogos = if seguido { jogos.saturating_add(1) } else { 1 };
+        }
+        Command::EvoluirJogador { jogador, atributos } => {
+            world.jogadores.get_mut(jogador)?.atributos = *atributos;
+        }
+        Command::AposentarJogador { jogador } => {
+            let setor = world.jogadores.get(jogador)?.setor();
+            world.jogadores.get_mut(jogador)?.aposentado = true;
+            let clubes = clubes_do_jogador(world, jogador);
+            // aposentado nao segue na folha nem na lista de livres
+            world.mercado.contratos.remove(&jogador);
+            world.mercado.livres.remove(&jogador);
+            for id in clubes {
+                // a selecao repoe a vaga com o melhor do setor
+                let c = world.clubes.get(id)?;
+                let repor = c.selecao.zip(setor).and_then(|(nacao, setor)| {
+                    crate::national::competitions::substituto(world, nacao, setor, &c.profissionais)
+                });
+                let clube = world.clubes.get_mut(id)?;
+                if let Some(novo) = repor {
+                    clube.profissionais.push(novo);
+                    clube.profissionais.sort_unstable();
+                }
+                clube.profissionais.retain(|&p| p != jogador);
+                clube.juniores.retain(|&p| p != jogador);
+                clube.numeracao.remove(&jogador);
+                // ponytail: a tatica inteira volta ao automatico; trocar so o titular
+                // quando o usuario reclamar de refazer a escalacao
+                if clube.escalacao.as_ref().is_some_and(|e| e.usa(jogador)) {
+                    clube.escalacao = None;
+                }
+            }
+        }
+        Command::CriarRegen {
+            clube,
+            profissional,
+            nome,
+            jogador,
+        } => {
+            let mut player = *jogador;
+            player.nome = world.nomes.intern(&nome)?;
+            let id = PlayerId(world.ids.player);
+            let next = following(id)?;
+            // sem clube e fora do exterior: repoe um agente livre, e livre
+            if clube.is_none() && !player.no_exterior {
+                world.mercado.livres.insert(id);
+            }
+            world.jogadores.insert(id, player)?;
+            world.ids.player = next;
+            if let Some(c) = clube {
+                let clube = world.clubes.get_mut(c)?;
+                if profissional {
+                    clube.profissionais.push(id);
+                } else {
+                    clube.juniores.push(id);
+                }
+            }
+        }
+        Command::PromoverJunior { clube, jogador } => {
+            let clube = world.clubes.get_mut(clube)?;
+            if let Some(i) = clube.juniores.iter().position(|&p| p == jogador) {
+                clube.juniores.remove(i);
+                clube.profissionais.push(jogador);
+            }
+        }
+        Command::ConcederCraque { jogador } => {
+            world.jogadores.get(jogador)?;
+            let craques = &mut world.premiacoes.craques;
+            if let Err(i) = craques.binary_search(&jogador) {
+                craques.insert(i, jogador);
+                return Ok(Applied::Event {
+                    priority: EventPriority::Feed,
+                    kind: GameEventKind::CraqueConquistado { jogador },
+                });
+            }
+        }
+        Command::DefinirEscalacao { clube, escalacao } => {
+            check_escalacao(world, clube, &escalacao)?;
+            world.clubes.get_mut(clube)?.escalacao = Some(escalacao);
+        }
+        Command::DefinirNumero {
+            clube,
+            jogador,
+            numero,
+        } => {
+            check_camisa(world, clube, jogador, numero)?;
+            let numeracao = &mut world.clubes.get_mut(clube)?.numeracao;
+            permutar_numero(numeracao, jogador, numero);
+        }
+        Command::RegistrarNotaJogador {
+            jogador,
+            half_stars,
+            craque,
+        } => {
+            let player = world.jogadores.get_mut(existing(jogador)?)?;
+            player.notas_temporada.registrar(half_stars);
+            player.estado.craque_bicho_dobrado = craque;
+        }
+        Command::DeltaPublico { clube, delta } => {
+            let club = world.clubes.get_mut(clube)?;
+            let fator = i64::from(club.fator_publico_bps).saturating_add(delta);
+            // o clamp garante que cabe em i32
+            club.fator_publico_bps = fator.clamp(-10_000, 0) as i32;
+        }
+        _ => {
+            return Err(CoreError::AcaoInvalida {
+                motivo: "comando fora do grupo de aplicar_elenco",
+            });
+        }
+    }
+    Ok(Applied::Nothing)
+}
+
+/// O dia e a fila: opcoes, comandos do usuario, eventos, data, autosave,
+/// dia aberto, intervencao ao vivo, recordes e premios.
+/// So recebe os comandos do grupo ([`apply`] filtra).
+fn aplicar_dia(world: &mut World, command: Command) -> Result<Applied, CoreError> {
+    match command {
         Command::DefinirOpcao(opcao) => {
             check_option(world, &opcao)?;
             let opcoes = &mut world.opcoes;
@@ -123,6 +462,35 @@ pub fn apply(world: &mut World, command: Command) -> Result<Applied, CoreError> 
             world.dias_desde_autosave = world.dias_desde_autosave.saturating_add(1);
         }
         Command::ZerarDiasDesdeAutosave => world.dias_desde_autosave = 0,
+        Command::EncerrarPosJogo => world.pos_jogo.clear(),
+        Command::GravarDiaAberto(dia) => world.dia_aberto = dia,
+        Command::DefinirRecordes(livro) => world.recordes = *livro,
+        Command::Intervir { seed, comando } => {
+            let dia = world.dia_aberto.as_ref().ok_or(FORA_DE_PARTIDA)?;
+            let novo = dia.intervir(world, seed, &comando)?;
+            world.dia_aberto = Some(Box::new(novo));
+        }
+        Command::RegistrarPremio(p) => {
+            world.premiacoes.historico.push(p);
+            return Ok(Applied::Event {
+                priority: EventPriority::Feed,
+                kind: GameEventKind::PremioConcedido(p),
+            });
+        }
+        _ => {
+            return Err(CoreError::AcaoInvalida {
+                motivo: "comando fora do grupo de aplicar_dia",
+            });
+        }
+    }
+    Ok(Applied::Nothing)
+}
+
+/// Competicoes e temporada: resultados, fases, rodadas, vagas, ranking,
+/// virada e arquivo, delegacoes.
+/// So recebe os comandos do grupo ([`apply`] filtra).
+fn aplicar_competicao(world: &mut World, command: Command) -> Result<Applied, CoreError> {
+    match command {
         Command::RegistrarResultado {
             partida,
             resultado,
@@ -135,86 +503,12 @@ pub fn apply(world: &mut World, command: Command) -> Result<Applied, CoreError> 
             fixture.resultado = Some(resultado);
             world.pos_jogo.push(Sumula { partida, atuacoes });
         }
-        Command::Suspender {
-            jogador,
-            jogos,
-            desde,
-        } => {
-            let estado = &mut world.jogadores.get_mut(existing(jogador)?)?.estado;
-            estado.suspensao = estado.suspensao.saturating_add(jogos);
-            estado.suspensao_desde = Some(desde);
-        }
-        Command::DefinirAmarelos { jogador, amarelos } => {
-            world.jogadores.get_mut(existing(jogador)?)?.estado.amarelos = amarelos;
-        }
-        Command::Lesionar {
-            jogador,
-            dias,
-            desde,
-        } => {
-            let estado = &mut world.jogadores.get_mut(existing(jogador)?)?.estado;
-            estado.lesao = estado.lesao.max(dias);
-            estado.lesao_desde = Some(desde);
-        }
-        Command::DecrementarLesao { jogador, dias } => {
-            let estado = &mut world.jogadores.get_mut(existing(jogador)?)?.estado;
-            estado.lesao = estado.lesao.saturating_sub(dias);
-            if estado.lesao == 0 {
-                estado.lesao_desde = None;
-            }
-        }
-        Command::DecrementarSuspensao { jogador, jogos } => {
-            let estado = &mut world.jogadores.get_mut(existing(jogador)?)?.estado;
-            estado.suspensao = estado.suspensao.saturating_sub(jogos);
-            if estado.suspensao == 0 {
-                estado.suspensao_desde = None;
-            }
-        }
-        Command::AtualizarForma { jogador, forma } => {
-            world.jogadores.get_mut(existing(jogador)?)?.estado.forma = forma.min(100);
-        }
-        Command::RegistrarAtuacaoDia { jogador, data } => {
-            world
-                .jogadores
-                .get_mut(existing(jogador)?)?
-                .estado
-                .atuou_no_dia = Some(data);
-        }
-        Command::EncerrarPosJogo => world.pos_jogo.clear(),
-        Command::GravarDiaAberto(dia) => world.dia_aberto = dia,
-        Command::Intervir { seed, comando } => {
-            let dia = world.dia_aberto.as_ref().ok_or(FORA_DE_PARTIDA)?;
-            let novo = dia.intervir(world, seed, &comando)?;
-            world.dia_aberto = Some(Box::new(novo));
-        }
-        Command::DefinirEscalacao { clube, escalacao } => {
-            check_escalacao(world, clube, &escalacao)?;
-            world.clubes.get_mut(clube)?.escalacao = Some(escalacao);
-        }
-        Command::DefinirNumero {
-            clube,
-            jogador,
-            numero,
-        } => {
-            check_camisa(world, clube, jogador, numero)?;
-            let numeracao = &mut world.clubes.get_mut(clube)?.numeracao;
-            permutar_numero(numeracao, jogador, numero);
-        }
         Command::RegistrarNotasPartida { partida, notas } => {
             let fixture = world.partidas.get_mut(partida)?;
             if fixture.resultado.is_none() {
                 return Err(CoreError::MatchNotFinished);
             }
             fixture.notas = notas;
-        }
-        Command::RegistrarNotaJogador {
-            jogador,
-            half_stars,
-            craque,
-        } => {
-            let player = world.jogadores.get_mut(existing(jogador)?)?;
-            player.notas_temporada.registrar(half_stars);
-            player.estado.craque_bicho_dobrado = craque;
         }
         Command::AbrirFase {
             fase,
@@ -291,6 +585,9 @@ pub fn apply(world: &mut World, command: Command) -> Result<Applied, CoreError> 
         } => definir_participantes(world, competicao, &participantes)?,
         Command::SetContinentalSlots(vagas) => definir_vagas(world, vagas)?,
         Command::SetCbfRanking(ranking) => definir_ranking(world, ranking)?,
+        Command::SetTabelasContinentais(tabelas) => {
+            world.calendario.tabelas_continentais.extend(tabelas);
+        }
         Command::ActivateCompetitionDef {
             competicao,
             temporada,
@@ -312,9 +609,74 @@ pub fn apply(world: &mut World, command: Command) -> Result<Applied, CoreError> 
                 });
             }
             world.season = temporada;
+            // a evolucao da virada (calculada antes, no mesmo lote) ja leu a
+            // temporada que acabou
+            for (_, p) in world.jogadores.iter_mut() {
+                p.notas_temporada.nova_temporada();
+            }
         }
-        Command::ArquivarTemporada(arquivo) => arquivar(world, *arquivo)?,
+        Command::ArquivarTemporada(arquivo) => {
+            let temporada = arquivo.summary.year;
+            let competicoes = arquivo.summary.competitions.keys().copied().collect();
+            arquivar(world, *arquivo)?;
+            // o arquivo passa a responder pelas competicoes ja encerradas
+            world.historico.decidido.arquivar(temporada, &competicoes);
+        }
+        Command::EncerrarCompeticao {
+            temporada,
+            competicao,
+            resumo,
+        } => {
+            world
+                .historico
+                .decidido
+                .encerradas
+                .entry(temporada)
+                .or_insert_with(|| crate::SeasonSummary {
+                    year: temporada,
+                    competitions: BTreeMap::new(),
+                })
+                .competitions
+                .insert(competicao, *resumo);
+        }
+        Command::MarcarLiderGarantido {
+            temporada,
+            fase,
+            grupo,
+        } => {
+            world
+                .historico
+                .decidido
+                .lideres
+                .insert((temporada, fase, grupo));
+        }
         Command::CompactarTemporada { temporada } => compactar(world, temporada)?,
+        Command::DefinirDelegacoes(delegacoes) => {
+            for &m in &delegacoes.escolhas {
+                world.partidas.get(m)?;
+            }
+            world.delegacoes = delegacoes;
+        }
+        _ => {
+            return Err(CoreError::AcaoInvalida {
+                motivo: "comando fora do grupo de aplicar_competicao",
+            });
+        }
+    }
+    Ok(Applied::Nothing)
+}
+
+/// Carreira dos tecnicos: patrimonio e cursos, Caixa e propostas, contratos e
+/// confianca, ranking, selecoes e convocacao.
+/// So recebe os comandos do grupo ([`apply`] filtra).
+fn aplicar_carreira(world: &mut World, command: Command) -> Result<Applied, CoreError> {
+    match command {
+        Command::LancarPatrimonio { origem, valor } => lancar(world, origem, valor)?,
+        Command::SuspenderLicenca(t) => world.patrimonio.taxa_pendente = Some(t),
+        Command::IniciarCurso => iniciar_curso(world)?,
+        Command::ConcluirCurso => concluir_curso(world)?,
+        Command::EvoluirTecnico { coach, pontos } => evoluir_tecnico(world, coach, pontos)?,
+        Command::RegistrarTemporadaCarreira(t) => world.historico_carreira.push(*t),
         Command::ResponderInbox {
             id,
             opcao,
@@ -339,12 +701,18 @@ pub fn apply(world: &mut World, command: Command) -> Result<Applied, CoreError> 
         Command::EscolherClube { clube } => escolher_clube(world, clube)?,
         Command::AceitarProposta { item } => aceitar_proposta(world, item)?,
         Command::EncerrarProposta { item } => {
-            let proposta = world.inbox.get_mut(item)?.proposta.as_mut();
-            proposta
+            let i = world.inbox.get_mut(item)?;
+            i.proposta
+                .as_mut()
                 .ok_or(CoreError::PropostaInvalida {
                     motivo: "item sem proposta",
                 })?
                 .processada = true;
+            // a vaga foi preenchida antes da resposta: a proposta sai da mesa
+            // (pendente, ficava na tela sem poder ser aceita)
+            if i.estado == InboxStatus::Pendente {
+                i.estado = InboxStatus::Expirado(OPCAO_RECUSAR);
+            }
         }
         Command::EfetivarContrato { contrato } => efetivar_contrato(world, contrato)?,
         Command::DeltaBoardConfidence { contrato, delta } => {
@@ -383,6 +751,14 @@ pub fn apply(world: &mut World, command: Command) -> Result<Applied, CoreError> 
         }
         Command::DefinirConfiancaDiretoria { contrato, valor } => {
             world.contratos.get_mut(contrato)?.board_confidence = valor.min(100);
+        }
+        Command::CreditarTitulo { coach, temporada } => {
+            let linha = world
+                .tecnicos
+                .get_mut(coach)?
+                .ranking
+                .temporada_mut(temporada);
+            linha.titulos = linha.titulos.saturating_add(1);
         }
         Command::RegistrarRelatorioTemporada { coach, relatorio } => {
             // tecnico fora do mundo (pack minimo): so o relatorio fica
@@ -449,18 +825,11 @@ pub fn apply(world: &mut World, command: Command) -> Result<Applied, CoreError> 
                 penalty_bps,
             });
         }
-        Command::DefinirDelegacoes(delegacoes) => {
-            for &m in &delegacoes.escolhas {
-                world.partidas.get(m)?;
-            }
-            world.delegacoes = delegacoes;
-        }
         Command::RegistrarConvocacao(convocacao) => registrar_convocacao(world, convocacao)?,
-        Command::DeltaPublico { clube, delta } => {
-            let club = world.clubes.get_mut(clube)?;
-            let fator = i64::from(club.fator_publico_bps).saturating_add(delta);
-            // o clamp garante que cabe em i32
-            club.fator_publico_bps = fator.clamp(-10_000, 0) as i32;
+        _ => {
+            return Err(CoreError::AcaoInvalida {
+                motivo: "comando fora do grupo de aplicar_carreira",
+            });
         }
     }
     Ok(Applied::Nothing)
@@ -518,7 +887,28 @@ fn check_user_command(
 ) -> Result<(), CoreError> {
     match comando {
         UserCommand::Registrar { .. } => Ok(()),
+        UserCommand::Clube(pedido) => crate::gestao::validar(world, pedido),
+        UserCommand::Mercado(pedido) => {
+            // uma só ação por atleta ou negociação na fila do dia
+            if anteriores.iter().any(|c| c == comando) {
+                return Err(CoreError::AcaoInvalida {
+                    motivo: "pedido repetido na fila",
+                });
+            }
+            crate::mercado::pedidos::validar(world, pedido)
+        }
         UserCommand::AoVivo(_) => Err(FORA_DE_PARTIDA),
+        UserCommand::Carreira(pedido) => {
+            // as distribuicoes ja na fila gastam o mesmo saldo de pontos
+            let na_fila: Vec<[u8; 7]> = anteriores
+                .iter()
+                .filter_map(|c| match c {
+                    UserCommand::Carreira(p) => Some(p.pontos),
+                    _ => None,
+                })
+                .collect();
+            crate::career::painel::validar(world, &pedido.pontos, &na_fila)
+        }
         UserCommand::DefinirOpcao(opcao) => check_option(world, opcao),
         UserCommand::Responder {
             id,
@@ -554,7 +944,69 @@ fn check_user_command(
             let coach = world.tecnico_do_usuario().ok_or(CoreError::AcaoInvalida {
                 motivo: "sem tecnico do usuario",
             })?;
-            request_resignation(world, coach, *confirmado).map(|_| ())
+            request_resignation(world, coach, *confirmado)?;
+            if *confirmado {
+                // a multa e o curso ja na fila saem do mesmo saldo
+                let multa = crate::despesas_na_fila(world, std::slice::from_ref(comando));
+                crate::exigir_saldo(
+                    world,
+                    multa.saturating_add(crate::despesas_na_fila(world, anteriores)),
+                )?;
+            }
+            Ok(())
+        }
+        UserCommand::Candidatar(cargo) => {
+            if anteriores.contains(&UserCommand::Candidatar(*cargo)) {
+                return Err(CoreError::AcaoInvalida {
+                    motivo: "candidatura ja na fila",
+                });
+            }
+            crate::career::candidatura::candidatura(world, *cargo).map(|_| ())
+        }
+        UserCommand::InscreverCurso => {
+            if anteriores.iter().any(|c| {
+                matches!(
+                    c,
+                    UserCommand::InscreverCurso | UserCommand::Curso(crate::CursoTecnico::Licenca)
+                )
+            }) {
+                return Err(crate::RecusaCurso::EmAndamento.into());
+            }
+            crate::curso_disponivel(world, crate::despesas_na_fila(world, anteriores)).map(|_| ())
+        }
+        UserCommand::Curso(curso) => {
+            let licenca = *curso == crate::CursoTecnico::Licenca;
+            let repetido = anteriores
+                .iter()
+                .any(|c| c == comando || (licenca && matches!(c, UserCommand::InscreverCurso)));
+            if repetido {
+                return Err(crate::RecusaCurso::EmAndamento.into());
+            }
+            let outras = crate::despesas_na_fila(world, anteriores);
+            crate::career::cursos::checar_curso(world, *curso, outras).map(|_| ())
+        }
+        UserCommand::EscolherAuxiliar(perfil) => {
+            if anteriores
+                .iter()
+                .any(|c| matches!(c, UserCommand::EscolherAuxiliar(_)))
+            {
+                return Err(CoreError::AcaoInvalida {
+                    motivo: "auxiliar ja escolhido na fila",
+                });
+            }
+            let outras = crate::despesas_na_fila(world, anteriores);
+            crate::career::cursos::checar_auxiliar(world, *perfil, outras).map(|_| ())
+        }
+        UserCommand::PedirFimExclusividade => {
+            if anteriores.contains(comando) {
+                return Err(CoreError::AcaoInvalida {
+                    motivo: "liberacao ja pedida na fila",
+                });
+            }
+            let coach = world.tecnico_do_usuario().ok_or(CoreError::AcaoInvalida {
+                motivo: "sem tecnico do usuario",
+            })?;
+            crate::career::offers::checar_pedido_exclusividade(world, coach)
         }
         UserCommand::PedirRenovacaoOuAumento { salario } => {
             let coach = world.tecnico_do_usuario().ok_or(CoreError::AcaoInvalida {
@@ -1035,16 +1487,43 @@ fn definir_vagas(world: &mut World, vagas: VagasContinentais) -> Result<(), Core
 /// So entra uma temporada ja encerrada e ainda fora do arquivo.
 fn arquivar(world: &mut World, arquivo: FullSeasonHistory) -> Result<(), CoreError> {
     let temporada = arquivo.summary.year;
+    let propria = !arquivo.summary.competitions.is_empty()
+        && arquivo.summary.competitions.keys().all(|&c| {
+            world
+                .competicoes
+                .get(c)
+                .is_ok_and(|c| c.def.virada.is_some())
+        });
     let historico = &mut world.historico;
-    if temporada >= world.season
-        || historico.recent_seasons.contains_key(&temporada)
+    let recusa = Err(CoreError::InvalidCompetition {
+        motivo: "temporada em curso ou ja arquivada",
+    });
+    // Story 18.2: a virada propria arquiva antes, no ano da temporada que
+    // termina; a do calendario junta as demais competicoes no mesmo ano
+    if temporada > world.season
+        || (temporada == world.season && !propria)
         || historico.archived_seasons.contains_key(&temporada)
     {
-        return Err(CoreError::InvalidCompetition {
-            motivo: "temporada em curso ou ja arquivada",
-        });
+        return recusa;
     }
-    historico.recent_seasons.insert(temporada, arquivo);
+    let Some(existente) = historico.recent_seasons.get_mut(&temporada) else {
+        historico.recent_seasons.insert(temporada, arquivo);
+        return Ok(());
+    };
+    let repetida = arquivo
+        .summary
+        .competitions
+        .keys()
+        .any(|c| existente.summary.competitions.contains_key(c));
+    if repetida {
+        return recusa;
+    }
+    existente
+        .summary
+        .competitions
+        .extend(arquivo.summary.competitions);
+    existente.ligas.extend(arquivo.ligas);
+    existente.chaves.extend(arquivo.chaves);
     Ok(())
 }
 
@@ -1071,9 +1550,19 @@ fn compactar(world: &mut World, temporada: u16) -> Result<(), CoreError> {
         .historico
         .archived_seasons
         .insert(temporada, completa.summary);
-    world
-        .partidas
-        .retain(|f| f.data.year() > i32::from(temporada));
+    // Story 18.2: o jogo de liga europeia de agosto ja e da temporada seguinte
+    let defs: BTreeMap<CompetitionId, uaifoot_rules::CompetitionDef> = world
+        .competicoes
+        .iter()
+        .filter(|(_, c)| c.def.virada.is_some())
+        .map(|(id, c)| (id, c.def.clone()))
+        .collect();
+    world.partidas.retain(
+        |f| match f.fase.and_then(|fase| defs.get(&fase.competicao)) {
+            Some(def) => crate::competitions::temporada_em(def, f.data) > temporada,
+            None => f.data.year() > i32::from(temporada),
+        },
+    );
     world.ligas.retain(|_, l| l.temporada > temporada);
     world.chaves.retain(|_, c| c.temporada > temporada);
     Ok(())
@@ -1083,11 +1572,25 @@ fn compactar(world: &mut World, temporada: u16) -> Result<(), CoreError> {
 fn check_resposta(world: &World, id: InboxItemId, opcao: InboxOptionId) -> Result<(), CoreError> {
     let invalida = CoreError::InboxRespostaInvalida { item: id.0 };
     let item = world.inbox.get(id).map_err(|_| invalida.clone())?;
-    if item.estado == InboxStatus::Pendente && item.tem_opcao(opcao) {
-        Ok(())
-    } else {
-        Err(invalida)
+    if item.estado != InboxStatus::Pendente || !item.tem_opcao(opcao) {
+        return Err(invalida);
     }
+    // item 6: o convite chega mesmo com contrato exclusivo, mas so se aceita
+    // depois que a diretoria liberar (mensagem clara em vez de falhar no dia)
+    if item.tipo == InboxKind::ConviteSelecao
+        && opcao == OPCAO_ACEITAR
+        && let (Some(coach), Some(p)) = (world.tecnico_do_usuario(), item.proposta)
+    {
+        let nacao = world.clubes.get(p.clube)?.selecao.ok_or(invalida.clone())?;
+        validar_vinculo(
+            world,
+            coach,
+            crate::EmployerKind::Selecao(nacao),
+            false,
+            None,
+        )?;
+    }
+    Ok(())
 }
 
 /// O pedido de ajuste so existe em `Negociar` de uma proposta, e cabe nas
@@ -1170,6 +1673,14 @@ fn firmar(
     };
     world.contratos.insert(id, contrato)?;
     world.ids.contract = next;
+    // FR-27: o técnico do usuário chega com a verba do contrato garantida já
+    // nesta temporada, não só a partir da próxima virada
+    if let EmployerKind::Clube(clube) = employer
+        && world.tecnico_do_usuario() == Some(coach)
+        && let Some(f) = world.gestao.financas.get_mut(&clube)
+    {
+        f.verba_garantida = termos.orcamento;
+    }
     Ok(id)
 }
 
@@ -1303,8 +1814,9 @@ fn demitir(world: &mut World, contrato: ContractId) -> Result<(), CoreError> {
     Ok(())
 }
 
-/// Pedido de demissao confirmado: o contrato acaba hoje e a multa do tecnico
-/// fica registrada (zero com clausula de saida).
+/// Pedido de demissao confirmado: o contrato acaba hoje, a multa do tecnico
+/// fica registrada (zero com clausula de saida) e a reputacao dele cai
+/// `OfertasRules::reputacao_demissao_bps`.
 fn rescindir(world: &mut World, contrato: ContractId) -> Result<(), CoreError> {
     let hoje = world.data;
     let c = *world.contratos.get(contrato)?;
@@ -1313,11 +1825,153 @@ fn rescindir(world: &mut World, contrato: ContractId) -> Result<(), CoreError> {
             motivo: "sem contrato de clube vigente",
         });
     }
-    let multa = multa_de_demissao(&c, hoje, &world.regras_carreira()?.ofertas);
+    let r = &world.regras_carreira()?.ofertas;
+    let multa = multa_de_demissao(&c, hoje, r);
+    let queda = r.reputacao_demissao_bps;
+    // tela 71: quem sai no meio do contrato perde reputacao
+    let tecnico = world.tecnicos.get_mut(c.coach_id)?;
+    tecnico.reputacao = tecnico.reputacao.saturating_sub(queda);
+    // a multa sai do patrimonio do tecnico do usuario; a da IA so se registra
+    if Some(c.coach_id) == world.tecnico_do_usuario()
+        && multa.0 > 0
+        && let EmployerKind::Clube(clube) = c.employer
+    {
+        lancar(
+            world,
+            OrigemLancamento::MultaRescisoria(clube),
+            Money(-multa.0),
+        )?;
+    }
     let c = world.contratos.get_mut(contrato)?;
     c.end_date = hoje;
     c.buyout_charged = multa;
     c.pressure = BoardPressureState::Normal;
+    Ok(())
+}
+
+/// Debita o curso da proxima licenca e marca a conclusao.
+fn iniciar_curso(world: &mut World) -> Result<(), CoreError> {
+    let (destino, custo) = crate::curso_disponivel(world, Money::ZERO)?;
+    let meses = world
+        .regras_carreira()?
+        .licenca
+        .curso_meses
+        .do_nivel(destino.nivel());
+    let dias = i32::try_from(meses.saturating_mul(30)).map_err(|_| CoreError::InvalidRange)?;
+    let conclusao = world.data.add_days(dias)?;
+    if custo.0 > 0 {
+        lancar(
+            world,
+            OrigemLancamento::CursoLicenca(destino),
+            Money(-custo.0),
+        )?;
+    }
+    world.patrimonio.curso = Some(crate::CursoLicenca { destino, conclusao });
+    Ok(())
+}
+
+/// Fim do curso: licenca acima, atributos `+pontos` (teto 20) e a reputacao
+/// que a nova licenca vale a mais.
+/// Cada ponto vai ao atributo mais baixo abaixo do teto (empate: o primeiro
+/// da ficha). Sem ficha (IA do pack), so a Tatica sobe.
+fn evoluir_tecnico(world: &mut World, coach: CoachId, pontos: u16) -> Result<(), CoreError> {
+    let teto = world.regras_carreira()?.evolucao.teto;
+    let tecnico = world.tecnicos.get_mut(coach)?;
+    let Some(ficha) = tecnico.ficha.as_mut() else {
+        let ganho = u8::try_from(pontos).unwrap_or(u8::MAX);
+        tecnico.tatica = tecnico
+            .tatica
+            .saturating_add(ganho)
+            .min(teto)
+            .max(tecnico.tatica);
+        return Ok(());
+    };
+    let a = &mut ficha.atributos;
+    let mut attrs = a.todos_mut();
+    for _ in 0..pontos {
+        let Some(menor) = attrs
+            .iter_mut()
+            .filter(|v| ***v < teto)
+            .min_by_key(|v| ***v)
+        else {
+            break;
+        };
+        **menor += 1;
+    }
+    tecnico.tatica = a.tatica;
+    Ok(())
+}
+
+fn concluir_curso(world: &mut World) -> Result<(), CoreError> {
+    let curso = world.patrimonio.curso.ok_or(CoreError::AcaoInvalida {
+        motivo: "sem curso em andamento",
+    })?;
+    let coach = world.tecnico_do_usuario().ok_or(CoreError::AcaoInvalida {
+        motivo: "sem tecnico do usuario",
+    })?;
+    let regras = world.regras_carreira()?;
+    let pontos = regras.licenca.curso_pontos_atributo;
+    let pesos = &regras.reputacao_inicial.licenca;
+    let peso = |l: crate::Licenca| match l {
+        crate::Licenca::C => pesos.c,
+        crate::Licenca::B => pesos.b,
+        crate::Licenca::A => pesos.a,
+        crate::Licenca::Pro => pesos.pro,
+    };
+    let atual = world
+        .tecnicos
+        .get(coach)?
+        .ficha
+        .as_ref()
+        .ok_or(CoreError::AcaoInvalida {
+            motivo: "tecnico sem ficha",
+        })?
+        .licenca;
+    let ganho = peso(curso.destino).saturating_sub(peso(atual));
+    let tecnico = world.tecnicos.get_mut(coach)?;
+    let ficha = tecnico.ficha.as_mut().ok_or(CoreError::AcaoInvalida {
+        motivo: "tecnico sem ficha",
+    })?;
+    ficha.licenca = curso.destino;
+    let a = &mut ficha.atributos;
+    for v in a.todos_mut() {
+        *v = v.saturating_add(pontos).min(20);
+    }
+    tecnico.tatica = a.tatica;
+    tecnico.reputacao = tecnico
+        .reputacao
+        .saturating_add(ganho)
+        .min(crate::career::profile::REPUTACAO_MAX);
+    world.patrimonio.curso = None;
+    Ok(())
+}
+
+/// Soma `valor` ao patrimonio e guarda a linha do extrato; o saldo nunca fica
+/// negativo.
+/// Lanca no patrimonio do tecnico do usuario; o debito que o saldo nao cobre
+/// e `SaldoInsuficiente`.
+pub(crate) fn lancar(
+    world: &mut World,
+    origem: OrigemLancamento,
+    valor: Money,
+) -> Result<(), CoreError> {
+    if valor.0 < 0 {
+        crate::exigir_saldo(world, Money(valor.0.saturating_neg()))?;
+    }
+    let p = &mut world.patrimonio;
+    // pagar a taxa em atraso levanta a suspensao
+    if let (OrigemLancamento::TaxaLicenca { temporada, .. }, Some(t)) = (origem, p.taxa_pendente)
+        && t.temporada == temporada
+    {
+        p.taxa_pendente = None;
+    }
+    p.saldo = p.saldo.saturating_add(valor);
+    p.extrato.push(crate::Lancamento {
+        data: world.data,
+        temporada: world.season,
+        origem,
+        valor,
+    });
     Ok(())
 }
 
@@ -1535,7 +2189,7 @@ fn create(world: &mut World, entity: NewEntity) -> Result<AllocatedId, CoreError
         NewEntity::Fixture(fixture) => {
             if fixture.mandante == fixture.visitante {
                 return Err(CoreError::InvalidCompetition {
-                    motivo: "o clube nao joga contra si mesmo",
+                    motivo: crate::error::CONTRA_SI_MESMO,
                 });
             }
             world.clubes.get(fixture.mandante)?;
@@ -1591,4 +2245,54 @@ fn criar_tecnico(world: &mut World, regras: &str, ficha: Ficha) -> Result<Alloca
     world.tecnicos.insert(id, coach)?;
     world.ids.coach = next;
     Ok(AllocatedId::Coach(id))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::match_sim::tests::world;
+
+    /// A varredura de antes, so para comparar.
+    fn clubes_antigos(world: &World, jogador: PlayerId) -> Vec<ClubId> {
+        world
+            .clubes
+            .iter()
+            .filter(|(_, c)| c.profissionais.contains(&jogador) || c.juniores.contains(&jogador))
+            .map(|(id, _)| id)
+            .collect()
+    }
+
+    #[test]
+    fn o_clube_pelo_contrato_bate_com_a_varredura_dos_elencos() -> Result<(), CoreError> {
+        let mut w = world()?;
+        let fim = w.data.add_days(365)?;
+        // clubes 0 a 3 com contrato; 4 a 7 sem (regen recem-criado)
+        for c in 0..4 {
+            for &j in &w.clubes.get(ClubId(c))?.profissionais.clone() {
+                let k = crate::mercado::novo_contrato(&w, ClubId(c), Money(100), fim);
+                w.mercado.contratos.insert(j, k);
+            }
+        }
+        // venda sem contrato novo: o contrato ainda cita o clube 0
+        let vendido = w.clubes.get(ClubId(0))?.profissionais[0];
+        w.clubes
+            .get_mut(ClubId(0))?
+            .profissionais
+            .retain(|&p| p != vendido);
+        w.clubes.get_mut(ClubId(5))?.juniores.push(vendido);
+        // uma selecao com atletas de clubes com e sem contrato
+        let mut selecao = w.clubes.get(ClubId(0))?.clone();
+        selecao.selecao = Some(NationId(0));
+        selecao.profissionais = vec![
+            w.clubes.get(ClubId(1))?.profissionais[0],
+            w.clubes.get(ClubId(6))?.profissionais[0],
+            vendido,
+        ];
+        w.clubes.insert(ClubId(8), selecao)?;
+        let ids: Vec<PlayerId> = w.jogadores.iter().map(|(id, _)| id).collect();
+        for j in ids {
+            assert_eq!(clubes_do_jogador(&w, j), clubes_antigos(&w, j), "{j:?}");
+        }
+        Ok(())
+    }
 }

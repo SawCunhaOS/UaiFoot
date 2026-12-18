@@ -2,6 +2,11 @@
 
 use thiserror::Error;
 
+/// Motivo de [`CoreError::InvalidCompetition`] para uma partida de um clube
+/// contra ele mesmo: o mesmo texto no `apply` (fixture nova) e na liga
+/// (registro e apuracao), para o host nao confundir com clube fora da fase.
+pub const CONTRA_SI_MESMO: &str = "o clube nao joga contra si mesmo";
+
 /// Falhas recuperaveis do core.
 #[derive(Clone, Debug, Eq, PartialEq, Error)]
 pub enum CoreError {
@@ -95,6 +100,13 @@ pub enum CoreError {
     InvalidCallup { motivo: &'static str },
     #[error("contador de {kind} esgotado")]
     IdsEsgotados { kind: &'static str },
+    /// O patrimonio do tecnico nao cobre a despesa; `falta` e o que faltou.
+    #[error("carreira.saldo_insuficiente: faltam {falta:?}")]
+    SaldoInsuficiente { falta: crate::Money },
+    /// Item 9 da 4.3: a inscricao num curso (ou a contratacao do auxiliar)
+    /// foi recusada, com o motivo para a tela.
+    #[error("carreira.curso_recusado: {0:?}")]
+    CursoRecusado(crate::career::cursos::RecusaCurso),
 }
 
 /// Por que a virada de temporada foi recusada; o mundo nao muda.

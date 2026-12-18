@@ -12,7 +12,7 @@ use std::path::{Path, PathBuf};
 use uaifoot_engine::{
     AdvanceOutcome, ClubId, CoreError, Date, EngineError, FixedSaveOptions, GameEventKind,
     GameSession, MAX_PACK_BYTES, MAX_SAVE_BYTES, MatchReport, ModoAvanco, ModoJogo, PlayerId, Slug,
-    TiebreakMode, World, check_size_budget, load, new_game, run_until,
+    TiebreakMode, World, check_size_budget, load, migrar_save, new_game, run_until, versao_save,
 };
 
 use crate::cmd_validate::{CmdResult, canonical_location, context, pack_bytes, read_capped};
@@ -364,7 +364,7 @@ pub fn sim(args: SimArgs) -> CmdResult {
         Some(text) => parsed::<usize>(text)
             .filter(|k| (1..=MAX_THREADS).contains(k))
             .ok_or_else(|| format!("--threads {text:?}: esperado de 1 a {MAX_THREADS}"))?,
-        None => 0, // o rayon escolhe
+        None => uaifoot_engine::threads_do_motor(),
     };
     let pool = rayon::ThreadPoolBuilder::new()
         .num_threads(threads)
@@ -426,6 +426,8 @@ fn sim_seasons(
         .data
         .add_days((i32::from(seasons) + 1) * 366)?;
     let mut autosave_pendente = false;
+    let ano = session.sim_state().world.season;
+    println!("{}", nivel_das_ligas(ano, &session.sim_state().world));
     pool.install(|| {
         while session.sim_state().world.season < alvo {
             if session.sim_state().world.data >= limite {
@@ -444,6 +446,7 @@ fn sim_seasons(
             if world.season != antes {
                 check_season_closed(world)?;
                 println!("temporada {antes}: encerrada, todas as partidas jogadas");
+                println!("{}", nivel_das_ligas(world.season, world));
             }
         }
         Ok::<(), Box<dyn std::error::Error + Send + Sync>>(())
@@ -467,6 +470,35 @@ fn sim_seasons(
     );
     check_size_budget(save.len() as u64)?;
     Ok(())
+}
+
+/// Story 10.10: o nivel medio de cada divisao (`1..=5`) no inicio da
+/// temporada, a forca media dos profissionais dos clubes com financas (os de
+/// liga), numa linha `nivel <ano>: div 1 X, div 2 Y, ...`.
+fn nivel_das_ligas(ano: u16, world: &World) -> String {
+    use uaifoot_engine::views::gestao::financas::{divisao, forca};
+    let mut soma = [(0u64, 0u64); 5];
+    for &clube in world.gestao.financas.keys() {
+        let Ok(c) = world.clubes.get(clube) else {
+            continue;
+        };
+        let d = usize::from(divisao(world, clube).clamp(1, 5) - 1);
+        for p in c
+            .profissionais
+            .iter()
+            .filter_map(|&j| world.jogadores.get(j).ok())
+        {
+            soma[d].0 += u64::from(forca(world, p));
+            soma[d].1 += 1;
+        }
+    }
+    let divs: Vec<String> = soma
+        .iter()
+        .enumerate()
+        .filter(|(_, (_, n))| *n > 0)
+        .map(|(d, (s, n))| format!("div {} {}", d + 1, s / n))
+        .collect();
+    format!("nivel {ano}: {}", divs.join(", "))
 }
 
 /// Apos uma virada nenhuma partida de temporada anterior fica sem resultado
@@ -496,7 +528,21 @@ fn sim_save(
     until: Option<&OsString>,
 ) -> CmdResult {
     let bytes = read_capped(save, MAX_SAVE_BYTES)?;
-    let mut session = load(&bytes).map_err(|e| format!("{}: {e}", save.display()))?;
+    let erro = |e: &dyn std::fmt::Display| format!("{}: {e}", save.display());
+    // save de formato anterior (desde o 1.0.0): o original fica em
+    // `<save>.v<N>.bak`, como no jogo, e o migrado e gravado no fim da simulacao
+    let bytes = match migrar_save(&bytes).map_err(|e| erro(&e))? {
+        None => bytes,
+        Some(migrado) => {
+            let versao = versao_save(&bytes).map_err(|e| erro(&e))?;
+            let mut bak = save.as_os_str().to_owned();
+            bak.push(format!(".v{versao}.bak"));
+            let bak = PathBuf::from(bak);
+            gravar_atomico(&bak, &bytes, None).map_err(|e| context(&bak, e))?;
+            migrado
+        }
+    };
+    let mut session = load(&bytes).map_err(|e| erro(&e))?;
     let today = session.sim_state().world.data;
     let target = match (days, until) {
         (Some(text), _) => parsed::<i32>(text)

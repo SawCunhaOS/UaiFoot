@@ -11,7 +11,7 @@ use toml::{Table, Value};
 type TestResult = Result<(), Box<dyn Error>>;
 
 /// (diretorio em `crates/`, pacote, dependencias internas permitidas).
-const GRAPH: [(&str, &str, &[&str]); 8] = [
+const GRAPH: [(&str, &str, &[&str]); 7] = [
     ("rules", "uaifoot-rules", &[]),
     ("core", "uaifoot-core", &["uaifoot-rules"]),
     ("pack", "uaifoot-pack", &["uaifoot-core", "uaifoot-rules"]),
@@ -22,7 +22,6 @@ const GRAPH: [(&str, &str, &[&str]); 8] = [
         &["uaifoot-core", "uaifoot-pack", "uaifoot-save"],
     ),
     ("cli", "uaifoot-cli", &["uaifoot-engine"]),
-    ("web", "uaifoot-web", &["uaifoot-engine"]),
     ("data-builder", "data-builder", &["uaifoot-pack"]),
 ];
 
@@ -56,13 +55,12 @@ const CORE_STD_MODULES: &[&str] = &[
 ];
 
 /// Requisitos que so mudam junto com o formato (AD-18).
-const EXACT_PINS: [(&str, &str); 6] = [
+const EXACT_PINS: [(&str, &str); 5] = [
     ("blake3", "=1.8.8"),
     ("rand_chacha", "=0.10.0"),
     ("postcard", "=1.2.0"),
     ("lz4_flex", "=0.14.0"),
     ("ron", "=0.12.3"),
-    ("wasm-bindgen", "=0.2.130"),
 ];
 
 /// Montado em partes para este arquivo passar na propria varredura.

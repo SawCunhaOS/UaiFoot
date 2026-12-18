@@ -113,6 +113,13 @@ impl Date {
         civil_from_days(self.0).0
     }
 
+    /// `(ano, mes, dia)` numa conta so; `year`, `month` e `day` refazem a
+    /// conversao cada um.
+    pub fn ymd(self) -> (i32, u8, u8) {
+        let (y, m, d) = civil_from_days(self.0);
+        (y, m.unsigned_abs() as u8, d.unsigned_abs() as u8)
+    }
+
     /// 1..=12.
     pub fn month(self) -> u8 {
         civil_from_days(self.0).1.unsigned_abs() as u8
@@ -200,6 +207,35 @@ impl From<Slug> for String {
 pub enum ModoJogo {
     Carreira,
     Livre,
+}
+
+/// FR-51: grupo de competicoes que o Novo jogo pode desligar.
+// INVARIANTE: variante nova vai no fim (o serde grava a posicao).
+#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd, Serialize, Deserialize)]
+pub enum GrupoCompeticao {
+    Estaduais,
+    CopasRegionais,
+    Continentais,
+    Selecoes,
+}
+
+impl GrupoCompeticao {
+    pub const ALL: [Self; 4] = [
+        Self::Estaduais,
+        Self::CopasRegionais,
+        Self::Continentais,
+        Self::Selecoes,
+    ];
+}
+
+/// Story 18.1 e FR-51: o recorte do pack escolhido no Novo jogo. Vale a
+/// carreira inteira.
+#[derive(Clone, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]
+pub struct Recorte {
+    /// Paises com ligas simuladas (AD-19); vazio = todos os do pack.
+    pub paises_ativos: Vec<NationId>,
+    /// Grupos de competicoes desligados: nao geram jogos nem vagas.
+    pub grupos_desligados: Vec<GrupoCompeticao>,
 }
 
 /// Opcoes definidas na criacao do save e imutaveis depois.

@@ -492,6 +492,7 @@ fn jogo(
                 vencedor_desempate: None,
             }),
             notas: Vec::new(),
+            publico: 0,
         },
     )?;
     Ok(id)
@@ -540,7 +541,8 @@ fn dupla_funcao_soma_salarios_e_respeita_a_exclusividade() -> TestResult {
         validar_vinculo(&w, usuario, outra, false, None),
         Err(CoreError::VinculoDuplicado)
     ));
-    // exclusividade ativa no clube veda a selecao
+    // exclusividade ativa no clube veda a selecao; o convite chega (item 6
+    // de 16/12/2026) para o usuario pedir a liberacao a diretoria
     let mut w = mundo(
         VacancyReason::FimDeCiclo,
         [(7_000, NationId(0)), (3_000, NationId(0))],
@@ -554,7 +556,7 @@ fn dupla_funcao_soma_salarios_e_respeita_a_exclusividade() -> TestResult {
         Err(CoreError::ExclusividadeAtiva)
     ));
     rodar(&mut w)?;
-    assert!(convite(&w).is_none());
+    assert!(convite(&w).is_some());
     Ok(())
 }
 
@@ -693,4 +695,82 @@ fn jogo_vazio() -> Option<MatchResult> {
         penaltis: None,
         vencedor_desempate: None,
     })
+}
+
+/// Item 6 de 16/12/2026: o usuario num clube com contrato exclusivo.
+fn exclusivo(w: &mut World, usuario: CoachId, confianca: u8) -> TestResult {
+    w.clubes.get_mut(ClubId(2))?.tecnico = usuario;
+    let mut c = contrato(9, usuario, EmployerKind::Clube(ClubId(2)), w)?;
+    c.exclusive_to_club = true;
+    c.board_confidence = confianca;
+    w.contratos.insert(ContractId(9), c)?;
+    w.ids.contract = 10;
+    Ok(())
+}
+
+fn liberacao(w: &mut World, usuario: CoachId) -> TestResult {
+    for c in crate::career::offers::responder_pedido_exclusividade(w, usuario)? {
+        apply(w, c)?;
+    }
+    Ok(())
+}
+
+fn aceitar_na_fila(w: &mut World, id: InboxItemId) -> Result<(), CoreError> {
+    apply(
+        w,
+        Command::Enqueue(crate::UserCommand::Responder {
+            id,
+            opcao: OPCAO_ACEITAR,
+            negociacao: None,
+        }),
+    )
+    .map(drop)
+}
+
+#[test]
+fn convite_com_contrato_exclusivo_chega_e_a_liberacao_aceita_destrava() -> TestResult {
+    let mut w = mundo(
+        VacancyReason::Demissao,
+        [(7_000, NationId(0)), (3_000, NationId(0))],
+    )?;
+    let usuario = com_usuario(&mut w, 6_000)?;
+    exclusivo(&mut w, usuario, 80)?;
+    rodar(&mut w)?;
+    let (id, _) = convite(&w).ok_or(CoreError::InvalidRange)?;
+    assert_eq!(
+        aceitar_na_fila(&mut w, id),
+        Err(CoreError::ExclusividadeAtiva)
+    );
+    liberacao(&mut w, usuario)?;
+    assert!(!w.contratos.get(ContractId(9))?.exclusive_to_club);
+    assert_eq!(aceitar_na_fila(&mut w, id), Ok(()));
+    Ok(())
+}
+
+#[test]
+fn convite_com_contrato_exclusivo_e_liberacao_recusada_segue_vetado() -> TestResult {
+    let mut w = mundo(
+        VacancyReason::Demissao,
+        [(7_000, NationId(0)), (3_000, NationId(0))],
+    )?;
+    let usuario = com_usuario(&mut w, 6_000)?;
+    exclusivo(&mut w, usuario, 40)?;
+    rodar(&mut w)?;
+    let (id, _) = convite(&w).ok_or(CoreError::InvalidRange)?;
+    liberacao(&mut w, usuario)?;
+    let c = w.contratos.get(ContractId(9))?;
+    assert!(c.exclusive_to_club);
+    assert_eq!(c.board_confidence, 37, "a recusa custa 3 de confianca");
+    assert_eq!(
+        w.patrimonio.carreira.exclusividade.and_then(|r| r.recusa),
+        Some(crate::career::offers::MotivoExclusividade::ConfiancaBaixa {
+            confianca: 40,
+            minima: 60
+        })
+    );
+    assert_eq!(
+        aceitar_na_fila(&mut w, id),
+        Err(CoreError::ExclusividadeAtiva)
+    );
+    Ok(())
 }

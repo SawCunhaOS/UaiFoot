@@ -1,8 +1,5 @@
 //! [`cbf_ranking_view`] sobre jogos novos de `data/mini`.
 
-// o teste le os fontes do pack, o que o motor nao faz
-#![allow(clippy::disallowed_types, clippy::disallowed_methods)]
-
 use std::error::Error;
 use std::fs;
 use std::path::Path;

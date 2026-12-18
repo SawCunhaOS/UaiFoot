@@ -1,9 +1,6 @@
 //! Grupos, fases encadeadas e entradas por origem ponta a ponta: pack ->
 //! `World` -> ciclo -> View.
 
-// o teste le os fontes do pack
-#![allow(clippy::disallowed_types, clippy::disallowed_methods)]
-
 use std::collections::{BTreeMap, BTreeSet};
 use std::error::Error;
 use std::fs;
@@ -11,6 +8,7 @@ use std::path::Path;
 
 use uaifoot_core::rules::EntrySource;
 use uaifoot_core::{Command, CoreError, apply};
+use uaifoot_engine::views::{PhaseSheetView, competition_sheet_view, round_team_view};
 use uaifoot_engine::{
     ClubId, CompetitionId, FaseId, FixedSaveOptions, GameSession, ModoJogo, PackFiles,
     bracket_view, build_pack, group_tables_view, league_table_view, load, new_game,
@@ -169,6 +167,74 @@ fn advance(session: &mut GameSession, days: u16) -> TestResult {
 }
 
 #[test]
+fn competition_sheet_shows_the_open_phases_in_order() -> TestResult {
+    let mut session = game(42)?;
+    advance(&mut session, 1)?;
+    let v = competition_sheet_view(session.sim_state(), CompetitionId(0))?;
+    assert_eq!(v.competicao, CompetitionId(0));
+    assert!(
+        matches!(v.fases.as_slice(), [PhaseSheetView::Grupos(g)] if g.grupos.len() == 2),
+        "{:?}",
+        v.fases
+    );
+    // a fase seguinte entra depois da de grupos
+    advance(&mut session, 3)?;
+    let v = competition_sheet_view(session.sim_state(), CompetitionId(0))?;
+    assert!(v.fases.len() >= 2, "{:?}", v.fases);
+    assert!(matches!(v.fases[0], PhaseSheetView::Grupos(_)));
+    assert!(matches!(
+        competition_sheet_view(session.sim_state(), CompetitionId(u32::MAX)),
+        Err(uaifoot_engine::EngineError::Core(
+            uaifoot_core::CoreError::NotFound {
+                kind: "CompetitionId",
+                ..
+            }
+        ))
+    ));
+    Ok(())
+}
+
+#[test]
+fn round_team_picks_the_best_of_the_last_day_by_sector() -> TestResult {
+    use uaifoot_core::Setor;
+    let mut session = game(42)?;
+    let world = &session.sim_state().world;
+    assert_eq!(round_team_view(world, CompetitionId(0))?, None);
+    advance(&mut session, 3)?;
+    let world = &session.sim_state().world;
+    let v = round_team_view(world, CompetitionId(0))?.ok_or("sem selecao da rodada")?;
+    assert!(!v.time.is_empty() && v.time.len() <= 11);
+    // goleiro primeiro, depois defesa, meio e ataque
+    let ordem = |s: Option<Setor>| match s {
+        Some(Setor::Goleiro) => 0,
+        Some(Setor::Defesa) => 1,
+        Some(Setor::Meio) => 2,
+        _ => 3,
+    };
+    assert!(
+        v.time
+            .windows(2)
+            .all(|w| ordem(w[0].setor) <= ordem(w[1].setor))
+    );
+    assert!(
+        v.time
+            .iter()
+            .filter(|j| j.setor == Some(Setor::Goleiro))
+            .count()
+            <= 1
+    );
+    // todos jogaram naquele dia, pela competicao
+    let jogaram: BTreeSet<_> = world
+        .partidas
+        .iter()
+        .filter(|(_, p)| p.data == v.data && p.fase.is_some_and(|f| f.competicao.0 == 0))
+        .flat_map(|(_, p)| p.notas.iter().map(|n| n.player_id))
+        .collect();
+    assert!(v.time.iter().all(|j| jogaram.contains(&j.jogador)));
+    Ok(())
+}
+
+#[test]
 fn chained_stages_open_in_order_and_zero_or_carry_points() -> TestResult {
     let mut session = game(42)?;
     advance(&mut session, 1)?;
@@ -197,7 +263,14 @@ fn chained_stages_open_in_order_and_zero_or_carry_points() -> TestResult {
 
     advance(&mut session, 2)?;
     let tabelas = group_tables_view(session.sim_state(), fase(0, 0))?;
-    assert!(league_table_view(session.sim_state(), fase(0, 0)).is_err());
+    // tela 81: grupos de 4 em turno unico, todos jogados
+    assert_eq!((tabelas.rodadas_jogadas, tabelas.rodadas_total), (3, 3));
+    assert!(matches!(
+        league_table_view(session.sim_state(), fase(0, 0)),
+        Err(uaifoot_engine::EngineError::Core(
+            uaifoot_core::CoreError::NotFound { kind: "Liga", .. }
+        ))
+    ));
     assert!(
         tabelas
             .grupos

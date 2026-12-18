@@ -1,8 +1,5 @@
 //! Portoes do `.uaifoot`: retomada identica, save dourado e escrita atomica.
 
-// o teste le os fontes do pack e grava arquivos, o que o motor nao faz
-#![allow(clippy::disallowed_types, clippy::disallowed_methods)]
-
 use std::error::Error;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -11,10 +8,10 @@ use std::process::{Command, Output};
 use uaifoot_engine::dto::{ModoJogoDto, NewGameRequest};
 use uaifoot_engine::novo_jogo::new_game_from_request;
 use uaifoot_engine::{
-    AdvanceOutcome, ClubId, EngineError, EventKind, FORMAT_VERSION, FixedSaveOptions, GameSession,
-    MatchResult, ModoJogo, OpcaoAjustavel, PackFiles, ReplayAction, SaveError, SaveFile, Stage,
-    TipoPartida, UserCommand, build_pack, cbf_ranking_view, decode_save, encode_save, load,
-    new_game, replay,
+    AdvanceOutcome, ClubId, EngineError, EventKind, FORMAT_1_0_0, FORMAT_VERSION, FORMATOS,
+    FixedSaveOptions, GameSession, MatchResult, ModoJogo, OpcaoAjustavel, PackFiles, ReplayAction,
+    SaveError, SaveFile, Stage, TipoPartida, UserCommand, build_pack, cbf_ranking_view,
+    decode_save, encode_save, formato_semver, load, new_game, replay,
 };
 
 type TestResult = Result<(), Box<dyn Error>>;
@@ -142,9 +139,14 @@ fn only_accepted_inputs_are_logged_and_a_failed_autosave_keeps_them() -> TestRes
     let (_, mut session) = session_after_autosave()?;
     let before = session.save()?;
     let refused = OpcaoAjustavel::AutosaveDias(0);
-    assert!(session.send(UserCommand::DefinirOpcao(refused)).is_err());
+    assert!(matches!(
+        session.send(UserCommand::DefinirOpcao(refused)),
+        Err(uaifoot_engine::EngineError::Core(
+            uaifoot_engine::CoreError::InvalidOptionValue
+        ))
+    ));
     let failed = session.autosave(|_| Err::<(), Box<dyn Error>>("disco cheio".into()));
-    assert!(failed.is_err());
+    assert!(matches!(failed, Err(e) if e.to_string() == "disco cheio"));
     assert_eq!(session.save()?, before);
     session.autosave(|_| Ok::<(), Box<dyn Error>>(()))?;
     assert!(session.replay_entries().is_empty());
@@ -229,7 +231,7 @@ fn cli_replay_prints_the_saved_hash_and_logs() -> TestResult {
     let truncated = before.get(..before.len() / 2).ok_or("curto")?;
     for (bytes, expected) in [
         (truncated, "save"),
-        (&other_version[..], "versao de formato incompativel"),
+        (&other_version[..], "versão mais nova do jogo"),
     ] {
         fs::write(dir.join("ruim.uaifoot"), bytes)?;
         assert_rejected(run("ruim.uaifoot")?, expected)?;
@@ -376,6 +378,212 @@ fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
 
+/// O dourado do formato liberado `semver` (`save-<semver>.uaifoot` e o
+/// `.hash` com o `content_hash` dele).
+fn dourado(semver: &str) -> (PathBuf, PathBuf) {
+    let dir = root().join("tests/golden");
+    (
+        dir.join(format!("save-{semver}.uaifoot")),
+        dir.join(format!("save-{semver}.hash")),
+    )
+}
+
+/// `content_hash` do dourado `1.0.0`, fixo aqui alem do `.hash`: o arquivo
+/// nunca e regenerado (veja [`released_formats_load_forever`]).
+const HASH_1_0_0: &str = "912108a02313d4e42e991614132778ece611c077f9c4b153ed7a9f5151e0bb74";
+
+/// Formato `1.0.0` (Epico 9, o release): a versao 74 congelada. Daqui em
+/// diante uma mudanca de layout sobe `FORMAT_VERSION`, ganha uma versao
+/// semantica nova em `FORMATOS`, um passo de migracao e o dourado dela;
+/// o `save-1.0.0` nunca e regenerado.
+///
+/// Versao 74 (frente S7): os grupos por potes, pela ordem da entrada
+/// (`GroupConstraint::potes`, os estaduais do Brasfoot), e a classificacao
+/// pela tabela geral da fase de grupos (`GroupsDef::classificacao_geral`, o
+/// playoff de acesso com grupos). O dourado e o hash da sessao com virada
+/// foram regenerados de proposito.
+///
+/// Versao 73 (frente SE): o dia do ultimo pedido de aumento por atleta
+/// (`Mercado::ultimo_aumento`) e as ausencias recentes do clube do usuario
+/// no entrosamento (`Entrosamento::ausencias`). O dourado e o hash da sessao
+/// com virada foram regenerados de proposito.
+///
+/// Versao 72 (frente SB): a cota continental por jogo passa a ser por
+/// divisao (`RegrasFinancas::cota_jogo_continental: [i64; 5]`), as ligas
+/// proprias dos clubes estrangeiros sem liga (`liga-ext-*`) e o estadio
+/// menor do clube gerado. O dourado e o hash da sessao com virada foram
+/// regenerados de proposito.
+///
+/// Versao 71 (frente TC, juntada depois da AV): liderança nos atributos do tecnico, cursos e
+/// auxiliar no patrimonio (`Patrimonio::cursos`, `auxiliar`), entrosamento por
+/// clube (`Gestao::entrosamento`), titulos dos jogadores
+/// (`Premiacoes::titulos_jogadores`), premios de craque e selecao do
+/// campeonato e os comandos `Curso` e `EscolherAuxiliar`. O dourado e o hash
+/// da sessao com virada foram regenerados de proposito.
+///
+/// Versao 70 (frente AV): a renovacao recusada pelo atleta
+/// (`Mercado::renovacao_recusada`), que so volta a ser negociada em 30 dias
+/// (V13, tela 70). O dourado e o hash da sessao com virada foram regenerados
+/// de proposito.
+///
+/// Versao 69 (frente MK): o publico gravado por partida (`Fixture::publico`)
+/// e somado na campanha (`ClubStats::publico_casa`, `jogos_com_publico`), a
+/// meta `TipoMeta::MediaPublico` do patrocinio, o evento
+/// `ClassificadoMataMata` e a verba garantida no contrato do tecnico do
+/// usuario (`FinancasClube::verba_garantida`, FR-27). O dourado e o hash da sessao com virada foram
+/// regenerados de proposito.
+///
+/// Versao 68 (perf item M): treino e recuperacao viram o comando em lote
+/// `AjustarJogadores` (fora do save), junto com o treino semanal do mundo
+/// nao visto (item L). O dourado e o hash da sessao com virada foram
+/// regenerados de proposito.
+///
+/// Versao 67 (frente FC, formatos do Brasfoot): a variante
+/// `Pairing::OtherGroups` (grupos que jogam contra todos os outros grupos,
+/// Paulista e Mineiro reais). O dourado foi regenerado de proposito.
+///
+/// Versao 66 (frente C2, economia): `Termos::metas` (`Meta`, `TipoMeta`),
+/// `Mercado::insatisfeito_desde` e as regras `RegrasFinancas::{premio_posicao_liga,
+/// cota_jogo_copa, cota_jogo_continental}` e `RegrasMercado::{rescisao_meses_insatisfeito,
+/// rescisao_carencia_meses}`. O dourado e o hash da sessao com virada foram
+/// regenerados de proposito.
+///
+/// Versao 65 (frente C1, campeao na hora): `SeasonArchive::decidido`
+/// (`DecididoNaTemporada`), as variantes `EncerrarCompeticao` e
+/// `MarcarLiderGarantido` e os eventos `CompeticaoEncerrada` e
+/// `LiderGarantido`. O dourado e o hash da sessao com virada foram
+/// regenerados de proposito.
+///
+/// Versao 64 (frente C3, carreira e mundo): `Negociacao::sem_exclusividade`,
+/// `CarreiraUsuario::exclusividade`, `ClubRecords::classicos`, regras novas em
+/// `OfertasRules` e `CoachRankingWeights`, e as variantes
+/// `UserCommand::PedirFimExclusividade` e `ComandoCarreira::ResponderExclusividade`.
+/// As frentes BF, N, T e Q entraram antes sem mudar o formato. O dourado e o
+/// hash da sessao com virada foram regenerados de proposito.
+///
+/// Versao 63 (frente J2, patrocinio por marca): o campo `marca` em
+/// `PedidoClube::ResponderPatrocinio`. A frente CA (calendario espalhado e
+/// pack de exemplo com o Brasileiro depois dos estaduais) e a F2 entraram antes
+/// sem mudar o formato. O dourado e o hash da sessao com virada foram
+/// regenerados de proposito.
+///
+/// Versao 62 (frente J, variedade das propostas de emprego): a regra
+/// `OfertasRules::ruido_escore` (com `serde(default)`). As frentes A, B, D3 e R
+/// entraram antes sem mudar o formato. O dourado e o hash da sessao com virada
+/// foram regenerados de proposito.
+///
+/// Versao 61 (frente S, patrocinio com varias ofertas): `Patrocinios::recusadas`
+/// e as regras `RegrasPatrocinio::{ofertas, variacao_bps}` e
+/// `OfertasRules::reputacao_demissao_bps`; a frente L entrou antes sem mudar o
+/// formato. O dourado e o hash da sessao com virada foram regenerados de
+/// proposito.
+///
+/// Versao 60 (frente K, Inicio e carreira): `Patrimonio::carreira`
+/// (`pontos_livres`, `pontos_ganhos`, `confianca`, `metas`),
+/// `DesempenhoTemporada::conquistas`, `SeasonArchive::anteriores` e a variante
+/// `UserCommand::Carreira`; a frente V2 entrou na mesma versao. O dourado e o
+/// hash da sessao com virada foram regenerados de proposito.
+///
+/// Versao 59 (frente P2, regras de posicao e tatica): `PlayerRulesDef`
+/// ganha `compatibilidade` e `perda_emergencia_bps`; `TaticaEmJogo` ganha
+/// `encaixe`, `estilos`, `posturas`, `postura` e `postura_base`; variante nova
+/// `Resposta::SubstituirEm`. O dourado e o hash da sessao com virada foram
+/// regenerados de proposito.
+///
+/// Versao 58 (frente R2, story 10.10): `regen_inicio_pct` vira
+/// `regen_inicio_abaixo` (mesmo `u8`, outro significado: pontos abaixo do
+/// potencial) e jogar faz o atleta evoluir ate a aposentadoria; a frente M2
+/// (peneira da IA, livres, continentais) entrou na mesma versao. O dourado e o
+/// hash da sessao com virada foram regenerados de proposito.
+///
+/// Versao 56 (frente G, sobras de gestao): `FinancasClube::orcamento`,
+/// `Gestao::convite`, `RegrasFinancas::premio_titulo`, `RegrasEstadio::ia_obra_*`
+/// e variantes novas no fim de enums; o dourado e o hash da sessao com virada
+/// foram regenerados de proposito.
+///
+/// Versao 55 (16/12/2026): sai o par artificial `1.0.0`/`1.1.0` da frente K
+/// (o `1.0.0` e o formato do release do Epico 9): o `SimState` perde
+/// `formatos_anteriores`, a cadeia de migracao fica vazia e os dourados
+/// `save-1.0.0` e `save-1.1.0` saem; o dourado e o hash da sessao com virada
+/// foram regenerados de proposito.
+///
+/// Versao 54 (story 10.10, frente R): `regen_inicio_pct` e `regen_potencial`
+/// em `RegrasEstadio` e `ia_faixa_acima` em `RegrasMercado`, que calibram o
+/// nivel das ligas em 20 temporadas; o dourado e o hash da sessao com virada
+/// foram regenerados de proposito.
+///
+/// Versao 53 (frente L, junto com a v51 e a v52): `Gestao::treino_delegado` (FR-56, o treino
+/// planejado pelo auxiliar) e o pedido `PedidoClube::DelegarTreino`; o dourado
+/// e o hash da sessao com virada foram regenerados de proposito.
+///
+/// Versao 52 (frente I, junto com a v51 da 20.1): `Mercado::leiloes` e `prox_leilao`, os eventos e
+/// avisos do leilao e os parametros dele em `RegrasMercado` (Story 19.1);
+/// `Mercado::peneira`, `Assunto::Peneira`, `SystemTag::Peneira` e
+/// `RegrasPeneira` em `RegrasClube` (Story 19.2); o dourado e o hash da
+/// sessao com virada foram regenerados de proposito.
+///
+/// Versao 51 (Story 20.1): `Calendario::tabelas_continentais` (as tabelas das
+/// ligas de elite que dao as vagas `EntrySource::ConfederationQualifiers`) e
+/// as continentais das outras confederacoes no pack de amostra; o dourado e o
+/// hash da sessao com virada foram regenerados de proposito.
+///
+/// Versao 50 (Epico 18, junto com a v49 da frente H): `World::recorte` (paises ativos e grupos de
+/// competicoes desligados, FR-51), `CompetitionDef::virada` (Story 18.2) e
+/// `CompetitionDef::divisao` (Story 18.3); o dourado e o hash da sessao com
+/// virada foram regenerados de proposito.
+///
+/// Versao 49 (frente H): `Gestao::torneios` (FR-60) e o sorteio com potes
+/// pelo ranking de selecoes (FR-59); o dourado e o hash da sessao com virada
+/// foram regenerados de proposito.
+///
+/// Versao 48 (Epico 11 completo, junto com a v47): sai `Mercado::observados`
+/// (a lista e so a `Gestao::observados`), rumores, promessas, estrelas,
+/// renovacao automatica, multas e as `RegrasFinancas` do balanceamento; o
+/// dourado e o hash da sessao com virada foram regenerados de proposito.
+///
+/// Versao 47 (Epico 12, Meu clube, junto com a v46): `RegrasEstadio` e
+/// `RegrasPatrocinio`, `Gestao` com estadios, precos, obras, pedidos e
+/// patrocinios, e o publico por setor; o dourado e o hash da sessao com virada
+/// foram regenerados de proposito.
+///
+/// Versao 46 (frente C, junto com a v45): `RuleSet::financas` (as
+/// `RegrasFinancas` saem do core para `uaifoot-rules` e o pack), premios em
+/// dinheiro e `Gestao::observados`; o dourado e o hash da sessao com virada
+/// foram regenerados de proposito.
+///
+/// Versao 45 (Epico 11, mercado de jogadores): `World::mercado` (contratos,
+/// propostas, rumores, satisfacao, promessas e estrelas), `RegrasMercado` no
+/// `RuleSet`, `Command::Mercado`, `UserCommand::Mercado`, `InboxKind::Mercado`,
+/// `GameEventKind::Mercado` e o recorde de transferencia; o dourado e o hash da
+/// sessao com virada foram regenerados de proposito.
+///
+/// Versao 44 (Epico 10: 10.3 a 10.9 e FR-52): `World::gestao` (treinos,
+/// sequencia, financas e emprestimos), `Command::Gestao`, `UserCommand::Clube`,
+/// `RegrasLesao` e os eventos de treino e financas; o dourado e o hash da
+/// sessao com virada foram regenerados de proposito.
+///
+/// Versao 43 (Epico 14: 14.1, 14.3, 14.4, FR-53 e extras da 14.2, junto com
+/// a v42): `EvolucaoRules`, `PremiosRules`, `CandidaturaRules`,
+/// `World::premiacoes` e `historico_carreira`, `UserCommand::Candidatar`,
+/// `DelegationReason::CursoDeLicenca` e a licenca minima nos packs; o dourado
+/// e o hash da sessao com virada foram regenerados de proposito.
+///
+/// Versao 42 (Epico 13, junto com a v41): `World::clubes_estrangeiros`,
+/// `EntrySource` com as fontes continentais, `Confederation` em
+/// `uaifoot-rules`, `Command::CreditarTitulo` e as continentais no pack; o
+/// dourado e o hash da sessao com virada foram regenerados de proposito.
+///
+/// Versao 41 (stories 20.3, 20.4 e 21.2, juntas com o FR-57 e a 14.2):
+/// `DifficultyPreset`, `Club::rivais`, `World::recordes` e
+/// `Command::DefinirRecordes`; o dourado foi regenerado de proposito.
+///
+/// Versao 40 (Story 14.2): curso e taxa pendente no `Patrimonio`,
+/// `LicencaRules`, `InboxKind::TaxaLicenca` e os comandos de licenca; o
+/// dourado foi regenerado de proposito.
+///
+/// Versao 39 (FR-57): `World::patrimonio` e `Command::LancarPatrimonio`; o
+/// dourado foi regenerado de proposito.
+///
 /// Versao 37 (Story 7.5): `World::dia_aberto` e `MatchState` serializavel; o
 /// dourado foi regenerado de proposito.
 ///
@@ -438,20 +646,24 @@ fn hex(bytes: &[u8]) -> String {
 /// Versao 15 (Story 3.2): `World::chaves` e as fases eliminatorias mudaram o
 /// layout; o dourado foi regenerado de proposito.
 ///
-/// Falhou? O layout mudou: incremente `FORMAT_VERSION` e gere os arquivos da
-/// nova versao com `UAIFOOT_GERAR_DOURADO=1 cargo test --test golden_save`.
-/// So gera com os dois arquivos ausentes: nada e sobrescrito.
+/// Falhou? O layout mudou: incremente `FORMAT_VERSION`, de a ela uma versao
+/// semantica nova em `FORMATOS`, escreva o passo de migracao e gere o
+/// dourado do formato novo com
+/// `UAIFOOT_GERAR_DOURADO=1 cargo test --test golden_save`. So gera com os
+/// dois arquivos ausentes: nada e sobrescrito, e o de um formato liberado
+/// nunca e apagado.
 #[test]
 fn golden_save_is_frozen() -> TestResult {
-    let dir = root().join("tests/golden");
-    let save_path = dir.join(format!("save-v{FORMAT_VERSION}.uaifoot"));
-    let hash_path = dir.join(format!("save-v{FORMAT_VERSION}.hash"));
+    let semver = formato_semver(FORMAT_VERSION).ok_or("formato atual sem versao semantica")?;
+    let (save_path, hash_path) = dourado(semver);
     let session = golden_session()?;
     let fresh = session.save()?;
     let hash = hex(&session.content_hash()?);
     let absent = !save_path.exists() && !hash_path.exists();
     if std::env::var_os("UAIFOOT_GERAR_DOURADO").is_some() && absent {
-        fs::create_dir_all(&dir)?;
+        if let Some(dir) = save_path.parent() {
+            fs::create_dir_all(dir)?;
+        }
         fs::write(&save_path, &fresh)?;
         fs::write(&hash_path, format!("{hash}\n"))?;
     }
@@ -483,10 +695,71 @@ fn golden_save_is_frozen() -> TestResult {
     Ok(())
 }
 
+/// Guarda do formato desde o `1.0.0`: a tabela `FORMATOS` comeca no `1.0.0`
+/// e termina no atual, e o dourado de cada formato liberado segue no disco,
+/// com o mesmo `content_hash`, abre pela cadeia de migracao e segue jogavel.
+/// Mudar a estrutura do save sem formato novo quebra [`golden_save_is_frozen`];
+/// subir `FORMAT_VERSION` sem formato novo ou sem passo quebra aqui (e
+/// `cadeia_real_vai_do_1_0_0_ate_a_atual` no `uaifoot-save`); regenerar o
+/// `save-1.0.0` quebra o [`HASH_1_0_0`].
 #[test]
-fn old_golden_saves_are_refused() -> TestResult {
-    for version in 1..FORMAT_VERSION {
-        let bytes = fs::read(root().join(format!("tests/golden/save-v{version}.uaifoot")))?;
+fn released_formats_load_forever() -> TestResult {
+    assert_eq!(FORMATOS.first(), Some(&(FORMAT_1_0_0, "1.0.0")));
+    assert_eq!(FORMATOS.last().map(|f| f.0), Some(FORMAT_VERSION));
+    assert!(FORMATOS.windows(2).all(|w| w[0].0 < w[1].0));
+
+    for &(versao, semver) in FORMATOS {
+        let (save_path, hash_path) = dourado(semver);
+        let golden = fs::read(&save_path).map_err(|e| format!("{}: {e}", save_path.display()))?;
+        let hash = fs::read_to_string(&hash_path)?;
+        if versao == FORMAT_1_0_0 {
+            assert_eq!(hash.trim_end(), HASH_1_0_0);
+        }
+        assert_eq!(uaifoot_engine::versao_save(&golden)?, versao);
+        // a migracao confere o `content_hash` do cabecalho contra o estado;
+        // no atual, o cabecalho e lido direto
+        let atual = match uaifoot_engine::migrar_save(&golden)? {
+            Some(migrado) => migrado,
+            None => {
+                let header = uaifoot_engine::decode_save_header(&golden)?;
+                assert_eq!(hex(&header.content_hash), hash.trim_end());
+                golden
+            }
+        };
+        let migrado = decode_save(&atual)?;
+        assert_eq!(migrado.header.format_version, FORMAT_VERSION);
+        // o log do dourado reproduz o estado (migrado ou nao)
+        let replayed = replay(migrado.clone())?;
+        assert_eq!(
+            hex(&replayed.content_hash()?),
+            hex(&migrado.header.content_hash)
+        );
+        let mut session = load(&atual)?;
+        let data = session.sim_state().world.data;
+        advance(&mut session, 5)?;
+        let reloaded = load(&session.save()?)?;
+        assert_eq!(reloaded.sim_state().world.data, data.add_days(5)?);
+    }
+    Ok(())
+}
+
+/// Os dourados `save-v<N>` sao todos de antes do `1.0.0`: recusados pela
+/// leitura e pela cadeia, que comeca no `1.0.0`.
+#[test]
+fn pre_1_0_golden_saves_are_refused() -> TestResult {
+    let mut vistos = 0;
+    for entry in fs::read_dir(root().join("tests/golden"))? {
+        let path = entry?.path();
+        let nome = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
+        let Some(version) = nome
+            .strip_prefix("save-v")
+            .and_then(|n| n.strip_suffix(".uaifoot"))
+        else {
+            continue;
+        };
+        let version: u32 = version.parse()?;
+        assert!(version < FORMAT_1_0_0, "{nome} nao e anterior ao 1.0.0");
+        let bytes = fs::read(&path)?;
         let result = load(&bytes);
         assert!(
             matches!(
@@ -496,8 +769,40 @@ fn old_golden_saves_are_refused() -> TestResult {
                     esperada: FORMAT_VERSION,
                 })) if encontrada == version
             ),
-            "{result:?}"
+            "{nome}: {result:?}"
         );
+        assert!(
+            matches!(
+                uaifoot_engine::migrar_save(&bytes),
+                Err(SaveError::VersaoIncompativel { .. })
+            ),
+            "{nome}"
+        );
+        vistos += 1;
+    }
+    assert!(vistos > 0);
+    Ok(())
+}
+
+/// O `uaifoot sim` sobre o dourado `1.0.0` joga e grava o save (migrado,
+/// com o original em `.v<N>.bak`, quando o formato atual for outro).
+#[test]
+fn cli_sim_plays_a_1_0_0_save() -> TestResult {
+    let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join("sim-1.0.0");
+    if dir.exists() {
+        fs::remove_dir_all(&dir)?;
+    }
+    fs::create_dir_all(&dir)?;
+    let original = fs::read(dourado("1.0.0").0)?;
+    fs::write(dir.join("velho.uaifoot"), &original)?;
+    let output = sim(&dir, "velho.uaifoot", "2")?;
+    assert!(output.status.success(), "{output:?}");
+    let antes = load(&original)?.sim_state().world.data;
+    let novo = load(&fs::read(dir.join("velho.uaifoot"))?)?;
+    assert_eq!(novo.sim_state().world.data, antes.add_days(2)?);
+    if FORMAT_VERSION != FORMAT_1_0_0 {
+        let bak = format!("velho.uaifoot.v{FORMAT_1_0_0}.bak");
+        assert_eq!(fs::read(dir.join(bak))?, original);
     }
     Ok(())
 }

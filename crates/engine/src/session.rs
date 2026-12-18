@@ -2,19 +2,21 @@
 
 use std::ops::ControlFlow;
 
-use uaifoot_core::rules::{FormationId, PlayStyle, Posture};
+use uaifoot_core::rules::{DifficultyPreset, FormationId, PlayStyle, Posture};
 use uaifoot_core::{
     AberturaDeLigas, Career, ClubId, ComandoAoVivo, Command, Date, DiaAberto, EventPriority,
     FixedSaveOptions, GameEvent, GameEventKind, InboxItemId, LimiteTrocas, Lineup, MatchDay,
     MatchId, MatchInput, MatchPause, MatchResult, MatchStepUntil, ModoJogo, OpcaoAjustavel,
-    PlayerMatchRating, SimState, Stage, TiebreakMode, TipoPartida, UserCommand, Virada, World,
-    apply, check_options, close_day, compute_match_ratings_for_result, default_systems, escalar,
-    escalar_arbitro, forca_efetiva_posicao, par_map_sorted, partida_ao_vivo, run_stages, simular,
+    PlayerMatchRating, PostMatch, SimState, Stage, TiebreakMode, TipoPartida, UserCommand, Virada,
+    World, apply, check_options, close_day, compute_match_ratings_for_result, default_systems,
+    escalar, escalar_arbitro, forca_efetiva_posicao, par_map_sorted, partida_ao_vivo, run_stages,
+    simular,
 };
 use uaifoot_core::{AtributosTecnico, Licenca, Money, NationId, Prelecao, Pretensoes};
+use uaifoot_core::{ComandoGestao, PedidoClube};
 use uaifoot_save::{ReplayAction, ReplayEntry, ReplayLog, ReplayStamp, SaveFile};
 
-use crate::views::match_live::escalacao_bloqueada;
+use crate::views::match_live::{escalacao_bloqueada, motivo_do_bloqueio, trava_de_posicao};
 use crate::views::tactics_view;
 use crate::{EngineError, FichaDto};
 
@@ -100,14 +102,35 @@ pub struct Progresso {
     pub resultado: AdvanceOutcome,
 }
 
+/// Como [`GameSession::no_lugar`] desfaz um passo que falhou, se o log ja
+/// tem base.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum Desfazer {
+    /// Copia o mundo antes (acoes raras do usuario).
+    Copia,
+    /// Sem copia; em erro, replay do log (o dia comum).
+    Replay,
+}
+
 #[derive(Debug)]
 pub struct GameSession {
     state: SimState,
-    /// Entradas desde o ultimo autosave; fora do `SimState`.
+    /// Entradas desde o ultimo autosave; fora do `SimState`. O `base` dele
+    /// fica sempre `None` aqui: a base viva e [`Self::base`].
     log: ReplayLog,
+    /// O `.uaifoot` (com o log vazio) do estado em que o log abriu, ou do
+    /// estado atual enquanto o log esta vazio: o desfazer por replay e o save
+    /// com log partem dele. Comprimido, e o proprio save do autosave ou do
+    /// arquivo aberto (custo zero); antes ficava um `SimState` inteiro vivo,
+    /// que dobrava a memoria e custava uma copia no primeiro dia apos cada
+    /// save. `None` ate a primeira entrada de uma sessao nunca gravada.
+    base: Option<Vec<u8>>,
     /// O ultimo dia jogado ao vivo, ja encerrado, para o pos-jogo; fora do
     /// `SimState` e descartado no proximo avanco.
     ultimo_dia: Option<Box<DiaAberto>>,
+    /// A confianca `[torcida, diretoria]` do usuario antes de fechar o
+    /// `ultimo_dia`: o pos-jogo mostra a diferenca. Fora do `SimState`.
+    confianca_antes: Option<[u8; 2]>,
 }
 
 impl GameSession {
@@ -117,7 +140,9 @@ impl GameSession {
         Self {
             state,
             log,
+            base: None,
             ultimo_dia: None,
+            confianca_antes: None,
         }
     }
 
@@ -130,9 +155,36 @@ impl GameSession {
         &self.log.entries
     }
 
-    /// Log de replay completo da sessao (para o host clonar antes da compressao assincrona).
-    pub fn replay_log(&self) -> &ReplayLog {
-        &self.log
+    /// Log de replay completo da sessao, com a base decodificada se ha
+    /// entradas (o save com log e o [`replay`] partem dele).
+    pub fn replay_log(&self) -> Result<ReplayLog, EngineError> {
+        if self.log.entries.is_empty() {
+            return Ok(ReplayLog::default());
+        }
+        Ok(ReplayLog {
+            base: Some(self.estado_da_base()?),
+            entries: self.log.entries.clone(),
+        })
+    }
+
+    /// O estado em que o log abriu, decodificado de [`Self::base`].
+    fn estado_da_base(&self) -> Result<SimState, EngineError> {
+        let bytes = self.base.as_deref().ok_or(EngineError::ReplayDivergente)?;
+        Ok(uaifoot_save::decode(bytes)?.state)
+    }
+
+    /// Antes de uma entrada: com o log vazio e sem save do estado atual,
+    /// codifica-o como base (so em sessao nunca gravada; o host grava ao
+    /// criar e ao abrir, e ai a base ja e o save).
+    fn abrir_log(&mut self) -> Result<(), EngineError> {
+        if self.log.entries.is_empty() && self.base.is_none() {
+            self.base = Some(uaifoot_save::encode_state(
+                &self.state,
+                &ReplayLog::default(),
+                env!("CARGO_PKG_VERSION"),
+            )?);
+        }
+        Ok(())
     }
 
     /// As partidas abertas do dia, se ha um [`AdvanceOutcome::PreMatch`] em curso.
@@ -144,6 +196,12 @@ impl GameSession {
     /// avanco.
     pub fn dia_encerrado(&self) -> Option<&DiaAberto> {
         self.ultimo_dia.as_deref()
+    }
+
+    /// A confianca `[torcida, diretoria]` do contrato de clube do usuario antes
+    /// do fechamento do [`Self::dia_encerrado`]; `None` sem contrato de clube.
+    pub fn confianca_antes_do_jogo(&self) -> Option<[u8; 2]> {
+        self.confianca_antes
     }
 
     /// O dia aberto enquanto a bola nao rolou: o pre-jogo.
@@ -170,14 +228,20 @@ impl GameSession {
         self.match_step(MatchStepUntil::Minutes(1))
     }
 
-    /// No pre-jogo, recusa a escalacao definida que impede o apito.
+    /// No pre-jogo, recusa a escalacao definida que impede o apito: titular
+    /// impedido ou trava de posicao.
     pub(crate) fn exigir_escalacao(&self) -> Result<(), EngineError> {
         if let Some(dia) = self.pre_jogo()
-            && escalacao_bloqueada(&self.state.world, dia)?.is_some()
+            && let Some((_, impedidos)) = escalacao_bloqueada(&self.state.world, dia)?
+            && let Some(&(_, motivo)) = impedidos.first()
         {
-            return Err(EngineError::InvalidLineup(
-                "ha titular suspenso, lesionado ou indisponivel",
-            ));
+            return Err(EngineError::InvalidLineup(motivo_do_bloqueio(motivo)));
+        }
+        // goleiro na linha ou linha no gol com alternativa (regra de posicao)
+        if let Some(dia) = self.pre_jogo()
+            && let Some(motivo) = trava_de_posicao(&self.state.world, dia)?
+        {
+            return Err(EngineError::InvalidLineup(motivo));
         }
         Ok(())
     }
@@ -197,27 +261,39 @@ impl GameSession {
                 escalacao: escalacao.clone(),
             };
             let (partida, eventos) = (dia.partida, dia.eventos_do_dia.clone());
-            let mut world = self.state.world.clone();
-            apply(&mut world, escrita)?;
+            // reabrir o dia nao desfaz a camisa ja escolhida
+            let camisa = dia.camisa_do_usuario();
             let seed = self.state.opcoes_fixas.seed;
-            let dia = DiaAberto::abrir(&world, seed, partida, eventos)?.ok_or(
-                EngineError::InvalidLineup("a partida nao comeca com esta escalacao"),
-            )?;
-            apply(&mut world, Command::GravarDiaAberto(Some(Box::new(dia))))?;
-            self.commit(world, stamp, ReplayAction::Send(comando));
+            self.abrir_log()?;
+            // acao rara do usuario: com copia, para um erro nunca custar o
+            // replay do log inteiro (que pode ser de meses, ~150 ms por dia)
+            self.no_lugar(Desfazer::Copia, |world| {
+                apply(world, escrita)?;
+                let dia = DiaAberto::abrir(world, seed, partida, eventos)?
+                    .ok_or(EngineError::InvalidLineup(
+                        "a partida nao comeca com esta escalacao",
+                    ))?
+                    .com_camisa(world, camisa)?;
+                Ok(apply(world, Command::GravarDiaAberto(Some(Box::new(dia))))?)
+            })?;
+            self.commit(stamp, ReplayAction::Send(comando));
             return Ok(());
         }
-        let base = self.new_base();
+        self.abrir_log()?;
         let escrita = match &comando {
             UserCommand::AoVivo(_) if self.dia_aberto().is_none() => {
                 return Err(EngineError::NoOpenMatch);
             }
             UserCommand::AoVivo(c) => self.intervencao(c.clone()),
             _ if self.dia_aberto().is_some() => return Err(EngineError::MatchInProgress),
+            // story 8-4: observar nao espera o dia; vale na hora
+            UserCommand::Clube(PedidoClube::AlternarObservado { jogador }) => {
+                Command::Gestao(ComandoGestao::AlternarObservado { jogador: *jogador })
+            }
             _ => Command::Enqueue(comando.clone()),
         };
         apply(&mut self.state.world, escrita)?;
-        self.record(base, stamp, ReplayAction::Send(comando));
+        self.record(stamp, ReplayAction::Send(comando));
         Ok(())
     }
 
@@ -243,16 +319,52 @@ impl GameSession {
         }
     }
 
-    /// Copia do estado, se a proxima entrada abrir o log.
-    fn new_base(&self) -> Option<SimState> {
-        self.log.entries.is_empty().then(|| self.state.clone())
+    /// Roda `passo` direto no mundo da sessao. Garantia: **em erro o estado e
+    /// o de antes da entrada.** A volta vem de uma copia do mundo
+    /// ([`Desfazer::Copia`]) ou do replay do log a partir de [`Self::base`]
+    /// ([`Desfazer::Replay`]: so o `advance` e o fim do dia ao vivo, onde a
+    /// copia diaria do mundo era ~30% do dia). O replay refaz entradas ja
+    /// aceitas sobre a mesma base e e deterministico; se mesmo assim falhar
+    /// (bug de determinismo), a sessao volta a base, que e o estado do ultimo
+    /// save, com o log vazio, e o erro e [`EngineError::DesfazerPeloSave`]:
+    /// nunca fica um estado pela metade. Chamado depois de [`Self::abrir_log`].
+    fn no_lugar<T>(
+        &mut self,
+        desfazer: Desfazer,
+        passo: impl FnOnce(&mut World) -> Result<T, EngineError>,
+    ) -> Result<T, EngineError> {
+        let reserva = (desfazer == Desfazer::Copia).then(|| self.state.world.clone());
+        let feito = passo(&mut self.state.world);
+        if feito.is_err() {
+            match reserva {
+                Some(world) => self.state.world = world,
+                None => self.reaplicar_log()?,
+            }
+        }
+        feito
+    }
+
+    /// Refaz o estado pelo replay do log desde [`Self::base`]. Se o replay
+    /// falhar, volta a base com o log vazio.
+    fn reaplicar_log(&mut self) -> Result<(), EngineError> {
+        let base = self.estado_da_base()?;
+        let entries = self.log.entries.clone();
+        match reaplicar(base, self.base.clone(), entries) {
+            Ok(refeita) => {
+                self.state = refeita.state;
+                Ok(())
+            }
+            Err(causa) => {
+                self.state = self.estado_da_base()?;
+                self.log.entries.clear();
+                self.ultimo_dia = None;
+                Err(EngineError::DesfazerPeloSave(Box::new(causa)))
+            }
+        }
     }
 
     /// So entradas aceitas entram no log.
-    fn record(&mut self, base: Option<SimState>, stamp: ReplayStamp, action: ReplayAction) {
-        if base.is_some() {
-            self.log.base = base;
-        }
+    fn record(&mut self, stamp: ReplayStamp, action: ReplayAction) {
         self.log.entries.push(ReplayEntry { stamp, action });
     }
 
@@ -344,22 +456,30 @@ impl GameSession {
             return Ok(AdvanceOutcome::Bloqueado(bloqueio));
         }
         let stamp = self.stamp();
-        // ponytail: copia o mundo inteiro por dia para o dia ser atomico; trocar
-        // por desfazer ou arenas copy-on-write se o benchmark do NFR-1 pedir
-        let mut world = self.state.world.clone();
-        let mut eventos = Vec::new();
-        let (antes, depois) = Stage::ALL.split_at(1);
-        self.rodar(&mut world, antes, &mut eventos)?;
+        self.abrir_log()?;
         let seed = self.state.opcoes_fixas.seed;
-        if let Some(partida) = partida_ao_vivo(&world, world.data)
-            && let Some(dia) = DiaAberto::abrir(&world, seed, partida, eventos.clone())?
-        {
-            apply(&mut world, Command::GravarDiaAberto(Some(Box::new(dia))))?;
-            self.commit(world, stamp, ReplayAction::Advance);
-            return Ok(AdvanceOutcome::PreMatch(partida));
+        // o dia e atomico por `no_lugar`: em erro o estado volta ao de antes
+        let dia = self.no_lugar(Desfazer::Replay, |world| {
+            let mut eventos = Vec::new();
+            let (antes, depois) = Stage::ALL.split_at(1);
+            rodar(seed, world, antes, &mut eventos)?;
+            if let Some(partida) = partida_ao_vivo(world, world.data)
+                && let Some(dia) = DiaAberto::abrir(world, seed, partida, eventos.clone())?
+            {
+                apply(world, Command::GravarDiaAberto(Some(Box::new(dia))))?;
+                return Ok(Err(partida));
+            }
+            rodar(seed, world, depois, &mut eventos)?;
+            close_day(world, &eventos)?;
+            Ok(Ok(eventos))
+        })?;
+        match dia {
+            Err(partida) => {
+                self.commit(stamp, ReplayAction::Advance);
+                Ok(AdvanceOutcome::PreMatch(partida))
+            }
+            Ok(eventos) => Ok(self.fechar(eventos, stamp, ReplayAction::Advance)),
         }
-        self.rodar(&mut world, depois, &mut eventos)?;
-        self.fechar(world, eventos, stamp, ReplayAction::Advance)
     }
 
     /// Avanca juntas as partidas do dia aberto ate `until`, parando antes no
@@ -397,18 +517,23 @@ impl GameSession {
         let final_do_dia = acabou.then(|| Box::new(dia.clone()));
         let gravar = Command::GravarDiaAberto(Some(Box::new(dia)));
         let action = ReplayAction::MatchStep(until);
+        self.abrir_log()?;
         if !acabou {
-            let base = self.new_base();
             apply(&mut self.state.world, gravar)?;
-            self.record(base, stamp, action);
+            self.record(stamp, action);
             return Ok(MatchStepOutcome::Pausa { motivo, eventos });
         }
-        let mut world = self.state.world.clone();
-        apply(&mut world, gravar)?;
-        let mut do_dia = do_dia;
-        self.rodar(&mut world, &Stage::ALL[1..], &mut do_dia)?;
-        let fim = self.fechar(world, do_dia, stamp, action)?;
+        let confianca = crate::views::partida_extras::confianca_do_usuario(&self.state.world);
+        let do_dia = self.no_lugar(Desfazer::Replay, |world| {
+            apply(world, gravar)?;
+            let mut do_dia = do_dia;
+            rodar(seed, world, &Stage::ALL[1..], &mut do_dia)?;
+            close_day(world, &do_dia)?;
+            Ok(do_dia)
+        })?;
+        let fim = self.fechar(do_dia, stamp, action);
         self.ultimo_dia = final_do_dia;
+        self.confianca_antes = confianca;
         Ok(MatchStepOutcome::Fechado(fim))
     }
 
@@ -422,48 +547,30 @@ impl GameSession {
         }
     }
 
-    fn rodar(
-        &self,
-        world: &mut World,
-        etapas: &[Stage],
-        eventos: &mut Vec<GameEvent>,
-    ) -> Result<(), EngineError> {
-        let seed = self.state.opcoes_fixas.seed;
-        let partidas = MatchDay { seed };
-        let abertura = AberturaDeLigas { seed };
-        let virada = Virada { seed };
-        let carreira = Career { seed };
-        let systems = default_systems(&partidas, &abertura, &virada, &carreira);
-        Ok(run_stages(world, &systems, etapas, eventos)?)
-    }
-
-    /// Troca o mundo pelo novo e anota a entrada que o produziu.
-    fn commit(&mut self, world: World, stamp: ReplayStamp, action: ReplayAction) {
-        let base = self.new_base();
-        self.state.world = world;
+    /// Anota a entrada que mudou o estado no lugar.
+    fn commit(&mut self, stamp: ReplayStamp, action: ReplayAction) {
         if matches!(action, ReplayAction::Advance) {
             self.ultimo_dia = None;
         }
-        self.record(base, stamp, action);
+        self.record(stamp, action);
     }
 
-    /// Fecha o dia ja simulado e classifica o resultado.
+    /// Anota o dia ja simulado e fechado no lugar e classifica o resultado.
     fn fechar(
         &mut self,
-        mut world: World,
         eventos: Vec<GameEvent>,
         stamp: ReplayStamp,
         action: ReplayAction,
-    ) -> Result<AdvanceOutcome, EngineError> {
-        close_day(&mut world, &eventos)?;
+    ) -> AdvanceOutcome {
+        let world = &self.state.world;
         let autosave_devido = world.dias_desde_autosave >= u32::from(world.opcoes.autosave_dias);
-        self.commit(world, stamp, action);
+        self.commit(stamp, action);
         // o dia ja esta fechado por inteiro: so agora o interruptor para o avanco
         let interruptor = eventos
             .iter()
             .find(|e| e.priority == EventPriority::Interrompe)
             .copied();
-        Ok(match interruptor {
+        match interruptor {
             Some(interruptor) => AdvanceOutcome::Para {
                 interruptor,
                 eventos,
@@ -473,7 +580,7 @@ impl GameSession {
                 eventos,
                 autosave_devido,
             },
-        })
+        }
     }
 
     /// Zera o contador do autosave e o log de replay e entrega os bytes a
@@ -486,12 +593,22 @@ impl GameSession {
         let anterior = self.state.world.dias_desde_autosave;
         apply(&mut self.state.world, Command::ZerarDiasDesdeAutosave).map_err(EngineError::from)?;
         let log = std::mem::take(&mut self.log);
-        let gravado = self.save().map_err(E::from).and_then(|b| gravar(&b));
-        if gravado.is_err() {
-            self.state.world.dias_desde_autosave = anterior;
-            self.log = log;
+        let gravado = self
+            .save()
+            .map_err(E::from)
+            .and_then(|b| gravar(&b).map(|()| b));
+        match gravado {
+            // o que foi gravado e a base do proximo log
+            Ok(bytes) => {
+                self.base = Some(bytes);
+                Ok(())
+            }
+            Err(e) => {
+                self.state.world.dias_desde_autosave = anterior;
+                self.log = log;
+                Err(e)
+            }
         }
-        gravado
     }
 
     /// Como [`Self::autosave`], mas entrega estado e log ao host em vez de
@@ -500,8 +617,12 @@ impl GameSession {
     // autosave sai no proximo intervalo); desfazer exige reconciliar o log novo
     pub fn autosave_snapshot(&mut self) -> Result<(SimState, ReplayLog), EngineError> {
         self.sem_partida_aberta()?;
+        let log = self.replay_log()?;
         apply(&mut self.state.world, Command::ZerarDiasDesdeAutosave)?;
-        Ok((self.state.clone(), std::mem::take(&mut self.log)))
+        self.log = ReplayLog::default();
+        // o estado novo nao foi codificado aqui: a proxima entrada codifica
+        self.base = None;
+        Ok((self.state.clone(), log))
     }
 
     /// `blake3(postcard(SimState))`.
@@ -520,11 +641,11 @@ impl GameSession {
     /// partida aberta.
     pub fn save(&self) -> Result<Vec<u8>, EngineError> {
         self.sem_partida_aberta()?;
-        // ponytail: copia estado e log para montar o `SaveFile`; emprestar se o
-        // tempo de save pesar
-        let mut save = SaveFile::new(self.state.clone(), env!("CARGO_PKG_VERSION"))?;
-        save.log = self.log.clone();
-        Ok(uaifoot_save::encode(&save)?)
+        Ok(uaifoot_save::encode_state(
+            &self.state,
+            &self.replay_log()?,
+            env!("CARGO_PKG_VERSION"),
+        )?)
     }
 }
 
@@ -836,7 +957,77 @@ pub fn new_game_com_ficha(
     regras: &str,
     ficha: FichaDto,
 ) -> Result<GameSession, EngineError> {
-    let mut state = uaifoot_pack::instantiate_sim_state(pack_bytes, seed, opcoes_fixas)?;
+    new_game_com_dificuldade(
+        pack_bytes,
+        seed,
+        opcoes_fixas,
+        regras,
+        ficha,
+        DifficultyPreset::Classico,
+    )
+}
+
+/// Como [`new_game_com_ficha`], com o preset de dificuldade aplicado a todos os
+/// [`RuleSet`](uaifoot_core::rules::RuleSet) embutidos antes do dia 0 (FR-43).
+/// [`DifficultyPreset::Classico`] nao muda nada.
+pub fn new_game_com_dificuldade(
+    pack_bytes: &[u8],
+    seed: u64,
+    opcoes_fixas: FixedSaveOptions,
+    regras: &str,
+    ficha: FichaDto,
+    dificuldade: DifficultyPreset,
+) -> Result<GameSession, EngineError> {
+    new_game_recortado(
+        pack_bytes,
+        seed,
+        opcoes_fixas,
+        regras,
+        ficha,
+        dificuldade,
+        &uaifoot_core::Recorte::default(),
+    )
+}
+
+/// Como [`new_game_com_dificuldade`], so com os paises ativos e os grupos de
+/// competicoes ligados do `recorte` (Story 18.1, FR-51).
+pub fn new_game_recortado(
+    pack_bytes: &[u8],
+    seed: u64,
+    opcoes_fixas: FixedSaveOptions,
+    regras: &str,
+    ficha: FichaDto,
+    dificuldade: DifficultyPreset,
+    recorte: &uaifoot_core::Recorte,
+) -> Result<GameSession, EngineError> {
+    let pack = uaifoot_pack::load_reader(pack_bytes)?;
+    new_game_do_pack(
+        pack,
+        seed,
+        opcoes_fixas,
+        regras,
+        ficha,
+        dificuldade,
+        recorte,
+    )
+}
+
+/// Como [`new_game_recortado`], com o pack ja lido por [`crate::abrir_pack`]:
+/// o host nao precisa ter o `.uaipack` inteiro na memoria.
+pub fn new_game_do_pack(
+    pack: uaifoot_pack::Pack,
+    seed: u64,
+    opcoes_fixas: FixedSaveOptions,
+    regras: &str,
+    ficha: FichaDto,
+    dificuldade: DifficultyPreset,
+    recorte: &uaifoot_core::Recorte,
+) -> Result<GameSession, EngineError> {
+    let mut state = uaifoot_pack::instantiate_pack(pack, seed, opcoes_fixas, recorte)?;
+    let d = dificuldade.dificuldade();
+    for conjunto in state.world.regras.values_mut() {
+        conjunto.aplicar_dificuldade(d);
+    }
     apply(
         &mut state.world,
         Command::CriarTecnico {
@@ -880,15 +1071,58 @@ pub fn run_until(
     Ok(dias_concluidos)
 }
 
+/// Roda as `etapas` do dia no `world` com a seed do save.
+fn rodar(
+    seed: u64,
+    world: &mut World,
+    etapas: &[Stage],
+    eventos: &mut Vec<GameEvent>,
+) -> Result<(), EngineError> {
+    let partidas = MatchDay { seed };
+    let abertura = AberturaDeLigas { seed };
+    let virada = Virada { seed };
+    let carreira = Career { seed };
+    let treinos = uaifoot_core::Treinos { seed };
+    let mercado = uaifoot_core::MercadoDia { seed };
+    let pos_jogo = PostMatch { seed };
+    let financas = uaifoot_core::gestao::financas::Financas { seed };
+    let encerramento = uaifoot_core::EncerramentoDeCompeticoes { seed };
+    let systems = default_systems(
+        &partidas,
+        &abertura,
+        &virada,
+        &carreira,
+        &treinos,
+        &mercado,
+        &pos_jogo,
+        &financas,
+        &encerramento,
+    );
+    Ok(run_stages(world, &systems, etapas, eventos)?)
+}
+
 /// Retoma um jogo dos bytes de um save, sem o pack. O log continua de onde
 /// parou. Opcao invalida, gravada ou na fila, e recusada.
 pub fn load(save_bytes: &[u8]) -> Result<GameSession, EngineError> {
     let save = uaifoot_save::decode(save_bytes)?;
     check_options(&save.state.world)?;
+    // a base viva e o save comprimido: o proprio arquivo se o log esta vazio
+    let base = match save.log.base {
+        None => save_bytes.to_vec(),
+        Some(base) => {
+            uaifoot_save::encode_state(&base, &ReplayLog::default(), env!("CARGO_PKG_VERSION"))?
+        }
+    };
+    let log = ReplayLog {
+        base: None,
+        entries: save.log.entries,
+    };
     Ok(GameSession {
         state: save.state,
-        log: save.log,
+        log,
+        base: Some(base),
         ultimo_dia: None,
+        confianca_antes: None,
     })
 }
 
@@ -899,7 +1133,23 @@ pub fn replay(save: SaveFile) -> Result<GameSession, EngineError> {
     let ReplayLog { base, entries } = save.log;
     let base = base.unwrap_or(save.state);
     check_options(&base.world)?;
+    let session = reaplicar(base, None, entries)?;
+    if session.content_hash()? != save.header.content_hash {
+        return Err(EngineError::ReplayDivergente);
+    }
+    Ok(session)
+}
+
+/// Reaplica `entries` em ordem sobre `base`: o miolo de [`replay`] e o
+/// desfazer de [`GameSession::no_lugar`].
+/// `bytes`, se vierem, sao o save de `base` (poupa codifica-la de novo).
+fn reaplicar(
+    base: SimState,
+    bytes: Option<Vec<u8>>,
+    entries: Vec<ReplayEntry>,
+) -> Result<GameSession, EngineError> {
     let mut session = GameSession::from_sim_state(base);
+    session.base = bytes;
     for (indice, entry) in entries.into_iter().enumerate() {
         if entry.stamp != session.stamp() {
             return Err(EngineError::ReplayForaDeOrdem { indice });
@@ -913,9 +1163,6 @@ pub fn replay(save: SaveFile) -> Result<GameSession, EngineError> {
             indice,
             causa: Box::new(e),
         })?;
-    }
-    if session.content_hash()? != save.header.content_hash {
-        return Err(EngineError::ReplayDivergente);
     }
     Ok(session)
 }
@@ -986,8 +1233,11 @@ impl ReferenceSessionSpec {
             clube: None,
             steps: vec![
                 AdvanceDays(40),
+                // os clubes 0 e 1 da IA vendem um titular na janela de janeiro
+                // (o 1 desde a carencia por grupo de posicao), e a escalacao
+                // gravada volta a automatica: a tatica nao pesaria
                 ApplyTactic {
-                    clube: ClubId(0),
+                    clube: ClubId(2),
                     posture: Posture::Ofensiva,
                 },
                 SendCommand(UserCommand::DefinirOpcao(OpcaoAjustavel::NivelCaos(50))),
@@ -1011,7 +1261,7 @@ impl ReferenceSessionSpec {
 }
 
 /// O tecnico das sessoes de referencia com usuario.
-fn ficha_de_referencia() -> FichaDto {
+pub(crate) fn ficha_de_referencia() -> FichaDto {
     FichaDto {
         nome: "Tecnico de Referencia".to_owned(),
         idade: 45,
@@ -1034,6 +1284,7 @@ fn ficha_de_referencia() -> FichaDto {
             gestao_de_elenco: 4,
             desenvolvimento: 4,
             negociacao: 3,
+            lideranca: uaifoot_core::LIDERANCA_INICIAL,
         },
     }
 }

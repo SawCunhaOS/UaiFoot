@@ -1,6 +1,6 @@
 (
     id: "eliminatorias-afc",
-    nome: "Eliminatorias Afc",
+    nome: "Eliminatórias Afc",
     regras: "padrao",
     participantes: [
         "japonia",
@@ -20,6 +20,8 @@
     window: None,
     world_cup_pause: false,
     exclude_continental: false,
+    virada: None,
+    divisao: None,
     fases: [
         League((
             entrada: Fixed(4),

@@ -7,8 +7,9 @@ use crate::entities::coach::{Ficha, Licenca, NivelPassado};
 
 /// Teto da reputacao, em pontos-base.
 pub const REPUTACAO_MAX: u16 = 10_000;
-const ATRIBUTO_MIN: u8 = 1;
-const ATRIBUTO_MAX: u8 = 20;
+/// Faixa de cada atributo da ficha do tecnico (tela 77), inclusiva.
+pub const ATRIBUTO_MIN: u8 = 1;
+pub const ATRIBUTO_MAX: u8 = 20;
 
 /// Recusa a ficha invalida. A existencia das selecoes depende do mundo e e
 /// conferida em `apply`.
@@ -130,6 +131,7 @@ mod tests {
                 gestao_de_elenco: 5,
                 desenvolvimento: 5,
                 negociacao: 5,
+                lideranca: 5,
             },
         }
     }
@@ -167,6 +169,7 @@ mod tests {
             gestao_de_elenco: 3,
             desenvolvimento: 4,
             negociacao: 10,
+            lideranca: 5,
         };
         assert_eq!(validar_ficha(&f, &r), Ok(()));
         // atributos: 600 + 50 + 80 + 120 + 120 + 300 = 1270
@@ -241,6 +244,9 @@ mod tests {
             Err(FichaError::IdadeInvalida { idade: 17 })
         );
         f.idade = 81;
-        assert!(validar_ficha(&f, &r).is_err());
+        assert!(matches!(
+            validar_ficha(&f, &r),
+            Err(FichaError::IdadeInvalida { idade: 81 })
+        ));
     }
 }

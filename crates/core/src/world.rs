@@ -51,8 +51,23 @@
 //! | `relatorios_temporada`     | etapa `Virada`                                    |
 //! | `contratos[].board_confidence` (so `Set`) | etapa `Virada` (alem dos deltas da `Career`) |
 //! | `historico` e a poda de `partidas`, `ligas` e `chaves` | etapa `Virada`        |
+//! | `patrimonio`               | etapa `Career` (a multa da demissao sai com a rescisao) |
+//! | `recordes`                 | etapa `PostMatch`                                 |
+//! | `premiacoes` (anuais e Craques) | etapa `Virada`                               |
+//! | `premiacoes` (tecnico do mes) | etapa `MonthStart`                             |
+//! | `historico_carreira`       | etapa `Virada`                                    |
+//! | `tecnicos[].ficha.atributos` e `.tatica` (evolucao) | etapa `Virada`          |
+//! | `gestao.sequencia`         | etapa `PostMatch`                                 |
+//! | `gestao.treinos`           | etapa `ComandosDoUsuario`                         |
+//! | `gestao.treino_pontos`     | etapa `PostMatch` (o treino do dia)               |
+//! | `mercado` (contratos, propostas, IA) | etapa `Market`                          |
+//! | `mercado` (pedidos do usuario)       | etapa `ComandosDoUsuario`               |
+//! | `gestao.config_estadio`    | etapa `ComandosDoUsuario`                         |
+//! | `gestao.estadios`          | etapa `Club`                                      |
+//! | `gestao.pedidos`           | etapa `ComandosDoUsuario`                         |
+//! | `gestao.patrocinios`       | etapa `Club`                                      |
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
 use uaifoot_rules::{
@@ -61,12 +76,13 @@ use uaifoot_rules::{
 };
 
 use crate::entities::{Club, Coach, Contract, Nation, Player, Referee, Stadium};
+use crate::gestao::Gestao;
 use crate::{
-    Arena, CallupAssignment, Chave, ClubId, CoachId, CompetitionId, ContractId, Controle,
-    CoreError, Date, Delegacoes, DiaAberto, FaseId, FixedSaveOptions, Fixture, GameEvent,
-    InboxItem, InboxItemId, InboxKind, InboxStatus, Liga, MatchId, ModoJogo, NameTable, NationId,
-    PlayerId, RefereeId, SaveOptions, SeasonArchive, SeasonReport, Slug, StadiumId, Stage, Sumula,
-    UserCommand, VagasContinentais,
+    Arena, CallupAssignment, Chave, ClubId, CoachId, CompetitionId, ContractId, CoreError, Date,
+    Delegacoes, DiaAberto, FaseId, FixedSaveOptions, Fixture, GameEvent, InboxItem, InboxItemId,
+    InboxKind, InboxStatus, Liga, MatchId, ModoJogo, NameTable, NationId, Patrimonio, PlayerId,
+    Premiacoes, RefereeId, SaveOptions, SeasonArchive, SeasonReport, Slug, StadiumId, Stage,
+    Sumula, TemporadaCarreira, UserCommand, VagasContinentais,
 };
 
 /// Uma competicao embutida no mundo. `def` referencia regras e clubes pelo
@@ -117,8 +133,8 @@ pub struct World {
     pub season: u16,
     /// Os classificados continentais apurados na ultima virada.
     pub vagas_continentais: VagasContinentais,
-    /// Reputacao acumulada de cada clube que ja teve vaga continental.
-    // ponytail: nada a le ainda; vira atributo do clube quando alguem precisar
+    /// Reputacao acumulada de cada clube que ja teve vaga continental; a
+    /// leem o patrocinio (story 12.4) e a peneira (story 19.2).
     pub reputacao: BTreeMap<ClubId, u32>,
     /// As temporadas encerradas: completas as ultimas, resumidas as demais.
     pub historico: SeasonArchive,
@@ -143,6 +159,43 @@ pub struct World {
     /// As partidas do dia em andamento ao vivo; so existe entre o `PreMatch` e o
     /// fim de todas, e nunca vai para um save.
     pub dia_aberto: Option<Box<DiaAberto>>,
+    /// Patrimonio pessoal do tecnico do usuario (FR-57); so `apply` grava.
+    #[serde(default)]
+    pub patrimonio: Patrimonio,
+    /// Recordes historicos de clubes e competicoes (FR-46); a compactacao
+    /// da virada nao os poda.
+    #[serde(default)]
+    pub recordes: crate::RecordsBook,
+    /// Os clubes gerados para as continentais (Story 13.1): fora das ligas, do
+    /// mercado de tecnicos e das ofertas. Imutavel depois da criacao.
+    #[serde(default)]
+    pub clubes_estrangeiros: BTreeSet<ClubId>,
+    /// Historico permanente de premios e os Craques (Story 14.3); so `apply`
+    /// grava.
+    #[serde(default)]
+    pub premiacoes: Premiacoes,
+    /// Historico de carreira do tecnico do usuario, uma linha por temporada
+    /// (Story 14.4); nunca podado.
+    #[serde(default)]
+    pub historico_carreira: Vec<TemporadaCarreira>,
+    /// Épico 10: treino, base, finanças e orçamento dos clubes.
+    #[serde(default)]
+    pub gestao: Gestao,
+    /// Épico 11: contratos de atletas, propostas e o mercado.
+    #[serde(default)]
+    pub mercado: crate::mercado::Mercado,
+    /// Story 18.1: paises ativos e grupos desligados no Novo jogo. Imutavel
+    /// depois da criacao.
+    #[serde(default)]
+    pub recorte: crate::Recorte,
+    /// Perf item F: índices derivados, só durante a leitura de uma etapa
+    /// ([`crate::indices`]). Fora do save e do `content_hash`.
+    #[serde(skip)]
+    pub indices: crate::indices::CacheDeIndices,
+    /// Item G: as agendas de temporada ja montadas. Derivado, fora do save e do
+    /// hash; so [`atualizar_agendas`](crate::atualizar_agendas) escreve.
+    #[serde(skip)]
+    pub agendas: crate::AgendasEmCache,
 }
 
 impl World {
@@ -167,10 +220,7 @@ impl World {
 
     /// O tecnico do usuario, se ja foi criado.
     pub fn tecnico_do_usuario(&self) -> Option<CoachId> {
-        self.tecnicos
-            .iter()
-            .find(|(_, c)| c.controle == Controle::Usuario)
-            .map(|(id, _)| id)
+        crate::indices::tecnico_do_usuario(self)
     }
 
     /// As regras de carreira do pack: as do [`RuleSet`] de menor `id`.
@@ -182,6 +232,56 @@ impl World {
             .next()
             .map(|r| &r.carreira)
             .ok_or_else(|| CoreError::UnknownRuleSet(String::new()))
+    }
+
+    /// Os multiplicadores do preset de dificuldade: os do [`RuleSet`] de menor
+    /// `id` (o `new_game` grava o mesmo em todos).
+    pub fn dificuldade(&self) -> uaifoot_rules::Dificuldade {
+        self.regras
+            .values()
+            .next()
+            .map(|r| r.dificuldade)
+            .unwrap_or_default()
+    }
+
+    /// [`queda_condicao`](crate::queda_condicao) com a fadiga do preset.
+    pub fn queda_condicao(&self, minutos: u8, resistencia: u8) -> u8 {
+        let queda = i64::from(crate::queda_condicao(minutos, resistencia));
+        uaifoot_rules::escala_bps(queda, self.dificuldade().fadiga_bps).clamp(0, 255) as u8
+    }
+
+    /// Dias fora com o multiplicador do preset; lesao incapacitante fica com
+    /// ao menos um dia.
+    pub fn dias_de_lesao(&self, dias: u16) -> u16 {
+        if dias == 0 {
+            return 0;
+        }
+        uaifoot_rules::escala_bps(i64::from(dias), self.dificuldade().lesao_bps)
+            .clamp(1, i64::from(u16::MAX)) as u16
+    }
+
+    /// `a` e `b` sao rivais declarados no pack, em qualquer sentido (FR-44).
+    pub fn rivais(&self, a: ClubId, b: ClubId) -> bool {
+        let declara = |x: ClubId, y| self.clubes.get(x).is_ok_and(|c| c.rivais.contains(&y));
+        declara(a, b) || declara(b, a)
+    }
+
+    /// Jogo com peso de classico: marcado assim ou entre rivais.
+    pub fn classico(&self, f: &Fixture) -> bool {
+        f.tipo == crate::TipoPartida::Classico || self.rivais(f.mandante, f.visitante)
+    }
+
+    /// As regras de classico do conjunto da partida; o padrao se ele faltar.
+    pub fn regras_classico(&self, f: &Fixture) -> uaifoot_rules::ClassicoRules {
+        self.conjunto(&f.regras)
+            .map(|r| r.clubes.classico.clone())
+            .unwrap_or_default()
+    }
+
+    /// Publico no estadio do mandante (story 12.1); `seed` e a do save (o
+    /// clima do jogo sai dela).
+    pub fn publico(&self, seed: u64, f: &Fixture) -> u32 {
+        crate::gestao::estadio::publico(self, seed, f).total()
     }
 
     /// Leis do Jogo da competicao: as do [`RuleSet`] que a sua definicao
@@ -303,10 +403,48 @@ pub enum Campo {
     Convocacoes,
     /// As partidas do dia em andamento ao vivo.
     DiaAberto,
+    /// Saldo e extrato do tecnico do usuario.
+    Patrimonio,
+    /// Recordes historicos de clubes e competicoes.
+    Recordes,
+    /// Premios anuais e Craques (Story 14.3).
+    Premiacoes,
+    /// O premio de tecnico do mes no historico de premios.
+    PremioDoMes,
+    /// O historico de carreira do tecnico do usuario.
+    HistoricoCarreira,
+    /// Story 10.3: jogos seguidos de cada atleta.
+    GestaoSequencia,
+    /// Story 10.4: planos de treino dos clubes.
+    GestaoTreinos,
+    /// Story 10.4: pontos de treino da temporada.
+    GestaoTreinoPontos,
+    /// Story 10.7: caixa e contas dos clubes.
+    GestaoFinancas,
+    /// FR-52: pedidos de empréstimo do dia.
+    GestaoPedidosEmprestimo,
+    /// Épico 11: contratos, propostas, satisfação e o resto do mercado.
+    Mercado,
+    /// Épico 11: os pedidos do usuário ao mercado (observados, listados,
+    /// propostas novas).
+    MercadoPedidos,
+    /// Story 8-4: os atletas observados pelo usuário.
+    GestaoObservados,
+    /// Story 12.1: preços e escolhas do estádio.
+    GestaoConfigEstadio,
+    /// Épico 12: setores, obras e gramado.
+    GestaoEstadios,
+    /// Épico 12: pedidos do dia que mexem no caixa.
+    GestaoPedidos,
+    /// Story 12.4: contratos e propostas de patrocínio.
+    GestaoPatrocinios,
+    /// FR-60: os torneios amistosos (criados pelo pedido do usuario; final e
+    /// campeao na etapa `Club`).
+    GestaoTorneios,
 }
 
 impl Campo {
-    pub const ALL: [Self; 42] = [
+    pub const ALL: [Self; 60] = [
         Self::Data,
         Self::Ids,
         Self::ComandosDoUsuario,
@@ -349,6 +487,24 @@ impl Campo {
         Self::SelecaoCargo,
         Self::Convocacoes,
         Self::DiaAberto,
+        Self::Patrimonio,
+        Self::Recordes,
+        Self::Premiacoes,
+        Self::PremioDoMes,
+        Self::HistoricoCarreira,
+        Self::GestaoSequencia,
+        Self::GestaoTreinos,
+        Self::GestaoTreinoPontos,
+        Self::GestaoFinancas,
+        Self::GestaoPedidosEmprestimo,
+        Self::Mercado,
+        Self::MercadoPedidos,
+        Self::GestaoObservados,
+        Self::GestaoConfigEstadio,
+        Self::GestaoEstadios,
+        Self::GestaoPedidos,
+        Self::GestaoPatrocinios,
+        Self::GestaoTorneios,
     ];
 
     /// O unico dono do campo; o `match` exaustivo impede campo sem dono.
@@ -366,7 +522,10 @@ impl Campo {
             | Self::JogadorNotas
             | Self::JogadorAtuacaoDia
             | Self::LigaRegistro
-            | Self::ChaveVencedor => Dono::Etapa(Stage::PostMatch),
+            | Self::ChaveVencedor
+            | Self::Recordes
+            | Self::GestaoSequencia
+            | Self::GestaoTreinoPontos => Dono::Etapa(Stage::PostMatch),
             Self::ComandosDoUsuario
             | Self::Opcoes
             | Self::ClubeEscalacao
@@ -375,16 +534,29 @@ impl Campo {
             | Self::Partidas
             | Self::Ligas
             | Self::Chaves
-            | Self::Convocacoes => Dono::Etapa(Stage::ComandosDoUsuario),
+            | Self::Convocacoes
+            | Self::GestaoTreinos
+            | Self::GestaoPedidosEmprestimo
+            | Self::MercadoPedidos
+            | Self::GestaoObservados
+            | Self::GestaoConfigEstadio
+            | Self::GestaoPedidos => Dono::Etapa(Stage::ComandosDoUsuario),
+            Self::Mercado => Dono::Etapa(Stage::Market),
             Self::Jogadores
             | Self::JogadorMoral
             | Self::JogadorForma
             | Self::Estadios
-            | Self::EstadioCapacidade => Dono::Etapa(Stage::Club),
+            | Self::EstadioCapacidade
+            | Self::GestaoFinancas
+            | Self::GestaoEstadios
+            | Self::GestaoPatrocinios
+            | Self::GestaoTorneios => Dono::Etapa(Stage::Club),
             Self::InboxExpiracao => Dono::Etapa(Stage::DayReport),
-            Self::Contratos | Self::ClubeTecnico | Self::InboxProposta | Self::SelecaoCargo => {
-                Dono::Etapa(Stage::Career)
-            }
+            Self::Contratos
+            | Self::ClubeTecnico
+            | Self::InboxProposta
+            | Self::SelecaoCargo
+            | Self::Patrimonio => Dono::Etapa(Stage::Career),
             Self::Temporada
             | Self::CompeticaoVirada
             | Self::Conmebol
@@ -392,7 +564,10 @@ impl Campo {
             | Self::Reputacao
             | Self::RankingCbf
             | Self::RelatorioTemporada
-            | Self::Historico => Dono::Etapa(Stage::Virada),
+            | Self::Historico
+            | Self::Premiacoes
+            | Self::HistoricoCarreira => Dono::Etapa(Stage::Virada),
+            Self::PremioDoMes => Dono::Etapa(Stage::MonthStart),
         }
     }
 }

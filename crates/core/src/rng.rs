@@ -33,13 +33,19 @@ pub enum SystemTag {
     Inbox = 8,
     /// Danca das cadeiras: tecnicos gerados para repor o mercado.
     CarreiraIa = 9,
+    /// Story 10.4: o treino do dia (lesões em treino).
+    Treino = 10,
+    /// Story 10.7: as finanças dos clubes (sem sorteio hoje).
+    Financas = 11,
+    /// Story 19.2 (AD-22): a peneira anual da base (id = `ClubId`).
+    Peneira = 12,
 }
 
 /// Incremento do SplitMix64.
 const GAMMA: u64 = 0x9E37_79B9_7F4A_7C15;
 
 /// Primeira saida do SplitMix64 com estado `x`.
-fn splitmix64(x: u64) -> u64 {
+pub(crate) fn splitmix64(x: u64) -> u64 {
     let mut z = x.wrapping_add(GAMMA);
     z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
     z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);

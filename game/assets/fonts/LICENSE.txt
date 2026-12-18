@@ -1,0 +1,2 @@
+Inter e Inter Display (Inter-Regular, Inter-Bold, InterDisplay-ExtraBold): (c) The Inter Project Authors (https://github.com/rsms/inter), SIL Open Font License 1.1 (https://openfontlicense.org); texto completo em LICENSE-Inter.txt.
+Noto Sans Mono: (c) Google, SIL Open Font License 1.1 (https://openfontlicense.org).

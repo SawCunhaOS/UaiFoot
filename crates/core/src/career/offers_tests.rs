@@ -35,6 +35,7 @@ fn ficha(passado: bool) -> Ficha {
             gestao_de_elenco: 5,
             desenvolvimento: 5,
             negociacao: 5,
+            lideranca: 5,
         },
     }
 }
@@ -174,6 +175,31 @@ fn estado_natal_poe_o_clube_na_frente() -> TestResult {
     Ok(())
 }
 
+/// Story 18.3 (AD-20): o clube do pais do tecnico vem na frente.
+#[test]
+fn pais_natal_poe_o_clube_na_frente() -> TestResult {
+    let mut w = mundo(true, ModoJogo::Carreira)?;
+    let r = &mut w
+        .regras
+        .get_mut("padrao")
+        .ok_or(CoreError::InvalidRange)?
+        .carreira
+        .ofertas;
+    r.afinidade_igual = 0;
+    r.afinidade_familia = 0;
+    if let Some(f) = w.tecnicos.get_mut(USUARIO)?.ficha.as_mut() {
+        f.nacionalidade = NationId(1);
+    }
+    w.clubes.get_mut(ClubId(5))?.pais = NationId(1);
+    dia(&mut w, 7)?;
+    let primeiro = propostas(&w)
+        .first()
+        .and_then(|(_, i)| i.proposta)
+        .map(|p| p.clube);
+    assert_eq!(primeiro, Some(ClubId(5)));
+    Ok(())
+}
+
 #[test]
 fn aceite_firma_contrato_expira_as_outras_e_assume_em_d_mais_1() -> TestResult {
     let mut w = mundo(true, ModoJogo::Carreira)?;
@@ -246,6 +272,7 @@ fn negociar_contrapoe_dentro_da_tolerancia_e_retira_na_ruptura() -> TestResult {
         salario: Money(p.termos.salario.0 + bps(p.termos.salario.0, 500)),
         duracao_anos: 3,
         orcamento: p.termos.orcamento,
+        sem_exclusividade: false,
     };
     responder(&mut w, id, OPCAO_NEGOCIAR, Some(pedido))?;
     dia(&mut w, 7)?;
@@ -263,6 +290,7 @@ fn negociar_contrapoe_dentro_da_tolerancia_e_retira_na_ruptura() -> TestResult {
         salario: Money(c.termos.salario.0 + bps(c.termos.salario.0, 3_000)),
         duracao_anos: 3,
         orcamento: c.termos.orcamento,
+        sem_exclusividade: false,
     };
     responder(&mut w, id2, OPCAO_NEGOCIAR, Some(ousado))?;
     dia(&mut w, 7)?;
@@ -288,6 +316,7 @@ fn negociar_contrapoe_dentro_da_tolerancia_e_retira_na_ruptura() -> TestResult {
         salario: Money(p3.termos.salario.0 * 3),
         duracao_anos: 2,
         orcamento: p3.termos.orcamento,
+        sem_exclusividade: false,
     };
     responder(&mut w2, id3, OPCAO_NEGOCIAR, Some(absurdo))?;
     dia(&mut w2, 7)?;
@@ -353,6 +382,7 @@ fn orcamento_pedido_tem_teto_e_ruptura() -> TestResult {
             salario: t.salario,
             duracao_anos: t.duracao_anos,
             orcamento: Money(t.orcamento.0 + bps(t.orcamento.0, bps_acima)),
+            sem_exclusividade: false,
         };
         responder(&mut w, id, OPCAO_NEGOCIAR, Some(pedido))?;
         dia(&mut w, 7)?;
@@ -385,6 +415,7 @@ fn negociacao_fora_das_faixas_e_recusada() -> TestResult {
         salario: p.termos.salario,
         duracao_anos: 2,
         orcamento: p.termos.orcamento,
+        sem_exclusividade: false,
     };
     let enviar = |w: &mut World, opcao, negociacao| {
         apply(
@@ -501,6 +532,7 @@ fn determinism_same_seed_same_offers_and_counteroffers() -> TestResult {
             salario: Money(t.salario.0 + 1),
             duracao_anos: 4,
             orcamento: t.orcamento,
+            sem_exclusividade: false,
         };
         responder(&mut w, id, OPCAO_NEGOCIAR, Some(pedido))?;
         dia(&mut w, seed)?;
@@ -511,8 +543,8 @@ fn determinism_same_seed_same_offers_and_counteroffers() -> TestResult {
     Ok(())
 }
 
-#[test]
-fn divisao_do_clube_usa_as_competicoes_vigentes() -> TestResult {
+/// Origens `a`..`e` nos clubes 0..5 e cinco competições, uma encerrada.
+pub(crate) fn com_competicoes(w: &mut World) -> TestResult {
     use crate::Competition;
     use crate::Slug;
     use uaifoot_rules::CompetitionDef;
@@ -535,10 +567,11 @@ fn divisao_do_clube_usa_as_competicoes_vigentes() -> TestResult {
             window: None,
             world_cup_pause: false,
             exclude_continental: false,
+            virada: None,
+            divisao: None,
             fases: Vec::new(),
         }
     };
-    let mut w = world()?;
     for (n, o) in ["a", "b", "c", "d", "e"].into_iter().enumerate() {
         w.clubes.get_mut(ClubId(n as u32))?.origem = Some(slug(o)?);
     }
@@ -567,6 +600,13 @@ fn divisao_do_clube_usa_as_competicoes_vigentes() -> TestResult {
             },
         )?;
     }
+    Ok(())
+}
+
+#[test]
+fn divisao_do_clube_usa_as_competicoes_vigentes() -> TestResult {
+    let mut w = world()?;
+    com_competicoes(&mut w)?;
     let r = OfertasRules::default();
     let div = |w: &World, c: u32| -> Result<u8, CoreError> {
         Ok(divisao_do_clube(w, w.clubes.get(ClubId(c))?, &r))
@@ -657,6 +697,7 @@ fn troca_de_empregado_negocia_multa_reduz_fidelidade_e_assume_em_d_mais_1() -> T
         salario: p.termos.salario,
         duracao_anos: p.termos.duracao_anos,
         orcamento: p.termos.orcamento,
+        sem_exclusividade: false,
     };
     responder(&mut w, item, OPCAO_NEGOCIAR, Some(pedido))?;
     dia(&mut w, 7)?;
@@ -919,6 +960,25 @@ fn demissao_exige_confirmacao_com_a_multa_e_a_cobra_salvo_clausula() -> TestResu
             multa: Money(250_000)
         })
     );
+    // FR-57: a multa sai do patrimonio; sem saldo, recusa com o que falta
+    w.patrimonio.saldo = Money(100_000);
+    let falta = Err(CoreError::SaldoInsuficiente {
+        falta: Money(150_000),
+    });
+    assert_eq!(resignation(&w, USUARIO, true), falta.clone());
+    assert_eq!(
+        apply(
+            &mut w,
+            Command::Enqueue(UserCommand::PedirDemissao { confirmado: true })
+        ),
+        falta.clone().map(|_| crate::Applied::Nothing)
+    );
+    assert_eq!(
+        apply(&mut w, Command::RescindirContrato { contrato: id }),
+        falta.clone().map(|_| crate::Applied::Nothing)
+    );
+    assert!(w.contratos.get(id)?.ativo(w.data));
+    w.patrimonio.saldo = Money(300_000);
     assert_eq!(
         resignation(&w, USUARIO, true),
         Ok(ResignResult::Resigned {
@@ -930,6 +990,14 @@ fn demissao_exige_confirmacao_com_a_multa_e_a_cobra_salvo_clausula() -> TestResu
     }
     let c = *w.contratos.get(id)?;
     assert_eq!((c.end_date, c.buyout_charged), (w.data, Money(250_000)));
+    assert_eq!(w.patrimonio.saldo, Money(50_000));
+    assert_eq!(
+        w.patrimonio.extrato.last().map(|l| (l.origem, l.valor)),
+        Some((
+            crate::OrigemLancamento::MultaRescisoria(ClubId(0)),
+            Money(-250_000)
+        ))
+    );
 
     // multa proporcional ao que falta
     let mut w = mundo(true, ModoJogo::Carreira)?;
@@ -1058,6 +1126,19 @@ fn rescindir_recusa_contrato_que_nao_comecou_ou_acabou() -> TestResult {
     Ok(())
 }
 
+/// Tela 71: pedir demissao derruba a reputacao pela regra do pack.
+#[test]
+fn reputacao_cai_ao_pedir_demissao() -> TestResult {
+    let mut w = mundo(true, ModoJogo::Carreira)?;
+    let id = contrato_de(&mut w, USUARIO, EmployerKind::Clube(ClubId(0)), 730, 0)?;
+    w.tecnicos.get_mut(USUARIO)?.reputacao = 1_700;
+    apply(&mut w, Command::RescindirContrato { contrato: id })?;
+    let queda = w.regras_carreira()?.ofertas.reputacao_demissao_bps;
+    assert_eq!(queda, 200);
+    assert_eq!(w.tecnicos.get(USUARIO)?.reputacao, 1_500);
+    Ok(())
+}
+
 #[test]
 fn fila_do_usuario_executa_demissao_e_renovacao_no_dia() -> TestResult {
     use crate::cycle::UserCommands;
@@ -1071,6 +1152,7 @@ fn fila_do_usuario_executa_demissao_e_renovacao_no_dia() -> TestResult {
         1_000_000,
     )?;
     let hoje = w.data;
+    w.patrimonio.saldo = Money(250_000);
     apply(
         &mut w,
         Command::Enqueue(UserCommand::PedirDemissao { confirmado: true }),
@@ -1134,6 +1216,7 @@ fn pedidos_invalidos_sao_recusados_ao_entrar_na_fila() -> TestResult {
         Err(CoreError::AcaoInvalida { .. })
     ));
     // demissao em duplicidade
+    w.patrimonio.saldo = Money(10_000_000);
     let pedir = UserCommand::PedirDemissao { confirmado: true };
     assert!(enfileira(&mut w, pedir.clone()).is_ok());
     assert!(matches!(
@@ -1185,5 +1268,511 @@ fn fidelidade_para_em_zero_apos_trocas_repetidas() -> TestResult {
         // o novo contrato passa a valer
         w.data = w.data.add_days(1)?;
     }
+    Ok(())
+}
+
+#[test]
+fn itens_de_produtores_diferentes_nao_repetem_tmp_no_lote() -> Result<(), CoreError> {
+    let dia = Date::new(2027, 4, 10)?;
+    let item = |tipo| InboxItem {
+        id: InboxItemId(0),
+        tipo,
+        criado_em: dia,
+        prazo: dia,
+        urgente: true,
+        estado: InboxStatus::Pendente,
+        opcoes: Vec::new(),
+        proposta: None,
+    };
+    let criar = |tmp, tipo| Command::Create {
+        tmp: TmpRef(tmp),
+        entity: NewEntity::Inbox(item(tipo)),
+    };
+    // proposta a empregado e alerta da diretoria, ambos com `TmpRef(0)`
+    let mut lote = vec![
+        criar(0, InboxKind::Proposta),
+        Command::ZerarDiasDesdeAutosave,
+        criar(0, InboxKind::Diretoria),
+    ];
+    super::renumerar_itens(&mut lote);
+    let tmps: Vec<u32> = lote
+        .iter()
+        .filter_map(|c| match c {
+            Command::Create { tmp, .. } => Some(tmp.0),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(tmps, [0, 1]);
+    Ok(())
+}
+
+/// FR-57: no dia 1 entra a parcela de cada contrato (clube e selecao); o bonus
+/// da meta cumprida entra uma vez; o saldo nunca fica negativo.
+#[test]
+fn patrimonio_recebe_salario_mensal_e_bonus_uma_vez() -> TestResult {
+    let mut w = mundo(true, ModoJogo::Carreira)?;
+    // a taxa anual da licenca B sai no mesmo dia 1 (Story 14.2)
+    let taxa = w.regras_carreira()?.licenca.taxa_anual.b;
+    w.data = Date::new(2027, 1, 31)?;
+    let clube = contrato_de(
+        &mut w,
+        USUARIO,
+        EmployerKind::Clube(ClubId(0)),
+        730,
+        12_000_001,
+    )?;
+    w.contratos.get_mut(clube)?.goal_bonus = Money(500_000);
+    contrato_de(
+        &mut w,
+        USUARIO,
+        EmployerKind::Selecao(NationId(0)),
+        730,
+        1_200,
+    )?;
+    // fora do dia 1 nada entra
+    for c in crate::comandos_patrimonio(&w)? {
+        apply(&mut w, c)?;
+    }
+    assert_eq!(w.patrimonio.saldo, Money(0));
+    w.data = w.data.add_days(1)?;
+    for c in crate::comandos_patrimonio(&w)? {
+        apply(&mut w, c)?;
+    }
+    assert_eq!(w.patrimonio.saldo, Money(1_000_000 + 100 - taxa));
+    assert_eq!(w.patrimonio.extrato_da_temporada(w.season).count(), 3);
+
+    w.relatorios_temporada.insert(USUARIO, relatorio(true));
+    w.data = w.data.add_days(1)?;
+    for _ in 0..2 {
+        for c in crate::comandos_patrimonio(&w)? {
+            apply(&mut w, c)?;
+        }
+    }
+    assert_eq!(w.patrimonio.saldo, Money(1_500_000 + 100 - taxa));
+
+    // debito maior que o saldo: recusado e nada muda
+    let antes = w.patrimonio.clone();
+    assert_eq!(
+        apply(
+            &mut w,
+            Command::LancarPatrimonio {
+                origem: crate::OrigemLancamento::MultaRescisoria(ClubId(0)),
+                valor: Money(-1_500_101 + taxa),
+            }
+        ),
+        Err(CoreError::SaldoInsuficiente { falta: Money(1) })
+    );
+    assert_eq!(w.patrimonio, antes);
+    Ok(())
+}
+
+/// Story 14.2 / FR-57: a taxa anual sai no dia 1 enquanto empregado; sem saldo
+/// a licenca fica suspensa (propostas veem o nivel abaixo) com aviso e prazo,
+/// e o primeiro saldo que a cobre a paga e levanta a suspensao.
+#[test]
+fn taxa_da_licenca_suspende_sem_saldo_e_volta_ao_pagar() -> TestResult {
+    let mut w = mundo(true, ModoJogo::Carreira)?;
+    w.data = Date::new(2027, 2, 28)?;
+    contrato_de(&mut w, USUARIO, EmployerKind::Clube(ClubId(0)), 730, 0)?;
+    let taxa_b = w.regras_carreira()?.licenca.taxa_anual.b;
+    w.data = w.data.add_days(1)?;
+    for c in crate::comandos_patrimonio(&w)? {
+        apply(&mut w, c)?;
+    }
+    let pendente = w.patrimonio.taxa_pendente.ok_or(CoreError::InvalidRange)?;
+    assert_eq!(
+        (pendente.licenca, pendente.valor),
+        (Licenca::B, Money(taxa_b))
+    );
+    assert_eq!(crate::licenca_efetiva(&w, USUARIO), Some(Licenca::C));
+    let aviso = w
+        .inbox
+        .iter()
+        .find(|(_, i)| i.tipo == InboxKind::TaxaLicenca)
+        .map(|(_, i)| i.prazo)
+        .ok_or(CoreError::InvalidRange)?;
+    assert!(aviso > w.data);
+    // a divisao 1 exige B: suspensa, a proposta nao vem
+    let mut r = w
+        .regras
+        .values()
+        .next()
+        .cloned()
+        .ok_or(CoreError::InvalidRange)?;
+    r.carreira.licenca.minima_por_divisao.insert(1, 1);
+    w.regras.insert(r.id.clone(), r);
+    assert!(!crate::licenca_basta(&w, USUARIO, 1));
+    assert!(crate::licenca_basta(&w, USUARIO, 2));
+
+    // o dia seguinte com saldo paga uma vez so
+    w.data = w.data.add_days(1)?;
+    w.patrimonio.saldo = Money(taxa_b + 7);
+    for _ in 0..2 {
+        for c in crate::comandos_patrimonio(&w)? {
+            apply(&mut w, c)?;
+        }
+    }
+    assert_eq!(w.patrimonio.saldo, Money(7));
+    assert!(w.patrimonio.taxa_pendente.is_none());
+    assert!(crate::licenca_basta(&w, USUARIO, 1));
+    Ok(())
+}
+
+/// Story 14.2: o curso sai do patrimonio (sem saldo, recusa com o que falta)
+/// e, ao concluir, sobe a licenca, os atributos e a reputacao.
+#[test]
+fn curso_de_licenca_pago_pelo_tecnico_sobe_a_licenca() -> TestResult {
+    let mut w = mundo(true, ModoJogo::Carreira)?;
+    let r = w.regras_carreira()?.licenca.clone();
+    let custo = r.curso_custo.a;
+    w.patrimonio.saldo = Money(custo - 1);
+    assert_eq!(
+        apply(&mut w, Command::Enqueue(UserCommand::InscreverCurso)),
+        Err(CoreError::CursoRecusado(crate::RecusaCurso::SemDinheiro {
+            falta: Money(1)
+        }))
+    );
+    w.patrimonio.saldo = Money(custo);
+    apply(&mut w, Command::Enqueue(UserCommand::InscreverCurso))?;
+    let rep = w.tecnicos.get(USUARIO)?.reputacao;
+    run_day(&mut w, &[&crate::cycle::UserCommands])?;
+    assert_eq!(w.patrimonio.saldo, Money(0));
+    let curso = w.patrimonio.curso.ok_or(CoreError::InvalidRange)?;
+    assert_eq!(curso.destino, Licenca::A);
+    // curso em andamento: outro e recusado
+    assert!(matches!(
+        apply(&mut w, Command::Enqueue(UserCommand::InscreverCurso)),
+        Err(crate::CoreError::CursoRecusado(
+            crate::RecusaCurso::EmAndamento
+        ))
+    ));
+
+    w.data = curso.conclusao;
+    for c in crate::comandos_patrimonio(&w)? {
+        apply(&mut w, c)?;
+    }
+    let t = w.tecnicos.get(USUARIO)?;
+    let f = t.ficha.as_ref().ok_or(CoreError::InvalidRange)?;
+    assert_eq!(f.licenca, Licenca::A);
+    assert_eq!(f.atributos.tatica, 5 + r.curso_pontos_atributo);
+    assert_eq!(t.tatica, f.atributos.tatica);
+    assert!(t.reputacao > rep);
+    assert!(w.patrimonio.curso.is_none());
+    Ok(())
+}
+
+// ---- vagas reais primeiro (decisao de 16/12/2026, item 9) ----
+
+/// Os clubes da leva que a `Career` pediria hoje, na ordem da caixa.
+fn leva_de(w: &World, seed: u64) -> Result<Vec<ClubId>, CoreError> {
+    Ok(comandos_carreira(w, seed)?
+        .into_iter()
+        .filter_map(|c| match c {
+            Command::Create {
+                entity: NewEntity::Inbox(i),
+                ..
+            } => i.proposta.map(|p| p.clube),
+            _ => None,
+        })
+        .collect())
+}
+
+/// O tecnico da IA do clube `k` com a diretoria abaixo do limiar de alerta.
+fn ameacado(w: &mut World, k: u32) -> TestResult {
+    let c = contrato_de(w, IA, EmployerKind::Clube(ClubId(k)), 365, 36_000_000)?;
+    w.contratos.get_mut(c)?.board_confidence = 10;
+    Ok(())
+}
+
+#[test]
+fn com_vagas_reais_suficientes_a_leva_so_tem_vagas_reais() -> TestResult {
+    let mut w = mundo(true, ModoJogo::Carreira)?;
+    for k in 2..8 {
+        ameacado(&mut w, k)?;
+    }
+    let reais = clubes_com_vaga_real(&w);
+    assert_eq!(reais.len(), 6);
+    let leva = leva_de(&w, 7)?;
+    assert!((3..=5).contains(&leva.len()), "{leva:?}");
+    assert!(leva.iter().all(|k| reais.contains(k)), "{leva:?}");
+    // a mesma seed repete a leva
+    assert_eq!(leva, leva_de(&w, 7)?);
+    Ok(())
+}
+
+#[test]
+fn com_poucas_vagas_reais_os_convites_completam() -> TestResult {
+    let mut w = mundo(true, ModoJogo::Carreira)?;
+    // clube 7 sem tecnico (o contrato acabou hoje) e clube 6 ameacado
+    contrato_de(&mut w, IA, EmployerKind::Clube(ClubId(7)), 0, 36_000_000)?;
+    ameacado(&mut w, 6)?;
+    let reais = clubes_com_vaga_real(&w);
+    assert_eq!(reais, [ClubId(6), ClubId(7)].into());
+    let leva = leva_de(&w, 7)?;
+    assert!((3..=5).contains(&leva.len()), "{leva:?}");
+    let (primeiros, convites) = leva.split_at(2);
+    assert!(primeiros.iter().all(|k| reais.contains(k)), "{leva:?}");
+    assert!(convites.iter().all(|k| !reais.contains(k)), "{leva:?}");
+    Ok(())
+}
+
+// ---- item 5 de 16/12/2026: clubes de outros paises na leva ----
+
+#[test]
+fn vagas_estrangeiras_crescem_com_a_reputacao() {
+    let r = OfertasRules::default();
+    assert_eq!(vagas_estrangeiras(&r, 3_999, 4), 0);
+    assert_eq!(vagas_estrangeiras(&r, 4_000, 4), 1);
+    assert_eq!(vagas_estrangeiras(&r, 7_000, 4), 1);
+    assert_eq!(vagas_estrangeiras(&r, 10_000, 4), 2);
+    assert_eq!(vagas_estrangeiras(&r, 10_000, 0), 0);
+}
+
+/// Os clubes 4 a 7 passam a ser de outro pais; o tecnico, de reputacao `rep`,
+/// tem o curso do exterior (item 10 da 4.3).
+fn mundo_com_estrangeiros(rep: u16) -> Result<World, CoreError> {
+    let mut w = mundo(true, ModoJogo::Carreira)?;
+    for k in 4..8 {
+        w.clubes.get_mut(ClubId(k))?.pais = NationId(1);
+    }
+    w.tecnicos.get_mut(USUARIO)?.reputacao = rep;
+    w.patrimonio
+        .cursos
+        .concluidos
+        .push(crate::CursoTecnico::Exterior);
+    Ok(w)
+}
+
+/// Item 10 da 4.3: sem o curso do exterior, nenhum clube de fora na leva.
+#[test]
+fn sem_o_curso_do_exterior_a_leva_so_traz_clubes_do_pais() -> TestResult {
+    for seed in 1..=5u64 {
+        let mut w = mundo_com_estrangeiros(9_000)?;
+        w.patrimonio.cursos.concluidos.clear();
+        let leva = leva_de(&w, seed)?;
+        assert!(
+            leva.iter()
+                .all(|k| w.clubes.get(*k).is_ok_and(|c| c.pais == NationId(0))),
+            "seed {seed}: {leva:?}"
+        );
+    }
+    Ok(())
+}
+
+#[test]
+fn tecnico_de_reputacao_alta_recebe_clubes_de_fora() -> TestResult {
+    for seed in 1..=5u64 {
+        let w = mundo_com_estrangeiros(9_000)?;
+        let leva = leva_de(&w, seed)?;
+        let r = OfertasRules::default();
+        let fora = leva
+            .iter()
+            .filter(|k| w.clubes.get(**k).is_ok_and(|c| c.pais == NationId(1)))
+            .count();
+        assert!(
+            fora >= vagas_estrangeiras(&r, 9_000, leva.len()),
+            "seed {seed}: {leva:?}"
+        );
+    }
+    Ok(())
+}
+
+#[test]
+fn com_vagas_reais_bastantes_a_cota_estrangeira_nao_traz_convites() -> TestResult {
+    let mut w = mundo_com_estrangeiros(9_000)?;
+    for k in 0..4 {
+        ameacado(&mut w, k)?;
+    }
+    // so ha vagas reais em casa (clubes 0 a 3); n <= 4, entao nenhum convite
+    let leva = leva_de(&w, 7)?;
+    let reais = clubes_com_vaga_real(&w);
+    if leva.len() <= reais.len() {
+        assert!(leva.iter().all(|k| reais.contains(k)), "{leva:?}");
+    }
+    Ok(())
+}
+
+#[test]
+fn escolher_leva_respeita_cota_e_vagas_reais() {
+    // (convite, estrangeiro) na ordem da leva
+    let c = [(false, false), (false, false), (true, false), (true, true)];
+    // 3 vagas, 2 reais: o convite estrangeiro toma a vaga de convite
+    assert_eq!(escolher_leva(&c, 3, 1), vec![true, true, false, true]);
+    // 2 vagas e 2 reais: nada de convite, nem estrangeiro
+    assert_eq!(escolher_leva(&c, 2, 1), vec![true, true, false, false]);
+    // sem cota, a ordem pura
+    assert_eq!(escolher_leva(&c, 3, 0), vec![true, true, true, false]);
+}
+
+// ---- item 6 de 16/12/2026: negociar a exclusividade ----
+
+fn proposta_elite() -> Proposta {
+    let r = OfertasRules::default();
+    Proposta {
+        clube: ClubId(1),
+        divisao: 1,
+        meta_posicao: 4,
+        termos: termos_de(&r, 1, Money(100_000_000), 2, Money(1_000)),
+        rodada: 0,
+        pedido: None,
+        processada: false,
+        multa_troca: None,
+    }
+}
+
+#[test]
+fn contraproposta_sem_exclusividade_aceita_com_desconto() -> TestResult {
+    let r = OfertasRules::default();
+    let p = proposta_elite();
+    assert!(p.termos.exclusividade);
+    let pedido = Negociacao {
+        salario: Money(100_000_000),
+        duracao_anos: 2,
+        orcamento: Money(1_000),
+        sem_exclusividade: true,
+    };
+    let Contraoferta::Contra(t) = contraproposta(&r, &p, &pedido, 8_000) else {
+        return Err(CoreError::InvalidRange);
+    };
+    assert!(!t.exclusividade);
+    assert_eq!(t.salario, Money(90_000_000), "10% de desconto");
+    Ok(())
+}
+
+#[test]
+fn contraproposta_sem_exclusividade_recusada_mantem_a_clausula() -> TestResult {
+    let r = OfertasRules::default();
+    let p = proposta_elite();
+    let pedido = Negociacao {
+        salario: Money(100_000_000),
+        duracao_anos: 2,
+        orcamento: Money(1_000),
+        sem_exclusividade: true,
+    };
+    let Contraoferta::Contra(t) = contraproposta(&r, &p, &pedido, 7_999) else {
+        return Err(CoreError::InvalidRange);
+    };
+    assert!(t.exclusividade);
+    assert_eq!(t.salario, Money(100_000_000));
+    assert_eq!(
+        sem_exclusividade_na_proposta(&r, 1, 7_999),
+        Err(MotivoExclusividade::ReputacaoBaixa {
+            reputacao: 7_999,
+            minima: 8_000
+        })
+    );
+    Ok(())
+}
+
+fn pedir_liberacao(w: &mut World) -> Result<(), CoreError> {
+    apply(w, Command::Enqueue(UserCommand::PedirFimExclusividade)).map(drop)
+}
+
+#[test]
+fn liberacao_no_meio_do_contrato_responde_no_dia_seguinte() -> TestResult {
+    use crate::cycle::UserCommands;
+    let (mut w, meu) = empregado()?;
+    w.contratos.get_mut(meu)?.exclusive_to_club = true;
+    pedir_liberacao(&mut w)?;
+    // na fila, ainda exclusivo
+    assert!(w.contratos.get(meu)?.exclusive_to_club);
+    run_day(&mut w, &[&UserCommands, &Career { seed: 7 }])?;
+    assert!(!w.contratos.get(meu)?.exclusive_to_club);
+    assert!(w.inbox.iter().any(|(_, i)| i.tipo == InboxKind::Contrato));
+    // sem a clausula, nao ha o que pedir
+    assert!(pedir_liberacao(&mut w).is_err());
+    Ok(())
+}
+
+#[test]
+fn liberacao_recusada_derruba_a_confianca_e_impoe_intervalo() -> TestResult {
+    use crate::cycle::UserCommands;
+    let (mut w, meu) = empregado()?;
+    w.contratos.get_mut(meu)?.exclusive_to_club = true;
+    w.contratos.get_mut(meu)?.board_confidence = 50;
+    pedir_liberacao(&mut w)?;
+    assert!(
+        pedir_liberacao(&mut w).is_err(),
+        "um pedido por vez na fila"
+    );
+    run_day(&mut w, &[&UserCommands, &Career { seed: 7 }])?;
+    let c = *w.contratos.get(meu)?;
+    assert!(c.exclusive_to_club);
+    assert!(c.board_confidence < 50);
+    assert!(pedir_liberacao(&mut w).is_err(), "intervalo apos a recusa");
+    let livre = proximo_pedido_exclusividade(&w, meu)?.ok_or(CoreError::InvalidRange)?;
+    w.data = livre;
+    pedir_liberacao(&mut w)?;
+    Ok(())
+}
+
+// ---- perf item F: índices do dia ----
+
+/// Sistema de teste: na leitura da etapa, compara cada consulta feita pelo
+/// índice com a mesma consulta num clone (sem índice, logo por varredura).
+struct SondaDeIndices;
+
+impl System for SondaDeIndices {
+    fn stage(&self) -> crate::Stage {
+        crate::Stage::Aggregate
+    }
+    fn tag(&self) -> crate::SystemTag {
+        crate::SystemTag::Financas
+    }
+    fn run(&self, _: &World) -> Vec<Command> {
+        Vec::new()
+    }
+    fn try_run(&self, w: &World) -> Result<Vec<Command>, CoreError> {
+        use crate::gestao::{clube_do_usuario, patrocinio, prioridade_do_clube};
+        // sem índice a sonda compararia a varredura com ela mesma
+        w.indices.get().ok_or(CoreError::InvalidRange)?;
+        let sem = w.clone();
+        let r = w.regras_carreira()?.ofertas.clone();
+        let ids = patrocinio::mapa_de_origem(w);
+        let ids_sem = patrocinio::mapa_de_origem(&sem);
+        let mut iguais = w.tecnico_do_usuario() == sem.tecnico_do_usuario()
+            && clube_do_usuario(w) == clube_do_usuario(&sem);
+        for (id, c) in w.clubes.iter() {
+            iguais &= divisao_do_clube(w, c, &r) == divisao_do_clube(&sem, c, &r)
+                && prioridade_do_clube(w, id) == prioridade_do_clube(&sem, id)
+                && patrocinio::competicoes_do_clube_em(w, &ids, id)
+                    == patrocinio::competicoes_do_clube_em(&sem, &ids_sem, id);
+        }
+        if iguais {
+            Ok(Vec::new())
+        } else {
+            Err(CoreError::InvalidRange)
+        }
+    }
+}
+
+#[test]
+fn indices_do_dia_batem_com_a_varredura_apos_contrato_e_virada() -> TestResult {
+    let mut w = mundo(true, ModoJogo::Carreira)?;
+    com_competicoes(&mut w)?;
+    let career = Career { seed: 7 };
+    let dia_com_sonda = |w: &mut World| run_day(w, &[&career, &SondaDeIndices]).map(|_| ());
+    dia_com_sonda(&mut w)?;
+    // fora da leitura da etapa o mundo fica sem índice
+    assert!(w.indices.get().is_none());
+    assert_eq!(crate::gestao::clube_do_usuario(&w), None);
+
+    // mudança de contrato: o usuário aceita uma proposta e assume em D+1
+    let (escolhida, _) = propostas(&w)
+        .first()
+        .ok_or(CoreError::InvalidRange)?
+        .clone();
+    responder(&mut w, escolhida, OPCAO_ACEITAR, None)?;
+    dia_com_sonda(&mut w)?;
+    dia_com_sonda(&mut w)?;
+    assert!(crate::gestao::clube_do_usuario(&w).is_some());
+
+    // virada: a temporada muda e a serie A encerrada volta a valer para `c`
+    let c = w.clubes.get(ClubId(2))?.clone();
+    let r = w.regras_carreira()?.ofertas.clone();
+    let antes = divisao_do_clube(&w, &c, &r);
+    w.season = 2026;
+    dia_com_sonda(&mut w)?;
+    assert_ne!(divisao_do_clube(&w, &c, &r), antes);
     Ok(())
 }

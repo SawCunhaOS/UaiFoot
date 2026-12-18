@@ -44,11 +44,14 @@ fn grupos(
         restricao: GroupConstraint {
             max_per_state,
             regional: true,
+            potes: false,
         },
         pareamento,
+        classificacao_geral: false,
     };
-    def.liga.datas = (1..=28)
+    def.liga.datas = (1..=30)
         .map(|dia| DiaDoAno { mes: 4, dia })
+        .chain((1..=31).map(|dia| DiaDoAno { mes: 5, dia }))
         .take(def.rodadas())
         .collect();
     def
@@ -80,6 +83,7 @@ fn candidatos(por_uf: &[usize]) -> Vec<Candidato<'static>> {
             clube: ClubId(id),
             regiao: Some(if uf % 2 == 0 { "norte" } else { "sul" }),
             estado: UFS.get(uf).copied(),
+            pais: None,
             rank: 1_000 - id,
         })
         .collect()
@@ -136,13 +140,86 @@ fn noventa_e_seis_clubes_em_16_grupos_com_teto_de_3_por_uf() -> R {
     }
     // 49 clubes de uma UF nao cabem em 16 grupos de ate 3
     let c = candidatos(&[49, 47]);
-    assert!(formar_grupos(&def, &c, 7, FASE, data()?).is_err());
+    assert!(matches!(
+        formar_grupos(&def, &c, 7, FASE, data()?),
+        Err(crate::CoreError::InvalidCompetition {
+            motivo: "clubes demais de uma UF para o teto por grupo"
+        })
+    ));
     // com teto, todo clube precisa de UF
     let mut c = candidatos(&[4; 24]);
     if let Some(primeiro) = c.first_mut() {
         primeiro.estado = None;
     }
-    assert!(formar_grupos(&def, &c, 7, FASE, data()?).is_err());
+    assert!(matches!(
+        formar_grupos(&def, &c, 7, FASE, data()?),
+        Err(crate::CoreError::InvalidCompetition {
+            motivo: "clube sem UF numa fase com teto por estado"
+        })
+    ));
+    Ok(())
+}
+
+/// 32 clubes em 8 grupos: o pais `i` tem `por_pais[i]` clubes.
+fn de_paises(por_pais: &[usize]) -> Vec<Candidato<'static>> {
+    let paises = por_pais
+        .iter()
+        .enumerate()
+        .flat_map(|(i, &n)| std::iter::repeat_n(i, n));
+    (0u32..)
+        .zip(paises)
+        .map(|(id, p)| Candidato {
+            clube: ClubId(id),
+            regiao: None,
+            estado: None,
+            pais: Some(NationId(u32::try_from(p).unwrap_or(u32::MAX))),
+            rank: u32::MAX,
+        })
+        .collect()
+}
+
+/// O maior numero de clubes de um mesmo pais num grupo.
+fn maior_do_pais(grupos: &[Vec<ClubId>], c: &[Candidato]) -> usize {
+    grupos
+        .iter()
+        .flat_map(|g| {
+            let mut por_pais = BTreeMap::new();
+            for id in g {
+                let p = c.iter().find(|c| c.clube == *id).and_then(|c| c.pais);
+                *por_pais.entry(p).or_insert(0usize) += 1;
+            }
+            por_pais.into_values()
+        })
+        .max()
+        .unwrap_or(0)
+}
+
+#[test]
+fn continental_nao_poe_dois_do_mesmo_pais_no_grupo() -> R {
+    let mut def = grupos(32, 8, Turnos::Unico, Pairing::IntraGroup, None);
+    def.restricao.regional = false;
+    // Libertadores: 7 brasileiros, 6 argentinos e o resto espalhado
+    let c = de_paises(&[7, 6, 4, 4, 3, 3, 2, 2, 1]);
+    for seed in 0..50 {
+        let g = formar_grupos(&def, &c, seed, FASE, data()?)?;
+        assert_eq!(maior_do_pais(&g, &c), 1, "seed {seed}");
+    }
+    let sorteio = |seed| data().and_then(|d| formar_grupos(&def, &c, seed, FASE, d));
+    assert_eq!(sorteio(3)?, sorteio(3)?);
+    assert_ne!(sorteio(3)?, sorteio(4)?);
+    Ok(())
+}
+
+#[test]
+fn pais_com_mais_clubes_que_grupos_reparte_o_excedente() -> R {
+    let mut def = grupos(32, 8, Turnos::Unico, Pairing::IntraGroup, None);
+    def.restricao.regional = false;
+    // 12 de um pais em 8 grupos: ate 2 por grupo, nunca 3
+    let c = de_paises(&[12, 8, 6, 6]);
+    for seed in 0..50 {
+        let g = formar_grupos(&def, &c, seed, FASE, data()?)?;
+        assert_eq!(maior_do_pais(&g, &c), 2, "seed {seed}");
+    }
     Ok(())
 }
 
@@ -201,8 +278,97 @@ fn cruzamento_enfrenta_so_o_grupo_vizinho() -> R {
         }
     }
     let impar = grupos(12, 3, Turnos::Unico, Pairing::CrossGroup, None);
-    assert!(impar.validate().is_err());
+    assert!(matches!(
+        impar.validate(),
+        Err("o cruzamento precisa de um numero par de grupos")
+    ));
     Ok(())
+}
+
+/// Frente FC: contra todos os outros grupos. Paulista (4 grupos de 4: 12
+/// jogos), Mineiro real (3 de 4: 8 jogos), a formula 10 do Brasfoot (4 de 5:
+/// 15 jogos) e 3 grupos de 3 (com folga), em turno unico e com returno.
+#[test]
+fn contra_os_outros_grupos_cada_um_enfrenta_todos_de_fora_uma_vez() -> R {
+    // (grupos, tamanho, jogos por clube no turno, alguem folga)
+    for (g, n, jogos, folga) in [
+        (4u16, 4u16, 12, false),
+        (3, 4, 8, false),
+        (4, 5, 15, false),
+        (3, 3, 6, true),
+    ] {
+        for (turnos, vezes) in [(Turnos::Unico, 1), (Turnos::TurnoEReturno, 2)] {
+            let mut def = grupos(g * n, g, turnos, Pairing::OtherGroups, None);
+            def.liga.folga_prevista = folga;
+            def.validate()?;
+            let clubes: Vec<ClubId> = (0..u32::from(g * n)).map(ClubId).collect();
+            let gr: Vec<Vec<ClubId>> = clubes.chunks(n.into()).map(<[_]>::to_vec).collect();
+            let grupo = |c: ClubId| c.0 / u32::from(n);
+            for seed in 0..4 {
+                let rodadas = gerar_rodadas_de_grupos(&def, &gr, &datas(&def)?, seed, FASE)?;
+                assert_eq!(rodadas.len(), def.rodadas());
+                let mut mandos = BTreeSet::new();
+                for r in &rodadas {
+                    let em_campo: Vec<_> = r.jogos.iter().flat_map(|&(a, b)| [a, b]).collect();
+                    let unicos: BTreeSet<_> = em_campo.iter().collect();
+                    assert_eq!(unicos.len(), em_campo.len(), "clube duas vezes na rodada");
+                    if !folga {
+                        assert_eq!(em_campo.len(), clubes.len(), "{g}x{n}: alguem folgou");
+                    }
+                    for &(m, v) in &r.jogos {
+                        assert_ne!(grupo(m), grupo(v), "jogo dentro do grupo");
+                        assert!(mandos.insert((m, v)), "mando repetido");
+                    }
+                }
+                assert_eq!(mandos.len(), def.jogos());
+                for &c in &clubes {
+                    let casa = mandos.iter().filter(|j| j.0 == c).count();
+                    let fora = mandos.iter().filter(|j| j.1 == c).count();
+                    assert_eq!(casa + fora, jogos * vezes, "{g}x{n} {c:?}");
+                    // cada adversario de fora uma vez por turno
+                    let rivais: BTreeSet<_> = mandos
+                        .iter()
+                        .filter_map(|&(a, b)| (a == c).then_some(b).or((b == c).then_some(a)))
+                        .collect();
+                    assert_eq!(rivais.len(), jogos);
+                    if n % 2 == 0 {
+                        assert!(casa.abs_diff(fora) <= 1, "{g}x{n} {c:?}: {casa} x {fora}");
+                    }
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn contra_os_outros_grupos_e_deterministico_e_o_sorteio_troca_os_mandos() -> R {
+    let def = grupos(16, 4, Turnos::Unico, Pairing::OtherGroups, None);
+    let clubes: Vec<ClubId> = (0..16).map(ClubId).collect();
+    let gr: Vec<Vec<ClubId>> = clubes.chunks(4).map(<[_]>::to_vec).collect();
+    let gerar = |seed| gerar_rodadas_de_grupos(&def, &gr, &datas(&def)?, seed, FASE);
+    let base = gerar(7)?;
+    assert_eq!(base, gerar(7)?);
+    let mut mudou = false;
+    for seed in 0..10 {
+        mudou |= gerar(seed)? != base;
+    }
+    assert!(mudou);
+    Ok(())
+}
+
+#[test]
+fn contra_os_outros_grupos_pede_dois_grupos_e_folga_com_tudo_impar() {
+    let um = grupos(4, 1, Turnos::Unico, Pairing::OtherGroups, None);
+    assert!(matches!(
+        um.validate(),
+        Err("o jogo contra os outros grupos precisa de 2 grupos ou mais")
+    ));
+    let impar = grupos(9, 3, Turnos::Unico, Pairing::OtherGroups, None);
+    assert!(matches!(
+        impar.validate(),
+        Err("numero impar de clubes sem folga prevista")
+    ));
 }
 
 /// Oito clubes `c0..c7` numa competicao de uma liga de 8 (a `base`).
@@ -230,6 +396,8 @@ fn mundo() -> Result<World, Box<dyn std::error::Error>> {
         window: None,
         world_cup_pause: false,
         exclude_continental: false,
+        virada: None,
+        divisao: None,
         fases: vec![StageDef::League(base)],
     };
     w.competicoes
@@ -308,9 +476,19 @@ fn entradas_por_origem_esperam_o_fim_e_saltam_quem_ja_entrou() -> R {
     // o resultado de outra temporada nao serve
     assert_eq!(resolver_entrada(&w, 1, &def, &estadual, 2028)?, None);
     // ranking curto e origem fora do calendario sao erro, nao clube a menos
-    assert!(resolve(&w, &ranking(9, false)).is_err());
+    assert!(matches!(
+        resolve(&w, &ranking(9, false)),
+        Err(crate::CoreError::InvalidCompetition {
+            motivo: "a origem nao tem clubes para todas as vagas"
+        })
+    ));
     w.calendario.competicoes.clear();
-    assert!(resolve(&w, &origem(1, 2)).is_err());
+    assert!(matches!(
+        resolve(&w, &origem(1, 2)),
+        Err(crate::CoreError::InvalidCompetition {
+            motivo: "entrada sem competicao de origem no calendario"
+        })
+    ));
     Ok(())
 }
 
@@ -406,7 +584,12 @@ fn a_vaga_de_quem_ja_entrou_passa_ao_seguinte() -> R {
     assert_eq!(resolve(&w, &entrada)?, Some(ids(&[0, 1, 2, 3])));
     // sem clubes para repassar, e erro
     let entrada = EntrySource::Combined(vec![estadual(3), de("base", 0, 1, 2)]);
-    assert!(resolve(&w, &entrada).is_err());
+    assert!(matches!(
+        resolve(&w, &entrada),
+        Err(crate::CoreError::InvalidCompetition {
+            motivo: "a origem nao tem clubes para todas as vagas"
+        })
+    ));
     Ok(())
 }
 
@@ -490,6 +673,70 @@ fn a_mesma_posicao_entre_grupos_ordena_por_campanha() -> R {
     w.ligas.insert(FASE, liga);
     assert_eq!(resolve(&w, &de("base", 0, 1, 1))?, Some(ids(&[2])));
     assert_eq!(resolve(&w, &de("base", 0, 1, 4))?, Some(ids(&[2, 0, 1, 3])));
+    Ok(())
+}
+
+/// Frente S7: com `classificacao_geral`, o 2o de um grupo forte passa o 1o
+/// de um grupo fraco (a tabela geral do playoff de acesso do Brasfoot).
+#[test]
+fn classificacao_geral_ordena_todos_por_campanha() -> R {
+    let mut def = grupos(6, 2, Turnos::Unico, Pairing::IntraGroup, None);
+    let mut liga = encerrada();
+    liga.clubes = ids(&[0, 1, 2, 3, 4, 5]);
+    liga.grupos = vec![ids(&[0, 1, 2]), ids(&[3, 4, 5])];
+    // grupo A: c0 6 pontos, c1 3 (saldo +1); grupo B: os tres com 3 (saldo 0)
+    liga.registro.partidas = vec![
+        jogo(0, 1, 1),
+        jogo(0, 2, 1),
+        jogo(1, 2, 2),
+        jogo(3, 4, 1),
+        jogo(4, 5, 1),
+        jogo(5, 3, 1),
+    ];
+    let mut w = mundo_com(vec![StageDef::Groups(def.clone())])?;
+    w.ligas.insert(FASE, liga.clone());
+    let por_leva = resolve(&w, &de("base", 0, 1, 2))?.ok_or("sem ordem")?;
+    assert_ne!(
+        por_leva,
+        ids(&[0, 1]),
+        "por leva, o 2o e o lider do outro grupo"
+    );
+    def.classificacao_geral = true;
+    let mut w = mundo_com(vec![StageDef::Groups(def)])?;
+    w.ligas.insert(FASE, liga);
+    assert_eq!(resolve(&w, &de("base", 0, 1, 2))?, Some(ids(&[0, 1])));
+    Ok(())
+}
+
+#[test]
+fn potes_seguem_a_ordem_da_entrada_sem_sorteio() -> R {
+    let mut def = grupos(8, 2, Turnos::Unico, Pairing::OtherGroups, None);
+    def.restricao.potes = true;
+    let grupos = super::grupos_pela_ordem(&def, &ids(&[7, 6, 5, 4, 3, 2, 1, 0]))?;
+    assert_eq!(grupos, vec![ids(&[7, 5, 3, 1]), ids(&[6, 4, 2, 0])]);
+    assert!(super::grupos_pela_ordem(&def, &ids(&[1, 2])).is_err());
+    Ok(())
+}
+
+/// Frente PQ: com os clubes da lista do pack, os potes seguem a lista (a 1a
+/// temporada e os grupos padrao do Paulista); com outro clube (acesso), saem
+/// pela forca do elenco, do mais forte ao mais fraco, e nao pela entrada.
+#[test]
+fn potes_seguem_o_pack_e_depois_a_forca() -> R {
+    let mut w = mundo()?;
+    let def = w.competicoes.get(CompetitionId(0))?.def.clone();
+    assert_eq!(
+        super::ordem_dos_potes(&w, &def, &ids(&[3, 2, 1, 0])),
+        ids(&[0, 1, 2, 3])
+    );
+    // c4 subiu no lugar de c3; sem elenco, c0 a c2 sao os mais fracos
+    for n in 0..3 {
+        w.clubes.get_mut(ClubId(n))?.profissionais.clear();
+    }
+    assert_eq!(
+        super::ordem_dos_potes(&w, &def, &ids(&[0, 1, 2, 4])),
+        ids(&[4, 0, 1, 2])
+    );
     Ok(())
 }
 
@@ -579,4 +826,126 @@ proptest! {
             prop_assert!(maior_da_uf(&g, &c) <= usize::from(teto));
         }
     }
+}
+
+#[test]
+fn fr59_potes_poem_um_de_cada_pote_em_cada_grupo() -> R {
+    let def = grupos(16, 4, Turnos::Unico, Pairing::IntraGroup, None);
+    let ranking: Vec<ClubId> = (0..16).map(ClubId).collect();
+    let formados = grupos_por_potes(&def, &ranking, 7, FASE, data()?)?;
+    assert_eq!(formados.len(), 4);
+    for g in &formados {
+        // o k-esimo do grupo vem do pote k (ids 4k..4k+3)
+        let potes: Vec<u32> = g.iter().map(|c| c.0 / 4).collect();
+        assert_eq!(potes, vec![0, 1, 2, 3]);
+    }
+    let todos: BTreeSet<_> = formados.iter().flatten().collect();
+    assert_eq!(todos.len(), 16);
+    assert_eq!(
+        grupos_por_potes(&def, &ranking, 7, FASE, data()?)?,
+        formados
+    );
+    assert!(matches!(
+        grupos_por_potes(&def, &ranking[..15], 7, FASE, data()?),
+        Err(crate::CoreError::InvalidCompetition {
+            motivo: "clubes em numero diferente das vagas"
+        })
+    ));
+    Ok(())
+}
+
+/// Frente LB: 32 clubes de uma Libertadores, os 4 ultimos vindos da fase
+/// anterior da propria competicao (`lib`, fase 2).
+fn libertadores_de_32() -> (CompetitionDef, GroupsDef) {
+    let mut def = grupos(32, 8, Turnos::TurnoEReturno, Pairing::IntraGroup, None);
+    def.restricao.regional = false;
+    def.liga.entrada = EntrySource::Combined(vec![
+        EntrySource::ContinentalQualifiers {
+            from_pos: 1,
+            to_pos: 28,
+        },
+        EntrySource::FromOutcome {
+            comp_id: "lib".to_owned(),
+            stage_idx: 2,
+            from_rank: 1,
+            to_rank: 4,
+        },
+    ]);
+    let comp = CompetitionDef {
+        id: "lib".to_owned(),
+        nome: "lib".to_owned(),
+        regras: "padrao".to_owned(),
+        participantes: Vec::new(),
+        estado: None,
+        serie: None,
+        renovacao: None,
+        valid_from: 2027,
+        valid_until: None,
+        var_disponivel: false,
+        var_padrao_ativo: false,
+        impedimento_semiautomatico: false,
+        var_revisa_escanteio: false,
+        window: None,
+        world_cup_pause: false,
+        exclude_continental: false,
+        virada: None,
+        divisao: None,
+        fases: vec![StageDef::Groups(def.clone())],
+    };
+    (comp, def)
+}
+
+/// Frente LB (regulamento da Conmebol): 4 potes de 8, o 1o pelo ranking e os
+/// 4 da fase anterior no ultimo; um clube de cada pote por grupo e nenhum
+/// grupo com dois do mesmo pais, salvo os da fase anterior.
+#[test]
+fn continental_sorteia_por_potes_sem_compatriotas() -> R {
+    let (comp, def) = libertadores_de_32();
+    // 7 brasileiros e 6 argentinos entre os diretos; os 4 da fase anterior
+    // (28 a 31) sao todos brasileiros
+    let c = de_paises(&[7, 6, 4, 4, 3, 2, 1, 1, 4]);
+    let pais: BTreeMap<ClubId, NationId> = c
+        .iter()
+        .filter_map(|c| Some((c.clube, c.pais?)))
+        .map(|(id, p)| {
+            let p = if id.0 >= 28 { NationId(0) } else { p };
+            (id, p)
+        })
+        .collect();
+    let clubes: Vec<ClubId> = c.iter().map(|c| c.clube).collect();
+    // o clube 20 lidera o ranking: pote 1
+    let ranking = [(ClubId(20), 30)];
+    let potes = potes_continentais(&comp, &def, &clubes, &ranking);
+    assert_eq!(potes.len(), 4);
+    assert!(potes.iter().all(|p| p.len() == 8));
+    assert_eq!(potes[0][0], (ClubId(20), false));
+    assert!(potes[3][4..].iter().all(|&(c, livre)| c.0 >= 28 && livre));
+    for seed in 0..50 {
+        let g = grupos_dos_potes(&def, &potes, |c| pais.get(&c).copied(), seed, FASE, data()?);
+        assert_eq!(g.len(), 8);
+        for grupo in &g {
+            assert_eq!(grupo.len(), 4, "seed {seed}");
+            // um de cada pote
+            for (k, pote) in potes.iter().enumerate() {
+                let n = grupo
+                    .iter()
+                    .filter(|c| pote.iter().any(|p| p.0 == **c))
+                    .count();
+                assert_eq!(n, 1, "seed {seed} pote {k}");
+            }
+            let diretos: Vec<NationId> = grupo
+                .iter()
+                .filter(|c| c.0 < 28)
+                .filter_map(|c| pais.get(c).copied())
+                .collect();
+            let unicos: BTreeSet<_> = diretos.iter().collect();
+            assert_eq!(unicos.len(), diretos.len(), "seed {seed}: {grupo:?}");
+        }
+    }
+    let sorteio = |seed| {
+        data().map(|d| grupos_dos_potes(&def, &potes, |c| pais.get(&c).copied(), seed, FASE, d))
+    };
+    assert_eq!(sorteio(3)?, sorteio(3)?);
+    assert_ne!(sorteio(3)?, sorteio(4)?);
+    Ok(())
 }

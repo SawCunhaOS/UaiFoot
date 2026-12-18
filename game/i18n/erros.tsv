@@ -1,0 +1,58 @@
+# Mensagens de erro do motor (erros.rs). pt-BR	en	es
+Erro interno do jogo ({}). Nada mudou: salve, reabra o jogo e, se repetir, envie o relatório de erro.	Internal game error ({}). Nothing changed: save, reopen the game and, if it happens again, send the error report.	Error interno del juego ({}). Nada cambió: guarda, vuelve a abrir el juego y, si se repite, envía el informe de error.
+Jogador não encontrado: {}. Volte e abra de novo.	Player not found: {}. Go back and open it again.	Jugador no encontrado: {}. Vuelve y ábrelo de nuevo.
+Clube não encontrado: {}. Volte e abra de novo.	Club not found: {}. Go back and open it again.	Club no encontrado: {}. Vuelve y ábrelo de nuevo.
+O pack foi recusado ({}). Reinstale o pack ou escolha outro.	The pack was rejected ({}). Reinstall the pack or pick another.	El pack fue rechazado ({}). Reinstala el pack o elige otro.
+Esse save é de uma versão mais nova do UaiFoot. Atualize o jogo.	This save is from a newer version of UaiFoot. Update the game.	Esta partida guardada es de una versión más nueva de UaiFoot. Actualiza el juego.
+Esse save é de uma versão antiga que não abre mais. Comece um novo jogo.	This save is from an old version that no longer opens. Start a new game.	Esta partida guardada es de una versión antigua que ya no abre. Empieza un juego nuevo.
+Esse arquivo não é um save do UaiFoot.	This file is not a UaiFoot save.	Este archivo no es una partida guardada de UaiFoot.
+O save está danificado. Abra a cópia de segurança (.bak) em Saves.	The save is damaged. Open the backup copy (.bak) in Saves.	La partida guardada está dañada. Abre la copia de seguridad (.bak) en Partidas.
+O save não reproduziu igual. Abra a cópia de segurança (.bak) em Saves.	The save did not replay the same way. Open the backup copy (.bak) in Saves.	La partida guardada no se reprodujo igual. Abre la copia de seguridad (.bak) en Partidas.
+O desfazer falhou e o jogo voltou ao último save. Confira e refaça o que faltou.	Undo failed and the game went back to the last save. Check and redo what is missing.	Deshacer falló y el juego volvió a la última partida guardada. Revisa y rehaz lo que falte.
+Há itens urgentes na Caixa. Responda-os para avançar.	There are urgent items in the Inbox. Answer them to continue.	Hay asuntos urgentes en el Buzón. Respóndelos para avanzar.
+Isso não vale agora: {}.	That is not allowed right now: {}.	Eso no vale ahora: {}.
+Há uma partida aberta. Termine o jogo antes.	A match is in progress. Finish it first.	Hay un partido abierto. Termínalo primero.
+Não há partida aberta.	There is no match in progress.	No hay ningún partido abierto.
+Escalação inválida para o apito: {}. Ajuste a Tática.	Invalid line-up for kick-off: {}. Fix it in Tactics.	Alineación inválida para el pitido: {}. Ajusta la Táctica.
+Tática inválida: {}. Confira o arquivo.	Invalid tactic: {}. Check the file.	Táctica inválida: {}. Revisa el archivo.
+O calendário da temporada não fechou: uma rodada ficou sem data. Salve e envie o relatório de erro.	The season calendar did not fit: a round has no date. Save and send the error report.	El calendario de la temporada no cerró: una jornada quedó sin fecha. Guarda y envía el informe de error.
+A temporada não pode virar: {} ainda não acabou. Avance os dias até o fim dela.	The season cannot roll over: {} has not finished yet. Advance the days until it ends.	La temporada no puede cambiar: {} aún no terminó. Avanza los días hasta que acabe.
+A próxima temporada não fechou as vagas de {}. Salve e envie o relatório de erro.	Next season could not fill the places in {}. Save and send the error report.	La próxima temporada no cerró las plazas de {}. Guarda y envía el informe de error.
+Dê um nome ao técnico.	Give the manager a name.	Ponle un nombre al entrenador.
+A idade {} está fora da faixa aceita. Escolha outra.	Age {} is out of the allowed range. Pick another.	La edad {} está fuera del rango aceptado. Elige otra.
+A seleção escolhida não existe neste pack. Escolha outra.	The chosen national team does not exist in this pack. Pick another.	La selección elegida no existe en este pack. Elige otra.
+Os atributos somam {} pontos. Distribua exatamente os pontos pedidos.	The attributes add up to {} points. Spend exactly the points required.	Los atributos suman {} puntos. Reparte exactamente los puntos pedidos.
+O atributo {} está fora da escala. Ajuste o valor.	Attribute {} is off the scale. Adjust the value.	El atributo {} está fuera de la escala. Ajusta el valor.
+Competição inválida no pack: {}. Confira o pack.	Invalid competition in the pack: {}. Check the pack.	Competición inválida en el pack: {}. Revisa el pack.
+Data inválida. Confira a data.	Invalid date. Check the date.	Fecha inválida. Revisa la fecha.
+Identificador inválido no pack: {}. Confira o pack.	Invalid identifier in the pack: {}. Check the pack.	Identificador inválido en el pack: {}. Revisa el pack.
+Regras desconhecidas no pack: {}. Confira o pack.	Unknown rules in the pack: {}. Check the pack.	Reglas desconocidas en el pack: {}. Revisa el pack.
+Não encontrado: {} nº {}. Pode ter saído do jogo; volte e abra de novo.	Not found: {} no. {}. It may have left the game; go back and open it again.	No encontrado: {} n.º {}. Puede haber salido del juego; vuelve y ábrelo de nuevo.
+Essa opção é fixa: só muda num novo jogo.	This option is fixed: it only changes in a new game.	Esta opción es fija: solo cambia en un juego nuevo.
+Valor de opção inválido. Escolha um dos valores da lista.	Invalid option value. Pick one of the values in the list.	Valor de opción inválido. Elige uno de los valores de la lista.
+O VAR não existe nessa competição.	VAR is not used in this competition.	El VAR no existe en esta competición.
+Não há árbitro disponível para essa competição. Salve e envie o relatório de erro.	No referee is available for this competition. Save and send the error report.	No hay árbitro disponible para esta competición. Guarda y envía el informe de error.
+Esse jogador não pode ser escalado: é de outro clube, está lesionado ou suspenso. Escolha outro.	This player cannot be picked: he belongs to another club, is injured or suspended. Pick another.	Este jugador no puede ser alineado: es de otro club, está lesionado o suspendido. Elige otro.
+A camisa {} já é de outro jogador do clube. Escolha outro número.	Shirt {} already belongs to another player at the club. Pick another number.	La camiseta {} ya es de otro jugador del club. Elige otro número.
+O número da camisa vai de 1 a 99.	Shirt numbers go from 1 to 99.	El número de camiseta va del 1 al 99.
+Essa posição fica fora do campo tático. Escolha outra.	That position is off the tactics board. Pick another.	Esa posición queda fuera del campo táctico. Elige otra.
+Escalação inválida: {}. Ajuste a Tática.	Invalid line-up: {}. Fix it in Tactics.	Alineación inválida: {}. Ajusta la Táctica.
+Troca não permitida: {}.	Substitution not allowed: {}.	Cambio no permitido: {}.
+Sem trocas ou paradas disponíveis.	No substitutions or stoppages left.	No quedan cambios ni pausas.
+Essa partida já foi jogada.	That match has already been played.	Ese partido ya se jugó.
+A partida ainda não acabou. Termine o jogo antes.	The match has not ended yet. Finish it first.	El partido aún no terminó. Termínalo primero.
+Essa resposta não vale mais. Abra a Caixa de novo.	That answer is no longer valid. Open the Inbox again.	Esa respuesta ya no vale. Abre el Buzón de nuevo.
+Essa partida não pode ser escolhida. Escolha uma das partidas do dia.	That match cannot be chosen. Pick one of today's matches.	Ese partido no se puede elegir. Elige uno de los partidos del día.
+Item da Caixa inválido: {}. Abra a Caixa de novo.	Invalid Inbox item: {}. Open the Inbox again.	Asunto del Buzón inválido: {}. Abre el Buzón de nuevo.
+Não dá para assumir esse clube: {}.	You cannot take over this club: {}.	No puedes asumir este club: {}.
+Negociação recusada: {}.	Negotiation refused: {}.	Negociación rechazada: {}.
+Proposta inválida: {}.	Invalid offer: {}.	Oferta inválida: {}.
+Ação recusada: {}.	Action refused: {}.	Acción rechazada: {}.
+Seu contrato é exclusivo: não dá para acumular a seleção. Espere o fim dele ou negocie outro.	Your contract is exclusive: you cannot also manage a national team. Wait for it to end or negotiate another.	Tu contrato es exclusivo: no puedes dirigir también una selección. Espera a que termine o negocia otro.
+Você já tem um contrato desse tipo.	You already have a contract of this kind.	Ya tienes un contrato de este tipo.
+Isso custa uma multa de {}. Confirme para seguir.	This costs a {} fee. Confirm to go ahead.	Esto cuesta una multa de {}. Confirma para seguir.
+Convocação inválida: {}. Ajuste a lista.	Invalid call-up: {}. Fix the list.	Convocatoria inválida: {}. Ajusta la lista.
+Dinheiro insuficiente: faltam {}.	Not enough money: {} short.	Dinero insuficiente: faltan {}.
+O jogo não respondeu.	The game did not respond.	El juego no respondió.
+Não deu para mostrar esta tela	This screen could not be shown	No se pudo mostrar esta pantalla
+Voltar ao Início	Back to Home	Volver al Inicio
