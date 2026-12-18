@@ -5324,7 +5324,7 @@ checksum = "214ca0b2191785cbc06209b9ca1861e048e39b5ba33574b3cedd58363d5bb5f6"
 
 [[package]]
 name = "uaifoot-core"
-version = "1.0.1"
+version = "1.0.2"
 dependencies = [
  "rand_chacha",
  "rayon",
@@ -5335,7 +5335,7 @@ dependencies = [
 
 [[package]]
 name = "uaifoot-engine"
-version = "1.0.1"
+version = "1.0.2"
 dependencies = [
  "ron",
  "serde",
@@ -5348,7 +5348,7 @@ dependencies = [
 
 [[package]]
 name = "uaifoot-game"
-version = "1.0.1"
+version = "1.0.2"
 dependencies = [
  "bevy",
  "embed-resource",
@@ -5369,7 +5369,7 @@ dependencies = [
 
 [[package]]
 name = "uaifoot-pack"
-version = "1.0.1"
+version = "1.0.2"
 dependencies = [
  "blake3",
  "ron",
@@ -5382,14 +5382,14 @@ dependencies = [
 
 [[package]]
 name = "uaifoot-rules"
-version = "1.0.1"
+version = "1.0.2"
 dependencies = [
  "serde",
 ]
 
 [[package]]
 name = "uaifoot-save"
-version = "1.0.1"
+version = "1.0.2"
 dependencies = [
  "blake3",
  "lz4_flex",
