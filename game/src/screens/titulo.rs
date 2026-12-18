@@ -20,10 +20,10 @@ pub(super) fn title(p: P, _g: &Game, f: &Fonts) {
         .with_children(|p| {
             pill(p, f, tr!("Motor em Rust · 100% offline"), ui::WARN());
             // `line`, não `row`: no celular a linha que quebra media a altura
-            // de uma linha só e o "1.0" caía por cima do subtítulo (14D)
+            // de uma linha só e a versão caía por cima do subtítulo (14D)
             p.spawn(ui::line(14)).with_children(|p| {
                 txt(p, &f.mono, marca, ui::TEXT(), "UaiFoot");
-                txt(p, &f.mono, marca, ui::ACCENT(), "1.0");
+                txt(p, &f.mono, marca, ui::ACCENT(), ui::VERSAO);
             });
             txt(
                 p,
