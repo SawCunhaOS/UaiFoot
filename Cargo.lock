@@ -257,7 +257,7 @@ checksum = "460fbee9c2c2f33933d720630a6a0bac33ba7053db5344fac858d4b8952d77d5"
 
 [[package]]
 name = "data-builder"
-version = "0.2.0"
+version = "1.0.0"
 dependencies = [
  "anyhow",
  "ron",
@@ -876,7 +876,7 @@ checksum = "bc7d623258602320d5c55d1bc22793b57daff0ec7efc270ea7d55ce1d5f5471c"
 
 [[package]]
 name = "uaifoot-cli"
-version = "0.2.0"
+version = "1.0.0"
 dependencies = [
  "anyhow",
  "getrandom",
@@ -890,7 +890,7 @@ dependencies = [
 
 [[package]]
 name = "uaifoot-core"
-version = "0.2.0"
+version = "1.0.0"
 dependencies = [
  "postcard",
  "proptest",
@@ -904,7 +904,7 @@ dependencies = [
 
 [[package]]
 name = "uaifoot-engine"
-version = "0.2.0"
+version = "1.0.0"
 dependencies = [
  "criterion",
  "proptest",
@@ -920,7 +920,7 @@ dependencies = [
 
 [[package]]
 name = "uaifoot-pack"
-version = "0.2.0"
+version = "1.0.0"
 dependencies = [
  "blake3",
  "rayon",
@@ -934,7 +934,7 @@ dependencies = [
 
 [[package]]
 name = "uaifoot-rules"
-version = "0.2.0"
+version = "1.0.0"
 dependencies = [
  "proptest",
  "serde",
@@ -942,7 +942,7 @@ dependencies = [
 
 [[package]]
 name = "uaifoot-save"
-version = "0.2.0"
+version = "1.0.0"
 dependencies = [
  "blake3",
  "lz4_flex",
