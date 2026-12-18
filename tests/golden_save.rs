@@ -8,10 +8,10 @@ use std::process::{Command, Output};
 use uaifoot_engine::dto::{ModoJogoDto, NewGameRequest};
 use uaifoot_engine::novo_jogo::new_game_from_request;
 use uaifoot_engine::{
-    AdvanceOutcome, ClubId, EngineError, EventKind, FORMAT_1_0_0, FORMAT_VERSION, FixedSaveOptions,
-    GameSession, MatchResult, ModoJogo, OpcaoAjustavel, PackFiles, ReplayAction, SaveError,
-    SaveFile, Stage, TipoPartida, UserCommand, build_pack, cbf_ranking_view, decode_save,
-    encode_save, formato_semver, load, new_game, replay,
+    AdvanceOutcome, ClubId, EngineError, EventKind, FORMAT_1_0_0, FORMAT_VERSION, FORMATOS,
+    FixedSaveOptions, GameSession, MatchResult, ModoJogo, OpcaoAjustavel, PackFiles, ReplayAction,
+    SaveError, SaveFile, Stage, TipoPartida, UserCommand, build_pack, cbf_ranking_view,
+    decode_save, encode_save, formato_semver, load, new_game, replay,
 };
 
 type TestResult = Result<(), Box<dyn Error>>;
@@ -388,6 +388,10 @@ fn dourado(semver: &str) -> (PathBuf, PathBuf) {
     )
 }
 
+/// `content_hash` do dourado `1.0.0`, fixo aqui alem do `.hash`: o arquivo
+/// nunca e regenerado (veja [`released_formats_load_forever`]).
+const HASH_1_0_0: &str = "912108a02313d4e42e991614132778ece611c077f9c4b153ed7a9f5151e0bb74";
+
 /// Formato `1.0.0` (Epico 9, o release): a versao 74 congelada. Daqui em
 /// diante uma mudanca de layout sobe `FORMAT_VERSION`, ganha uma versao
 /// semantica nova em `FORMATOS`, um passo de migracao e o dourado dela;
@@ -688,6 +692,54 @@ fn golden_save_is_frozen() -> TestResult {
     let mut current: SaveFile = decode_save(&fresh)?;
     current.header.app_version = decode_save(&golden)?.header.app_version;
     assert_eq!(encode_save(&current)?, golden);
+    Ok(())
+}
+
+/// Guarda do formato desde o `1.0.0`: a tabela `FORMATOS` comeca no `1.0.0`
+/// e termina no atual, e o dourado de cada formato liberado segue no disco,
+/// com o mesmo `content_hash`, abre pela cadeia de migracao e segue jogavel.
+/// Mudar a estrutura do save sem formato novo quebra [`golden_save_is_frozen`];
+/// subir `FORMAT_VERSION` sem formato novo ou sem passo quebra aqui (e
+/// `cadeia_real_vai_do_1_0_0_ate_a_atual` no `uaifoot-save`); regenerar o
+/// `save-1.0.0` quebra o [`HASH_1_0_0`].
+#[test]
+fn released_formats_load_forever() -> TestResult {
+    assert_eq!(FORMATOS.first(), Some(&(FORMAT_1_0_0, "1.0.0")));
+    assert_eq!(FORMATOS.last().map(|f| f.0), Some(FORMAT_VERSION));
+    assert!(FORMATOS.windows(2).all(|w| w[0].0 < w[1].0));
+
+    for &(versao, semver) in FORMATOS {
+        let (save_path, hash_path) = dourado(semver);
+        let golden = fs::read(&save_path).map_err(|e| format!("{}: {e}", save_path.display()))?;
+        let hash = fs::read_to_string(&hash_path)?;
+        if versao == FORMAT_1_0_0 {
+            assert_eq!(hash.trim_end(), HASH_1_0_0);
+        }
+        assert_eq!(uaifoot_engine::versao_save(&golden)?, versao);
+        // a migracao confere o `content_hash` do cabecalho contra o estado;
+        // no atual, o cabecalho e lido direto
+        let atual = match uaifoot_engine::migrar_save(&golden)? {
+            Some(migrado) => migrado,
+            None => {
+                let header = uaifoot_engine::decode_save_header(&golden)?;
+                assert_eq!(hex(&header.content_hash), hash.trim_end());
+                golden
+            }
+        };
+        let migrado = decode_save(&atual)?;
+        assert_eq!(migrado.header.format_version, FORMAT_VERSION);
+        // o log do dourado reproduz o estado (migrado ou nao)
+        let replayed = replay(migrado.clone())?;
+        assert_eq!(
+            hex(&replayed.content_hash()?),
+            hex(&migrado.header.content_hash)
+        );
+        let mut session = load(&atual)?;
+        let data = session.sim_state().world.data;
+        advance(&mut session, 5)?;
+        let reloaded = load(&session.save()?)?;
+        assert_eq!(reloaded.sim_state().world.data, data.add_days(5)?);
+    }
     Ok(())
 }
 
