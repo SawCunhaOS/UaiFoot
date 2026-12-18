@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.0.0](https://github.com/SawCunhaOS/UaiFoot/compare/v0.2.0...v1.0.0) (2026-12-18)
+
+
+### Miscellaneous Chores
+
+* lançamento estável 1.0.0 ([e907482](https://github.com/SawCunhaOS/UaiFoot/commit/e907482f284883ade4c6c73bd9d80e80ba804328))
+
 ## [0.2.0](https://github.com/SawCunhaOS/UaiFoot/compare/v0.1.0...v0.2.0) (2026-12-18)
 
 
