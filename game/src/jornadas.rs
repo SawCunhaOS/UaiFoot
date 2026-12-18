@@ -1242,7 +1242,11 @@ fn sobre_mostra_versoes_e_pack_id() {
     // tela 23: o rotulo e o valor sao textos separados na linha
     for esperado in [
         format!("UaiFoot {}", env!("CARGO_PKG_VERSION")),
-        uaifoot_engine::FORMAT_VERSION.to_string(),
+        // versao semantica e numero do formato (o ultimo de `FORMATOS`)
+        uaifoot_engine::FORMATOS
+            .last()
+            .map(|(n, v)| format!("{v} ({n})"))
+            .unwrap_or_default(),
         pack,
     ] {
         assert!(all.contains(&esperado), "{esperado} ausente: {all:?}");

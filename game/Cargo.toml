@@ -47,6 +47,11 @@ bevy = { version = "0.20", default-features = false, features = [
 [build-dependencies]
 uaifoot-pack = { path = "../crates/pack" }
 
+# O icone embutido no `.exe` (build.rs). O `cfg` de uma build-dependency e o
+# do host: so o build no Windows (CI e release) baixa e compila o crate
+[target.'cfg(windows)'.build-dependencies]
+embed-resource = "3"
+
 # Desktop: as partidas e os sistemas do dia em paralelo (dia cheio do pack de
 # exemplo 62 -> 40 ms). A pool do rayon fica com 75% das threads no `main`
 # (`uaifoot_engine::threads_do_motor`). O wasm segue sem threads.
