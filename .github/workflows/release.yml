@@ -101,6 +101,14 @@ jobs:
         run: |
           ./scripts/pack-release.sh "$UAIFOOT_PACK_URL" "$UAIFOOT_PACK_SHA256" pack-real.uaipack
           echo "UAIFOOT_PACK=${{ github.workspace }}/pack-real.uaipack" >> "$GITHUB_ENV"
+      # o PR de release pode entrar antes do job `lockfile` empurrar o lock com a
+      # versão nova (foi o que quebrou a v1.0.0): só a versão dos pacotes do
+      # workspace muda aqui, as dependências seguem as do lock
+      - name: Lock com a versão da tag
+        shell: bash
+        run: |
+          cargo update --workspace
+          cargo update --workspace --manifest-path game/Cargo.toml
       # o pack padrão vai embutido no binário (game/build.rs; UAIFOOT_PACK troca
       # pelo pack da release, AD-12); assets/ e o data-builder ficam ao lado
       - run: cargo build --locked --release --manifest-path game/Cargo.toml
