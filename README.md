@@ -33,7 +33,7 @@ Requer o Rust `1.100.1` (instalado automaticamente pelo `rust-toolchain.toml` co
 
 ```bash
 # partida avulsa entre dois clubes do pack ficticio nacional (data/sample)
-cargo run -p uaifoot-cli -- match --home mirim-sp --away zimtires-rj --seed 2027
+cargo run -p uaifoot-cli -- match --home palmerias-sp --away flamerengo-rj --seed 2027
 
 # montar o pack, criar um save, simular 30 dias e conferir o replay
 cargo run -p uaifoot-cli -- pack build data/sample -o target/sample.uaipack
@@ -43,6 +43,12 @@ cargo run -p uaifoot-cli -- replay target/jogo.uaifoot
 ```
 
 A linha de comando é só uma ferramenta de desenvolvimento (simulação, calibragem e validação de packs), não a interface do jogo.
+
+## Jogar no celular sem internet
+
+O jogo web se guarda no aparelho na primeira visita. Abra o endereço com internet e espere o aviso "Pronto para jogar sem internet"; daí em diante ele abre sem rede, pelo endereço ou pelo ícone instalado. No iPhone, o ícone da tela de início tem um armazenamento só dele: abra o jogo por ele uma vez com internet.
+
+A carreira é gravada no aparelho assim que o técnico é criado e, depois, pelo autosave. Limpar os dados do site apaga os saves: exporte os importantes na tela Saves.
 
 ## Como está sendo feito
 
@@ -121,7 +127,7 @@ Ficam de fora: multiplayer, partida em 2D, conquistas, versão mobile, macOS nat
 
 O repositório contém apenas packs **fictícios**, usados em desenvolvimento e testes:
 
-- `data/sample/`: o calendário nacional completo (216 clubes, 2027 em diante). É gerado, não se edita à mão: `cargo run -p data-builder -- sample`.
+- `data/sample/`: o calendário nacional completo (242 clubes, 2027 em diante). Cada clube espelha um real na UF, nas cores e na divisão de 2027, com o nome misturado (Flamerengo, Palmerias, Coríntios Paulista); a lista fica em `crates/data-builder/src/clubes_ficticios.rs`, e jogadores e técnicos são inventados. É gerado, não se edita à mão: `cargo run -p data-builder -- sample`.
 - `data/mini/`: um pack pequeno, escrito à mão (8 clubes), base dos testes e da calibragem.
 
 Packs com dados reais ou importados ficam em `data/generated/` (ignorado pelo Git) e nunca são versionados aqui.

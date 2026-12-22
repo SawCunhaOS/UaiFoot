@@ -6,6 +6,7 @@ use std::path::Path;
 use uaifoot_pack::PackError;
 
 use super::*;
+use crate::clubes_ficticios::{CLASSICOS, CLUBES};
 
 type TestResult = Result<(), Box<dyn Error>>;
 
@@ -66,9 +67,34 @@ fn the_seed_fixes_the_bytes_and_the_pack_id() -> TestResult {
     assert_eq!(bytes, outra_vez);
     let (_, outra_seed) = uaifoot_pack::build(&sample_files(1, ANO_PADRAO)?)?;
     assert_ne!(pack.manifest.pack_id, outra_seed.manifest.pack_id);
-    assert_eq!(pack.clubes.len(), 216);
-    assert_eq!(pack.jogadores.len(), 216 * 30);
+    assert_eq!(pack.clubes.len(), CLUBES.len());
+    assert_eq!(pack.jogadores.len(), CLUBES.len() * 30);
     Ok(())
+}
+
+/// Os clubes espelham os reais em UF e divisao, sem o nome de nenhum, e os
+/// estaduais fecham em chaves pares.
+#[test]
+fn os_clubes_espelham_os_reais() {
+    let da_uf =
+        |uf: &str, faixa: &[(&str, &str, &str, &str)]| faixa.iter().filter(|c| c.0 == uf).count();
+    // Serie A de 2027: 7 paulistas, 3 cariocas e 2 de MG, RS, PR e BA
+    let serie_a = &CLUBES[..20];
+    let por_uf = ["SP", "RJ", "MG", "RS", "PR", "BA", "CE", "GO"].map(|uf| da_uf(uf, serie_a));
+    assert_eq!(por_uf, [7, 3, 2, 2, 2, 2, 1, 1]);
+    for (uf, _) in UFS {
+        let n = da_uf(uf, &CLUBES);
+        assert!(n >= 8 && n % 2 == 0, "{uf}: {n} clubes");
+    }
+    let nomes: std::collections::BTreeSet<&str> = CLUBES.iter().map(|c| c.1).collect();
+    assert_eq!(nomes.len(), CLUBES.len(), "nome repetido");
+    let uf_de = |nome: &str| CLUBES.iter().find(|c| c.1 == nome).map(|c| c.0);
+    for (a, b) in CLASSICOS {
+        assert!(uf_de(a).is_some() && uf_de(a) == uf_de(b), "{a} x {b}");
+    }
+    for real in ["Flamengo", "Palmeiras", "Corinthians", "Cruzeiro", "Grêmio"] {
+        assert!(!nomes.contains(real), "{real}: nome oficial");
+    }
 }
 
 #[test]

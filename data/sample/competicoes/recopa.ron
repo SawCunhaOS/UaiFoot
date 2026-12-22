@@ -3,8 +3,8 @@
     nome: "Recopa Sul-Americana",
     regras: "padrao",
     participantes: [
-        "mirim-sp",
-        "zimtires-rj",
+        "flamerengo-rj",
+        "palmerias-sp",
     ],
     estado: None,
     serie: None,

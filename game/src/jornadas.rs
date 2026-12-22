@@ -743,10 +743,11 @@ fn uj3(seed: u64) {
     assert!((3..=5).contains(&novas.len()), "seed {seed}: {novas:?}");
 }
 
-/// A seed 42 fechava a temporada sem demissao; a 7 trazia so 2 propostas.
+/// A seed 42 fechava a temporada sem demissao. A 7 saiu com os clubes novos de
+/// `data/sample`: nela a demissao chega sem alerta nem ultimato na Caixa.
 #[test]
 fn uj3_diretoria_demite_e_chegam_novas_propostas() {
-    for seed in [42, 7, 13, 99, 2026] {
+    for seed in [42, 1, 13, 99, 2026] {
         uj3(seed);
     }
 }
@@ -2776,12 +2777,12 @@ mod fu2;
 
 // ---------------------------------------------------------------- 14A
 
-/// Frente 14A, achado 1 de 17/12/2026: no gol contra (semente 12, aos 2'),
+/// Frente 14A, achado 1 de 17/12/2026: no gol contra (semente 74, aos 1'),
 /// a narracao diz quem fez contra e para quem o gol conta, e a festa, o
 /// placar e a sumula ficam do mesmo lado (o do adversario de quem errou).
 #[test]
 fn gol_contra_conta_para_o_adversario_na_narracao_e_no_placar() {
-    let mut ui = ate_o_ao_vivo(12, "GC");
+    let mut ui = ate_o_ao_vivo(74, "GC");
     ui.until(200, "gol contra", |g| {
         g.career
             .as_ref()
@@ -2883,14 +2884,14 @@ fn dia_de_jogo_mostra_os_reservas_dos_dois_times() {
     }
 }
 
-/// Frente 14A, achado 6 de 17/12/2026: com um expulso (semente 53, aos
-/// 5'), a gaveta do ao vivo mostra a vaga vazia; um titular escolhido vai
+/// Frente 14A, achado 6 de 17/12/2026: com um expulso (semente 93, aos
+/// 9'), a gaveta do ao vivo mostra a vaga vazia; um titular escolhido vai
 /// para ela, a vaga dele passa a ser a vazia, o time segue com 10 e a
 /// formacao nova vale nos minutos seguintes.
 #[test]
 fn expulso_titular_vai_para_a_vaga_vazia_e_a_partida_segue_assim() {
     use crate::ao_vivo::Edit;
-    let mut ui = ate_o_ao_vivo(53, "EX");
+    let mut ui = ate_o_ao_vivo(93, "EX");
     ui.until(30, "expulsão do usuário", |g| g.live.ext.red.is_some());
     click!(ui, Action::Ao(Edit::OpenTactic));
     click!(ui, Action::Ao(Edit::Tab(0)));

@@ -2751,11 +2751,11 @@ fn entradas_emprestadas_e_mundo_sem_pngs_iguais_aos_copiados() -> TestResult {
 }
 
 /// Frente SD: `data/sample` com um clube real so das continentais da
-/// Argental, copia do `bassu-sp` com ids proprios.
+/// Argental, copia do `primaveril-sp` com ids proprios.
 fn sample_com_clube_continental() -> Result<Files, Box<dyn Error>> {
     let mut files = pack_dir("sample")?;
     let mut club: Value =
-        serde_json::from_slice(files.get("clubes/bassu-sp.json").ok_or("sem clube")?)?;
+        serde_json::from_slice(files.get("clubes/primaveril-sp.json").ok_or("sem clube")?)?;
     club["id"] = json!("real-argental");
     club["pais"] = json!("argental");
     club["estado"] = Value::Null;
@@ -2838,7 +2838,7 @@ fn clube_so_continental_toma_a_vaga_de_um_gerado() -> TestResult {
 #[test]
 fn clube_so_continental_nao_e_participante() -> TestResult {
     let mut files = pack_dir("sample")?;
-    let path = "clubes/bassu-sp.json";
+    let path = "clubes/primaveril-sp.json";
     let mut club: Value = serde_json::from_slice(files.get(path).ok_or("sem clube")?)?;
     club["so_continental"] = json!(true);
     files.insert(path.to_owned(), serde_json::to_vec(&club)?);
