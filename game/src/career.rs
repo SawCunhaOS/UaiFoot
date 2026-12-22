@@ -1642,6 +1642,13 @@ impl Career {
         self.write(false)
     }
 
+    /// Grava a carreira que o assistente acabou de criar, como autosave: fechar
+    /// o jogo antes do primeiro autosave (ou com ele desligado) nao perde o
+    /// tecnico. Se falhar, o motivo fica em `autosave_err`.
+    pub fn salvar_criacao(&mut self) {
+        self.autosave_err = self.write(true).err();
+    }
+
     /// [`Career::save`]; `auto` marca na lista de saves que veio do autosave.
     fn write(&mut self, auto: bool) -> Res<()> {
         let store = store();
@@ -3774,7 +3781,7 @@ pub(crate) mod side_tests {
     /// Story 11.10: a camisa pedida entra no dia seguinte e o dono dela troca.
     #[test]
     fn trocar_camisa_permuta() -> Res<()> {
-        let mut c = Career::new(6, "trocar_camisa_permuta")?;
+        let mut c = Career::new(1, "trocar_camisa_permuta")?;
         for _ in 0..30 {
             if c.advance_day()? == Stop::Offers {
                 let id = c.offers().offers[0].item_id;
