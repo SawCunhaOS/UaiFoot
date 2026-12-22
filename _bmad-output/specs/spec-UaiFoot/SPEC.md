@@ -36,7 +36,7 @@ sources:
   - **success:** Recusar todas avança o tempo até a próxima leva; clube que demite gera novas propostas, inclusive ao técnico empregado.
 - **CAP-4** [0.1; finanças no 0.2]
   - **intent:** Diretoria e torcida mantêm confiança 0–100 que leva a alerta, ultimato e demissão.
-  - **success:** < 50 ⇒ alerta, < 30 ⇒ ultimato, < 15 ou ultimato não cumprido ⇒ demissão; as 6 primeiras rodadas são protegidas, salvo goleadas em sequência.
+  - **success:** < 50 ⇒ alerta, < 30 ⇒ ultimato, ultimato não cumprido (ou < 15 já avisado e sem jogo marcado) ⇒ demissão (< 15 sem ultimato: o usuário recebe o ultimato antes, o técnico da IA cai na hora); as 6 primeiras rodadas são protegidas, salvo goleadas em sequência.
 - **CAP-5** [0.1]
   - **intent:** Todos os técnicos entram num ranking nacional mensal que alimenta reputação e propostas.
   - **success:** O ranking é recalculado no 1º dia do mês; com os demais fatores iguais, fica à frente quem tem mais títulos e vitórias ponderadas nas 2 últimas temporadas.

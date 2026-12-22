@@ -499,7 +499,12 @@ fn advance_step_detects_season_end_and_club_dismissal_only() -> TestResult {
                     exclusive_to_club: false,
                     board_confidence: 10,
                     fan_confidence: 20,
-                    pressure: BoardPressureState::Normal,
+                    // o usuario so cai com o ultimato vencido: o de hoje e o
+                    // ultimo jogo dele, e termina em derrota
+                    pressure: BoardPressureState::Ultimatum {
+                        min_points: 3,
+                        games_remaining: 1,
+                    },
                     severance_due: Money(0),
                     exit_clause: false,
                     buyout_charged: Money(0),
@@ -514,7 +519,11 @@ fn advance_step_detects_season_end_and_club_dismissal_only() -> TestResult {
                     mid,
                     Fixture {
                         fase: None,
-                        data: inicio.add_days(i as i32 + 1)?,
+                        data: if i == 6 {
+                            hoje
+                        } else {
+                            inicio.add_days(i as i32 + 1)?
+                        },
                         mandante: clube,
                         visitante: ClubId(1),
                         regras: "padrao".to_owned(),

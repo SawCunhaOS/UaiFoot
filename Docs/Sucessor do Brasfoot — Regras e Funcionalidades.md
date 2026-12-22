@@ -473,7 +473,7 @@ A demissão sai da confiança da diretoria, e a torcida pressiona essa confianç
 
 1. **Alerta** (diretoria abaixo de 50): reunião, notícia no feed e meta de curto prazo (ex.: 4 pontos nos próximos 3 jogos).
 2. **Ultimato** (abaixo de 30): "os próximos 2 jogos decidem"; o feed noticia sondagens a outros técnicos.
-3. **Demissão** (abaixo de 15 ou ultimato não cumprido): o técnico sai, recebe a multa do contrato e volta ao mercado.
+3. **Demissão** (ultimato não cumprido, ou abaixo de 15 já avisado e sem jogo marcado; abaixo de 15 sem ultimato, o usuário recebe o ultimato antes e o técnico da IA cai na hora): o técnico sai, recebe a multa do contrato e volta ao mercado.
 
 ### Relação com o elenco
 

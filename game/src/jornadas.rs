@@ -743,11 +743,11 @@ fn uj3(seed: u64) {
     assert!((3..=5).contains(&novas.len()), "seed {seed}: {novas:?}");
 }
 
-/// A seed 42 fechava a temporada sem demissao. A 7 saiu com os clubes novos de
-/// `data/sample`: nela a demissao chega sem alerta nem ultimato na Caixa.
+/// A seed 42 fechava a temporada sem demissao. Nas 7 e 16 a confianca caia toda
+/// nos jogos protegidos e a demissao chegava sem aviso na Caixa.
 #[test]
 fn uj3_diretoria_demite_e_chegam_novas_propostas() {
-    for seed in [42, 1, 13, 99, 2026] {
+    for seed in [42, 7, 13, 16, 99, 2026] {
         uj3(seed);
     }
 }
