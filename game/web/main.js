@@ -92,9 +92,26 @@ window.uaifootTeclas = [];
   });
 }
 
+// Um aviso discreto num canto, sem cobrir o jogo: `conteudo` e um texto ou um
+// link. Fecha no x ou, com `ms`, sozinho.
+const notar = (conteudo, ms) => {
+  document.querySelector(".nota")?.remove();
+  const nota = document.createElement("div");
+  nota.className = "nota";
+  nota.setAttribute("role", "status");
+  const fechar = document.createElement("button");
+  fechar.type = "button";
+  fechar.textContent = "×";
+  fechar.setAttribute("aria-label", "Fechar aviso");
+  fechar.addEventListener("click", () => nota.remove());
+  nota.append(conteudo, fechar);
+  document.body.append(nota);
+  if (ms) setTimeout(() => nota.remove(), ms);
+};
+
 const aviso = document.getElementById("carregando");
 // o winit sai do `run_app` por uma excecao de controle de fluxo: nao e erro
-init().then(() => aviso.remove(), (e) => {
+const aberto = init().then(() => aviso.remove(), (e) => {
   if (String(e).includes("Using exceptions for control flow")) return aviso.remove();
   aviso.textContent = "Não deu para abrir o jogo: " + e;
   throw e;
@@ -116,19 +133,10 @@ if (/^\d+\.\d+\.\d+$/.test(MINHA)) {
     .then((v) => {
       const atual = v?.atual;
       if (typeof atual !== "string" || !/^\d+\.\d+\.\d+$/.test(atual) || !maior(atual, MINHA)) return;
-      const nota = document.createElement("div");
-      nota.id = "versao-nova";
-      nota.setAttribute("role", "status");
       const link = document.createElement("a");
       link.href = `../v${atual}/`;
       link.textContent = `UaiFoot ${atual} disponível`;
-      const fechar = document.createElement("button");
-      fechar.type = "button";
-      fechar.textContent = "×";
-      fechar.setAttribute("aria-label", "Fechar aviso");
-      fechar.addEventListener("click", () => nota.remove());
-      nota.append(link, fechar);
-      document.body.append(nota);
+      notar(link);
     })
     .catch(() => {});
 }
@@ -138,7 +146,8 @@ if (/^\d+\.\d+\.\d+$/.test(MINHA)) {
 // o jogo le `uaifootNovaVersao` e mostra o aviso; o clique chama
 // `uaifootRecarregar`, que ativa o worker novo e recarrega a pagina.
 if ("serviceWorker" in navigator) {
-  navigator.serviceWorker.register("sw.js").then((reg) => {
+  const registrar = async () => {
+    const reg = await navigator.serviceWorker.register("sw.js");
     // sem controller e a primeira instalacao: nada para trocar
     const avisar = () => {
       if (reg.waiting && navigator.serviceWorker.controller) window.uaifootNovaVersao = true;
@@ -151,6 +160,31 @@ if ("serviceWorker" in navigator) {
       pediu = true;
       reg.waiting?.postMessage("ativar");
     };
+    // a primeira instalacao baixa o jogo inteiro: diz quando ja da para jogar
+    // sem internet, ou que nao deu (no celular nao ha outro jeito de saber)
+    const novo = !reg.active && (reg.installing ?? reg.waiting);
+    if (!novo) return;
+    novo.addEventListener("statechange", () => {
+      if (novo.state === "activated") {
+        notar("Pronto para jogar sem internet.", 8000);
+        // pede para o navegador nao apagar o jogo e os saves quando faltar
+        // espaco; se ele recusar, nada muda
+        navigator.storage?.persist?.().catch(() => {});
+      } else if (novo.state === "redundant") {
+        notar("O jogo ainda não foi guardado para jogar sem internet. Ele tenta de novo quando a conexão voltar.");
+        window.addEventListener("online", tentar, { once: true });
+      }
+    });
+  };
+  const tentar = () => registrar().catch((e) => console.warn("service worker:", e));
+  // depois de o jogo abrir: o wasm ja baixado vem do cache HTTP, sem disputar a
+  // rede com a abertura
+  aberto.finally(() => {
+    tentar();
+    // a raiz do site tambem abre sem rede (web-raiz/sw.js); so existe nas releases
+    if (/^\d+\.\d+\.\d+$/.test(MINHA)) {
+      navigator.serviceWorker.register("../sw.js", { scope: "../" }).catch(() => {});
+    }
   });
   // so recarrega a pedido: na primeira instalacao o `clients.claim` tambem
   // troca o controller, e ali nao ha o que recarregar

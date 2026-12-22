@@ -255,6 +255,15 @@ fn protegido(r: &ConfiancaRules, jogos: &[Jogo]) -> bool {
     true
 }
 
+/// O clube ainda tem partida marcada depois de hoje.
+fn tem_jogo_marcado(world: &World, clube: ClubId) -> bool {
+    world.partidas.iter().any(|(_, f)| {
+        f.data > world.data
+            && f.resultado.is_none()
+            && (f.mandante == clube || f.visitante == clube)
+    })
+}
+
 fn item_da_diretoria(world: &World, r: &ConfiancaRules, tmp: u32) -> Result<Command, CoreError> {
     let item = InboxItem {
         id: InboxItemId(0),
@@ -315,7 +324,8 @@ pub fn comandos_confianca(world: &World) -> Result<Vec<Command>, CoreError> {
 
 /// As mesmas regras para um contrato de clube qualquer. Com `ia`, o tecnico
 /// e da IA: sem item na caixa de entrada do usuario e com eventos de `Feed`;
-/// a demissao e a mesma. Quem chama detecta a demissao por `Command::SackCoach`
+/// a demissao so difere no limiar: ele derruba o tecnico da IA na hora, e o
+/// usuario recebe antes um ultimato. Quem chama detecta a demissao por `Command::SackCoach`
 /// na lista devolvida.
 pub(crate) fn confianca_do_contrato(
     world: &World,
@@ -481,7 +491,16 @@ pub(crate) fn confianca_do_contrato(
         );
     // sem disparo novo no dia em que a meta acabou: evita item repetido
     let mudou = estado != c.pressure;
-    if !protegido && (ultimato_falhou || diretoria < i32::from(r.limiar_demissao)) {
+    // UJ-3: o usuario so cai depois de um ultimato. Nos jogos protegidos a
+    // confianca despenca sem aviso (e os protestos de domingo seguem tirando
+    // pontos sem jogo): abaixo do limiar ele era demitido no primeiro dia sem
+    // protecao, sem nada na Caixa. Com o ultimato aberto, os jogos marcados
+    // decidem; o limiar so volta a valer se o clube nao tem mais nenhum
+    // (eliminado), senao o ultimato ficava parado ate a temporada seguinte.
+    let avisado = matches!(c.pressure, BoardPressureState::Ultimatum { .. });
+    let pelo_limiar = diretoria < i32::from(r.limiar_demissao)
+        && (ia || (avisado && !tem_jogo_marcado(world, clube)));
+    if !protegido && (ultimato_falhou || pelo_limiar) {
         comandos.push(Command::SackCoach { contrato });
         comandos.extend(emitir(GameEventKind::TecnicoDemitido {
             clube,

@@ -393,9 +393,9 @@ fn match_prints_the_same_events_for_the_same_seed() -> TestResult {
     let nacional = [
         "match",
         "--home",
-        "mirim-sp",
+        "palmerias-sp",
         "--away",
-        "zimtires-rj",
+        "flamerengo-rj",
         "--seed",
         "2027",
     ];

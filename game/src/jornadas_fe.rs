@@ -42,6 +42,24 @@ fn saves_filtram_e_o_de_outro_formato_nao_abre() {
     click!(ui, Action::DeleteSave(s) if *s == slot);
 }
 
+/// Criar o técnico já grava a carreira, sem clicar em Salvar: fechar o jogo
+/// logo depois do assistente não a perde, e o save abre com o mesmo técnico.
+#[test]
+fn criar_o_tecnico_ja_salva() {
+    let mut ui = Ui::new();
+    ui.new_career(24, "SalvaAoCriar");
+    assert!(ui.g.autosave_falhou.is_none());
+    assert!(!ui.career().unsaved());
+    let slot = ui.career().slot.clone();
+    let saves = crate::career::list_saves();
+    let salvo = saves.iter().find(|s| s.slot == slot).expect("sem save");
+    assert!(salvo.auto && salvo.compativel());
+    assert_eq!(salvo.coach, "SalvaAoCriar");
+    let aberta = crate::career::Career::load(&slot).expect("o save abre");
+    assert_eq!(aberta.today(), ui.career().today());
+    crate::career::delete_save(&slot).expect("limpa");
+}
+
 /// Stories 17.1 e 17.5: pelos botões, o Editor (da tela de título) abre o
 /// pack de exemplo, troca o escudo por um PNG e o tira de volta (o arquivo
 /// que não é PNG é recusado sem mudar nada), renomeia o clube, exporta, e

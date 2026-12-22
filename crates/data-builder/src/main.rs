@@ -4,6 +4,7 @@
 mod brasfoot;
 mod build;
 mod classicos;
+mod clubes_ficticios;
 mod competitions;
 mod convert;
 mod csv;

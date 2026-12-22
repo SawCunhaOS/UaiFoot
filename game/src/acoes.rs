@@ -293,8 +293,11 @@ impl Game {
                     self.go(Screen::NewGame);
                 }
             }
-            Ok(WizFeito::Carreira(c)) => {
+            Ok(WizFeito::Carreira(mut c)) => {
                 let livre = self.wizard.livre;
+                // a carreira segue mesmo se o save da criacao falhar: a tela
+                // 84 avisa, como no autosave dos dias
+                self.autosave_falhou = c.autosave_err.take();
                 self.career = Some(*c);
                 self.wizard.focus = None;
                 // o assistente seguinte (NewGame) le o pack de novo
@@ -1188,8 +1191,17 @@ impl Game {
                 let (ficha, dificuldade, livre) = (w.ficha(), w.dificuldade, w.livre);
                 let recorte = w.recorte();
                 self.wiz_start(tr!("Criando o jogo…"), move || {
-                    Career::new_with(pack()?, seed, ficha, dificuldade, livre, &opts, &recorte)
-                        .map(|c| WizFeito::Carreira(Box::new(c)))
+                    let mut c = Career::new_with(
+                        pack()?,
+                        seed,
+                        ficha,
+                        dificuldade,
+                        livre,
+                        &opts,
+                        &recorte,
+                    )?;
+                    c.salvar_criacao();
+                    Ok(WizFeito::Carreira(Box::new(c)))
                 });
             }
             // sem país marcado, o mundo não sai do primeiro passo

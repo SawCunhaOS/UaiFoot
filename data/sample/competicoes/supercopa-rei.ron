@@ -3,8 +3,8 @@
     nome: "Supercopa Rei",
     regras: "padrao",
     participantes: [
-        "mirim-sp",
-        "zimtires-rj",
+        "flamerengo-rj",
+        "palmerias-sp",
     ],
     estado: None,
     serie: None,

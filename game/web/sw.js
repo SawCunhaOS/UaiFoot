@@ -7,7 +7,7 @@
 const PREFIXO = "uaifoot-" + self.registration.scope + "-";
 const CACHE = PREFIXO + "__VERSION__";
 // a lista é conferida por `assets_testes::sw_guarda_todos_os_assets`: um
-// arquivo que falta derruba o `addAll` e o jogo não abre sem rede
+// arquivo que falta derruba a instalação e o jogo não abre sem rede
 const FILES = [
   "./",
   "index.html",
@@ -68,8 +68,35 @@ const FILES = [
   "assets/sfx/toast.ogg",
 ];
 
+// Um arquivo por vez no cache, e nao `addAll`: na rede do celular uma queda no
+// meio dos ~14 MB jogava tudo fora. O que ja entrou fica, e a proxima
+// tentativa so baixa o que falta.
+const baixar = async (cache, arquivo) => {
+  if (await cache.match(arquivo)) return;
+  for (let tentativa = 1; ; tentativa++) {
+    try {
+      const r = await fetch(arquivo);
+      if (!r.ok) throw new Error(`${arquivo}: HTTP ${r.status}`);
+      return await cache.put(arquivo, r);
+    } catch (e) {
+      if (tentativa === 3) throw e;
+      await new Promise((ok) => setTimeout(ok, 1000 * tentativa));
+    }
+  }
+};
+
 self.addEventListener("install", (e) => {
-  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES)));
+  e.waitUntil((async () => {
+    const cache = await caches.open(CACHE);
+    const fila = FILES.filter((f) => f !== "./");
+    const baixa = async () => {
+      while (fila.length) await baixar(cache, fila.shift());
+    };
+    await Promise.all([baixa(), baixa(), baixa(), baixa()]);
+    // o "./" entra por ultimo: com ele, a versao esta completa, e e isso que o
+    // worker da raiz (web-raiz/sw.js) confere
+    await baixar(cache, "./");
+  })());
 });
 
 // o jogador confirmou a recarga (main.js)
@@ -85,8 +112,20 @@ self.addEventListener("activate", (e) => {
   );
 });
 
-// primeiro o cache; o que faltar vem da rede (e nao e guardado)
+// Primeiro o cache desta versao; o que faltar vem da rede (e nao e guardado).
+// Sem rede, o que falta responde 404 em vez de falhar: o Bevy trata um arquivo
+// opcional ausente (`.meta`) como normal, mas um erro de rede o faz desistir da
+// fonte ou do icone (o jogo abria sem nenhum texto).
 self.addEventListener("fetch", (e) => {
   if (e.request.method !== "GET") return;
-  e.respondWith(caches.match(e.request, { ignoreSearch: true }).then((r) => r || fetch(e.request)));
+  e.respondWith((async () => {
+    const cache = await caches.open(CACHE);
+    const guardado = await cache.match(e.request, { ignoreSearch: true });
+    if (guardado) return guardado;
+    try {
+      return await fetch(e.request);
+    } catch {
+      return new Response("", { status: 404, statusText: "Sem rede" });
+    }
+  })());
 });

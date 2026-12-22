@@ -560,7 +560,7 @@ fn dupla_funcao_soma_salarios_e_respeita_a_exclusividade() -> TestResult {
     Ok(())
 }
 
-/// A confianca do cargo `contrato` cai a 12 e o dia termina em empate.
+/// O cargo `contrato` esta no ultimo jogo do ultimato, e o dia termina em empate.
 fn demitir_em(w: &mut World, contrato: ContractId, jogando: ClubId) -> TestResult {
     let r = w.regras_carreira()?.confianca.rodadas_protegidas;
     for d in 0..=i32::from(r) {
@@ -575,6 +575,10 @@ fn demitir_em(w: &mut World, contrato: ContractId, jogando: ClubId) -> TestResul
             delta: 12 - atual,
         },
     )?;
+    w.contratos.get_mut(contrato)?.pressure = crate::BoardPressureState::Ultimatum {
+        min_points: 3,
+        games_remaining: 1,
+    };
     for c in comandos_confianca(w)? {
         apply(w, c)?;
     }

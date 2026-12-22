@@ -566,7 +566,7 @@ fn pack_sample() -> Result<Vec<u8>, Box<dyn Error>> {
     Ok(build_pack(&files)?.0)
 }
 
-const SEMENTE: u64 = 42;
+const SEMENTE: u64 = 2;
 
 /// Brasil em `data/sample`: os clubes dele nao contam como exterior (item 10
 /// da 4.3).

@@ -1,8 +1,9 @@
 //! Os registros inventados do pack ficticio: clubes com elenco e tecnico,
-//! estadios e arbitros. Nada aqui vem de fonte real: nomes sao silabas
+//! estadios e arbitros. O nome, as cores e a UF de cada clube vem de
+//! [`crate::clubes_ficticios`]; os nomes de pessoas e estadios sao silabas
 //! sorteadas pelo [`SeedTree`].
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 
 use uaifoot_pack::rules::{Familiarity, Position, TraitId};
 use uaifoot_pack::schema::{
@@ -12,6 +13,8 @@ use uaifoot_pack::schema::{
 use uaifoot_pack::{Date, Sampling, SeedTree, SystemTag};
 
 use crate::build::BuilderError;
+use crate::clubes_ficticios::{CLASSICOS, CLUBES};
+use crate::convert::slugify;
 
 /// `id` do unico pais do pack.
 pub const PAIS: &str = "brasil";
@@ -48,7 +51,6 @@ pub const UFS: [(&str, &str); 27] = [
     ("RO", "norte"),
     ("RR", "norte"),
 ];
-pub const CLUBES_POR_UF: usize = 8;
 const ARBITROS: u32 = 200;
 
 /// Os 23 profissionais: 3 GOL, 8 DEF, 7 MEI e 5 ATA.
@@ -78,19 +80,6 @@ const SILABAS: [&str; 40] = [
 const TERMINACOES: [&str; 10] = [
     "ra", "lia", "nto", "res", "vel", "ssu", "rim", "dal", "ne", "xi",
 ];
-const PREFIXOS: [&str; 6] = [
-    "Atlético",
-    "Esporte Clube",
-    "Grêmio",
-    "União",
-    "Sociedade",
-    "Clube",
-];
-const CORES: [&str; 10] = [
-    "#1b2a49", "#d9e2ec", "#b91c1c", "#15803d", "#1d4ed8", "#eab308", "#0f172a", "#f8fafc",
-    "#7c2d12", "#6d28d9",
-];
-
 /// O pack ficticio antes das competicoes.
 pub struct Mundo {
     /// Em ordem de forca, que e a do Ranking CBF do ano-base.
@@ -141,7 +130,7 @@ fn stream(seed: u64, proposito: u32, data: Date, id: u32) -> Dados<impl Sampling
     Dados(SeedTree::stream(seed, tag, proposito, data, id, None))
 }
 
-/// Os 216 clubes (8 por UF) com os estadios, mais o quadro de arbitros.
+/// Os clubes de [`CLUBES`] com os estadios, mais o quadro de arbitros.
 pub fn gerar(seed: u64, ano: u16, catalogo: &[TraitId]) -> Result<Mundo, BuilderError> {
     let data = Date::new(i32::from(ano), 1, 1)?;
     let mut estadios = vec![Estadio {
@@ -150,38 +139,28 @@ pub fn gerar(seed: u64, ano: u16, catalogo: &[TraitId]) -> Result<Mundo, Builder
         capacidade: 70_000,
         altitude_m: 0,
     }];
-    let mut clubes = Vec::with_capacity(UFS.len() * CLUBES_POR_UF);
-    let mut lugares = BTreeSet::new();
-    let total = i32::try_from(UFS.len() * CLUBES_POR_UF).unwrap_or(i32::MAX);
-    // o primeiro de cada UF, depois o segundo, e assim por diante
-    let vagas = (0..CLUBES_POR_UF).flat_map(|_| UFS);
-    for (n, (uf, regiao)) in (0u32..).zip(vagas) {
+    let mut clubes = Vec::with_capacity(CLUBES.len());
+    let total = i32::try_from(CLUBES.len()).unwrap_or(i32::MAX);
+    for (n, (uf, nome, primaria, secundaria)) in (0u32..).zip(CLUBES) {
+        let regiao = UFS
+            .iter()
+            .find(|(sigla, _)| *sigla == uf)
+            .map(|(_, regiao)| *regiao)
+            .ok_or(BuilderError::Interno("clube com UF desconhecida"))?;
         let mut d = stream(seed, PROP_CLUBE, data, n);
-        let lugar = loop {
-            let lugar = d.palavra()?;
-            if lugares.insert(lugar.clone()) {
-                break lugar;
-            }
-        };
-        let slug = lugar.to_ascii_lowercase();
-        let id = format!("{slug}-{}", uf.to_ascii_lowercase());
+        // dois clubes de UFs diferentes podem ter nomes parecidos: a UF entra
+        // no `id` do clube e do estadio
+        let id = slugify(&format!("{nome} {uf}"), "clube", 48);
         // de 70 (o mais forte) a 40
         let posicao = i32::try_from(n).unwrap_or(0);
         let forca = 70 - posicao * 30 / total + d.entre(-2, 2)?;
-        let primaria = (*d.um(&CORES)?).to_owned();
-        let secundaria = loop {
-            let cor = *d.um(&CORES)?;
-            if cor != primaria {
-                break cor.to_owned();
-            }
-        };
         let kit = |camisa: &str, calcao: &str| Uniforme {
             camisa: camisa.to_owned(),
             calcao: calcao.to_owned(),
             meiao: camisa.to_owned(),
         };
         let estadio = Estadio {
-            id: format!("estadio-{slug}"),
+            id: format!("estadio-{id}"),
             nome: format!("Estádio {}", d.palavra()?),
             capacidade: u32::try_from((forca - 35) * 1_000 + d.entre(0, 40)? * 100).unwrap_or(0),
             altitude_m: 0,
@@ -209,14 +188,14 @@ pub fn gerar(seed: u64, ano: u16, catalogo: &[TraitId]) -> Result<Mundo, Builder
             }
         }
         clubes.push(Clube {
-            nome: format!("{} {lugar}", d.um(&PREFIXOS)?),
+            nome: nome.to_owned(),
             id,
             pais: PAIS.to_owned(),
             estadio: estadio.id.clone(),
-            uniformes: vec![kit(&primaria, &secundaria), kit(&secundaria, &primaria)],
+            uniformes: vec![kit(primaria, secundaria), kit(secundaria, primaria)],
             cores: Cores {
-                primaria,
-                secundaria,
+                primaria: primaria.to_owned(),
+                secundaria: secundaria.to_owned(),
             },
             tecnico,
             profissionais,
@@ -230,11 +209,18 @@ pub fn gerar(seed: u64, ano: u16, catalogo: &[TraitId]) -> Result<Mundo, Builder
         });
         estadios.push(estadio);
     }
-    // o classico estadual: os dois mais fortes de cada UF (FR-44)
-    for i in 0..UFS.len().min(clubes.len().saturating_sub(UFS.len())) {
-        let (a, b) = (clubes[i].id.clone(), clubes[i + UFS.len()].id.clone());
-        clubes[i].rivais.push(b);
-        clubes[i + UFS.len()].rivais.push(a);
+    // os classicos valem para os dois lados (FR-44)
+    for (a, b) in CLASSICOS {
+        let posicao = |nome: &str| {
+            clubes
+                .iter()
+                .position(|c| c.nome == nome)
+                .ok_or(BuilderError::Interno("classico com clube desconhecido"))
+        };
+        let (a, b) = (posicao(a)?, posicao(b)?);
+        let (id_a, id_b) = (clubes[a].id.clone(), clubes[b].id.clone());
+        clubes[a].rivais.push(id_b);
+        clubes[b].rivais.push(id_a);
     }
     let arbitros = (0..ARBITROS)
         .map(|n| {

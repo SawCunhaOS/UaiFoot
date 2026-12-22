@@ -298,6 +298,27 @@ fn seis_rodadas_protegidas_nao_disparam_nada() -> TestResult {
     Ok(())
 }
 
+/// A confianca que caiu nos 6 jogos protegidos vira ultimato no setimo, e nao
+/// demissao: ate ali nada tinha chegado a Caixa.
+#[test]
+fn fim_da_protecao_com_a_confianca_no_chao_avisa_antes() -> TestResult {
+    let (mut w, id) = mundo()?;
+    for _ in 0..6 {
+        jogo(&mut w, 0, 1, TipoPartida::Liga)?;
+    }
+    fixar(&mut w, id, 5)?;
+    let cmds = jogo(&mut w, 0, 1, TipoPartida::Liga)?;
+    assert!(!tem(&cmds, |c| matches!(c, Command::SackCoach { .. })));
+    assert!(tem(&cmds, |c| matches!(
+        c,
+        Command::Emit {
+            kind: GameEventKind::UltimatoDado { .. },
+            ..
+        }
+    )));
+    Ok(())
+}
+
 #[test]
 fn goleadas_seguidas_quebram_a_protecao() -> TestResult {
     let (mut w, id) = mundo()?;
@@ -421,11 +442,42 @@ fn ultimato_abaixo_de_30_e_demissao_se_falhar() -> TestResult {
     Ok(())
 }
 
+/// UJ-3: abaixo de 15 o usuario recebe o ultimato antes de cair, nem o protesto
+/// de domingo o derruba com os 2 jogos por jogar, e a falha reabre o mercado.
 #[test]
-fn abaixo_de_15_demite_e_reabre_o_mercado() -> TestResult {
+fn abaixo_de_15_da_ultimato_antes_de_demitir_e_reabre_o_mercado() -> TestResult {
+    let demite = |cmds: &[Command]| tem(cmds, |c| matches!(c, Command::SackCoach { .. }));
     let (mut w, id) = mundo()?;
     fora_da_protecao(&mut w)?;
     fixar(&mut w, id, 12)?;
+    let cmds = jogo(&mut w, 0, 0, TipoPartida::Liga)?;
+    assert!(!demite(&cmds), "{cmds:?}");
+    assert!(tem(&cmds, |c| matches!(c, Command::Create { .. })));
+    assert!(matches!(
+        c(&w)?.pressure,
+        BoardPressureState::Ultimatum {
+            games_remaining: 2,
+            ..
+        }
+    ));
+    while w.data.weekday() != Weekday::Domingo {
+        w.data = w.data.add_days(1)?;
+    }
+    fixar(&mut w, id, 0)?;
+    // eliminado, sem jogo que decida: o ultimato nao fica parado
+    assert!(demite(&comandos_confianca(&w)?), "ultimato sem fim");
+    let (ultimo, mut marcada) = w
+        .partidas
+        .iter()
+        .last()
+        .map(|(i, f)| (i, f.clone()))
+        .ok_or(CoreError::InvalidRange)?;
+    marcada.data = w.data.add_days(30)?;
+    marcada.resultado = None;
+    w.partidas
+        .insert(crate::MatchId(ultimo.0 + 1000), marcada)?;
+    assert!(!demite(&comandos_confianca(&w)?), "demitido sem jogar");
+    assert!(!demite(&jogo(&mut w, 0, 0, TipoPartida::Liga)?));
     let cmds = jogo(&mut w, 0, 0, TipoPartida::Liga)?;
     assert!(tem(&cmds, |c| matches!(
         c,

@@ -1253,7 +1253,9 @@ fn recopa(ids: &[String], ano: u16) -> Result<CompetitionDef, BuilderError> {
     Ok(def)
 }
 
-/// Formato generico: turno unico com 8 e mata-mata dos 4 (11 datas).
+/// Com 8 clubes, turno unico e mata-mata dos 4 (11 datas). Com mais, grupos de
+/// 5 ou 6 cruzados (5 ou 6 datas) para caber na mesma janela: 2 grupos levam
+/// 2 cada a semifinal; os 4 do paulista levam 2 cada as quartas, em jogo unico.
 fn estadual(mundo: &Mundo, uf: &str, ano: u16) -> CompetitionDef {
     let participantes: Vec<String> = mundo
         .clubes
@@ -1263,20 +1265,31 @@ fn estadual(mundo: &Mundo, uf: &str, ano: u16) -> CompetitionDef {
         .collect();
     let vagas = u16::try_from(participantes.len()).unwrap_or(0);
     let id = format!("estadual-{}", uf.to_ascii_lowercase());
-    let classificados = (1, 4, "Semifinal", ZoneKind::Qualification);
+    let ida_e_volta = |entrada| StageDef::Knockout(chave(entrada, LegMode::TwoLegs));
+    let em_grupos = |quantos, proxima| {
+        let zona = [(1, 2, proxima, ZoneKind::Qualification)];
+        let turno = liga(EntrySource::Fixed(vagas), Turnos::Unico, &zona);
+        grupos(quantos, turno, Pairing::CrossGroup)
+    };
+    let fases = match vagas {
+        ..=8 => {
+            let zona = [(1, 4, "Semifinal", ZoneKind::Qualification)];
+            let turno = liga(EntrySource::Fixed(vagas), Turnos::Unico, &zona);
+            vec![StageDef::League(turno), ida_e_volta(de(&id, 0, 1, 4))]
+        }
+        9..=12 => vec![em_grupos(2, "Semifinal"), ida_e_volta(de(&id, 0, 1, 4))],
+        _ => vec![
+            em_grupos(4, "Quartas"),
+            StageDef::Playoff(chave(de(&id, 0, 1, 8), LegMode::Single)),
+            ida_e_volta(de(&id, 1, 1, 4)),
+        ],
+    };
     let mut def = definicao(
         &id,
         &format!("Campeonato Estadual {uf}"),
         ano,
         &participantes,
-        vec![
-            StageDef::League(liga(
-                EntrySource::Fixed(vagas),
-                Turnos::Unico,
-                &[classificados],
-            )),
-            StageDef::Knockout(chave(de(&id, 0, 1, 4), LegMode::TwoLegs)),
-        ],
+        fases,
     );
     def.estado = Some(uf.to_owned());
     // de janeiro ao fim de marco, como o Paulista de 2025 (15/01 a 27/03,

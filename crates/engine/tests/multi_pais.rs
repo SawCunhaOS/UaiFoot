@@ -20,6 +20,8 @@ use uaifoot_engine::{
 
 type TestResult = Result<(), Box<dyn Error>>;
 
+/// Os clubes do pack `data/sample`, que faz o Brasil destes testes.
+const CLUBES_BRASIL: usize = 242;
 const CLUBES_IBERIA: usize = 20;
 
 /// Um país a mais no pack: duas divisões com clubes copiados da amostra.
@@ -235,7 +237,7 @@ fn pack_lista_paises_e_grupos() -> TestResult {
 fn so_o_pais_ativo_e_simulado() -> TestResult {
     let pack = pack_multi()?;
     let todos = jogo(&pack, &Recorte::default())?;
-    assert_eq!(clubes_de_liga(&todos), 216 + CLUBES_IBERIA);
+    assert_eq!(clubes_de_liga(&todos), CLUBES_BRASIL + CLUBES_IBERIA);
     let recorte = Recorte {
         paises_ativos: vec![pais(&pack, "Iberia")?],
         grupos_desligados: Vec::new(),
@@ -304,7 +306,7 @@ fn grupos_desligados_somem_e_a_temporada_vira() -> TestResult {
     };
     let mut s = jogo(&pack, &recorte)?;
     let w = &s.sim_state().world;
-    assert_eq!(clubes_de_liga(&s), 216);
+    assert_eq!(clubes_de_liga(&s), CLUBES_BRASIL);
     for fora in [
         "liga-iberica",
         "estadual-sp",
@@ -592,7 +594,7 @@ fn divisao_e_janela_de_cada_pais() -> TestResult {
     let (ib1, ib2, br) = (
         clube(&s, "ib-00")?,
         clube(&s, "ib-10")?,
-        clube(&s, "bagadal-rr")?,
+        clube(&s, "riverzinho-rr")?,
     );
     assert_eq!(divisao(w, ib1), 1);
     assert_eq!(divisao(w, ib2), 2);
