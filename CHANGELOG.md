@@ -1,5 +1,20 @@
 # Changelog
 
+## [1.1.0](https://github.com/SawCunhaOS/UaiFoot/compare/v1.0.2...v1.1.0) (2026-12-22)
+
+
+### Features
+
+* **data:** clubes do pack espelham os reais com nomes misturados ([c833b17](https://github.com/SawCunhaOS/UaiFoot/commit/c833b17ab0424e0e1b3e51cf121e4d69a141eee2))
+* **game:** salva a carreira ao criar o tecnico ([50263d6](https://github.com/SawCunhaOS/UaiFoot/commit/50263d60461b1f7e4cfc36cf71ef96b4ef99283d))
+* jogo sem internet, clubes espelhados, save ao criar o técnico e ultimato antes da demissão ([75f1832](https://github.com/SawCunhaOS/UaiFoot/commit/75f18321de5a69492eb8413e2f36f0aeda952adb))
+
+
+### Bug Fixes
+
+* **core:** a diretoria da ultimato antes de demitir o usuario ([7b706ee](https://github.com/SawCunhaOS/UaiFoot/commit/7b706ee451e409337976ab6e4ac5b69445818c3f))
+* **web:** abre sem internet com texto e icones, tambem pela raiz do site ([fe210a4](https://github.com/SawCunhaOS/UaiFoot/commit/fe210a429fb11d877faaae79e77890ea12bc8062))
+
 ## [1.0.2](https://github.com/SawCunhaOS/UaiFoot/compare/v1.0.1...v1.0.2) (2026-12-18)
 
 
