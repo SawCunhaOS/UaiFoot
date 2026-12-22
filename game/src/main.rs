@@ -1045,6 +1045,9 @@ fn main() {
                                 |d| d.display().to_string(),
                             )
                     },
+                    // nenhum asset tem `.meta`: na web cada um custava um pedido
+                    // 404, que sem rede virava erro e o texto e os icones sumiam
+                    meta_check: bevy::asset::AssetMetaCheck::Never,
                     ..default()
                 }),
         )

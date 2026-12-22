@@ -75,8 +75,9 @@ fi
 
 cp -r game/assets "${OUT}/assets"
 cp game/web/* "${OUT}/"
-# a versao do cache do service worker muda a cada build
-version="$(sha256sum "${OUT}/uaifoot_bg.wasm" | cut -c1-12)"
+# a versao do cache do service worker muda quando qualquer arquivo muda: so com
+# o wasm, uma correcao no main.js nunca chegava a quem ja tinha o jogo guardado
+version="$(cd "${OUT}" && find . -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum | sha256sum | cut -c1-12)"
 sed -i "s/__VERSION__/${version}/" "${OUT}/sw.js"
 # a versao da release no main.js; fora de release fica vazia e o aviso de
 # versao nova nao consulta nada
@@ -98,6 +99,8 @@ HTML
   # a release mais nova, que o main.js de cada versao consulta para avisar
   # que ha outra (o PWA instalado fica na versao dele)
   printf '{"atual":"%s"}\n' "${RELEASE}" > "${SITE}/versao.json"
+  # a raiz abre sem rede na versao guardada no aparelho
+  cp game/web-raiz/sw.js "${SITE}/sw.js"
 fi
 
 # o GitHub Pages serve com gzip: e isso que o jogador baixa
