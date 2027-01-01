@@ -1,0 +1,8 @@
+---,Font,File,SizePx1080,Weight,LineHeight,Use
+Small,IBM Plex Sans,IBMPlexSans.ttf,20,400,1.3,"smallest text: tables, hints, labels (artboard 15)"
+Body,IBM Plex Sans,IBMPlexSans.ttf,24,700,1.3,"player names, decision titles (artboard 18)"
+Button,Jersey 15,Jersey15.ttf,28,400,1.15,"buttons, score chips (artboard 21)"
+Heading,Jersey 15,Jersey15.ttf,36,400,1.15,"panel titles, club names (artboard 27)"
+Numbers,Jersey 10,Jersey10.ttf,48,400,1.05,"balance, confidence, stats; tnum on (artboard 36)"
+Title,Jersey 10,Jersey10.ttf,72,400,1.05,"screen titles, clock, score (artboard 54)"
+Goal,Jersey 10,Jersey10.ttf,144,400,1.0,"goal celebration only (artboard 108)"

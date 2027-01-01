@@ -15,7 +15,9 @@ Só as que ainda valem, por assunto, uma linha cada. As substituídas vão para 
 | Data | Decisão | Motivo |
 |---|---|---|
 | 2027-01-01 | Partida em 2D com sprites animados | Pedido do Saw |
-| 2027-01-01 | Pixel art, com uniforme trocado por cor-chave (sugestão) | Serve aos 242 clubes com uma folha só |
+| 2027-01-01 | Estilo "16 bits", cores nº 243 do Sanzo Wada, Jersey e IBM Plex Sans; recusados "letreiro de várzea" e "álbum de figurinhas" | Escolha do Saw entre três protótipos |
+| 2027-01-01 | Animação da tela inicial até a final, e vídeos de abertura | Pedido do Saw |
+| 2027-01-01 | Pixel art, com uniforme trocado por cor-chave | Serve aos 242 clubes com uma folha só |
 
 ## Técnica
 | Data | Decisão | Motivo |
