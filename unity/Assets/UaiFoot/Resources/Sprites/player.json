@@ -1,0 +1,135 @@
+{
+ "cell": 32,
+ "pivotX": 16,
+ "pivotY": 28,
+ "clips": [
+  {
+   "name": "idle",
+   "dir": "side",
+   "row": 0,
+   "count": 2,
+   "fps": 2,
+   "loop": true
+  },
+  {
+   "name": "idle",
+   "dir": "down",
+   "row": 1,
+   "count": 2,
+   "fps": 2,
+   "loop": true
+  },
+  {
+   "name": "idle",
+   "dir": "up",
+   "row": 2,
+   "count": 2,
+   "fps": 2,
+   "loop": true
+  },
+  {
+   "name": "run",
+   "dir": "side",
+   "row": 3,
+   "count": 6,
+   "fps": 12,
+   "loop": true
+  },
+  {
+   "name": "run",
+   "dir": "down",
+   "row": 4,
+   "count": 6,
+   "fps": 12,
+   "loop": true
+  },
+  {
+   "name": "run",
+   "dir": "up",
+   "row": 5,
+   "count": 6,
+   "fps": 12,
+   "loop": true
+  },
+  {
+   "name": "kick",
+   "dir": "side",
+   "row": 6,
+   "count": 4,
+   "fps": 12,
+   "loop": false
+  },
+  {
+   "name": "kick",
+   "dir": "down",
+   "row": 7,
+   "count": 4,
+   "fps": 12,
+   "loop": false
+  },
+  {
+   "name": "kick",
+   "dir": "up",
+   "row": 8,
+   "count": 4,
+   "fps": 12,
+   "loop": false
+  },
+  {
+   "name": "header",
+   "dir": "side",
+   "row": 9,
+   "count": 4,
+   "fps": 10,
+   "loop": false
+  },
+  {
+   "name": "slide",
+   "dir": "side",
+   "row": 10,
+   "count": 4,
+   "fps": 10,
+   "loop": false
+  },
+  {
+   "name": "celebrate",
+   "dir": "side",
+   "row": 11,
+   "count": 6,
+   "fps": 9,
+   "loop": true
+  },
+  {
+   "name": "hurt",
+   "dir": "side",
+   "row": 12,
+   "count": 4,
+   "fps": 6,
+   "loop": false
+  },
+  {
+   "name": "gk_idle",
+   "dir": "side",
+   "row": 13,
+   "count": 4,
+   "fps": 6,
+   "loop": true
+  },
+  {
+   "name": "gk_dive",
+   "dir": "side",
+   "row": 14,
+   "count": 5,
+   "fps": 12,
+   "loop": false
+  },
+  {
+   "name": "gk_hold",
+   "dir": "side",
+   "row": 15,
+   "count": 2,
+   "fps": 2,
+   "loop": true
+  }
+ ]
+}
