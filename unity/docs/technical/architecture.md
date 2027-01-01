@@ -42,7 +42,7 @@ public sealed class Club {
     public Lineup DefaultLineup;
 }
 public sealed class Player { public int Id; public string Name; public Position NaturalPosition; public int ShirtNumber; public int Strength; }
-public enum Position { Gol, Ld, Le, Zag, Ala, Vol, Mc, Mei, Pd, Pe, Sa, Ca }   // order must follow the Rust enum
+public enum Position { /* same order as the Rust enum: Gol, Zag, Ld, Le... */ }
 public enum Posture { /* same five as Rust, same order */ }
 public sealed class Lineup { int ClubId; string Formation; Posture Posture; IReadOnlyList<Starter> Starters; IReadOnlyList<int> Bench; }
 public readonly struct Starter { int PlayerId; Position Position; int Row; int Col; }  // tactical grid cell; Row 0 nearest own goal, Col 0 attacker's left; -1,-1 for the goalkeeper
@@ -57,6 +57,8 @@ public sealed class FriendlyMatch {
     public TeamStats Stats(int side);                    // PossessionPercent, Shots, OnTarget, Corners, Fouls, Offsides, Yellows, Reds
     public int SubstitutionsUsed(int side);  public int SubstitutionsLimit { get; }
     public int KitIndex(int side);                       // kits that do not clash, same rule as the Rust
+    public int PossessionSide { get; }                   // of the last step; -1 in breaks and shootout
+    public Posture Posture(int side);  public string Formation(int side);
     public IReadOnlyList<MatchEvent> Step();             // one engine step: a minute, a break or one shootout kick; new events in order
     public IReadOnlyList<MatchEvent> Events { get; }     // all so far
     public CommandResult Substitute(int playerOut, int playerIn);   // user side only
@@ -70,6 +72,7 @@ public readonly struct MatchEvent {
     public int OtherPlayerId;     // who came in, goalkeeper of a shootout kick; -1 if none
     public int Detail;            // shootout outcome, VAR decision, team-talk reaction; see MatchEventKind comments
     public int HomeScore, AwayScore;   // right after the event
+    public ShotInfo Shot;         // Origin, Outcome, Deflected; only for Shot, Goal and OwnGoal
 }
 public enum MatchEventKind { Goal, Assist, Shot, Tackle, Corner, Foul, DifficultSave, OwnGoal, PenaltyAwarded, Offside,
     YellowCard, RedCard, Advantage, MedicalAttention, Injury, PlaysThroughInjury, Substitution, CountdownViolation,

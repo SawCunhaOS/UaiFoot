@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.IO;
 using NUnit.Framework;
@@ -12,6 +13,8 @@ namespace UaiFoot.Tests
         private const float Frame = 1f / 30f;
         // longest a single engine step may stay on screen
         private const float StepLimit = 60f;
+        // a shot covers about 30 px in the longest frame (quiet tempo); a teleport covers far more
+        private const float MaxBallStep = 45f;
 
         private static FriendlyData data;
 
@@ -40,13 +43,82 @@ namespace UaiFoot.Tests
             public readonly List<string> Problems = new List<string>();
             public float Seconds, FirstHalfSeconds;
             public int Frames, CarriedFrames, PressedFrames, CrowdedFrames;
+            public int QuietSteps, Celebrations;
+            public float LongestBallStep;
             private int scored;
+            private Vector2 lastBall;
+            private bool lastSeen, lastParty;
+            private MatchPhase lastPhase;
+            // the side the engine gave the ball in a step with nothing else to show
+            private int quietSide = -1, eventsBefore;
+            private MatchPhase quietPhase;
 
             public Run(int home, int away, ulong seed, int userSide, bool knockout)
             {
                 var match = new FriendlyMatch(Data, home, away, seed, userSide, knockout);
                 Session = new MatchSession(Data, home, away, match, userSide, (int)seed);
                 Session.Director.Cue += OnCue;
+                Session.Stepped += () =>
+                {
+                    // the step before is fully on screen now: this one is only queued
+                    MatchDirector director = Session.Director;
+                    if (quietSide >= 0 && director.Phase == quietPhase)
+                    {
+                        QuietSteps++;
+                        if (director.Possession != quietSide && Problems.Count < 20)
+                            Problems.Add($"engine gave the ball to side {quietSide}, side {director.Possession} ended with it");
+                    }
+                    bool quiet = match.Events.Count == eventsBefore && !match.Finished;
+                    quietSide = quiet ? match.PossessionSide : -1;
+                    quietPhase = director.Phase;
+                    eventsBefore = match.Events.Count;
+                };
+            }
+
+            private void InspectFlow()
+            {
+                MatchDirector director = Session.Director;
+                Ball ball = director.Ball;
+                // a change of phase is a cut: both teams are placed again
+                if (lastSeen && !ball.Hidden && director.Phase == lastPhase)
+                {
+                    float step = (ball.Pos - lastBall).magnitude;
+                    LongestBallStep = Mathf.Max(LongestBallStep, step);
+                    if (step > MaxBallStep && Problems.Count < 20)
+                        Problems.Add($"ball jumped {step:0} px from {lastBall} to {ball.Pos}");
+                }
+                lastSeen = !ball.Hidden;
+                lastBall = ball.Pos;
+                lastPhase = director.Phase;
+
+                bool openPlay = director.Phase != MatchPhase.PenaltyShootout && director.Phase != MatchPhase.Finished
+                    && !Session.Match.Finished;
+                bool party = false;
+                for (int i = 0; openPlay && i < MatchDirector.RefereeIndex; i++)
+                {
+                    Actor a = director.Actors[i];
+                    if (!a.Visible || a.Clip != "celebrate")
+                        continue;
+                    party = true;
+                    if (Problems.Count >= 20)
+                        continue;
+                    bool inNet = PitchSpec.Goal(true).Contains(ball.Pos) || PitchSpec.Goal(false).Contains(ball.Pos);
+                    if (!inNet)
+                        Problems.Add($"ball at {ball.Pos} while actor {i} still celebrates");
+                    var left = new Vector2(PitchSpec.Left, PitchSpec.MidY);
+                    var right = new Vector2(PitchSpec.Right, PitchSpec.MidY);
+                    if ((a.Pos - left).magnitude < 45f || (a.Pos - right).magnitude < 45f)
+                        Problems.Add($"actor {i} celebrates in the goal mouth at {a.Pos}");
+                    for (int j = 0; j < i; j++)
+                    {
+                        Actor b = director.Actors[j];
+                        if (b.Visible && b.Clip == "celebrate" && (a.Pos - b.Pos).magnitude < 8f)
+                            Problems.Add($"actors {j} and {i} celebrate on top of each other at {a.Pos}");
+                    }
+                }
+                if (party && !lastParty)
+                    Celebrations++;
+                lastParty = party;
             }
 
             private void OnCue(MatchEvent e)
@@ -62,7 +134,7 @@ namespace UaiFoot.Tests
                     Problems.Add($"{e}: ball at {director.Ball.Pos}, expected inside {goal}");
             }
 
-            public void Play(System.Action<MatchSession, int> everyFrame = null)
+            public void Play(Action<MatchSession, int> everyFrame = null)
             {
                 float sinceStep = 0f;
                 Session.Stepped += () => sinceStep = 0f;
@@ -79,6 +151,7 @@ namespace UaiFoot.Tests
                     sinceStep += Frame;
                     Frames++;
                     Inspect();
+                    InspectFlow();
                     Assert.Less(sinceStep, StepLimit, "a play never finished");
                     Assert.Less(Seconds, 3600f, "the match never finished");
                 }
@@ -175,6 +248,114 @@ namespace UaiFoot.Tests
                 MatchEventKind.Goal, MatchEventKind.Shot, MatchEventKind.DifficultSave, MatchEventKind.Corner,
                 MatchEventKind.Foul, MatchEventKind.Tackle, MatchEventKind.Substitution, MatchEventKind.ShootoutKick,
             }, kinds);
+        }
+
+        [Test]
+        public void BallTravelsCelebrationsSpreadAndPossessionFollowsTheEngine()
+        {
+            int quiet = 0, celebrations = 0;
+            float longest = 0f;
+            for (ulong seed = 500; seed < 560; seed++)
+            {
+                var run = new Run(Club((int)seed), Club((int)seed + 53), seed, -1, true);
+                run.Play();
+                run.Check();
+                quiet += run.QuietSteps;
+                celebrations += run.Celebrations;
+                longest = Mathf.Max(longest, run.LongestBallStep);
+            }
+            TestContext.WriteLine($"{quiet} quiet steps, {celebrations} celebrations, longest ball step {longest:0} px");
+            Assert.Greater(quiet, 0);
+            Assert.Greater(celebrations, 0);
+        }
+
+        [Test]
+        public void ShotsEndWhereTheEngineSays()
+        {
+            var checkedShots = new Dictionary<ShotOutcome, int>();
+            var missed = new List<string>();
+            for (ulong seed = 600; seed < 660; seed++)
+            {
+                var run = new Run(Club((int)seed), Club((int)seed + 31), seed, -1, false);
+                MatchDirector director = run.Session.Director;
+                MatchEvent shot = default;
+                bool watching = false, reached = false;
+                Action close = () =>
+                {
+                    if (!watching)
+                        return;
+                    watching = false;
+                    checkedShots.TryGetValue(shot.Shot.Outcome, out int n);
+                    checkedShots[shot.Shot.Outcome] = n + 1;
+                    if (!reached)
+                        missed.Add($"seed {seed}: {shot} {shot.Shot.Outcome}");
+                };
+                director.Cue += e =>
+                {
+                    // the next cue of the move comes after the ball got there
+                    close();
+                    if (e.Kind != MatchEventKind.Shot)
+                        return;
+                    ShotOutcome outcome = e.Shot.Outcome;
+                    if (outcome != ShotOutcome.Woodwork && outcome != ShotOutcome.Blocked)
+                        return;
+                    shot = e;
+                    watching = true;
+                    reached = false;
+                };
+                run.Play((session, frame) =>
+                {
+                    if (!watching)
+                        return;
+                    Vector2 ball = director.Ball.Pos;
+                    if (shot.Shot.Outcome == ShotOutcome.Woodwork)
+                    {
+                        float x = PitchSpec.GoalLine(director.AttacksRight(director.SideOfClub(shot.ClubId)));
+                        for (int post = -1; post <= 1; post += 2)
+                            reached |= (ball - new Vector2(x, PitchSpec.MidY + post * PitchSpec.GoalHalfMouth)).magnitude < 14f;
+                    }
+                    else
+                    {
+                        int defending = 1 - director.SideOfClub(shot.ClubId);
+                        for (int i = defending * 11; i < defending * 11 + 11; i++)
+                            reached |= director.Actors[i].Visible && (ball - director.Actors[i].Pos).magnitude < 20f;
+                    }
+                });
+                close();
+                run.Check();
+            }
+            TestContext.WriteLine(string.Join(", ", checkedShots));
+            Assert.IsEmpty(missed, string.Join("\n", missed));
+            Assert.IsTrue(checkedShots.ContainsKey(ShotOutcome.Woodwork));
+            Assert.IsTrue(checkedShots.ContainsKey(ShotOutcome.Blocked));
+        }
+
+        [Test]
+        public void AttackingPosturePushesTheLinesUp()
+        {
+            float MeanDepth(Posture posture)
+            {
+                var match = new FriendlyMatch(Data, Club(0), Club(1), 1UL);
+                var director = new MatchDirector(1, Club(0), Club(1));
+                director.SetPosture(0, posture);
+                director.SetLineups(match.OnPitch(0), match.OnPitch(1));
+                for (int i = 0; i < 150; i++)
+                    director.Update(Frame);
+                float sum = 0f;
+                int count = 0;
+                for (int i = 0; i < MatchDirector.PlayersPerSide; i++)
+                {
+                    Actor a = director.Actors[i];
+                    if (!a.Visible || a.Keeper)
+                        continue;
+                    // the home side attacks to the right in the first half
+                    sum += a.Pos.x;
+                    count++;
+                }
+                return sum / count;
+            }
+
+            Assert.Greater(MeanDepth(Posture.TudoAoAtaque), MeanDepth(Posture.Retranca) + 60f);
         }
 
         [Test]

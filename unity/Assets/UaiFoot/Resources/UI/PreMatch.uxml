@@ -12,7 +12,7 @@
         </ui:VisualElement>
         <ui:VisualElement class="row spread">
             <ui:Button name="back" text="Voltar (Esc)" class="btn" />
-            <ui:Toggle name="knockout" label="Mata-mata (empate vai a prorrogação e pênaltis)" />
+            <ui:Toggle name="knockout" label="Mata-mata (empate vai à prorrogação e aos pênaltis)" />
             <ui:Button name="start" text="Apitar o jogo" class="btn btn-primary btn-big" />
         </ui:VisualElement>
     </ui:VisualElement>

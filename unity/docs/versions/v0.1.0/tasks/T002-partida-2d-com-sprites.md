@@ -1,6 +1,6 @@
 ---
 id: T002
-status: doing
+status: review
 milestone: E01
 skills: art-pixel, art-animation-2d, art-import-2d
 depends: T001
@@ -24,3 +24,4 @@ Documentos e decisões que valem aqui: `docs/technical/architecture.md`, `docs/d
 ## Fora desta tarefa
 
 ## Evidência
+- 17 testes da encenação passam; trecho de partida visto com os sprites reais, fora da Unity. Falta ver na Unity.

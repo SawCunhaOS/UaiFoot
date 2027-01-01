@@ -21,14 +21,24 @@ namespace UaiFoot.EditorTools
         };
 
         [MenuItem("UaiFoot/Setup Project")]
+        public static void ApplyFromMenu()
+        {
+            ImportSprites();
+            ApplySettings();
+            Apply();
+        }
+
+        // sprites imported before SpriteImportRules was compiled get its settings now
+        private static void ImportSprites() =>
+            AssetDatabase.ImportAsset("Assets/UaiFoot/Resources/Sprites",
+                ImportAssetOptions.ImportRecursive | ImportAssetOptions.ForceUpdate);
+
         public static void Apply()
         {
             CreatePanel();
             if (!File.Exists(ScenePath))
             {
-                // sprites imported before SpriteImportRules was compiled get its settings now
-                AssetDatabase.ImportAsset("Assets/UaiFoot/Resources/Sprites",
-                    ImportAssetOptions.ImportRecursive | ImportAssetOptions.ForceUpdate);
+                ImportSprites();
                 if (!CreateScene())
                     return;
                 ApplySettings();
@@ -68,6 +78,19 @@ namespace UaiFoot.EditorTools
             return EditorSceneManager.SaveScene(scene, ScenePath);
         }
 
+        // UI Toolkit reads the mouse through the old Input Manager when the Input System package is absent.
+        // There is no public API for this setting.
+        private static void UseInputManager()
+        {
+            var settings = new SerializedObject(Unsupported.GetSerializedAssetInterfaceSingleton("PlayerSettings"));
+            SerializedProperty handler = settings.FindProperty("activeInputHandler");
+            if (handler == null || handler.intValue == 0)
+                return;
+            handler.intValue = 0;
+            settings.ApplyModifiedPropertiesWithoutUndo();
+            Debug.Log("UaiFoot: entrada trocada para o Input Manager. Reinicie o editor para valer.");
+        }
+
         private static void ApplySettings()
         {
             PlayerSettings.productName = "UaiFoot";
@@ -85,6 +108,7 @@ namespace UaiFoot.EditorTools
             // GitHub Pages cannot send the Content-Encoding header
             PlayerSettings.WebGL.compressionFormat = WebGLCompressionFormat.Gzip;
             PlayerSettings.WebGL.decompressionFallback = true;
+            UseInputManager();
         }
     }
 }

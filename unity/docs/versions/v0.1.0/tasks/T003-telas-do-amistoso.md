@@ -1,6 +1,6 @@
 ---
 id: T003
-status: doing
+status: review
 milestone: E01
 skills: game-ui-ux, art-ui-2d
 depends: T001
@@ -24,3 +24,4 @@ Documentos e decisões que valem aqui: `docs/technical/architecture.md`, `docs/d
 ## Fora desta tarefa
 
 ## Evidência
+- Compila contra as DLLs da Unity 6000.3.31f1 sem erro nem aviso. Nenhuma tela foi vista rodando ainda.

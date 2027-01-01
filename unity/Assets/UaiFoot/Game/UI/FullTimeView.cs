@@ -107,7 +107,8 @@ namespace UaiFoot.Game
             {
                 if (rating.ClubId != club.Id)
                     continue;
-                string badges = (rating.Goals > 0 ? $"{rating.Goals} gol " : "") + (rating.Assists > 0 ? $"{rating.Assists} ast" : "");
+                string badges = (rating.Goals > 0 ? $"{rating.Goals} {(rating.Goals == 1 ? "gol" : "gols")} " : "")
+                    + (rating.Assists > 0 ? $"{rating.Assists} assist." : "");
                 var line = Ui.Element(rating.IsManOfTheMatch ? "rating-line mom" : "rating-line",
                     Ui.Text(app.Data.GetPlayer(rating.PlayerId).Name, "squad-name s one-line"),
                     Ui.Text(badges, "badges"),
@@ -120,6 +121,7 @@ namespace UaiFoot.Game
         {
             if (key != KeyCode.Escape)
                 return false;
+            app.Choice.Seed = MatchChoice.NewSeed();
             app.Show(new ClubSelectView(app));
             return true;
         }

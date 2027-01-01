@@ -23,14 +23,14 @@ namespace UaiFoot.Game
                     continue;
                 if (a.BurstTime > 0f)
                     a.BurstTime -= dt;
-                targets[i] = Shape(i, ball);
+                targets[i] = celebrating ? a.Pos : Shape(i, ball);
                 speeds[i] = (targets[i] - a.Pos).sqrMagnitude > 75f * 75f ? Sprint : Jog;
             }
 
             targets[RefereeIndex] = Clamp(Ball.Pos + new Vector2(-70f, Ball.Pos.y < PitchSpec.MidY ? 60f : -60f));
             speeds[RefereeIndex] = Jog;
 
-            if (shootout || restarting || Halted)
+            if (shootout || restarting || celebrating || Halted)
                 return;
 
             nextBurst -= dt;
@@ -236,7 +236,8 @@ namespace UaiFoot.Game
         // A ball nobody holds draws the closest player of each side.
         private void Chase()
         {
-            if (carrier >= 0 || flying)
+            // a ball out behind or in the net is dead: nobody runs into the goal after it
+            if (carrier >= 0 || flying || Ball.Pos.x < PitchSpec.Left || Ball.Pos.x > PitchSpec.Right)
                 return;
             for (int side = 0; side < 2; side++)
             {

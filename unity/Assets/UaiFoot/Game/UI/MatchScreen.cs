@@ -82,6 +82,8 @@ namespace UaiFoot.Game
             resume = Bind("resume", () =>
             {
                 modal.AddToClassList("hidden");
+                if (session.Paused)
+                    TogglePause();
                 session.StartSecondHalf();
                 pause.Focus();
             });
@@ -434,6 +436,9 @@ namespace UaiFoot.Game
 
         public override bool Key(KeyCode key)
         {
+            // the half-time panel owns Space and Esc: the focused button gets them
+            if (session.AtHalfTime && (key == KeyCode.Space || key == KeyCode.Escape))
+                return false;
             switch (key)
             {
                 case KeyCode.Space: TogglePause(); return true;
@@ -455,7 +460,8 @@ namespace UaiFoot.Game
                     }
                     else if (session.Paused)
                     {
-                        // a second Esc while paused leaves the match
+                        // a second Esc while paused leaves the match; the next one is a new match
+                        app.Choice.Seed = MatchChoice.NewSeed();
                         app.Show(new PreMatchView(app));
                     }
                     else

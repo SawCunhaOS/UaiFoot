@@ -72,6 +72,31 @@ namespace UaiFoot.Core
 
     public enum TalkReaction { Inspired, Indifferent, Shaken }
 
+    /// <summary>How the shot was created. The engine has no shot from a corner or a rebound.</summary>
+    public enum ShotOrigin { Unknown, OpenPlay, DirectFreeKick, Penalty }
+
+    /// <summary>
+    /// Where the shot ended. Unknown: a missed direct free kick, which the engine does not tell apart. OffTarget is
+    /// wide, or a missed penalty the keeper did not save. Disallowed: the ball went in and the goal did not stand.
+    /// </summary>
+    public enum ShotOutcome { Unknown, Goal, Saved, HardSave, Woodwork, OffTarget, Blocked, Disallowed }
+
+    /// <summary>For staging only: it comes from draws the engine already makes.</summary>
+    public readonly struct ShotInfo
+    {
+        internal ShotInfo(ShotOrigin origin, ShotOutcome outcome, bool deflected)
+        {
+            Origin = origin;
+            Outcome = outcome;
+            Deflected = deflected;
+        }
+
+        public ShotOrigin Origin { get; }
+        public ShotOutcome Outcome { get; }
+        /// <summary>A defender touched it on the way.</summary>
+        public bool Deflected { get; }
+    }
+
     public sealed class Kit
     {
         internal Kit(string shirt, string shorts, string socks)
@@ -214,7 +239,7 @@ namespace UaiFoot.Core
 
     public readonly struct MatchEvent
     {
-        internal MatchEvent(MatchEventKind kind, int minute, int stoppage, int clubId, int playerId, int otherPlayerId, int detail, int homeScore, int awayScore)
+        internal MatchEvent(MatchEventKind kind, int minute, int stoppage, int clubId, int playerId, int otherPlayerId, int detail, int homeScore, int awayScore, ShotInfo shot)
         {
             Kind = kind;
             Minute = minute;
@@ -225,6 +250,7 @@ namespace UaiFoot.Core
             Detail = detail;
             HomeScore = homeScore;
             AwayScore = awayScore;
+            Shot = shot;
         }
 
         public MatchEventKind Kind { get; }
@@ -239,6 +265,8 @@ namespace UaiFoot.Core
         /// <summary>Goals right after the event (the shootout is not counted).</summary>
         public int HomeScore { get; }
         public int AwayScore { get; }
+        /// <summary>Filled for Shot, Goal and OwnGoal; all Unknown otherwise.</summary>
+        public ShotInfo Shot { get; }
 
         public override string ToString() => $"{Minute}+{Stoppage} {Kind} club={ClubId} player={PlayerId} other={OtherPlayerId} detail={Detail} {HomeScore}x{AwayScore}";
     }

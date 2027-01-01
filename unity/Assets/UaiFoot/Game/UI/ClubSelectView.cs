@@ -47,7 +47,7 @@ namespace UaiFoot.Game
             search.RegisterValueChangedCallback(_ => Filter());
             state = Get<DropdownField>("state");
             list = Get<ScrollView>("list");
-            list.mouseWheelScrollSize = 600f;
+            list.mouseWheelScrollSize = 40f;
             list.RegisterCallback<FocusInEvent>(e =>
             {
                 if (e.target is Button tile)
@@ -64,6 +64,9 @@ namespace UaiFoot.Game
             var clubs = new List<Club>(app.Data.Clubs);
             clubs.Sort((a, b) =>
             {
+                bool abroadA = string.IsNullOrEmpty(a.State), abroadB = string.IsNullOrEmpty(b.State);
+                if (abroadA != abroadB)
+                    return abroadA ? 1 : -1;
                 int byState = string.CompareOrdinal(TextSearch.Fold(Ui.StateName(a.State)), TextSearch.Fold(Ui.StateName(b.State)));
                 return byState != 0 ? byState : string.CompareOrdinal(TextSearch.Fold(a.Name), TextSearch.Fold(b.Name));
             });

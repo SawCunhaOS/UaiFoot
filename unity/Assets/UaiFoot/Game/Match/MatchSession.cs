@@ -15,8 +15,6 @@ namespace UaiFoot.Game
 
         private bool halfTimeSeen;
         private float afterFinish;
-        // minutes played and how many of them the home side had the ball, as far as the stats tell
-        private int minutes, homeMinutes;
 
         public FriendlyMatch Match { get; }
         public MatchDirector Director { get; }
@@ -40,8 +38,7 @@ namespace UaiFoot.Game
             Match = match;
             UserSide = userSide;
             Director = new MatchDirector(seed, homeClubId, awayClubId);
-            Director.SetPosture(0, data.GetClub(homeClubId).DefaultLineup.Posture);
-            Director.SetPosture(1, data.GetClub(awayClubId).DefaultLineup.Posture);
+            SyncPostures();
             Director.SetLineups(match.OnPitch(0), match.OnPitch(1));
         }
 
@@ -58,6 +55,8 @@ namespace UaiFoot.Game
         {
             Director.Sync(0, Match.OnPitch(0));
             Director.Sync(1, Match.OnPitch(1));
+            // the AI changes posture as the score and the clock move: the lines follow
+            SyncPostures();
 
             if (Match.Finished)
             {
@@ -82,41 +81,17 @@ namespace UaiFoot.Game
             Minute = Match.Clock.Minute;
             Stoppage = Match.Clock.Stoppage;
             var hints = new PlayHints();
-            if (phase != MatchPhase.HalfTime && phase != MatchPhase.ExtraHalfTime && phase != MatchPhase.PenaltyShootout)
-                hints.Possession = PossessionOf(events);
+            if (Match.PossessionSide >= 0)
+                hints.Possession = Match.PossessionSide;
             tempo = events.Count == 0 ? QuietTempo : EventTempo;
             Director.Play(events, hints);
             Stepped?.Invoke();
         }
 
-        // Who had the ball in the step: told by its events, otherwise by how the percentage moved.
-        private int PossessionOf(System.Collections.Generic.IReadOnlyList<MatchEvent> events)
+        private void SyncPostures()
         {
-            minutes++;
-            int estimate = (int)Math.Round(Match.Stats(0).PossessionPercent * minutes / 100.0);
-            int side = estimate > homeMinutes ? 0 : 1;
-            homeMinutes = estimate;
-
-            for (int i = 0; i < events.Count; i++)
-            {
-                int club = Director.SideOfClub(events[i].ClubId);
-                switch (events[i].Kind)
-                {
-                    case MatchEventKind.Shot:
-                    case MatchEventKind.Goal:
-                    case MatchEventKind.Corner:
-                    case MatchEventKind.Offside:
-                    case MatchEventKind.PenaltyAwarded:
-                        return club;
-                    case MatchEventKind.Foul:
-                    case MatchEventKind.Tackle:
-                    case MatchEventKind.OwnGoal:
-                    case MatchEventKind.Advantage:
-                    case MatchEventKind.DifficultSave:
-                        return 1 - club;
-                }
-            }
-            return side;
+            Director.SetPosture(0, Match.Posture(0));
+            Director.SetPosture(1, Match.Posture(1));
         }
 
         public void StartSecondHalf()

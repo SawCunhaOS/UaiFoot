@@ -101,6 +101,16 @@ namespace UaiFoot.Core
 
         public MatchPhase Phase => State.Phase;
 
+        /// <summary>Who had the ball in the last step; -1 in a break, a shootout kick and before the first.</summary>
+        public int PossessionSide => State.PossessionSide;
+
+        /// <summary>The posture now, after the AI's and the user's changes.</summary>
+        public Posture Posture(int side) => State.Teams[side].Tactic.Posture ?? Core.Posture.Equilibrada;
+
+        /// <summary>The formation of the lineup; null for a team without tactic.</summary>
+        public string Formation(int side) =>
+            (side == 0 ? State.Input.Home : side == 1 ? State.Input.Away : throw new ArgumentOutOfRangeException(nameof(side))).Formation;
+
         public bool Finished => State.Phase == MatchPhase.Finished;
 
         /// <summary>The last minute played; 0+0 before the first step.</summary>
@@ -338,9 +348,11 @@ namespace UaiFoot.Core
                 {
                     _cells[side][e.Other] = cell;
                 }
+                bool shot = e.Kind == MatchEventKind.Shot || e.Kind == MatchEventKind.Goal || e.Kind == MatchEventKind.OwnGoal;
                 bool timed = e.Minute >= 0;
                 added.Add(new MatchEvent(e.Kind, timed ? e.Minute : _clock.Minute, timed ? e.Stoppage : _clock.Stoppage,
-                    e.Club, e.Player, e.Other, e.Detail, _goals[0], _goals[1]));
+                    e.Club, e.Player, e.Other, e.Detail, _goals[0], _goals[1],
+                    shot ? new ShotInfo((ShotOrigin)e.A, (ShotOutcome)e.B, e.C != 0) : default));
             }
             _events.AddRange(added);
             return added;

@@ -40,6 +40,7 @@ namespace UaiFoot.Core
         /// </summary>
         public void Step(List<EngineEvent> events)
         {
+            PossessionSide = -1;
             // a team that already starts below the minimum does not even kick off
             if (Phase == MatchPhase.Finished || CheckWalkover(events))
             {
@@ -183,6 +184,45 @@ namespace UaiFoot.Core
             public void Push(MatchEventKind kind, Team team, int player) =>
                 Events.Add(new EngineEvent(kind, Minute, Stoppage, team.Club, player));
 
+            // The Shot (and Goal) events also carry how it went, for the staging: nothing here draws.
+            private int _shot;
+            private ShotOrigin _origin;
+            public bool Deflected;
+
+            public void Shoot(ShotOrigin origin, Team team, int player)
+            {
+                _origin = origin;
+                _shot = Events.Count;
+                Push(MatchEventKind.Shot, team, player);
+                End(ShotOutcome.Unknown);
+            }
+
+            /// <summary>Writes the outcome on the shot.</summary>
+            public void End(ShotOutcome outcome) => Describe(_shot, outcome);
+
+            public void Score(Team team, int player)
+            {
+                Push(MatchEventKind.Goal, team, player);
+                Describe(Events.Count - 1, ShotOutcome.Goal);
+                End(ShotOutcome.Goal);
+            }
+
+            public void Describe(int index, ShotOutcome outcome)
+            {
+                EngineEvent e = Events[index];
+                e.A = (int)_origin;
+                e.B = (int)outcome;
+                e.C = Deflected ? 1 : 0;
+                Events[index] = e;
+            }
+
+            public void ScoreOwnGoal(Team team, int player)
+            {
+                _origin = ShotOrigin.OpenPlay;
+                Push(MatchEventKind.OwnGoal, team, player);
+                Describe(Events.Count - 1, ShotOutcome.Goal);
+            }
+
             /// <summary>The referee's whistle and the VAR on a play of `player`.</summary>
             public PlayCall Judge(ReviewablePlay play, PlayCall truth, PlayCall mistake, Bias bias, Team team, int player)
             {
@@ -224,6 +264,7 @@ namespace UaiFoot.Core
             bool homeHasBall = Stream(PossessionStream, tick).Chance(Duel(teams[0].Midfield, teams[1].Midfield));
             int attacker = homeHasBall ? 0 : 1;
             int defender = 1 - attacker;
+            PossessionSide = attacker;
             (int minute, int stoppage) = Clock;
             var plays = new Plays { State = this, Whistle = whistle, Minute = minute, Stoppage = stoppage };
             ChaCha8Rng rng = Stream(PlayStream, tick);
@@ -413,16 +454,21 @@ namespace UaiFoot.Core
         private bool Penalty(Plays plays, Team attack, Team defence, FieldPlayer taker, ChaCha8Rng conclusion)
         {
             plays.Push(MatchEventKind.PenaltyAwarded, attack, taker.Id);
-            plays.Push(MatchEventKind.Shot, attack, taker.Id);
+            plays.Shoot(ShotOrigin.Penalty, attack, taker.Id);
             int chance = Scale(PenaltyBase, taker.Finishing, defence.Goalkeeper);
             if (conclusion.Chance(Math.Min(chance, 9500)))
             {
-                plays.Push(MatchEventKind.Goal, attack, taker.Id);
+                plays.Score(attack, taker.Id);
                 return true;
             }
             if (conclusion.Chance(PenaltySaved))
             {
+                plays.End(ShotOutcome.HardSave);
                 plays.Push(MatchEventKind.DifficultSave, defence, Keeper(defence));
+            }
+            else
+            {
+                plays.End(ShotOutcome.OffTarget);
             }
             return false;
         }
@@ -430,13 +476,13 @@ namespace UaiFoot.Core
         private static bool DirectKick(Plays plays, Team attack, Team defence, ChaCha8Rng conclusion)
         {
             FieldPlayer taker = FreeKickTaker(attack);
-            plays.Push(MatchEventKind.Shot, attack, taker.Id);
+            plays.Shoot(ShotOrigin.DirectFreeKick, attack, taker.Id);
             if (!conclusion.Chance(ScaleLinear(FreeKickBase, taker.Finishing, defence.Goalkeeper)))
             {
                 return false;
             }
             // a direct set piece has no offside: like the penalty, no goal validation
-            plays.Push(MatchEventKind.Goal, attack, taker.Id);
+            plays.Score(attack, taker.Id);
             return true;
         }
 
@@ -514,20 +560,22 @@ namespace UaiFoot.Core
                 bool stands = plays.ValidateGoal(attack, null);
                 if (stands)
                 {
-                    plays.Push(MatchEventKind.OwnGoal, defence, unlucky);
+                    plays.ScoreOwnGoal(defence, unlucky);
                 }
                 return stands;
             }
             int author = Draw(rng, attack, Weights.Attack, -1);
             uint finishing = attack.Find(author)?.Finishing ?? 0;
             int? assistant = rng.Chance(WithAssist) ? Draw(rng, attack, Weights.Midfield, author) : (int?)null;
-            plays.Push(MatchEventKind.Shot, attack, author);
+            plays.Shoot(ShotOrigin.OpenPlay, attack, author);
 
             uint conversion = (uint)ScaleLinear(ConversionBase, finishing, defence.Goalkeeper);
             if (conclusion.Chance(Deflection))
             {
+                plays.Deflected = true;
                 if (conclusion.Chance(5000))
                 {
+                    plays.End(ShotOutcome.Blocked);
                     CornerCall(plays, attack, conclusion, 10000);
                     return false;
                 }
@@ -535,10 +583,12 @@ namespace UaiFoot.Core
             }
             if (!conclusion.Chance(OnTargetChance))
             {
+                plays.End(ShotOutcome.OffTarget);
                 CornerCall(plays, attack, conclusion, CornerFromWide);
             }
             else if (conclusion.Chance(WoodworkChance))
             {
+                plays.End(ShotOutcome.Woodwork);
                 CornerCall(plays, attack, conclusion, CornerFromWoodwork);
             }
             else if (conclusion.Chance((int)conversion))
@@ -546,18 +596,25 @@ namespace UaiFoot.Core
                 bool stands = plays.ValidateGoal(attack, author);
                 if (stands)
                 {
-                    plays.Push(MatchEventKind.Goal, attack, author);
+                    plays.Score(attack, author);
                     if (assistant.HasValue)
                     {
                         plays.Push(MatchEventKind.Assist, attack, assistant.Value);
                     }
                 }
+                else
+                {
+                    plays.End(ShotOutcome.Disallowed);
+                }
                 return stands;
             }
             else
             {
+                // on target and not in: the keeper's, hard or routine
+                plays.End(ShotOutcome.Saved);
                 if (conclusion.Chance(HardSave))
                 {
+                    plays.End(ShotOutcome.HardSave);
                     plays.Push(MatchEventKind.DifficultSave, defence, Keeper(defence));
                 }
                 CornerCall(plays, attack, conclusion, CornerFromSave);

@@ -26,6 +26,12 @@ namespace UaiFoot.Game
             for (int i = 0; i < events.Count; i++)
                 Stage(events, i);
 
+            // a goal ruled out for offside restarts there; for anything else, from the box
+            for (int i = 0; i < events.Count; i++)
+                if (events[i].Kind == MatchEventKind.Shot && events[i].Shot.Outcome == ShotOutcome.Disallowed
+                    && Next(events, i, MatchEventKind.Offside) < 0)
+                    RestartFromBox(1 - SideOfClub(events[i].ClubId));
+
             if (!live && events.Count == 0)
                 Wait(0.8f);
         }
@@ -128,7 +134,7 @@ namespace UaiFoot.Game
             for (int i = first; i < first + PlayersPerSide; i++)
             {
                 Actor mate = actors[i];
-                if (!mate.Visible || mate.Keeper || mate.Down || i == carrier)
+                if (!mate.Visible || mate.Keeper || mate.Down || i == carrier || mate.Pos.y > PitchSpec.Bottom)
                     continue;
                 Vector2 delta = mate.Pos - from;
                 float distance = delta.magnitude;
@@ -296,12 +302,16 @@ namespace UaiFoot.Game
             {
                 spot = new Vector2(Mathf.Clamp(Ball.Pos.x, PitchSpec.Left + 12f, PitchSpec.Right - 12f),
                     Ball.Pos.y < PitchSpec.MidY ? PitchSpec.Top + 6f : PitchSpec.Bottom - 3f);
-                DropBall(spot);
+                Send(spot);
                 taker = Find(playerId);
                 if (taker < 0)
                     taker = Nearest(side, spot);
                 Order(taker, spot, 2.5f);
-            }, 0f, 1.6f, () => Arrived(taker));
+            }, 0f, 3f, () => !flying && Arrived(taker), () =>
+            {
+                if (flying)
+                    Land();
+            });
             // ball over the head, mates coming to receive
             Add(() =>
             {
@@ -320,6 +330,27 @@ namespace UaiFoot.Game
             });
         }
 
+        // A dead ball is sent back to where play restarts: it travels, it never jumps.
+        private void Send(Vector2 spot) =>
+            Fly(spot, FetchSpeed, Mathf.Min(40f, (spot - Ball.Pos).magnitude * 0.15f), -1, 0f);
+
+        private void RestartFromBox(int side)
+        {
+            int taker = -1;
+            Add(() =>
+            {
+                Vector2 spot = InFront(AttacksRight(1 - side), 80f, PitchSpec.MidY);
+                Send(spot);
+                taker = Nearest(side, spot, -1, true);
+                Order(taker, spot, 3f);
+            }, 0.3f, 3f, () => !flying && Arrived(taker, 12f), () =>
+            {
+                if (flying)
+                    Land();
+                Take(taker);
+            });
+        }
+
         // Ball out behind: the keeper sets it down and it is theirs; the next step plays it out.
         private void KeeperCollects(int side)
         {
@@ -329,9 +360,14 @@ namespace UaiFoot.Game
                 keeper = KeeperOf(side);
                 Vector2 spot = new Vector2(PitchSpec.GoalLine(!AttacksRight(side)) + Forwards(side).x * 46f,
                     PitchSpec.MidY + (Chance(50) ? -30f : 30f));
-                DropBall(spot);
-                Order(keeper, spot - Forwards(side) * 10f, 1f);
-            }, 0.2f, 0.8f, () => Arrived(keeper, 14f), () => Take(keeper));
+                Send(spot);
+                Order(keeper, spot - Forwards(side) * 10f, 2f);
+            }, 0.2f, 3f, () => !flying && Arrived(keeper, 14f), () =>
+            {
+                if (flying)
+                    Land();
+                Take(keeper);
+            });
         }
 
         private void GoalKick(int side)
@@ -343,9 +379,13 @@ namespace UaiFoot.Game
                 keeper = KeeperOf(side);
                 spot = new Vector2(PitchSpec.GoalLine(!AttacksRight(side)) + Forwards(side).x * 46f,
                     PitchSpec.MidY + (Chance(50) ? -30f : 30f));
-                DropBall(spot);
+                Send(spot);
                 Order(keeper, spot - Forwards(side) * 16f, 2f);
-            }, 0.3f, 1.4f, () => Arrived(keeper));
+            }, 0.3f, 3f, () => !flying && Arrived(keeper), () =>
+            {
+                if (flying)
+                    Land();
+            });
             Flight(() =>
             {
                 Vector2 far = At(side, Range(0.46f, 0.62f), Range(0.2f, 0.8f));
@@ -397,15 +437,16 @@ namespace UaiFoot.Game
         private void Shot(IReadOnlyList<MatchEvent> events, int i)
         {
             MatchEvent e = events[i];
+            ShotInfo shot = e.Shot;
+            ShotOutcome outcome = shot.Outcome;
             int side = SideOfClub(e.ClubId);
             bool right = AttacksRight(side);
-            int goalAt = Next(events, i, MatchEventKind.Goal);
-            bool goal = goalAt >= 0;
-            bool saved = Next(events, i, MatchEventKind.DifficultSave) >= 0;
+            bool intoNet = outcome == ShotOutcome.Goal || outcome == ShotOutcome.Disallowed;
+            bool routineSave = outcome == ShotOutcome.Saved;
+            bool blocked = outcome == ShotOutcome.Blocked;
+            // a defender gets a touch: on the way to wherever it ends up
+            bool touched = blocked || shot.Deflected;
             bool corner = Next(events, i, MatchEventKind.Corner) >= 0;
-            // A goal the VAR takes back still goes into the net first.
-            bool annulled = !goal && Next(events, i, MatchEventKind.DecisionReviewed) >= 0
-                && Next(events, i, MatchEventKind.Offside) >= 0;
             int assistAt = Next(events, i, MatchEventKind.Assist);
             int assistId = assistAt >= 0 ? events[assistAt].PlayerId : -1;
 
@@ -413,6 +454,7 @@ namespace UaiFoot.Game
             var shooter = -1;
             bool setPiece = false;
             bool header = false;
+            Vector2 target = default;
             Do(() =>
             {
                 shooter = Find(e.PlayerId);
@@ -424,9 +466,12 @@ namespace UaiFoot.Game
             Action strike = () =>
             {
                 Cue?.Invoke(e);
-                Vector2 target = goal || annulled ? InNet(right)
-                    : saved ? InFront(right, 13f, PitchSpec.MidY + Range(-32f, 32f))
-                    : corner ? InFront(right, 14f, PitchSpec.MidY + Range(-40f, 40f))
+                target = intoNet ? InNet(right)
+                    : outcome == ShotOutcome.Saved || outcome == ShotOutcome.HardSave
+                        ? InFront(right, 13f, PitchSpec.MidY + Range(-32f, 32f))
+                    : outcome == ShotOutcome.Woodwork ? Post(right)
+                    : blocked ? new Vector2(PitchSpec.GoalLine(right) + Forwards(side).x * 16f,
+                        PitchSpec.MidY + (Chance(50) ? -1f : 1f) * Range(70f, 150f))
                     : Wide(right);
                 if (shooter >= 0)
                 {
@@ -435,44 +480,76 @@ namespace UaiFoot.Game
                     else
                         Kick(shooter, target);
                 }
-                int keeper = KeeperOf(1 - side);
                 // a beaten keeper goes the wrong way
-                Dive(keeper, goal || annulled ? new Vector2(target.x, 2f * PitchSpec.MidY - target.y) : target);
-                if (corner && !saved)
-                    Order(Nearest(1 - side, target), target, 1f);
-                Fly(target, ShotSpeed, header ? 12f : 7f, -1, header ? HeaderContact * 0.5f : KickContact);
+                if (!blocked)
+                    Dive(KeeperOf(1 - side), intoNet ? new Vector2(target.x, 2f * PitchSpec.MidY - target.y) : target);
+                Vector2 first = target;
+                if (touched)
+                {
+                    Vector2 goal = new Vector2(PitchSpec.GoalLine(right), PitchSpec.MidY);
+                    first = Vector2.Lerp(Ball.Pos, goal, 0.45f);
+                    int defender = Nearest(1 - side, first);
+                    Order(defender, first, 1f);
+                    Pose(defender, "slide", 0.4f, (first - Ball.Pos).normalized * -40f);
+                    if (defender >= 0)
+                        first = actors[defender].Pos;
+                }
+                Fly(first, ShotSpeed, header ? 12f : 7f, -1, header ? HeaderContact * 0.5f : KickContact);
             };
 
             ChanceKind kind = hints.Chance != ChanceKind.Unknown ? hints.Chance
                 : (ChanceKind)(1 + random.Next(assistId >= 0 ? 2 : 4));
-            BuildUp(events, i, side, kind, assistId, () => shooter, () => setPiece, () => header = true);
+            // a penalty or a direct free kick needs no build-up
+            if (shot.Origin != ShotOrigin.Penalty && shot.Origin != ShotOrigin.DirectFreeKick)
+                BuildUp(side, kind, assistId, () => shooter, () => setPiece, () => header = true);
             Flight(strike);
+            if (touched)
+                Flight(() => Fly(target, blocked ? PassSpeed : ShotSpeed * 0.8f, blocked ? 18f : 5f, -1, 0f));
 
-            if (!goal && !annulled && !saved)
+            if (outcome == ShotOutcome.Woodwork)
             {
-                if (corner)
-                {
-                    // blocked by a defender and behind
-                    Flight(() => Fly(new Vector2(PitchSpec.GoalLine(right) + Forwards(side).x * 16f,
-                        PitchSpec.MidY + (Chance(50) ? -1f : 1f) * Range(70f, 150f)), PassSpeed, 18f, -1, 0f));
-                }
-                else
-                {
-                    Wait(0.3f);
-                    KeeperCollects(1 - side);
-                }
+                // off the post and out behind
+                Flight(() => Fly(new Vector2(PitchSpec.GoalLine(right) + Forwards(side).x * 20f,
+                    target.y + Mathf.Sign(target.y - PitchSpec.MidY) * Range(30f, 90f)), PassSpeed, 24f, -1, 0f));
+            }
+            if (routineSave)
+            {
+                KeeperSave(1 - side, corner);
+            }
+            else if (!intoNet && outcome != ShotOutcome.HardSave && !corner)
+            {
+                Wait(0.3f);
+                KeeperCollects(1 - side);
             }
         }
 
+        private Vector2 Post(bool right) => new Vector2(PitchSpec.GoalLine(right),
+            PitchSpec.MidY + (Chance(50) ? -PitchSpec.GoalHalfMouth : PitchSpec.GoalHalfMouth));
+
+        // A save nothing else comes out of: held and thrown out, or turned behind for the corner that follows.
+        private void KeeperSave(int side, bool behind)
+        {
+            int keeper = -1;
+            bool right = AttacksRight(1 - side);
+            Add(() =>
+            {
+                keeper = KeeperOf(side);
+                if (behind)
+                    Fly(new Vector2(PitchSpec.GoalLine(right) + (right ? 16f : -16f),
+                        PitchSpec.MidY + (Ball.Pos.y < PitchSpec.MidY ? -1f : 1f) * Range(60f, 130f)), PassSpeed, 20f, -1, 0f);
+                else
+                    Take(keeper);
+            }, 0.6f, 2f, () => !flying);
+            if (behind)
+                return;
+            Wait(0.4f);
+            Pass(() => carrier >= 0 ? Nearest(side, At(side, 0.3f, Range(0.15f, 0.85f))) : -1, 18f, PassSpeed * 0.8f);
+        }
+
         // How the shooter gets the ball: through ball, cross, dribble or a strike from range.
-        private void BuildUp(IReadOnlyList<MatchEvent> events, int at, int side, ChanceKind kind, int assistId,
+        private void BuildUp(int side, ChanceKind kind, int assistId,
             Func<int> shooter, Func<bool> setPiece, Action headed)
         {
-            // a penalty or a direct free kick needs no build-up
-            for (int i = at - 1; i >= 0; i--)
-                if (events[i].Kind == MatchEventKind.PenaltyAwarded || events[i].Kind == MatchEventKind.Foul)
-                    return;
-
             bool right = AttacksRight(side);
             Vector2 spot = default;
             int creator = -1;
@@ -607,41 +684,80 @@ namespace UaiFoot.Game
 
         private void Celebrate(MatchEvent e, int side, int scorerId)
         {
-            int scorer = -1;
+            // where the mates stand around the scorer, x towards the attacked goal, y into the pitch
+            var ring = new[] { new Vector2(-28f, 0f), new Vector2(0f, 30f), new Vector2(-24f, 26f), new Vector2(18f, 24f) };
+            var party = new List<int>(ring.Length + 1);
             Add(() =>
             {
                 Cue?.Invoke(e);
-                scorer = Find(scorerId);
+                celebrating = true;
                 bool right = AttacksRight(side);
-                Vector2 corner = InFront(right, 30f, Ball.Pos.y < PitchSpec.MidY ? PitchSpec.Top + 40f : PitchSpec.Bottom - 40f);
-                if (scorer >= 0)
-                    Order(scorer, corner, 1f);
-                int first = side * PlayersPerSide;
-                for (int i = first; i < first + PlayersPerSide; i++)
+                bool top = Ball.Pos.y < PitchSpec.MidY;
+                // towards the corner flag, well clear of the goal mouth
+                Vector2 spot = InFront(right, 75f, top ? PitchSpec.Top + 55f : PitchSpec.Bottom - 55f);
+                int leader = Find(scorerId);
+                if (leader < 0)
+                    leader = Nearest(side, spot);
+                if (leader < 0)
+                    return;
+                party.Add(leader);
+                Order(leader, spot, 6f);
+                for (int n = 0; n < ring.Length; n++)
                 {
-                    if (!actors[i].Visible || actors[i].Keeper || i == scorer)
-                        continue;
-                    if (scorer < 0)
-                        Pose(i, "celebrate", 1.8f);
-                    else if ((actors[i].Pos - corner).sqrMagnitude < 360f * 360f)
-                        Order(i, corner + new Vector2(Range(-34f, 34f), Range(-22f, 22f)), 2f);
+                    int mate = -1;
+                    float best = float.MaxValue;
+                    int first = side * PlayersPerSide;
+                    for (int i = first; i < first + PlayersPerSide; i++)
+                    {
+                        Actor a = actors[i];
+                        float d = (a.Pos - spot).sqrMagnitude;
+                        if (!a.Visible || a.Keeper || a.Down || party.Contains(i) || d >= best)
+                            continue;
+                        best = d;
+                        mate = i;
+                    }
+                    if (mate < 0)
+                        break;
+                    party.Add(mate);
+                    Order(mate, spot + new Vector2(right ? ring[n].x : -ring[n].x, top ? ring[n].y : -ring[n].y), 6f);
                 }
-            }, 1f, 1f);
+            }, 0.5f, 2.6f, () =>
+            {
+                for (int i = 0; i < party.Count; i++)
+                    if (!Arrived(party[i], 10f))
+                        return false;
+                return true;
+            });
+            // the huddle jumps, the others raise their arms where they are
             Add(() =>
             {
-                Pose(scorer, "celebrate", 1.2f);
-            }, 1.2f, 1.2f);
-            // everyone walks back for the restart
+                // the huddle first; whoever would jump on top of another just stands
+                var jumping = new List<Vector2>(PlayersPerSide);
+                int first = side * PlayersPerSide;
+                for (int n = 0; n < party.Count + PlayersPerSide; n++)
+                {
+                    int i = n < party.Count ? party[n] : first + n - party.Count;
+                    Actor a = actors[i];
+                    if (!a.Visible || a.Keeper || a.Down || jumping.Exists(p => (p - a.Pos).sqrMagnitude < 14f * 14f))
+                        continue;
+                    jumping.Add(a.Pos);
+                    Pose(i, "celebrate", 1.4f);
+                }
+            }, 1.5f, 1.5f);
+            // only then the ball goes back to the centre and everyone walks to the restart
             int kicking = 1 - side;
             Add(() =>
             {
+                celebrating = false;
                 restarting = true;
                 kickingSide = kicking;
-                DropBall(new Vector2(PitchSpec.MidX, PitchSpec.MidY));
+                Send(new Vector2(PitchSpec.MidX, PitchSpec.MidY));
                 for (int i = 0; i < RefereeIndex; i++)
                     Release(i);
-            }, 1.2f, 2.6f, () => AllBack(), () =>
+            }, 1.2f, 3.5f, () => !flying && AllBack(), () =>
             {
+                if (flying)
+                    Land();
                 restarting = false;
                 int striker = Forward(kicking);
                 if (striker >= 0)
@@ -744,11 +860,15 @@ namespace UaiFoot.Game
                 taker = Find(e.PlayerId);
                 if (taker < 0)
                     taker = Nearest(side, flag);
-                DropBall(flag);
+                Send(flag);
                 Order(taker, flag - Forwards(side) * -2f, 4f);
                 CrowdBox(side, taker, -1);
                 Cue?.Invoke(e);
-            }, 0.7f, 1.8f, () => Arrived(taker));
+            }, 0.7f, 3f, () => !flying && Arrived(taker), () =>
+            {
+                if (flying)
+                    Land();
+            });
             Flight(() =>
             {
                 Take(taker);
@@ -964,9 +1084,17 @@ namespace UaiFoot.Game
             {
                 Cue?.Invoke(e);
                 Release(runner);
-                DropBall(inNet ? InFront(right, 80f, PitchSpec.MidY) : Clamp(Ball.Pos));
-                Order(RefereeIndex, Clamp(Ball.Pos + new Vector2(0f, 24f)), 1f);
-            }, 0.9f, 0.9f);
+                Vector2 restart = inNet ? InFront(right, 80f, PitchSpec.MidY) : Clamp(Ball.Pos);
+                if (inNet)
+                    Send(restart);
+                else
+                    DropBall(restart);
+                Order(RefereeIndex, Clamp(restart + new Vector2(0f, 24f)), 1f);
+            }, 0.9f, 3f, () => !flying, () =>
+            {
+                if (flying)
+                    Land();
+            });
             Add(() =>
             {
                 int taker = Nearest(1 - side, Ball.Pos, -1, inNet);
@@ -1086,10 +1214,14 @@ namespace UaiFoot.Game
                 keeper = Find(e.OtherPlayerId);
                 if (keeper < 0)
                     keeper = KeeperOf(1 - side);
-                DropBall(mark);
+                Send(mark);
                 Order(keeper, InFront(true, 5f, PitchSpec.MidY), 12f);
                 Order(taker, mark - new Vector2(36f, 0f), 12f);
-            }, 0.4f, 4.5f, () => Arrived(taker) && Arrived(keeper));
+            }, 0.4f, 4.5f, () => !flying && Arrived(taker) && Arrived(keeper), () =>
+            {
+                if (flying)
+                    Land();
+            });
             Wait(0.5f);
             Add(() => Order(taker, mark - new Vector2(10f, 0f), 1f, Jog), 0f, 1f, () => Arrived(taker));
             Flight(() =>

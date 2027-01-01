@@ -219,6 +219,8 @@ namespace UaiFoot.Core
         public int MinuteOfHalf;
         /// <summary>Minutes with the ball.</summary>
         public readonly int[] Possession = new int[2];
+        /// <summary>Who had the ball in the last step; -1 if nobody played it.</summary>
+        public int PossessionSide = -1;
         public readonly int[] Stoppage = new int[4];
         private readonly int[] _varSeconds = new int[4];
         public readonly Team[] Teams = new Team[2];
@@ -504,6 +506,7 @@ namespace UaiFoot.Core
         public int Other;
         public int Detail;
         // DecisionReviewed: play, mode, seconds, field call and its player. ShootoutKick/Ended: order and score.
+        // Shot, Goal, OwnGoal: origin, outcome, deflected (staging only, not part of the parity).
         public int A, B, C, D, E;
     }
 }

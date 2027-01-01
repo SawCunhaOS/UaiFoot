@@ -65,7 +65,7 @@ Label { color: var(--ink); margin: 0; padding: 0; white-space: normal; }
 .btn-primary { background-color: var(--brick); color: var(--card); }
 .btn-primary:hover { background-color: #8c2f1e; }
 .btn-primary:focus { border-color: var(--mango); }
-.btn-on { background-color: var(--mango); color: var(--ink); }
+.btn-on, .btn-on:hover { background-color: var(--mango); color: var(--ink); }
 .btn-big { min-height: 84px; font-size: var(--text-l); padding: 14px 44px; }
 
 .card {
@@ -120,7 +120,7 @@ Toggle:focus { background-color: var(--mango); }
 
 /* Club selection */
 .slot { width: 520px; flex-direction: row; align-items: center; margin-right: 16px; height: 112px; }
-.slot-active { background-color: var(--mango); }
+.slot-active, .slot-active:hover { background-color: var(--mango); }
 .slot:focus { border-color: var(--sky); border-width: 6px; }
 .filters { margin: 14px 0 6px 0; }
 .state-title { font-size: var(--text-l); -unity-font-definition: resource("UI/Fonts/InterDisplay-ExtraBold"); border-bottom-width: 4px; border-bottom-color: var(--ink); margin: 18px 6px 8px 6px; }
@@ -175,7 +175,7 @@ Toggle:focus { background-color: var(--mango); }
 .feed-goal Label { -unity-font-definition: resource("UI/Fonts/Inter-Bold"); }
 .pick { flex-direction: row; align-items: center; min-height: 44px; margin: 2px 4px; padding: 2px 8px; border-width: 2px; border-bottom-width: 2px; }
 .pick:focus { border-width: 4px; border-bottom-width: 4px; }
-.pick-on { background-color: var(--mango); }
+.pick-on, .pick-on:hover { background-color: var(--mango); }
 .stat { margin: 8px 0; }
 .stat-values { flex-direction: row; justify-content: space-between; }
 .stat-track { flex-direction: row; height: 12px; background-color: var(--paper-deep); }
@@ -195,4 +195,5 @@ Toggle:focus { background-color: var(--mango); }
 .rating-line { flex-direction: row; align-items: center; height: 36px; }
 .rating { width: 56px; flex-shrink: 0; font-size: var(--text-s); -unity-text-align: middle-right; -unity-font-definition: resource("UI/Fonts/Inter-Bold"); }
 .mom { background-color: var(--mango); border-radius: 6px; }
-.badges { width: 110px; flex-shrink: 0; font-size: var(--text-s); color: var(--brick); -unity-text-align: middle-right; }
+.badges { width: 190px; flex-shrink: 0; font-size: var(--text-s); color: var(--brick); -unity-text-align: middle-right; }
+.mom .badges, .pick-on Label { color: var(--ink); }

@@ -22,6 +22,8 @@ namespace UaiFoot.Game
         private const float Acceleration = 520f;
         private const float PassSpeed = 265f;
         private const float ShotSpeed = 470f;
+        private const float FetchSpeed = 300f;
+        private const float MaxBend = 40f;
         // frame 2 of the clip is the contact (12 fps kick, 10 fps header)
         private const float KickContact = 2f / 12f;
         private const float HeaderContact = 2f / 10f;
@@ -55,6 +57,8 @@ namespace UaiFoot.Game
         private bool swapped;
         private bool shootout;
         private bool restarting;
+        // after a goal: nobody plays on while the scorer's side celebrates
+        private bool celebrating;
         private int kickingSide;
         private int setPieceTaker = -1;
         private int nextLeaver;
@@ -176,6 +180,7 @@ namespace UaiFoot.Game
             carrier = -1;
             setPieceTaker = -1;
             restarting = false;
+            celebrating = false;
             Card = 0;
             for (int i = 0; i < actors.Length; i++)
             {
@@ -240,8 +245,11 @@ namespace UaiFoot.Game
                 }
                 flightTime += dt;
                 float k = Mathf.Clamp01(flightTime / flightDuration);
-                // a pass bends towards where the receiver actually got to
-                Vector2 to = flightReceiver >= 0 ? Vector2.Lerp(flightTo, Feet(flightReceiver), k) : flightTo;
+                // a pass bends a little towards where the receiver actually got to; a receiver further off
+                // gets the rest of the way after it lands, so the ball never leaps across the pitch
+                Vector2 to = flightReceiver >= 0
+                    ? flightTo + Vector2.ClampMagnitude(Feet(flightReceiver) - flightTo, MaxBend * k)
+                    : flightTo;
                 Ball.Pos = Vector2.Lerp(flightFrom, to, k);
                 Ball.Height = flightArc * 4f * k * (1f - k);
                 Ball.Spin += dt * 16f;
@@ -283,14 +291,7 @@ namespace UaiFoot.Game
             flying = false;
             Ball.Height = 0f;
             if (flightReceiver >= 0 && actors[flightReceiver].Visible)
-            {
-                Ball.Pos = Feet(flightReceiver);
-                Take(flightReceiver);
-            }
-            else
-            {
-                Ball.Pos = flightTo;
-            }
+                Take(flightReceiver); // carrying brings the ball to the feet
             flightReceiver = -1;
         }
 
@@ -557,7 +558,8 @@ namespace UaiFoot.Game
             for (int i = first; i < first + PlayersPerSide; i++)
             {
                 Actor a = actors[i];
-                if (!a.Visible || i == except || i == except2 || a.Down || (a.Keeper && !keeper))
+                // a substitute still walking on from the bench is not in the play yet
+                if (!a.Visible || i == except || i == except2 || a.Down || (a.Keeper && !keeper) || a.Pos.y > PitchSpec.Bottom)
                     continue;
                 float d = (a.Pos - point).sqrMagnitude;
                 if (d < bestDistance)

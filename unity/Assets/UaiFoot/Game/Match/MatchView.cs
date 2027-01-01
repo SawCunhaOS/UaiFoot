@@ -283,6 +283,9 @@ namespace UaiFoot.Game
             float scale = WholePitch
                 ? Mathf.Min(width / PitchSpec.Width, height / artHeight)
                 : Mathf.Max(Mathf.Max(2f, Mathf.Round(height / 320f)), Mathf.Ceil(Mathf.Max(width / PitchSpec.Width, height / artHeight)));
+            // just under 1x would drop pixel rows: lose a strip of the margin instead
+            if (WholePitch && scale > 0.9f && scale < 1f)
+                scale = 1f;
             float halfWidth = width / scale / 2f, halfHeight = height / scale / 2f;
 
             focus = Vector2.Lerp(focus, ballPosition, 1f - Mathf.Exp(-3f * dt));

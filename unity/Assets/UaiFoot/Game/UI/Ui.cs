@@ -108,6 +108,8 @@ namespace UaiFoot.Game
 
         public static string StateName(string state)
         {
+            if (string.IsNullOrEmpty(state))
+                return "Exterior";
             int index = Array.IndexOf(Codes, state);
             return index >= 0 ? StateNames[index] : state;
         }
