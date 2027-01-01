@@ -12,7 +12,8 @@ permissions:
 
 concurrency:
   group: unity-editor-${{ github.ref }}
-  cancel-in-progress: true
+  # parar no meio pode deixar a licenca Personal presa
+  cancel-in-progress: false
 
 jobs:
   linux:

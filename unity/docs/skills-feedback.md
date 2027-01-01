@@ -13,13 +13,14 @@ State: open
 **Suggestion.** Um caminho "sem editor" em `game-tools` e `unity-run`: compilar contra as DLLs, motor fora da Unity, GitHub Actions com a licença nos segredos e passeio automático que fotografa as telas.
 **How to know it was solved.** Um projeto feito só pelo celular chega a um build fotografado.
 
-## K02. Licença da Unity no GitHub Actions
+## K02. Licença da Unity pelo celular
 State: open
-**How it appeared.** O caminho mais conhecido (GameCI) pede um arquivo `.ulf` criado no Unity Hub, que exige computador.
-**What the skill asks and what was done.** `unity-build-pipeline` não foi suficiente aqui. O `Unity.Licensing.Client`, que vem no editor, tem ativação por e-mail e senha: `--activate-ulf --include-personal --username --password`.
-**Effect.** Dá para montar só com arquivos oficiais, sem entregar a senha a terceiros. **Ainda não provado**: falta rodar com uma conta. A documentação da Unity diz que a Personal se ativa pelo Hub.
-**Suggestion.** Modelo pronto em `unity-build-pipeline`, a partir de `unity/tools/ci/unity.sh`, depois de provado.
-**How to know it was solved.** O modelo ativa e gera build em um repositório novo.
+**How it appeared.** Os três caminhos que o conjunto traz para o servidor não servem a quem só tem celular e a Personal: `game-teamwork/assets/unity-ci.yml` (GameCI) pede o arquivo `.ulf`, criado no Unity Hub de um computador; `using-unity` pede login pelo navegador na própria máquina; a conta de serviço não ativa licença.
+**What the skill asks and what was done.** O workflow foi escrito antes de abrir `game-teamwork`, que era a skill do assunto: erro meu, a busca de `route.py` teria mostrado. O caminho usado foi o `Unity.Licensing.Client`, que vem no editor: `--activate-ulf --include-personal --username --password`.
+**Effect.** Só arquivos oficiais, sem entregar a senha a terceiros. **Ainda não provado**: falta rodar com uma conta. O manual da Unity diz que a Personal se ativa pelo Hub.
+**Causes.** Conferido: `game-teamwork` manda os segredos irem direto na tela do servidor, o que foi seguido. Provável: a descrição dela fala de trabalho em grupo, e por isso não parece a skill de build automático.
+**Suggestion.** Depois de provado, uma segunda opção em `game-teamwork`, a partir de `unity/tools/ci/unity.sh`, e citar "automatic build, CI, Unity license" no começo da descrição.
+**How to know it was solved.** Alguém só com o celular ativa e gera build em um repositório novo.
 
 ## K03. Ações de terceiros bloqueadas no repositório
 State: open
