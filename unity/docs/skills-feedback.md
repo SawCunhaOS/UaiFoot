@@ -59,3 +59,23 @@ State: open
 - Contrato escrito antes, três pacotes ao mesmo tempo, sem conflito de arquivos.
 - Revisor separado: achou 10 defeitos reais que os testes não pegaram.
 - Folha de sprites única com cores-chave, que veste os 345 clubes.
+
+## K08. Três estilos de tela pelo celular
+State: open
+**How it appeared.** O dono pediu protótipos das telas com cores e fontes pelas skills.
+**What was done.** Três `game-artist`, cada um com uma restrição diferente, depois uma combinação inteira do Sanzo Wada para cada um e uma prancha "Cores e fontes".
+**Effect.** Funcionou muito bem. As cores vieram depois do desenho e tudo foi refeito.
+**Suggestion.** Em `art-ui-2d`, pedir a combinação (`color-palette`) e o par de fontes (`typography`) antes das opções de estilo. Incluir a regra das duas camadas para jogos com muitos times: paleta do jogo nos controles, cor do clube só no que é do clube.
+**How to know it was solved.** As opções já nascem com a paleta.
+
+## K09. Limites do `typo.py`
+State: open
+**How it appeared.** `compare` só aceita fonte fora da lista como arquivo, `check` não lê o WOFF2 que o npm entrega, e `build` não recebe os tamanhos escolhidos.
+**Suggestion.** Aceitar WOFF2 e uma opção de tamanhos.
+**How to know it was solved.** O `TypeScale.cs` sai sem edição à mão.
+
+## K10. Uniforme parecido com o gramado
+State: open
+**How it appeared.** `wada.py vision` na partida: camisa verde contra o gramado, separação 6 (o mínimo sugerido é 12).
+**Suggestion.** Citar em `gd-accessibility` ou `color-game`: em jogo de times, escolher o uniforme também contra o chão, e não só contra o outro time.
+**How to know it was solved.** O time verde se separa do campo em todos os modos de visão.
