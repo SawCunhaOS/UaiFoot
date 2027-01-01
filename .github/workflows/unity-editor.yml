@@ -41,23 +41,17 @@ jobs:
         name: free disk space
         run: sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup
       - if: steps.account.outputs.ready
-        uses: buildalon/unity-setup@cca24ba26c8813cf8ea13549e34d1489843954ad # v3.0.9
-        with:
-          version-file: unity/ProjectSettings/ProjectVersion.txt
-          build-targets: StandaloneLinux64
+        name: install Unity
+        run: unity/tools/ci/unity.sh install
       - if: steps.account.outputs.ready
-        uses: buildalon/activate-unity-license@b240f8434b2133b880284bcbfcf036e9517a3a97 # v3.0.8
-        with:
-          license: personal
-          username: ${{ secrets.UNITY_EMAIL }}
-          password: ${{ secrets.UNITY_PASSWORD }}
+        name: activate the license
+        env:
+          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+        run: unity/tools/ci/unity.sh activate
       - if: steps.account.outputs.ready
         name: first import and project setup
-        uses: buildalon/unity-action@96fcc50964bd104efe9fabab5f2769dda3f97bd6 # v4.0.6
-        with:
-          project-path: unity
-          log-name: setup
-          args: -quit -batchmode -nographics -executeMethod UaiFoot.EditorTools.ProjectSetup.ApplyFromMenu
+        run: unity/tools/ci/unity.sh run setup -quit -executeMethod UaiFoot.EditorTools.ProjectSetup.ApplyFromMenu
       - if: steps.account.outputs.ready
         name: collect what the editor created
         run: |
@@ -71,23 +65,13 @@ jobs:
           path: generated.tgz
       - if: steps.account.outputs.ready
         name: EditMode tests
-        uses: buildalon/unity-action@96fcc50964bd104efe9fabab5f2769dda3f97bd6 # v4.0.6
-        with:
-          project-path: unity
-          log-name: tests
-          args: -batchmode -nographics -runTests -testPlatform EditMode -testResults ${{ github.workspace }}/test-results.xml
+        run: unity/tools/ci/unity.sh run tests -runTests -testPlatform EditMode -testResults "$PWD/test-results.xml"
       - if: steps.account.outputs.ready && !cancelled()
         name: Linux build
-        uses: buildalon/unity-action@96fcc50964bd104efe9fabab5f2769dda3f97bd6 # v4.0.6
-        with:
-          project-path: unity
-          log-name: build-linux
-          build-target: StandaloneLinux64
-          args: -quit -batchmode -nographics -executeMethod UaiFoot.EditorTools.Builds.Linux
+        run: unity/tools/ci/unity.sh run build-linux -quit -buildTarget StandaloneLinux64 -executeMethod UaiFoot.EditorTools.Builds.Linux
       - if: steps.account.outputs.ready && !cancelled()
         name: play a match and photograph every screen
         run: |
-          sudo apt-get update -qq && sudo apt-get install -y -qq xvfb libgl1-mesa-dri libglx-mesa0
           chmod +x unity/Builds/Linux/UaiFoot.x86_64
           failed=0
           for size in 1280x720 1920x1080; do
@@ -120,27 +104,19 @@ jobs:
       matrix:
         include:
           - { name: Web, module: webgl, target: WebGL }
-          - { name: Windows, module: windows-mono, target: StandaloneWindows64 }
+          - { name: Windows, module: windows, target: StandaloneWindows64 }
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
       - run: sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup
-      - uses: buildalon/unity-setup@cca24ba26c8813cf8ea13549e34d1489843954ad # v3.0.9
-        with:
-          version-file: unity/ProjectSettings/ProjectVersion.txt
-          modules: ${{ matrix.module }}
-      - uses: buildalon/activate-unity-license@b240f8434b2133b880284bcbfcf036e9517a3a97 # v3.0.8
-        with:
-          license: personal
-          username: ${{ secrets.UNITY_EMAIL }}
-          password: ${{ secrets.UNITY_PASSWORD }}
-      - uses: buildalon/unity-action@96fcc50964bd104efe9fabab5f2769dda3f97bd6 # v4.0.6
-        with:
-          project-path: unity
-          log-name: build-${{ matrix.name }}
-          build-target: ${{ matrix.target }}
-          args: -quit -batchmode -nographics -executeMethod UaiFoot.EditorTools.Builds.${{ matrix.name }}
+      - run: unity/tools/ci/unity.sh install ${{ matrix.module }}
+      - name: activate the license
+        env:
+          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+        run: unity/tools/ci/unity.sh activate
+      - run: unity/tools/ci/unity.sh run build-${{ matrix.name }} -quit -buildTarget ${{ matrix.target }} -executeMethod UaiFoot.EditorTools.Builds.${{ matrix.name }}
       - if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v4
         with:
