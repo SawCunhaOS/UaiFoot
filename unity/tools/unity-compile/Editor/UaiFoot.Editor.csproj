@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>netstandard2.1</TargetFramework>
+    <AssemblyName>UaiFoot.Editor</AssemblyName>
+    <DefineConstants>$(DefineConstants);$(UnityDefines);UNITY_EDITOR;UNITY_EDITOR_LINUX</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="$(Assets)/Editor/**/*.cs" />
+    <ProjectReference Include="../Game/UaiFoot.Game.csproj" />
+    <Reference Include="$(UNITY_DATA)/Managed/UnityEngine/UnityEngine*.dll" />
+    <Reference Include="$(UNITY_DATA)/Managed/UnityEngine/UnityEditor*.dll" />
+  </ItemGroup>
+</Project>

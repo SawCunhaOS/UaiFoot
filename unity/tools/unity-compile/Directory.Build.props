@@ -1,0 +1,15 @@
+<Project>
+  <!-- Compiles the project's scripts against the Unity editor DLLs, without a licensed editor.
+       UNITY_DATA: the editor's Data folder (env var or -p:UNITY_DATA=...). -->
+  <PropertyGroup>
+    <LangVersion>9.0</LangVersion>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <Assets>$(MSBuildThisFileDirectory)../../Assets/UaiFoot</Assets>
+    <UnityDefines>UNITY_6000;UNITY_6000_3;UNITY_6000_3_OR_NEWER;UNITY_2021_3_OR_NEWER;UNITY_2022_3_OR_NEWER;UNITY_2023_1_OR_NEWER</UnityDefines>
+  </PropertyGroup>
+  <Target Name="RequireUnityData" BeforeTargets="ResolveAssemblyReferences">
+    <Error Condition="!Exists('$(UNITY_DATA)/Managed/UnityEngine')" Text="Set UNITY_DATA to the Data folder of a Unity 6000.3 editor." />
+  </Target>
+</Project>

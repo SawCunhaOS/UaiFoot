@@ -1,0 +1,7 @@
+{
+    "name": "UaiFoot.Editor",
+    "rootNamespace": "UaiFoot.EditorTools",
+    "references": ["UaiFoot.Game"],
+    "includePlatforms": ["Editor"],
+    "autoReferenced": true
+}

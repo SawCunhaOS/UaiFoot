@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="Program.cs" />
+    <ProjectReference Include="../Game/UaiFoot.Game.csproj" />
+    <Reference Include="$(UNITY_DATA)/Managed/UnityEngine/UnityEngine.CoreModule.dll" />
+  </ItemGroup>
+</Project>
