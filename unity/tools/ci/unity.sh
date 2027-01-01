@@ -46,11 +46,16 @@ install_editor() {
         tar -xJf "$file" -C "$home"
         ;;
       windows)
-        # only published as a macOS package; 7z leaves one plain cpio archive inside
+        # only published as a macOS package: a cpio archive, which some versions of 7z also unzip
         download windows-mono "$file"
         mkdir -p "$pkg" "$engines/WindowsStandaloneSupport"
         (cd "$pkg" && 7z x -y "$file" </dev/null >/dev/null)
-        (cd "$engines/WindowsStandaloneSupport" && cpio -id --quiet <"$(find "$pkg" -name 'Payload*' -print -quit)")
+        local payload
+        payload=$(find "$pkg" -name 'Payload*' -type f -print -quit)
+        if [ "$(head -c 2 "$payload" | od -An -tx1 | tr -d ' ')" = 1f8b ]; then
+          gzip -dc "$payload" >"$pkg/plain" && payload=$pkg/plain
+        fi
+        (cd "$engines/WindowsStandaloneSupport" && cpio -id --quiet <"$payload")
         ;;
       *)
         echo "unknown module: $module" >&2
