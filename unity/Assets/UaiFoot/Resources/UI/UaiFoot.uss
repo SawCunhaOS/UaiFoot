@@ -26,6 +26,9 @@
 .screen { flex-grow: 1; background-color: var(--paper); padding: 28px 40px; }
 .row { flex-direction: row; align-items: center; }
 .grow { flex-grow: 1; flex-shrink: 1; min-height: 0; min-width: 0; }
+/* a long list below must not squash the rows above it */
+.screen > .row { flex-shrink: 0; }
+.screen > .row.grow { flex-shrink: 1; }
 .spread { justify-content: space-between; }
 .center { align-items: center; justify-content: center; }
 .hidden { display: none; }
