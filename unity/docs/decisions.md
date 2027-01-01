@@ -24,4 +24,4 @@ Só as que ainda valem, por assunto, uma linha cada. As substituídas vão para 
 | 2027-01-01 | O Rust serve de gabarito: mesma seed, mesmo resultado (sugestão) | Prova a reescrita sem recalibrar o jogo |
 | 2027-01-01 | O motor pode mudar para os jogadores jogarem de verdade na partida ao vivo; melhorias ficam à vontade | Pedido do Saw |
 | 2027-01-01 | Projeto na pasta `unity/` do repositório UaiFoot | Escolha do Saw |
-| 2027-01-01 | Unity 6000.3 LTS (sugestão) | Estável; subir de versão é simples, voltar não |
+| 2027-01-01 | Unity 6.7 LTS (6000.7.1f1) | Escolha do Saw |

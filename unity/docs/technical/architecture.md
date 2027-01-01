@@ -2,7 +2,7 @@
 
 summary: camadas, pastas, contratos entre motor e jogo, folha de sprites e regra de paridade com o Rust
 
-Unity 6000.3 LTS (Unity 6.3), C# 9. Alvos: Windows, Linux e navegador (WebGL, uma thread só).
+Unity 6000.7 LTS (Unity 6.7), C# 9. Alvos: Windows, Linux e navegador (WebGL, uma thread só).
 
 ## Camadas
 
@@ -112,6 +112,10 @@ Pixel art vista de lado e de cima, como nos jogos de futebol de 16 bits. Arquivo
 ## Cena e início
 
 `Editor/ProjectSetup.cs` cria a cena `Assets/UaiFoot/Scenes/Main.unity`, põe na lista da build e ajusta o projeto quando ele abre pela primeira vez. Em jogo, `GameBootstrap` monta tudo por código; a cena só tem a câmera.
+
+## Antes da Unity 7
+
+A 6.7 é a última com o Built-in Render Pipeline, que o projeto usa hoje só para desenhar sprites. Trocar para URP e para o pacote Input System antes de subir para a 7.
 
 ## Não confirmado
 

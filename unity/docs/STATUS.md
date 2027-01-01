@@ -1,7 +1,7 @@
 ---
 track: full
 phase: build
-engine: Unity 6000.3
+engine: Unity 6000.7
 working_version: v0.1.0
 published_version: none
 ---

@@ -6,7 +6,7 @@ Reescrita do UaiFoot em C# na Unity, para PC e navegador. A versão em Rust, na 
 
 ## Abrir
 
-1. Instale a Unity **6000.3.31f1** (Unity 6.3 LTS) pelo Unity Hub, com os módulos Windows, Linux e Web que for usar.
+1. Instale a Unity **6000.7.1f1** (Unity 6.7 LTS) pelo Unity Hub, com os módulos Windows, Linux e Web que for usar.
 2. No Hub, *Add project from disk* e escolha a pasta `unity/`.
 3. Na primeira vez, o projeto cria a cena `Assets/UaiFoot/Scenes/Main.unity` sozinho. Abra-a e aperte Play.
 4. Faça o commit dos `.meta`, da cena e de `ProjectSettings/` que a Unity criar.

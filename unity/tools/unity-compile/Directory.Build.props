@@ -7,9 +7,9 @@
     <ImplicitUsings>disable</ImplicitUsings>
     <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
     <Assets>$(MSBuildThisFileDirectory)../../Assets/UaiFoot</Assets>
-    <UnityDefines>UNITY_6000;UNITY_6000_3;UNITY_6000_3_OR_NEWER;UNITY_2021_3_OR_NEWER;UNITY_2022_3_OR_NEWER;UNITY_2023_1_OR_NEWER</UnityDefines>
+    <UnityDefines>UNITY_6000;UNITY_6000_7;UNITY_6000_7_OR_NEWER;UNITY_6000_3_OR_NEWER;UNITY_2021_3_OR_NEWER;UNITY_2022_3_OR_NEWER;UNITY_2023_1_OR_NEWER</UnityDefines>
   </PropertyGroup>
   <Target Name="RequireUnityData" BeforeTargets="ResolveAssemblyReferences">
-    <Error Condition="!Exists('$(UNITY_DATA)/Managed/UnityEngine')" Text="Set UNITY_DATA to the Data folder of a Unity 6000.3 editor." />
+    <Error Condition="!Exists('$(UNITY_DATA)/Managed/UnityEngine')" Text="Set UNITY_DATA to the Data folder of a Unity 6000.7 editor." />
   </Target>
 </Project>

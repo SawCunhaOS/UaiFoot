@@ -1,4 +1,4 @@
-<!-- Compiles and tests Assets/UaiFoot/Core without the Unity editor. Same language level as Unity 6000.3. -->
+<!-- Compiles and tests Assets/UaiFoot/Core without the Unity editor. Same language level as Unity 6000.7. -->
 <Project>
   <PropertyGroup>
     <LangVersion>9.0</LangVersion>

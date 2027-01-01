@@ -24,4 +24,4 @@ Documentos e decisões que valem aqui: `docs/technical/architecture.md`, `docs/d
 ## Fora desta tarefa
 
 ## Evidência
-- Compila contra as DLLs da Unity 6000.3.31f1 sem erro nem aviso. Nenhuma tela foi vista rodando ainda.
+- Compila contra as DLLs da Unity 6000.7.1f1 sem erro nem aviso. Nenhuma tela foi vista rodando ainda.
