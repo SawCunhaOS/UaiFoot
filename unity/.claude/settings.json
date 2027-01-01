@@ -1,0 +1,103 @@
+{
+  "skillListingBudgetFraction": 0.12,
+  "permissions": {
+    "deny": [
+      "Edit(*.meta)",
+      "Edit(**/Library/**)",
+      "Edit(*.blend)",
+      "Edit(*.glb)",
+      "Edit(*.fbx)",
+      "Edit(.env)",
+      "Edit(.env.local)",
+      "Edit(*.keystore)",
+      "Edit(*.jks)",
+      "Edit(*.p12)"
+    ],
+    "ask": [
+      "Edit(*.unity)",
+      "Edit(*.prefab)",
+      "Edit(*.asset)",
+      "Edit(*.provenance.json)"
+    ]
+  },
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "uv",
+            "args": [
+              "run",
+              "--quiet",
+              "--no-project",
+              "--script",
+              "${CLAUDE_PROJECT_DIR}/.claude/skills/game-maestro/scripts/hooks.py",
+              "start"
+            ],
+            "timeout": 20
+          }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "Bash|PowerShell|Agent|Task|mcp__meshmind__neural_.*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "uv",
+            "args": [
+              "run",
+              "--quiet",
+              "--no-project",
+              "--script",
+              "${CLAUDE_PROJECT_DIR}/.claude/skills/game-maestro/scripts/hooks.py",
+              "guard"
+            ],
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "SubagentStop": [
+      {
+        "matcher": "game-planner",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "uv",
+            "args": [
+              "run",
+              "--quiet",
+              "--no-project",
+              "--script",
+              "${CLAUDE_PROJECT_DIR}/.claude/skills/game-maestro/scripts/hooks.py",
+              "finish"
+            ],
+            "timeout": 60
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "uv",
+            "args": [
+              "run",
+              "--quiet",
+              "--no-project",
+              "--script",
+              "${CLAUDE_PROJECT_DIR}/.claude/skills/game-maestro/scripts/hooks.py",
+              "finish"
+            ],
+            "timeout": 60
+          }
+        ]
+      }
+    ]
+  }
+}

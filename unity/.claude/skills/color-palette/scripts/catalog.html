@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="__LANG__"><head><meta charset="utf-8"><title>__TITLE__</title>
+<meta name="claude:search" content="Visual catalog of Sanzo Wada color combinations, drawn as strips of flat color and grouped by month or by kind of design. Tap a combination to see color names and hex codes and copy them.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link href="https://fonts.googleapis.com/css2?family=Zen+Old+Mincho:wght@700&family=Zen+Kaku+Gothic+New:wght@400;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light}*{box-sizing:border-box;min-width:0}
+body{margin:0;background:#b9bfba;color:#16181a;font:16px/1.5 "Zen Kaku Gothic New",system-ui,sans-serif;padding-bottom:40px}
+header,section,nav{max-width:1240px;margin:auto;padding:0 16px}
+h1,h2{font-family:"Zen Old Mincho",Georgia,serif;line-height:1.1;margin:0}h1{font-size:clamp(32px,7vw,52px);padding-top:28px}h2{font-size:26px;margin:34px 0 14px}
+header p{margin:8px 0 16px;max-width:60ch}
+nav{display:flex;gap:8px;overflow-x:auto;padding-block:4px 8px}nav a{flex:none;color:inherit;background:#e9e6da;text-decoration:none;padding:10px 14px;border-radius:6px}
+.g{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:12px}
+.g button{font:inherit;font-size:14px;border:0;padding:0;background:none;color:inherit;cursor:pointer;text-align:left}
+.t{display:flex;flex-direction:column;height:200px;margin-bottom:4px}.d .t{height:120px}
+button:focus-visible,a:focus-visible{outline:3px solid #16181a;outline-offset:3px}
+#p{position:fixed;inset:auto 0 0 0;background:#fdfbf3;box-shadow:0 -6px 30px #0005;padding:16px 16px max(16px,env(safe-area-inset-bottom));max-height:75vh;overflow:auto;display:none}#p.on{display:block}
+#p>div{max-width:720px;margin:auto}#p h3{margin:0 0 10px;font-size:20px}#p ul{list-style:none;margin:0 0 14px;padding:0}#p li{display:grid;grid-template-columns:52px 1fr auto;gap:12px;align-items:center;margin-bottom:6px}#p i{height:36px;display:block;box-shadow:inset 0 0 0 1px #0002}
+#p code{font-size:15px}#p button{font:inherit;font-weight:700;min-height:44px;border:0;border-radius:6px;padding:0 18px;margin-right:8px;background:#16181a;color:#fdfbf3;cursor:pointer}#p button+button{background:#dfdccf;color:#16181a}
+</style></head><body>
+<header><h1 id="h"></h1><p id="n"></p></header><nav id="a"></nav><main id="m"></main><div id="p" role="dialog" aria-live="polite"><div></div></div>
+<script>
+{
+const D=__DATA__,$=i=>document.getElementById(i),e=s=>s.replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+$('h').textContent=D.w.title;$('n').textContent=D.w.intro;
+$('a').innerHTML=D.g.map((g,i)=>`<a href="#g${i}">${e(g[0])}</a>`).join('');
+$('m').innerHTML=D.g.map((g,i)=>`<section id="g${i}"><h2>${e(g[0])}</h2><div class="g ${g[1][0][1]?'':'d'}">${g[1].map((c,j)=>`<button data-i="${i}" data-j="${j}"><span class="t">${c[2].map((x,k)=>`<span style="background:${x[1]};flex:${c[1]?(k?(100-c[1])/(c[2].length-1):c[1]):1}"></span>`).join('')}</span>${e(c[0])}</button>`).join('')}</div></section>`).join('');
+let cur=null;
+const abre=(i,j)=>{const g=D.g[i],c=g[1][j];cur=c;$('p').firstChild.innerHTML=`<h3>${e(c[0])}, ${e(g[0])}</h3><ul>${c[2].map((x,k)=>`<li><i style="background:${x[1]}"></i><span>${e(x[0])}${c[1]&&!k?` (${c[1]}%)`:''}</span><code>${x[1]}</code></li>`).join('')}</ul><button id="c">${D.w.copy}</button><button id="f">${D.w.close}</button>`;$('p').classList.add('on')};
+$('m').onclick=v=>{const b=v.target.closest('button');b&&abre(b.dataset.i,b.dataset.j)};
+$('p').onclick=async v=>{if(v.target.id=='f')$('p').classList.remove('on');if(v.target.id=='c'){try{await navigator.clipboard.writeText(cur[2].map(x=>x[1]).join(' '));v.target.textContent=D.w.copied}catch(_){getSelection().selectAllChildren($('p').querySelector('ul'))}}};
+addEventListener('keydown',v=>v.key=='Escape'&&$('p').classList.remove('on'));
+}
+</script></body></html>

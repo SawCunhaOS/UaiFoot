@@ -1,0 +1,568 @@
+{
+ "versao": "1.9.0",
+ "engine": "unity",
+ "para": [
+  "claude"
+ ],
+ "pular": [],
+ "fora": [],
+ "ajuste": true,
+ "protecao": {
+  "deny": [
+   "Edit(*.meta)",
+   "Edit(**/Library/**)",
+   "Edit(*.blend)",
+   "Edit(*.glb)",
+   "Edit(*.fbx)",
+   "Edit(.env)",
+   "Edit(.env.local)",
+   "Edit(*.keystore)",
+   "Edit(*.jks)",
+   "Edit(*.p12)"
+  ],
+  "ask": [
+   "Edit(*.unity)",
+   "Edit(*.prefab)",
+   "Edit(*.asset)",
+   "Edit(*.provenance.json)"
+  ]
+ },
+ "mcp": {
+  ".mcp.json": {
+   "meshmind": "5f2fc35ab3ef1c71"
+  }
+ },
+ "lista": "short",
+ "config": {
+  ".skills-jogo/config.toml": "3a6ba6c34faeed78",
+  ".skills-jogo/config.user.toml": "1f686f49e53f06a7"
+ },
+ "pacotes": {
+  "unity-oficial": {
+   "commit": "c2eab5cfcc8a55234e43e3d7935742c1e4032710",
+   "skills": [
+    "using-unity"
+   ],
+   "pedido": [
+    "using-unity"
+   ]
+  },
+  "gamedev": {
+   "commit": "07bce98d05ba2a91b191a1e5fc543d9ea53dc6d1",
+   "skills": [
+    "ai-behavior-trees-utility-ai",
+    "audio-design",
+    "camera-systems",
+    "card-game",
+    "create-game-assets",
+    "dialogue-systems",
+    "fps-shooter",
+    "game-ai",
+    "game-docs",
+    "game-feel",
+    "game-jam",
+    "game-ui-ux",
+    "game-visuals",
+    "input-systems",
+    "itch-publish",
+    "level-design",
+    "performance-optimization",
+    "physics-tuning",
+    "platformer",
+    "procedural-gen",
+    "prototype-fast",
+    "puzzle",
+    "roguelike",
+    "rpg",
+    "save-systems",
+    "shader-programming",
+    "steam-publish",
+    "survival-crafting",
+    "tower-defense",
+    "unity-animation",
+    "unity-build-pipeline",
+    "unity-build-size",
+    "unity-csharp-scripting",
+    "unity-input-system",
+    "unity-navmesh",
+    "unity-physics",
+    "unity-scriptableobjects",
+    "unity-tilemap-2d",
+    "visual-novel",
+    "web-game-playtest"
+   ],
+   "pedido": [
+    "ai-behavior-trees-utility-ai",
+    "audio-design",
+    "camera-systems",
+    "card-game",
+    "create-game-assets",
+    "dialogue-systems",
+    "fps-shooter",
+    "game-ai",
+    "game-docs",
+    "game-feel",
+    "game-jam",
+    "game-ui-ux",
+    "game-visuals",
+    "input-systems",
+    "itch-publish",
+    "level-design",
+    "performance-optimization",
+    "physics-tuning",
+    "platformer",
+    "procedural-gen",
+    "prototype-fast",
+    "puzzle",
+    "roguelike",
+    "rpg",
+    "save-systems",
+    "shader-programming",
+    "steam-publish",
+    "survival-crafting",
+    "tower-defense",
+    "unity-animation",
+    "unity-build-pipeline",
+    "unity-build-size",
+    "unity-csharp-scripting",
+    "unity-input-system",
+    "unity-navmesh",
+    "unity-physics",
+    "unity-scriptableobjects",
+    "unity-tilemap-2d",
+    "visual-novel",
+    "web-game-playtest"
+   ]
+  },
+  "dotnet-oficial": {
+   "commit": "33c0c744b09ba5c8c0f73b0ec12cbedbc8806412",
+   "skills": [
+    "csharp-refactoring",
+    "test-review"
+   ],
+   "pedido": [
+    "csharp-refactoring",
+    "test-review"
+   ]
+  },
+  "unity-csharp": {
+   "commit": "ad1ae351b0acd97ddede23fe26f22e98541e964d",
+   "skills": [
+    "unity-architect",
+    "unity-coder",
+    "unity-run",
+    "unity-tests-run",
+    "unity-tests-write"
+   ],
+   "pedido": [
+    "unity-architect",
+    "unity-coder",
+    "unity-run",
+    "unity-tests-run",
+    "unity-tests-write"
+   ]
+  },
+  "unity-profundo": {
+   "commit": "a149d3e995420432f52b0899092daa4b069f441f",
+   "skills": [
+    "unity-async-patterns",
+    "unity-ecs-dots",
+    "unity-game-architecture",
+    "unity-lifecycle",
+    "unity-performance",
+    "unity-testing"
+   ],
+   "pedido": [
+    "unity-async-patterns",
+    "unity-ecs-dots",
+    "unity-game-architecture",
+    "unity-lifecycle",
+    "unity-performance",
+    "unity-testing"
+   ]
+  },
+  "testes-jogos": {
+   "commit": "cfa6817f796fccdc1e7e70aecf3233a848ff83e5",
+   "skills": [
+    "game-perf-profiling",
+    "unity-test-framework"
+   ],
+   "pedido": [
+    "game-perf-profiling",
+    "unity-test-framework"
+   ]
+  },
+  "docs-csharp": {
+   "commit": "a76e5d427864407dd014a49602153da65083da3e",
+   "skills": [
+    "csharp-docs"
+   ],
+   "pedido": [
+    "csharp-docs"
+   ]
+  },
+  "docs-decisoes": {
+   "commit": "abeb209c43eb9fff62ab078d48c16d8d11d6257c",
+   "skills": [
+    "documentation-and-adrs"
+   ],
+   "pedido": [
+    "documentation-and-adrs"
+   ]
+  },
+  "meta-xr-oficial": {
+   "commit": "29b60ed88a5b20957168578fad99e93c2505b538",
+   "skills": [
+    "hz-immersive-designer",
+    "hz-new-project-creation",
+    "hz-perfetto-debug",
+    "hz-quest-verify-first",
+    "hz-store-submit",
+    "hz-unity-code-review",
+    "hz-unity-meta-core-sdk",
+    "hz-unity-meta-interaction-sdk",
+    "hz-unity-meta-mixed-reality-utility-kit",
+    "hz-unity-meta-quest-ui",
+    "hz-unity-passthrough-camera-access",
+    "hz-xr-simulator-install-and-configure"
+   ],
+   "pedido": [
+    "hz-immersive-designer",
+    "hz-new-project-creation",
+    "hz-perfetto-debug",
+    "hz-quest-verify-first",
+    "hz-store-submit",
+    "hz-unity-code-review",
+    "hz-unity-meta-core-sdk",
+    "hz-unity-meta-interaction-sdk",
+    "hz-unity-meta-mixed-reality-utility-kit",
+    "hz-unity-meta-quest-ui",
+    "hz-unity-passthrough-camera-access",
+    "hz-xr-simulator-install-and-configure"
+   ]
+  },
+  "pixel-pixelorama": {
+   "commit": "5350f4aa6dac84d3a5ed3e2944e279bf4e57d23b",
+   "skills": [
+    "pixelorama-animate",
+    "pixelorama-draw",
+    "pixelorama-export",
+    "pixelorama-fix",
+    "pixelorama-palette",
+    "pixelorama-regras",
+    "pixelorama-review",
+    "pixelorama-rig",
+    "pixelorama-shade",
+    "pixelorama-tileset"
+   ],
+   "pedido": [
+    "pixelorama-animate",
+    "pixelorama-draw",
+    "pixelorama-export",
+    "pixelorama-fix",
+    "pixelorama-palette",
+    "pixelorama-review",
+    "pixelorama-rig",
+    "pixelorama-shade",
+    "pixelorama-tileset"
+   ]
+  },
+  "unity-2d": {
+   "commit": "01bc9328a26bd83dd442cc74149c13f090f2adb2",
+   "skills": [
+    "unity-2d-animation",
+    "unity-2d-cameras",
+    "unity-2d-lighting"
+   ],
+   "pedido": [
+    "unity-2d-animation",
+    "unity-2d-cameras",
+    "unity-2d-lighting"
+   ]
+  },
+  "ponytail": {
+   "commit": "c01848810e995f356b91dfcf5d1d24fa8c5dda67",
+   "skills": [
+    "ponytail",
+    "ponytail-audit",
+    "ponytail-debt",
+    "ponytail-review"
+   ],
+   "pedido": [
+    "ponytail",
+    "ponytail-audit",
+    "ponytail-debt",
+    "ponytail-review"
+   ]
+  },
+  "microsoft-windbg": {
+   "commit": "42b754b68328e87f648cae5725daf533db376020",
+   "skills": [
+    "windbg-diagnostic-method",
+    "windbg-user-exception-triage"
+   ],
+   "pedido": [
+    "windbg-diagnostic-method",
+    "windbg-user-exception-triage"
+   ]
+  },
+  "cores": {
+   "commit": "41c09833c20085e6b1e2e27df0976a298adaf2e0",
+   "skills": [
+    "color-check",
+    "color-game",
+    "color-palette",
+    "color-site",
+    "font-maker",
+    "typography"
+   ],
+   "pedido": [
+    "color-check",
+    "color-game",
+    "color-palette",
+    "color-site",
+    "font-maker",
+    "typography"
+   ]
+  },
+  "modelagem-meshmind": {
+   "commit": "5d91ce52f876dee2cdcc28c4dfa10c6a3b81206e",
+   "skills": [
+    "meshmind-asset",
+    "meshmind-character",
+    "meshmind-finish",
+    "meshmind-rig-check",
+    "meshmind-shape",
+    "meshmind-unity"
+   ],
+   "pedido": [
+    "meshmind-asset",
+    "meshmind-character",
+    "meshmind-finish",
+    "meshmind-rig-check",
+    "meshmind-shape",
+    "meshmind-unity"
+   ],
+   "tag": "v0.5.0"
+  }
+ },
+ "subagentes": {
+  ".claude/agents/game-art-reviewer.md": "f8cfb0cc5a29a38b",
+  ".claude/agents/game-artist.md": "61b27b7ddf67a223",
+  ".claude/agents/game-planner.md": "b94f76a3a17fb19e",
+  ".claude/agents/game-programmer.md": "3e530865e97c15f7",
+  ".claude/agents/game-researcher.md": "00b97743a7d12c80",
+  ".claude/agents/game-reviewer.md": "1139db608740fdac",
+  ".claude/agents/game-story-editor.md": "8e68745272fe2920",
+  ".claude/agents/game-tester.md": "0b402ac4810fd445",
+  ".claude/agents/game-writer.md": "69584019fc069e07"
+ },
+ "regras": {
+  ".claude/rules/game-art.md": "3862a64a31fd8c2f",
+  ".claude/rules/game-audio.md": "5f5b069d88ba65bd",
+  ".claude/rules/game-code.md": "180fbcac831589a4",
+  ".claude/rules/game-docs.md": "4a813e10bdfcd970",
+  ".claude/rules/game-levels.md": "19be600bf562ae08",
+  ".claude/rules/game-models-3d.md": "b64d5de194c4dc8a",
+  ".claude/rules/game-prototypes.md": "6dfd3d2df0b4939f",
+  ".claude/rules/game-scenes.md": "ee135a45cbe98216",
+  ".claude/rules/game-settings.md": "517f01801f4486cf",
+  ".claude/rules/game-shaders.md": "b7959c86b73c70bf",
+  ".claude/rules/game-story.md": "68ba722f5ed64515",
+  ".claude/rules/game-tests.md": "64e0735b855b0cb1",
+  ".claude/rules/game-ui.md": "72fe6861bdf9cc75"
+ },
+ "skills": {
+  ".claude/skills": {
+   "art-animation-2d": "fda94d40831135ad",
+   "art-animation-3d": "a8f983bbd2427dff",
+   "art-background-2d": "dde5e7489240681b",
+   "art-direction-2d": "1db733aa4bd228cf",
+   "art-direction-3d": "770ec623599a3fa6",
+   "art-import-2d": "ca8cbf3ac4b542ec",
+   "art-import-3d": "4b479174d15c35c8",
+   "art-painting-2d": "8303e4abd906d7ff",
+   "art-pixel": "95c7ff4d4f1da78e",
+   "art-tools-2d": "f168bbc80cf56427",
+   "art-tools-3d": "43a458db385c2e30",
+   "art-ui-2d": "1720950fb2de1ee4",
+   "art-ui-3d": "e2ce4095c4190365",
+   "audio-ambience": "1dcc9deddaa5970f",
+   "audio-direction": "81c070d7309df6f2",
+   "audio-generation": "0c3cd409b0c5ec9f",
+   "audio-tools": "558110667d99de32",
+   "code-documentation": "cce86b36764c8c7d",
+   "code-performance": "adfdf107fcfbbe38",
+   "code-quality-csharp": "33b4f3ee87f61296",
+   "code-tests-unity": "8738ceaf68b03b46",
+   "game-adopt": "3074f918d3ad4611",
+   "game-architecture": "99d75f48d164e726",
+   "game-business": "8bee128fb0837c5d",
+   "game-change": "baa227d8e8b93adb",
+   "game-closing": "eaca242b80414411",
+   "game-debug-tools": "ae1395475e33b6f3",
+   "game-fix": "766dee94658d80c8",
+   "game-improve": "d6c98a96ef60e91d",
+   "game-live": "0069f6e0b9cad7d8",
+   "game-localization": "bb8eeb91ed7ee65c",
+   "game-maestro": "fc2630034ec7cfb3",
+   "game-marketing": "13d4ab40a776d5a8",
+   "game-milestones": "61189552b838201b",
+   "game-mods": "51a5e659e56ac949",
+   "game-platforms": "9c26b19351f254ff",
+   "game-prototypes": "d19b23b8485fc246",
+   "game-release": "da7cfe86fbe59aff",
+   "game-systems-3d": "c74d1ee7fe26f0d6",
+   "game-systems-common": "fc333905f07666fb",
+   "game-task": "a9738fcfaa20823c",
+   "game-teamwork": "bfcaf38e900383b7",
+   "game-telemetry": "0876bbff9fa9d9b1",
+   "game-test-rounds": "2d8e2a9a144d3be9",
+   "game-tools": "77f924f565db5043",
+   "gd-accessibility": "032a0f71ec8d5413",
+   "gd-balancing": "866fc330abdb91a3",
+   "gd-concept": "0cea8befb2d1d154",
+   "gd-core-loop": "4be4bb00bf44e514",
+   "gd-dialogue": "b33230076cc072f6",
+   "gd-difficulty": "7a813261a35e109a",
+   "gd-economy": "8e9cd0151dedcf62",
+   "gd-genres": "7584d2f42a342390",
+   "gd-idea": "2e5e8bb249b21e3d",
+   "gd-level-design": "8b2905d5940f1866",
+   "gd-levels-2d": "6c20ec2395135634",
+   "gd-mobile": "2c01c4324e7814fb",
+   "gd-multiplayer": "9ef5c6cf2612b288",
+   "gd-naming": "c5ac4da58294e88a",
+   "gd-narrative": "32cf53f3c08dff54",
+   "gd-playtest": "907acbfe828857d8",
+   "gd-plot-holes": "216c3a0fbe91801e",
+   "gd-scene-script": "6ebb15088a7037b8",
+   "gd-scope": "bb0e7c278b3af42f",
+   "gd-story": "b998c7c50183381f",
+   "gd-story-bible": "873ad9b80b66aece",
+   "gd-storyboard": "32b08fd516fcf8da",
+   "gd-tutorial": "0bbdfad87b99cef4",
+   "gd-validate-idea": "1c5233826a59d88a",
+   "gd-validate-story": "4e26f2f7c8000d2a",
+   "graphics-directx12": "5dddbcd56d7f89a5",
+   "graphics-raytracing": "199570768a9a4c3d",
+   "graphics-upscaling": "201d9a22f9f19484",
+   "graphics-vulkan": "c3ff65036fc983f1",
+   "store-epic": "004c0ff0d747e6b7",
+   "store-mobile": "1be0445950ec00f0",
+   "store-steam": "f0b097c01b112de0",
+   "store-xbox": "ca73ff33315311fe",
+   "unity-editor-ai-behavior": "168201494228ca38",
+   "unity-editor-blockout": "d262867b5af055cb",
+   "unity-editor-camera": "7b3f644cac1d7bd6",
+   "unity-editor-lighting": "0764b8e972d1b339",
+   "unity-editor-scene-prefabs": "c87c6441cd286f86",
+   "unity-editor-terrain": "f4f5da92a1224f26",
+   "unity-editor-timeline": "67da286722148dba",
+   "unity-editor-visual-scripting": "f9feaf59175e0736",
+   "xr-ar": "57a90c9e3cc47545",
+   "xr-vr": "f916dc544b605e5b",
+   "using-unity": "80d69cd63e05d17f",
+   "ai-behavior-trees-utility-ai": "058b30d94ae81e8c",
+   "audio-design": "015e6cf537107368",
+   "camera-systems": "4c2a5955e4cfa6dc",
+   "create-game-assets": "c310b9c5e47df919",
+   "dialogue-systems": "02ab8ae043b5f29c",
+   "game-ai": "0d350bdd5e9347a6",
+   "game-feel": "fe1ad7bdf4877b96",
+   "game-ui-ux": "7ee3f68db93676f2",
+   "game-visuals": "0121cebf205b6035",
+   "input-systems": "f081145e7e3cc29f",
+   "level-design": "456da24ee22dcaaf",
+   "performance-optimization": "4de5c7c24a102208",
+   "physics-tuning": "42076f7948cf11ba",
+   "procedural-gen": "09a0ca6de26b8fa5",
+   "save-systems": "a1ba1d20e74d7807",
+   "shader-programming": "7fb56eb3fc80e68d",
+   "card-game": "e1a3b5ffec21b55c",
+   "fps-shooter": "a11777eff0ef36e5",
+   "platformer": "07ee76e630a76397",
+   "puzzle": "69e75b266ddec0d5",
+   "roguelike": "483f93a971b6e574",
+   "rpg": "3cb1b8bfd2f31015",
+   "survival-crafting": "57b875ef973b966b",
+   "tower-defense": "9245e501e5d0cd0a",
+   "visual-novel": "5ff3d8a72199b8f4",
+   "unity-animation": "96240764e3c54274",
+   "unity-build-pipeline": "8884d1601f5661ba",
+   "unity-build-size": "c7c00db5dc9dd59e",
+   "unity-csharp-scripting": "bada9338e5dca736",
+   "unity-input-system": "38e5fb334e9fd3ae",
+   "unity-navmesh": "e874b22727e321e5",
+   "unity-physics": "d38735d149342207",
+   "unity-scriptableobjects": "c140c8afe64f0e8b",
+   "unity-tilemap-2d": "1cb0e765712e6520",
+   "web-game-playtest": "26b62fd67a8df316",
+   "game-docs": "50fcec3787308825",
+   "game-jam": "d62527af0010444f",
+   "itch-publish": "8d29cbe381c2ebd5",
+   "prototype-fast": "03bd0e3f809b0605",
+   "steam-publish": "3090acce6226b715",
+   "csharp-refactoring": "257064a0abec4108",
+   "test-review": "400f8145025ec3d8",
+   "unity-architect": "c5756d2ecb52e19d",
+   "unity-coder": "ebf96a2d5ec9f763",
+   "unity-run": "4a44cf20181a2e2e",
+   "unity-tests-run": "85b79d7af7c85169",
+   "unity-tests-write": "b033883774cf3d84",
+   "unity-async-patterns": "229559b7818867a4",
+   "unity-ecs-dots": "20c4f057d7e22371",
+   "unity-game-architecture": "011ad0b620fcd038",
+   "unity-lifecycle": "a053bad579005fbc",
+   "unity-performance": "545eea043ea043de",
+   "unity-testing": "a9db2ec871997599",
+   "game-perf-profiling": "d2d1be58b3aff530",
+   "unity-test-framework": "6ef44aba906e8134",
+   "csharp-docs": "6f24cc2a5ff4f231",
+   "documentation-and-adrs": "c84ebef17b39c2ef",
+   "hz-immersive-designer": "ed99c911746e80b0",
+   "hz-new-project-creation": "6b2ae4ef4c1efd6e",
+   "hz-perfetto-debug": "460418de22d84cb2",
+   "hz-quest-verify-first": "51b1a098115a4926",
+   "hz-store-submit": "c8254465d2798e7f",
+   "hz-unity-code-review": "ebc23d527bde9bcc",
+   "hz-unity-meta-core-sdk": "c78b0c6395da6093",
+   "hz-unity-meta-interaction-sdk": "146f38422eee3989",
+   "hz-unity-meta-mixed-reality-utility-kit": "2c4ef636e828b792",
+   "hz-unity-meta-quest-ui": "c26a4c9e3ba4ec6d",
+   "hz-unity-passthrough-camera-access": "dbdf20f49c717101",
+   "hz-xr-simulator-install-and-configure": "5b46927c6fc033b0",
+   "pixelorama-animate": "cba7e2ca72b4906a",
+   "pixelorama-draw": "c0091c46917008c4",
+   "pixelorama-export": "8d89e6b253d7d7d6",
+   "pixelorama-fix": "41ab4c80421bd7f2",
+   "pixelorama-palette": "7885e27ded5a8266",
+   "pixelorama-review": "958872d7814f6cfc",
+   "pixelorama-rig": "455f7d8364ade477",
+   "pixelorama-shade": "90c31ad93f8da108",
+   "pixelorama-tileset": "58efb966ffa8782d",
+   "pixelorama-regras": "49798ca535ce38bf",
+   "unity-2d-animation": "c59494bbebf6e4ab",
+   "unity-2d-cameras": "def6c777c0f05455",
+   "unity-2d-lighting": "3dd8447a07c0cd9a",
+   "ponytail": "3a3bce09bebf3e60",
+   "ponytail-audit": "70be6acf2ac064d5",
+   "ponytail-debt": "1f8a505b4377815e",
+   "ponytail-review": "176e72daa06249e4",
+   "windbg-diagnostic-method": "b0d746cacc69cb07",
+   "windbg-user-exception-triage": "fa3bf1b1ad9622fa",
+   "color-check": "b77e9119a492a6fd",
+   "color-game": "130c726c8f19c456",
+   "color-palette": "4fd7b6bfdf0ef236",
+   "color-site": "4d52271bced5ef72",
+   "font-maker": "863213fb2fedb050",
+   "typography": "bf5aa494a1356624",
+   "meshmind-asset": "872fe8a2e4676a63",
+   "meshmind-character": "67319922041f912f",
+   "meshmind-finish": "8ec412893ef15159",
+   "meshmind-rig-check": "a651b7bf161afd7d",
+   "meshmind-shape": "04a904b6fbf00f7d",
+   "meshmind-unity": "058cc734ceb36fab"
+  }
+ }
+}

@@ -1,0 +1,64 @@
+# Configuração do projeto. Vale para todos e vai no git.
+# O que é de cada pessoa fica em config.user.toml, que vence este arquivo.
+
+[core]
+document_output_language = "Português (Brasil)"  # idioma dos arquivos em docs/
+
+[code]
+identifier_language = "English"  # nomes de classes, métodos e variáveis
+comment_language = "English"  # comentários no código
+test_language = "English"  # nomes e mensagens dos testes
+diagram_language = "English"  # textos dentro dos diagramas
+commit_language = "English"  # mensagens de commit
+game_text_language = "project"  # textos que o jogador lê. project segue os idiomas do próprio jogo
+comments = "why"  # none, why (só o motivo que o código não mostra) ou all-public
+diagrams = "systems"  # none, systems (quando há sistema ou fluxo novo) ou always
+
+[team]
+max_programmers = 4  # quantos programam ao mesmo tempo, de 1 a 4
+review_rounds = 3  # idas e voltas com o revisor antes de rever o plano
+test_rounds = 3  # rodadas de teste seguidas sem passar antes de parar e perguntar, de 1 a 10
+slow_tests_days = 1  # de quantos em quantos dias repetir os testes demorados, de 0 (sempre) a 30
+lean_code = true  # usa a parceira ponytail, se instalada
+
+[skills]
+list = "short"  # short gasta menos tokens; full mostra a descrição inteira. Depois de mudar, rode o instalador
+partners = "latest"  # skills de outros autores: latest pega a última publicada; checked, a que foi conferida
+
+[audio]
+generative = "ask"  # som feito por IA. ask pergunta antes; no proíbe; effects só efeito e ambiente; yes tudo. Nos dois últimos, o instalador traz as skills da ElevenLabs
+
+[art]  # os programas de arte deste projeto. Vazio: a IA pergunta uma vez e anota aqui
+models_3d = ""  # quem faz os modelos 3D: meshmind, comprado, artista...
+generative_3d = "ask"  # 3D feito por IA. ask pergunta antes; no proíbe; rig só esqueleto e movimento; yes também o modelo a partir de imagem
+draw_2d = ""  # desenho e pintura: krita, pixelorama, photocraft...
+vector = ""  # ícones e logo: inkscape, vectorcraft...
+textures_3d = ""  # pintar textura em modelo pronto: texturecraft, armorpaint...
+materials = ""  # materiais que se repetem: materialcraft, material-maker...
+sources = "art"  # pasta dos arquivos editáveis. Só o exportado vai para a engine
+palette = "docs/design/art/palette.json"  # cores aprovadas, escritas pela color-game
+
+[mcp]  # programas que o agente usa por ferramentas. O instalador liga; depois de mudar, rode ele de novo
+meshmind = true  # modelagem 3D, com o Blender 5.2
+artcraft = "texturecraft, materialcraft"  # os do ArtCraft que você usa, separados por vírgula: anicraft, photocraft, soundcraft... Vazio desliga
+
+[hooks]  # o que roda sozinho no agente. false desliga
+resume = true  # mostra a situação do projeto ao abrir a conversa
+git = true  # barra git perigoso nos subagentes e pergunta antes de push --force
+publish = true  # pergunta antes de publicar uma versão
+check = true  # confere história e planos que mudaram
+index = true  # mantém o docs/INDEX.md em dia
+team = true  # avisa se falas, cenas, arte ou protótipo saíram sem outro agente conferir
+size = true  # pergunta antes de pôr no git um arquivo de mais de 50 MB fora do LFS
+models = true  # 3D por IA só como generative_3d permite, e um modelo de IA por vez na placa de vídeo
+
+[agents]  # como cada agente se chama na conversa. Troque à vontade. Vazio usa a função: "o revisor"
+game-researcher = "Íris"  # pesquisa
+game-planner = "Otto"  # escreve o plano
+game-programmer = "Bento"  # programa e monta no editor
+game-reviewer = "Rita"  # procura defeito no que foi construído
+game-tester = "Téo"  # joga e registra a prova
+game-writer = "Lia"  # escreve a história e as falas
+game-story-editor = "Dora"  # lê a história sem ter escrito
+game-artist = "Nina"  # faz a arte
+game-art-reviewer = "Gil"  # olha a arte sem ter feito

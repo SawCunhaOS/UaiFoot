@@ -1,0 +1,829 @@
+{
+ "unity-oficial": {
+  "url": "https://github.com/Unity-Technologies/unity-agent-plugin.git",
+  "commit": "c2eab5cfcc8a55234e43e3d7935742c1e4032710",
+  "grupos": [
+   "unity"
+  ],
+  "licenca": "Unity Companion License",
+  "autor": "Unity",
+  "oficial": true,
+  "para": "guia oficial da Unity: índice com 38 assuntos de código, física, build e editor",
+  "skills": [
+   "using-unity"
+  ],
+  "tag": "v0.1.10-beta"
+ },
+ "epic-oficial": {
+  "url": "https://github.com/EpicGames/unreal-engine-skills-for-claude-code-plugin.git",
+  "commit": "0e27bde2b55c5d3f6948532f4296aaa3654d8f4b",
+  "grupos": [
+   "unreal"
+  ],
+  "licenca": "MIT",
+  "autor": "Epic Games",
+  "oficial": true,
+  "para": "controlar o Unreal Editor por MCP",
+  "skills": [
+   "create-toolset",
+   "unreal-mcp",
+   "unreal-skill"
+  ]
+ },
+ "unreal-cpp": {
+  "url": "https://github.com/quodsoler/unreal-engine-skills.git",
+  "commit": "f3742d7b688690810df369802b90430324e380b9",
+  "grupos": [
+   "unreal"
+  ],
+  "licenca": "MIT",
+  "autor": "quodsoler",
+  "oficial": false,
+  "para": "C++ na Unreal: jogabilidade, IA, rede, interface",
+  "skills": [
+   "ue-actor-component-architecture",
+   "ue-ai-navigation",
+   "ue-animation-system",
+   "ue-async-threading",
+   "ue-audio-system",
+   "ue-blueprint-cpp-interop",
+   "ue-character-movement",
+   "ue-cpp-foundations",
+   "ue-data-assets-tables",
+   "ue-editor-tools",
+   "ue-game-features",
+   "ue-gameplay-abilities",
+   "ue-gameplay-cameras",
+   "ue-gameplay-framework",
+   "ue-gameplay-tags-messaging",
+   "ue-input-system",
+   "ue-mass-entity",
+   "ue-materials-rendering",
+   "ue-module-build-system",
+   "ue-mover",
+   "ue-networking-replication",
+   "ue-niagara-effects",
+   "ue-physics-collision",
+   "ue-procedural-generation",
+   "ue-project-context",
+   "ue-sequencer-cinematics",
+   "ue-serialization-savegames",
+   "ue-state-trees",
+   "ue-testing-debugging",
+   "ue-ui-umg-slate",
+   "ue-world-level-streaming"
+  ]
+ },
+ "gamedev": {
+  "url": "https://github.com/gamedev-skills/awesome-gamedev-agent-skills.git",
+  "commit": "07bce98d05ba2a91b191a1e5fc543d9ea53dc6d1",
+  "grupos": [
+   "comum"
+  ],
+  "licenca": "Apache-2.0",
+  "autor": "gamedev-skills",
+  "oficial": false,
+  "para": "gêneros de jogo, interface, som, salvamento e lojas",
+  "skills": [
+   "ai-behavior-trees-utility-ai",
+   "audio-design",
+   "camera-systems",
+   "card-game",
+   "create-game-assets",
+   "dialogue-systems",
+   "fps-shooter",
+   "game-ai",
+   "game-docs",
+   "game-feel",
+   "game-jam",
+   "game-ui-ux",
+   "game-visuals",
+   "input-systems",
+   "itch-publish",
+   "level-design",
+   "performance-optimization",
+   "physics-tuning",
+   "platformer",
+   "procedural-gen",
+   "prototype-fast",
+   "puzzle",
+   "roguelike",
+   "rpg",
+   "save-systems",
+   "shader-programming",
+   "steam-publish",
+   "survival-crafting",
+   "tower-defense",
+   "unity-animation",
+   "unity-build-pipeline",
+   "unity-build-size",
+   "unity-csharp-scripting",
+   "unity-input-system",
+   "unity-navmesh",
+   "unity-physics",
+   "unity-scriptableobjects",
+   "unity-tilemap-2d",
+   "unreal-behavior-trees",
+   "unreal-blueprints",
+   "unreal-cpp-gameplay",
+   "unreal-enhanced-input",
+   "unreal-niagara",
+   "unreal-packaging",
+   "visual-novel",
+   "web-game-playtest"
+  ],
+  "fora": [
+   "router",
+   "game-loop"
+  ],
+  "tag": "v3.1.0"
+ },
+ "dotnet-oficial": {
+  "url": "https://github.com/dotnet/skills.git",
+  "commit": "33c0c744b09ba5c8c0f73b0ec12cbedbc8806412",
+  "grupos": [
+   "unity"
+  ],
+  "licenca": "MIT",
+  "pastas": [
+   "plugins/dotnet/skills/csharp-refactoring",
+   "plugins/dotnet-test/skills/test-review"
+  ],
+  "avisos": {
+   "csharp-refactoring": "uses 'dotnet build' and 'dotnet test'. In Unity, compile through the editor or the Unity CLI."
+  },
+  "autor": "Microsoft",
+  "oficial": true,
+  "para": "refatorar C# e revisar testes",
+  "skills": [
+   "csharp-refactoring",
+   "test-review"
+  ]
+ },
+ "unity-csharp": {
+  "url": "https://github.com/dmitriyyukhanov/claude-plugins.git",
+  "commit": "15d1837552a405c991c2247bcbe2ee8d03a61a84",
+  "grupos": [
+   "unity"
+  ],
+  "licenca": "MIT",
+  "pastas": [
+   "plugins/unity-dev"
+  ],
+  "so": [
+   "unity-coder",
+   "unity-architect",
+   "unity-tests-write",
+   "unity-tests-run",
+   "unity-run"
+  ],
+  "avisos": {
+   "unity-tests-write": "shows [UnityTest] with Task. The correct form on UTF 1.4 is [Test] with async Task."
+  },
+  "autor": "dmitriyyukhanov",
+  "oficial": false,
+  "para": "escrever e testar C# na Unity",
+  "skills": [
+   "unity-architect",
+   "unity-coder",
+   "unity-run",
+   "unity-tests-run",
+   "unity-tests-write"
+  ],
+  "copiar": {
+   "unity-run": [
+    "plugins/unity-dev/scripts"
+   ],
+   "unity-tests-run": [
+    "plugins/unity-dev/scripts"
+   ]
+  },
+  "trocas": [
+   [
+    "`../../scripts/",
+    "`scripts/"
+   ],
+   [
+    "`../..`",
+    "`.`"
+   ]
+  ],
+  "tag": "release-2026-12-29-4"
+ },
+ "unity-profundo": {
+  "url": "https://github.com/nice-wolf-studio/unity-claude-skills.git",
+  "commit": "a149d3e995420432f52b0899092daa4b069f441f",
+  "grupos": [
+   "unity"
+  ],
+  "licenca": "MIT",
+  "pastas": [
+   "skills/unity-testing",
+   "skills/unity-performance",
+   "skills/unity-ecs-dots",
+   "skills/unity-async-patterns",
+   "skills/unity-game-architecture",
+   "skills/unity-lifecycle"
+  ],
+  "avisos": {
+   "unity-ecs-dots": "teaches IAspect and Entities.ForEach, obsolete since Entities 1.4. Use IJobEntity and SystemAPI.Query.",
+   "unity-lifecycle": "uses FindObjectOfType, which is obsolete. Also double-check what it says about == null right after Destroy().",
+   "unity-testing": "mentions Test Framework 2.0. Check the project's version."
+  },
+  "autor": "nice-wolf-studio",
+  "oficial": false,
+  "para": "testes, desempenho, ECS e assíncrono na Unity",
+  "skills": [
+   "unity-async-patterns",
+   "unity-ecs-dots",
+   "unity-game-architecture",
+   "unity-lifecycle",
+   "unity-performance",
+   "unity-testing"
+  ]
+ },
+ "testes-jogos": {
+  "url": "https://github.com/testland/qa.git",
+  "commit": "cfa6817f796fccdc1e7e70aecf3233a848ff83e5",
+  "grupos": [
+   "comum"
+  ],
+  "licenca": "MIT",
+  "pastas": [
+   "plugins/qa-game/skills/game-perf-profiling",
+   "plugins/qa-game/skills/unity-test-framework",
+   "plugins/qa-game/skills/unreal-automation-system"
+  ],
+  "avisos": {
+   "unreal-automation-system": "uses -ReportOutputPath and EAutomationTestFlags::ApplicationContextMask, which are old. Use -ReportExportPath and follow ue-testing-debugging."
+  },
+  "autor": "testland",
+  "oficial": false,
+  "para": "testes de jogo e medição de desempenho",
+  "skills": [
+   "game-perf-profiling",
+   "unity-test-framework",
+   "unreal-automation-system"
+  ],
+  "tag": "v4.0.0"
+ },
+ "docs-csharp": {
+  "url": "https://github.com/github/awesome-copilot.git",
+  "commit": "72b50b3a8e3730d0d4f715cb8202740894414f74",
+  "grupos": [
+   "unity"
+  ],
+  "licenca": "MIT",
+  "pastas": [
+   "skills/csharp-docs"
+  ],
+  "autor": "GitHub, awesome-copilot",
+  "oficial": false,
+  "para": "comentários XML em C#",
+  "skills": [
+   "csharp-docs"
+  ]
+ },
+ "docs-decisoes": {
+  "url": "https://github.com/addyosmani/agent-skills.git",
+  "commit": "702dac3bb2282d8c88c003acb15070e21331cd08",
+  "grupos": [
+   "comum"
+  ],
+  "licenca": "MIT",
+  "pastas": [
+   "skills/documentation-and-adrs"
+  ],
+  "autor": "addyosmani",
+  "oficial": false,
+  "para": "documentação e registro de decisões",
+  "skills": [
+   "documentation-and-adrs"
+  ],
+  "tag": "0.6.21"
+ },
+ "cpp-revisao": {
+  "url": "https://github.com/n-n-code/n-n-code-skills.git",
+  "commit": "4228fda6bd751facf2dfc36b70daa53513c743e3",
+  "grupos": [
+   "unreal"
+  ],
+  "licenca": "MIT",
+  "pastas": [
+   ".agents/skills/coding-guidance-cpp"
+  ],
+  "avisos": {
+   "coding-guidance-cpp": "is for general C++. In Unreal, Epic's standard wins (code-quality-cpp)."
+  },
+  "autor": "n-n-code",
+  "oficial": false,
+  "para": "revisão de C++",
+  "skills": [
+   "coding-guidance-cpp"
+  ]
+ },
+ "cpp-testes": {
+  "url": "https://github.com/affaan-m/everything-claude-code.git",
+  "commit": "7959e91ab49718f7e82f63915193404b93ea316a",
+  "grupos": [
+   "unreal"
+  ],
+  "licenca": "MIT",
+  "pastas": [
+   "skills/cpp-testing"
+  ],
+  "avisos": {
+   "cpp-testing": "only for a C++ library separate from the engine."
+  },
+  "autor": "affaan-m",
+  "oficial": false,
+  "para": "testes em C++",
+  "skills": [
+   "cpp-testing"
+  ],
+  "tag": "v2.2.3"
+ },
+ "cpp-analise": {
+  "url": "https://github.com/mohitmishra786/low-level-dev-skills.git",
+  "commit": "92ded2dd7e5bd291ad798571dfca5b226b229a2c",
+  "grupos": [
+   "unreal"
+  ],
+  "licenca": "MIT",
+  "pastas": [
+   "skills/build-systems/static-analysis",
+   "skills/runtimes/sanitizers"
+  ],
+  "avisos": {
+   "static-analysis": "only for a C++ library separate from the engine. In Unreal, use UBT's -StaticAnalyzer.",
+   "sanitizers": "good for reading reports. To enable them in Unreal, use -EnableASan and similar (code-quality-cpp)."
+  },
+  "autor": "mohitmishra786",
+  "oficial": false,
+  "para": "análise estática e sanitizers em C++",
+  "skills": [
+   "sanitizers",
+   "static-analysis"
+  ]
+ },
+ "meta-xr-oficial": {
+  "url": "https://github.com/meta-quest/agentic-tools.git",
+  "commit": "29b60ed88a5b20957168578fad99e93c2505b538",
+  "grupos": [
+   "comum"
+  ],
+  "licenca": "Apache-2.0",
+  "pastas": [
+   "skills/hz-immersive-designer",
+   "skills/hz-unity-meta-mixed-reality-utility-kit",
+   "skills/hz-unity-passthrough-camera-access",
+   "skills/hz-unity-meta-core-sdk",
+   "skills/hz-unity-meta-interaction-sdk",
+   "skills/hz-unity-meta-quest-ui",
+   "skills/hz-unity-code-review",
+   "skills/hz-perfetto-debug",
+   "skills/hz-xr-simulator-install-and-configure",
+   "skills/hz-new-project-creation",
+   "skills/hz-store-submit",
+   "skills/hz-quest-verify-first"
+  ],
+  "so_com": [
+   "vr",
+   "xr",
+   "ra",
+   "ar",
+   "mr",
+   "quest",
+   "meta",
+   "headset",
+   "realidade",
+   "passthrough",
+   "openxr",
+   "oculus",
+   "horizon",
+   "virtual",
+   "aumentada",
+   "mista",
+   "augmented",
+   "mixed",
+   "reality"
+  ],
+  "avisos": {
+   "hz-unity-code-review": "uses Meta's 'metavr' CLI, which runs through npx and has telemetry. Get a yes before installing.",
+   "hz-perfetto-debug": "uses Meta's 'metavr' CLI, which runs through npx and has telemetry. Get a yes before installing.",
+   "hz-xr-simulator-install-and-configure": "uses Meta's 'metavr' CLI, which runs through npx and has telemetry. Get a yes before installing.",
+   "hz-new-project-creation": "uses Meta's 'metavr' CLI, which runs through npx and has telemetry. Get a yes before installing. The Unreal guide cites UE 5.3 and Marketplace, and the Unity one still cites the Oculus loader: use OpenXR.",
+   "hz-store-submit": "uses Meta's 'metavr' CLI, which runs through npx and has telemetry. Get a yes before installing.",
+   "hz-quest-verify-first": "uses Meta's 'metavr' CLI, which runs through npx and has telemetry. Get a yes before installing."
+  },
+  "autor": "Meta",
+  "oficial": true,
+  "para": "VR e realidade mista no Quest",
+  "skills": [
+   "hz-immersive-designer",
+   "hz-new-project-creation",
+   "hz-perfetto-debug",
+   "hz-quest-verify-first",
+   "hz-store-submit",
+   "hz-unity-code-review",
+   "hz-unity-meta-core-sdk",
+   "hz-unity-meta-interaction-sdk",
+   "hz-unity-meta-mixed-reality-utility-kit",
+   "hz-unity-meta-quest-ui",
+   "hz-unity-passthrough-camera-access",
+   "hz-xr-simulator-install-and-configure"
+  ],
+  "tag": "v1.12.1"
+ },
+ "pixel-pixelorama": {
+  "url": "https://github.com/dollarplanet/pixelorama-mcp-skills.git",
+  "commit": "5350f4aa6dac84d3a5ed3e2944e279bf4e57d23b",
+  "grupos": [
+   "comum"
+  ],
+  "licenca": "MIT",
+  "pastas": [
+   "draw",
+   "animate",
+   "palette",
+   "shade",
+   "tileset",
+   "review",
+   "export",
+   "fix",
+   "rig",
+   "rules"
+  ],
+  "so": [
+   "draw",
+   "animate",
+   "palette",
+   "shade",
+   "tileset",
+   "review",
+   "export",
+   "fix",
+   "rig"
+  ],
+  "so_com": [
+   "pixel",
+   "pixelart",
+   "pixelorama",
+   "sprite",
+   "sprites",
+   "tileset",
+   "tile",
+   "tiles",
+   "paleta",
+   "16x16",
+   "32x32",
+   "pixelated"
+  ],
+  "avisos": {
+   "pixelorama-draw": "made for Pixelorama with the community Pixelorama-MCP, which can run code inside the program. Without it, use only the drawing rules in '../pixelorama-regras/rules'. Skip the 'concept' step, which asks an AI for an image.",
+   "pixelorama-animate": "made for Pixelorama with the community Pixelorama-MCP, which can run code inside the program. Without it, use only the drawing rules in '../pixelorama-regras/rules'. Skip the 'concept' step, which asks an AI for an image.",
+   "pixelorama-palette": "made for Pixelorama with the community Pixelorama-MCP, which can run code inside the program. Without it, use only the drawing rules in '../pixelorama-regras/rules'. Skip the 'concept' step, which asks an AI for an image.",
+   "pixelorama-shade": "made for Pixelorama with the community Pixelorama-MCP, which can run code inside the program. Without it, use only the drawing rules in '../pixelorama-regras/rules'. Skip the 'concept' step, which asks an AI for an image.",
+   "pixelorama-tileset": "made for Pixelorama with the community Pixelorama-MCP, which can run code inside the program. Without it, use only the drawing rules in '../pixelorama-regras/rules'. Skip the 'concept' step, which asks an AI for an image.",
+   "pixelorama-review": "made for Pixelorama with the community Pixelorama-MCP, which can run code inside the program. Without it, use only the drawing rules in '../pixelorama-regras/rules'. Skip the 'concept' step, which asks an AI for an image.",
+   "pixelorama-export": "made for Pixelorama with the community Pixelorama-MCP, which can run code inside the program. Without it, use only the drawing rules in '../pixelorama-regras/rules'. Skip the 'concept' step, which asks an AI for an image.",
+   "pixelorama-fix": "made for Pixelorama with the community Pixelorama-MCP, which can run code inside the program. Without it, use only the drawing rules in '../pixelorama-regras/rules'. Skip the 'concept' step, which asks an AI for an image.",
+   "pixelorama-rig": "made for Pixelorama with the community Pixelorama-MCP, which can run code inside the program. Without it, use only the drawing rules in '../pixelorama-regras/rules'. Skip the 'concept' step, which asks an AI for an image."
+  },
+  "autor": "dollarplanet",
+  "oficial": false,
+  "para": "pixel art no Pixelorama",
+  "skills": [
+   "pixelorama-animate",
+   "pixelorama-draw",
+   "pixelorama-export",
+   "pixelorama-fix",
+   "pixelorama-palette",
+   "pixelorama-review",
+   "pixelorama-rig",
+   "pixelorama-shade",
+   "pixelorama-tileset"
+  ],
+  "prefixo": "pixelorama-",
+  "apoio": {
+   "pixelorama-regras": [
+    "rules",
+    "README.md"
+   ]
+  },
+  "trocas": [
+   [
+    "../rules/",
+    "../pixelorama-regras/rules/"
+   ],
+   [
+    "../README.md",
+    "../pixelorama-regras/README.md"
+   ]
+  ]
+ },
+ "unity-2d": {
+  "url": "https://github.com/claude-dev-suite/claude-dev-suite.git",
+  "commit": "522d40571fb34a2863f3bf92164e0f54046226e9",
+  "grupos": [
+   "unity"
+  ],
+  "licenca": "MIT",
+  "pastas": [
+   "skills/gamedev/unity-2d-animation",
+   "skills/gamedev/unity-2d-lighting",
+   "skills/gamedev/unity-2d-cameras"
+  ],
+  "so_com": [
+   "2d",
+   "sprite",
+   "sprites",
+   "ossos",
+   "esqueleto",
+   "pixel",
+   "parallax",
+   "bones",
+   "skeleton"
+  ],
+  "avisos": {
+   "unity-2d-animation": "the part on bones and import is useful. The second half recommends paid AI generators: ignore it."
+  },
+  "autor": "claude-dev-suite",
+  "oficial": false,
+  "para": "animação, luz e câmera 2D na Unity",
+  "skills": [
+   "unity-2d-animation",
+   "unity-2d-cameras",
+   "unity-2d-lighting"
+  ],
+  "tag": "v1.19.0"
+ },
+ "ponytail": {
+  "url": "https://github.com/DietrichGebert/ponytail.git",
+  "commit": "c01848810e995f356b91dfcf5d1d24fa8c5dda67",
+  "grupos": [
+   "comum"
+  ],
+  "licenca": "MIT",
+  "pastas": [
+   "skills/ponytail",
+   "skills/ponytail-review",
+   "skills/ponytail-audit",
+   "skills/ponytail-debt"
+  ],
+  "avisos": {
+   "ponytail": "in this set, the plan wins: build only the package's files, keep its contracts and report any other place the change must reach. Values the designer tunes (speed, cost, damage) stay exposed: they are not extra config. Never delete a method just because nothing calls it: Unity messages, Inspector events and Blueprints call by name.",
+   "ponytail-review": "in a game, code with no caller may be called by the engine: Unity messages (Update, OnTriggerEnter), UnityEvents and animation events set in the Inspector, [SerializeField], UFUNCTION and Blueprint. Search scenes, prefabs and assets before calling anything unused. Values the designer tunes are not extra config. Load means frame time and number of objects, not web users.",
+   "ponytail-audit": "in a game, code with no caller may be called by the engine: Unity messages (Update, OnTriggerEnter), UnityEvents and animation events set in the Inspector, [SerializeField], UFUNCTION and Blueprint. Search scenes, prefabs and assets before calling anything unused. Values the designer tunes are not extra config. Load means frame time and number of objects, not web users. It changes nothing: turn what the user accepts into tasks or fixes."
+  },
+  "autor": "DietrichGebert",
+  "oficial": false,
+  "para": "código enxuto, revisão do que sobra e lista de atalhos",
+  "skills": [
+   "ponytail",
+   "ponytail-audit",
+   "ponytail-debt",
+   "ponytail-review"
+  ],
+  "tag": "v5.4.0"
+ },
+ "microsoft-windbg": {
+  "url": "https://github.com/microsoft/win-dev-skills.git",
+  "commit": "36b01adac2bb2b552d84261730c1420a04ec2a78",
+  "grupos": [
+   "comum"
+  ],
+  "licenca": "MIT",
+  "pastas": [
+   "plugins/windbg/skills/windbg-diagnostic-method",
+   "plugins/windbg/skills/windbg-user-exception-triage"
+  ],
+  "so_com": [
+   "windbg",
+   "dump",
+   "dmp",
+   "minidump",
+   "crash",
+   "travamento",
+   "trava",
+   "travou",
+   "access",
+   "violation"
+  ],
+  "avisos": {
+   "windbg-diagnostic-method": "only for Windows, with WinDbg installed. Do not turn off WinDbg protections to connect it. Never open a public issue or send a dump without the user saying yes: it may hold personal data.",
+   "windbg-user-exception-triage": "only for Windows, with WinDbg installed. Other windbg-* skills it mentions are not installed. For Unreal, read crashes.md of code-quality-cpp first; for Unity, il2cpp.md of code-quality-csharp. Never send a dump without the user saying yes."
+  },
+  "autor": "Microsoft",
+  "oficial": true,
+  "para": "ler o arquivo de travamento do Windows (.dmp) com o WinDbg",
+  "skills": [
+   "windbg-diagnostic-method",
+   "windbg-user-exception-triage"
+  ]
+ },
+ "jetbrains-rider": {
+  "url": "https://github.com/JetBrains/rider-skills.git",
+  "commit": "ce970d40a329112fe1a1e7063f6066c07d4ff609",
+  "grupos": [
+   "unreal"
+  ],
+  "licenca": "Apache-2.0",
+  "pastas": [
+   "skills/ue-live-debugging"
+  ],
+  "so_com": [
+   "rider",
+   "breakpoint",
+   "depurar",
+   "debug",
+   "debugging",
+   "crash",
+   "travamento",
+   "trava",
+   "travou"
+  ],
+  "avisos": {
+   "ue-live-debugging": "worth it only with Rider open and its MCP server connected. Its examples store raw pointers in UPROPERTY: use TObjectPtr. It can run Python in the editor: commit first."
+  },
+  "autor": "JetBrains",
+  "oficial": true,
+  "para": "depurar C++ da Unreal pelo Rider, com o jogo rodando",
+  "skills": [
+   "ue-live-debugging"
+  ]
+ },
+ "nvidia-unreal": {
+  "url": "https://github.com/NVIDIA/skills.git",
+  "commit": "6082b69f5fc93f713e7a5a59f6a54708e34bb82d",
+  "grupos": [
+   "unreal"
+  ],
+  "licenca": "CC-BY-4.0 e Apache-2.0",
+  "pastas": [
+   "skills/ue-profile-gpu",
+   "skills/ue-run"
+  ],
+  "avisos": {
+   "ue-profile-gpu": "live capture only on Windows, with the game opened by ue-run. Reading a saved log works anywhere. Changes some console settings: check that they were restored.",
+   "ue-run": "only on Windows. It opens and closes Unreal and turns on Remote Control for that session, on this computer only. Save the work in the editor before using it."
+  },
+  "autor": "NVIDIA",
+  "oficial": true,
+  "para": "medir o custo de GPU na Unreal e abrir o jogo para testar",
+  "skills": [
+   "ue-profile-gpu",
+   "ue-run"
+  ]
+ },
+ "nvidia-dlss": {
+  "url": "https://github.com/nvidia-rtx/streamline.git",
+  "commit": "625db07d4bca5abc67d781c42af7e7fb0761f1b6",
+  "grupos": [
+   "unreal"
+  ],
+  "licenca": "MIT",
+  "pastas": [
+   "plugins/streamline-agent-skills/skills/integrate-dlss-sr",
+   "plugins/streamline-agent-skills/skills/integrate-dlss-fg",
+   "plugins/streamline-agent-skills/skills/integrate-dlss-rr",
+   "plugins/streamline-agent-skills/skills/integrate-reflex-pcl"
+  ],
+  "so_com": [
+   "dlss",
+   "streamline",
+   "reflex",
+   "reconstruction",
+   "rtx"
+  ],
+  "avisos": {
+   "integrate-dlss-sr": "for changing the source code of the engine or a renderer of your own. With the ready-made NVIDIA plugin, use graphics-upscaling instead.",
+   "integrate-dlss-fg": "for changing the source code of the engine or a renderer of your own. With the ready-made NVIDIA plugin, use graphics-upscaling instead.",
+   "integrate-dlss-rr": "for changing the source code of the engine or a renderer of your own. With the ready-made NVIDIA plugin, use graphics-upscaling instead.",
+   "integrate-reflex-pcl": "for changing the source code of the engine or a renderer of your own. With the ready-made NVIDIA plugin, use graphics-upscaling instead."
+  },
+  "autor": "NVIDIA",
+  "oficial": true,
+  "para": "pôr DLSS e Reflex no código da engine",
+  "skills": [
+   "integrate-dlss-fg",
+   "integrate-dlss-rr",
+   "integrate-dlss-sr",
+   "integrate-reflex-pcl"
+  ],
+  "tag": "v2.14.16"
+ },
+ "cores": {
+  "url": "https://github.com/SawCunha/color-and-type.git",
+  "commit": "4ee9771374ca3e0d1d0667ea5acfecfbfe9a0b0f",
+  "grupos": [
+   "comum"
+  ],
+  "licenca": "do próprio autor deste conjunto, dados em MIT",
+  "pastas": [
+   "skills/color-check",
+   "skills/color-game",
+   "skills/color-palette",
+   "skills/color-site",
+   "skills/font-maker",
+   "skills/typography"
+  ],
+  "autor": "SawCunha",
+  "oficial": false,
+  "para": "paletas do Sanzo Wada, contraste, daltonismo, escolha e criação de fontes",
+  "skills": [
+   "color-check",
+   "color-game",
+   "color-palette",
+   "color-site",
+   "font-maker",
+   "typography"
+  ],
+  "tag": "v1.1.0"
+ },
+ "som-elevenlabs": {
+  "url": "https://github.com/elevenlabs/skills.git",
+  "commit": "0b96c4747da23706eb3dcd1a305f3424417d3c10",
+  "grupos": [
+   "comum"
+  ],
+  "licenca": "MIT",
+  "pastas": [
+   "music",
+   "sound-effects",
+   "text-to-speech"
+  ],
+  "so": [
+   "music",
+   "sound-effects",
+   "text-to-speech"
+  ],
+  "so_com": [
+   "elevenlabs",
+   "gerar",
+   "gera",
+   "generate",
+   "gerador",
+   "ia",
+   "tts"
+  ],
+  "pede": [
+   "audio.generative",
+   [
+    "effects",
+    "yes"
+   ]
+  ],
+  "avisos": {
+   "elevenlabs-music": "paid service. Load audio-generation first: decision, license by plan, cost and record. The user puts the key in ELEVENLABS_API_KEY; do not run the onboarding by yourself.",
+   "elevenlabs-sound-effects": "paid service. Load audio-generation first: decision, license by plan, cost and record. The user puts the key in ELEVENLABS_API_KEY; do not run the onboarding by yourself.",
+   "elevenlabs-text-to-speech": "paid service. Load audio-generation first: decision, license by plan, cost and record. The user puts the key in ELEVENLABS_API_KEY; do not run the onboarding by yourself."
+  },
+  "autor": "elevenlabs",
+  "oficial": true,
+  "para": "gerar efeito, música e voz com IA; só entra se você liberar",
+  "skills": [
+   "elevenlabs-music",
+   "elevenlabs-sound-effects",
+   "elevenlabs-text-to-speech"
+  ],
+  "prefixo": "elevenlabs-"
+ },
+ "modelagem-meshmind": {
+  "url": "https://github.com/mateus-fraga/MeshMind.git",
+  "commit": "5d91ce52f876dee2cdcc28c4dfa10c6a3b81206e",
+  "grupos": [
+   "comum"
+  ],
+  "licenca": "Apache-2.0",
+  "pastas": [
+   ".agents/skills/meshmind-asset",
+   ".agents/skills/meshmind-character",
+   ".agents/skills/meshmind-finish",
+   ".agents/skills/meshmind-rig-check",
+   ".agents/skills/meshmind-shape",
+   ".agents/skills/meshmind-unity"
+  ],
+  "autor": "mateus-fraga",
+  "oficial": false,
+  "para": "modelar peças, personagens e partes que se movem com o Blender por MCP, da ficha ao arquivo para a engine",
+  "skills": [
+   "meshmind-asset",
+   "meshmind-character",
+   "meshmind-finish",
+   "meshmind-rig-check",
+   "meshmind-shape",
+   "meshmind-unity"
+  ],
+  "tag": "v0.5.0",
+  "minimo": "v0.5.0",
+  "avisos": {
+   "meshmind-asset": "it works with the MeshMind MCP server, which this installer already set up, and with Blender 5.2 LTS, which the user installs. No meshmind tools in the session? Say so, and point to art-tools-3d, 'Who makes the model'. Read `references/meshmind.md` of art-tools-3d first: it says what comes from the documents of the game, which agent does each part and what goes back. The `neural_*` tools make content with AI: `art.generative_3d` in the configuration says whether they may be used. Without its own subagents, game-artist does the work of asset-shaper and asset-finisher, and game-art-reviewer that of asset-reviewer.",
+   "meshmind-character": "it works with the MeshMind MCP server, which this installer already set up, and with Blender 5.2 LTS, which the user installs. No meshmind tools in the session? Say so, and point to art-tools-3d, 'Who makes the model'. Read `references/meshmind.md` of art-tools-3d first: it says what comes from the documents of the game, which agent does each part and what goes back. The `neural_*` tools make content with AI: `art.generative_3d` in the configuration says whether they may be used. The list of clips is docs/design/animation.md (art-animation-3d), and who the character is comes from docs/design/story/bible.md: do not ask again what they answer.",
+   "meshmind-finish": "it works with the MeshMind MCP server, which this installer already set up, and with Blender 5.2 LTS, which the user installs. No meshmind tools in the session? Say so, and point to art-tools-3d, 'Who makes the model'. Read `references/meshmind.md` of art-tools-3d first: it says what comes from the documents of the game, which agent does each part and what goes back. The color may come later, with `textures.py` of art-tools-3d: then deliver with UV and one material per part.",
+   "meshmind-rig-check": "it works with the MeshMind MCP server, which this installer already set up, and with Blender 5.2 LTS, which the user installs. No meshmind tools in the session? Say so, and point to art-tools-3d, 'Who makes the model'. Read `references/meshmind.md` of art-tools-3d first: it says what comes from the documents of the game, which agent does each part and what goes back. The report goes to whoever made the skeleton.",
+   "meshmind-shape": "it works with the MeshMind MCP server, which this installer already set up, and with Blender 5.2 LTS, which the user installs. No meshmind tools in the session? Say so, and point to art-tools-3d, 'Who makes the model'. Read `references/meshmind.md` of art-tools-3d first: it says what comes from the documents of the game, which agent does each part and what goes back. The `neural_*` tools make content with AI: `art.generative_3d` in the configuration says whether they may be used.",
+   "meshmind-unity": "it works with the MeshMind MCP server, which this installer already set up, and with Blender 5.2 LTS, which the user installs. No meshmind tools in the session? Say so, and point to art-tools-3d, 'Who makes the model'. Read `references/meshmind.md` of art-tools-3d first: it says what comes from the documents of the game, which agent does each part and what goes back. The import settings of the project are in art-import-3d, and win over the ones here."
+  }
+ }
+}

@@ -1,0 +1,22 @@
+# Skills de jogo: refaça com o instalador
+.skills-jogo/previous/
+.skills-jogo/evidence/
+.skills-jogo/state.json
+.skills-jogo/agents.log
+.skills-jogo/config.user.toml
+
+# Unity
+/[Ll]ibrary/
+/[Tt]emp/
+/[Oo]bj/
+/[Ll]ogs/
+/[Bb]uild/
+/[Bb]uilds/
+/[Uu]serSettings/
+/*.csproj
+/*.sln
+/*.slnx
+# Ferramentas
+/tools/**/bin/
+/tools/**/obj/
+/tools/**/target/

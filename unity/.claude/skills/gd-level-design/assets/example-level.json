@@ -1,0 +1,12 @@
+{
+  "speed_mps": 5,
+  "target_minutes": 8,
+  "beats": [
+    {"name": "entrance", "type": "learn", "intensity": 0.2, "seconds": 40, "distance_to_next_m": 40},
+    {"name": "courtyard", "type": "combat", "intensity": 0.6, "seconds": 90, "distance_to_next_m": 60},
+    {"name": "lookout", "type": "rest", "intensity": 0.1, "seconds": 30, "distance_to_next_m": 50},
+    {"name": "bridge", "type": "combat", "intensity": 0.8, "seconds": 100, "distance_to_next_m": 30},
+    {"name": "shelter", "type": "rest", "intensity": 0.2, "seconds": 25, "distance_to_next_m": 30},
+    {"name": "tower", "type": "climax", "intensity": 1.0, "seconds": 150, "distance_to_next_m": 0}
+  ]
+}

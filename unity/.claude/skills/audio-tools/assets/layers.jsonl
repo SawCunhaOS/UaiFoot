@@ -1,0 +1,106 @@
+# Music in three layers of the same length: calm (pluck and strings), tension (drums), danger (bass). 4 bars at 96 bpm. Change the chords and the instruments.
+{"id": "file.newFromTemplate", "params": {"template": "empty"}}
+{"id": "transport.tempo", "params": {"bpm": 96}}
+{"id": "channel.add", "params": {"kind": "pluck", "name": "calm", "preset": "Nylon"}}
+{"id": "channel.add", "params": {"kind": "strings", "name": "calm strings", "preset": "Slow Swell"}}
+{"id": "channel.add", "params": {"kind": "drum-machine", "name": "tension"}}
+{"id": "channel.add", "params": {"kind": "bass-line", "name": "danger"}}
+{"id": "channel.set", "params": {"channel": 0, "insert": 1}}
+{"id": "channel.set", "params": {"channel": 1, "insert": 1}}
+{"id": "channel.set", "params": {"channel": 2, "insert": 2}}
+{"id": "channel.set", "params": {"channel": 3, "insert": 3}}
+{"id": "mixer.set", "params": {"volume": 0.36, "insert": 1, "name": "calm"}}
+{"id": "mixer.set", "params": {"volume": 0.36, "insert": 2, "name": "tension"}}
+{"id": "mixer.set", "params": {"volume": 0.36, "insert": 3, "name": "danger"}}
+{"id": "note.add", "params": {"channel": 0, "pattern": 0, "start": 0, "key": 57, "len": 44, "vel": 0.7}}
+{"id": "note.add", "params": {"channel": 0, "pattern": 0, "start": 48, "key": 69, "len": 44, "vel": 0.7}}
+{"id": "note.add", "params": {"channel": 0, "pattern": 0, "start": 96, "key": 64, "len": 44, "vel": 0.7}}
+{"id": "note.add", "params": {"channel": 0, "pattern": 0, "start": 144, "key": 72, "len": 44, "vel": 0.7}}
+{"id": "note.add", "params": {"channel": 0, "pattern": 0, "start": 192, "key": 69, "len": 44, "vel": 0.7}}
+{"id": "note.add", "params": {"channel": 0, "pattern": 0, "start": 240, "key": 64, "len": 44, "vel": 0.7}}
+{"id": "note.add", "params": {"channel": 0, "pattern": 0, "start": 288, "key": 72, "len": 44, "vel": 0.7}}
+{"id": "note.add", "params": {"channel": 0, "pattern": 0, "start": 336, "key": 69, "len": 44, "vel": 0.7}}
+{"id": "note.add", "params": {"channel": 1, "pattern": 0, "start": 0, "key": 64, "len": 384, "vel": 0.35}}
+{"id": "note.add", "params": {"channel": 1, "pattern": 0, "start": 0, "key": 69, "len": 384, "vel": 0.35}}
+{"id": "note.add", "params": {"channel": 1, "pattern": 0, "start": 0, "key": 72, "len": 384, "vel": 0.35}}
+{"id": "note.add", "params": {"channel": 2, "pattern": 0, "start": 0, "key": 60, "len": 24, "vel": 0.8}}
+{"id": "note.add", "params": {"channel": 2, "pattern": 0, "start": 96, "key": 61, "len": 24, "vel": 0.8}}
+{"id": "note.add", "params": {"channel": 2, "pattern": 0, "start": 192, "key": 60, "len": 24, "vel": 0.8}}
+{"id": "note.add", "params": {"channel": 2, "pattern": 0, "start": 288, "key": 61, "len": 24, "vel": 0.8}}
+{"id": "note.add", "params": {"channel": 3, "pattern": 0, "start": 0, "key": 33, "len": 30, "vel": 0.8}}
+{"id": "note.add", "params": {"channel": 3, "pattern": 0, "start": 48, "key": 33, "len": 30, "vel": 0.8}}
+{"id": "note.add", "params": {"channel": 3, "pattern": 0, "start": 96, "key": 33, "len": 30, "vel": 0.8}}
+{"id": "note.add", "params": {"channel": 3, "pattern": 0, "start": 144, "key": 33, "len": 30, "vel": 0.8}}
+{"id": "note.add", "params": {"channel": 3, "pattern": 0, "start": 192, "key": 33, "len": 30, "vel": 0.8}}
+{"id": "note.add", "params": {"channel": 3, "pattern": 0, "start": 240, "key": 33, "len": 30, "vel": 0.8}}
+{"id": "note.add", "params": {"channel": 3, "pattern": 0, "start": 288, "key": 33, "len": 30, "vel": 0.8}}
+{"id": "note.add", "params": {"channel": 3, "pattern": 0, "start": 336, "key": 33, "len": 30, "vel": 0.8}}
+{"id": "note.add", "params": {"channel": 0, "pattern": 0, "start": 384, "key": 55, "len": 44, "vel": 0.7}}
+{"id": "note.add", "params": {"channel": 0, "pattern": 0, "start": 432, "key": 67, "len": 44, "vel": 0.7}}
+{"id": "note.add", "params": {"channel": 0, "pattern": 0, "start": 480, "key": 62, "len": 44, "vel": 0.7}}
+{"id": "note.add", "params": {"channel": 0, "pattern": 0, "start": 528, "key": 71, "len": 44, "vel": 0.7}}
+{"id": "note.add", "params": {"channel": 0, "pattern": 0, "start": 576, "key": 67, "len": 44, "vel": 0.7}}
+{"id": "note.add", "params": {"channel": 0, "pattern": 0, "start": 624, "key": 62, "len": 44, "vel": 0.7}}
+{"id": "note.add", "params": {"channel": 0, "pattern": 0, "start": 672, "key": 71, "len": 44, "vel": 0.7}}
+{"id": "note.add", "params": {"channel": 0, "pattern": 0, "start": 720, "key": 67, "len": 44, "vel": 0.7}}
+{"id": "note.add", "params": {"channel": 1, "pattern": 0, "start": 384, "key": 62, "len": 384, "vel": 0.35}}
+{"id": "note.add", "params": {"channel": 1, "pattern": 0, "start": 384, "key": 67, "len": 384, "vel": 0.35}}
+{"id": "note.add", "params": {"channel": 1, "pattern": 0, "start": 384, "key": 71, "len": 384, "vel": 0.35}}
+{"id": "note.add", "params": {"channel": 2, "pattern": 0, "start": 384, "key": 60, "len": 24, "vel": 0.8}}
+{"id": "note.add", "params": {"channel": 2, "pattern": 0, "start": 480, "key": 61, "len": 24, "vel": 0.8}}
+{"id": "note.add", "params": {"channel": 2, "pattern": 0, "start": 576, "key": 60, "len": 24, "vel": 0.8}}
+{"id": "note.add", "params": {"channel": 2, "pattern": 0, "start": 672, "key": 61, "len": 24, "vel": 0.8}}
+{"id": "note.add", "params": {"channel": 3, "pattern": 0, "start": 384, "key": 31, "len": 30, "vel": 0.8}}
+{"id": "note.add", "params": {"channel": 3, "pattern": 0, "start": 432, "key": 31, "len": 30, "vel": 0.8}}
+{"id": "note.add", "params": {"channel": 3, "pattern": 0, "start": 480, "key": 31, "len": 30, "vel": 0.8}}
+{"id": "note.add", "params": {"channel": 3, "pattern": 0, "start": 528, "key": 31, "len": 30, "vel": 0.8}}
+{"id": "note.add", "params": {"channel": 3, "pattern": 0, "start": 576, "key": 31, "len": 30, "vel": 0.8}}
+{"id": "note.add", "params": {"channel": 3, "pattern": 0, "start": 624, "key": 31, "len": 30, "vel": 0.8}}
+{"id": "note.add", "params": {"channel": 3, "pattern": 0, "start": 672, "key": 31, "len": 30, "vel": 0.8}}
+{"id": "note.add", "params": {"channel": 3, "pattern": 0, "start": 720, "key": 31, "len": 30, "vel": 0.8}}
+{"id": "note.add", "params": {"channel": 0, "pattern": 0, "start": 768, "key": 53, "len": 44, "vel": 0.7}}
+{"id": "note.add", "params": {"channel": 0, "pattern": 0, "start": 816, "key": 65, "len": 44, "vel": 0.7}}
+{"id": "note.add", "params": {"channel": 0, "pattern": 0, "start": 864, "key": 60, "len": 44, "vel": 0.7}}
+{"id": "note.add", "params": {"channel": 0, "pattern": 0, "start": 912, "key": 69, "len": 44, "vel": 0.7}}
+{"id": "note.add", "params": {"channel": 0, "pattern": 0, "start": 960, "key": 65, "len": 44, "vel": 0.7}}
+{"id": "note.add", "params": {"channel": 0, "pattern": 0, "start": 1008, "key": 60, "len": 44, "vel": 0.7}}
+{"id": "note.add", "params": {"channel": 0, "pattern": 0, "start": 1056, "key": 69, "len": 44, "vel": 0.7}}
+{"id": "note.add", "params": {"channel": 0, "pattern": 0, "start": 1104, "key": 65, "len": 44, "vel": 0.7}}
+{"id": "note.add", "params": {"channel": 1, "pattern": 0, "start": 768, "key": 60, "len": 384, "vel": 0.35}}
+{"id": "note.add", "params": {"channel": 1, "pattern": 0, "start": 768, "key": 65, "len": 384, "vel": 0.35}}
+{"id": "note.add", "params": {"channel": 1, "pattern": 0, "start": 768, "key": 69, "len": 384, "vel": 0.35}}
+{"id": "note.add", "params": {"channel": 2, "pattern": 0, "start": 768, "key": 60, "len": 24, "vel": 0.8}}
+{"id": "note.add", "params": {"channel": 2, "pattern": 0, "start": 864, "key": 61, "len": 24, "vel": 0.8}}
+{"id": "note.add", "params": {"channel": 2, "pattern": 0, "start": 960, "key": 60, "len": 24, "vel": 0.8}}
+{"id": "note.add", "params": {"channel": 2, "pattern": 0, "start": 1056, "key": 61, "len": 24, "vel": 0.8}}
+{"id": "note.add", "params": {"channel": 3, "pattern": 0, "start": 768, "key": 29, "len": 30, "vel": 0.8}}
+{"id": "note.add", "params": {"channel": 3, "pattern": 0, "start": 816, "key": 29, "len": 30, "vel": 0.8}}
+{"id": "note.add", "params": {"channel": 3, "pattern": 0, "start": 864, "key": 29, "len": 30, "vel": 0.8}}
+{"id": "note.add", "params": {"channel": 3, "pattern": 0, "start": 912, "key": 29, "len": 30, "vel": 0.8}}
+{"id": "note.add", "params": {"channel": 3, "pattern": 0, "start": 960, "key": 29, "len": 30, "vel": 0.8}}
+{"id": "note.add", "params": {"channel": 3, "pattern": 0, "start": 1008, "key": 29, "len": 30, "vel": 0.8}}
+{"id": "note.add", "params": {"channel": 3, "pattern": 0, "start": 1056, "key": 29, "len": 30, "vel": 0.8}}
+{"id": "note.add", "params": {"channel": 3, "pattern": 0, "start": 1104, "key": 29, "len": 30, "vel": 0.8}}
+{"id": "note.add", "params": {"channel": 0, "pattern": 0, "start": 1152, "key": 52, "len": 44, "vel": 0.7}}
+{"id": "note.add", "params": {"channel": 0, "pattern": 0, "start": 1200, "key": 64, "len": 44, "vel": 0.7}}
+{"id": "note.add", "params": {"channel": 0, "pattern": 0, "start": 1248, "key": 59, "len": 44, "vel": 0.7}}
+{"id": "note.add", "params": {"channel": 0, "pattern": 0, "start": 1296, "key": 68, "len": 44, "vel": 0.7}}
+{"id": "note.add", "params": {"channel": 0, "pattern": 0, "start": 1344, "key": 64, "len": 44, "vel": 0.7}}
+{"id": "note.add", "params": {"channel": 0, "pattern": 0, "start": 1392, "key": 59, "len": 44, "vel": 0.7}}
+{"id": "note.add", "params": {"channel": 0, "pattern": 0, "start": 1440, "key": 68, "len": 44, "vel": 0.7}}
+{"id": "note.add", "params": {"channel": 0, "pattern": 0, "start": 1488, "key": 64, "len": 44, "vel": 0.7}}
+{"id": "note.add", "params": {"channel": 1, "pattern": 0, "start": 1152, "key": 59, "len": 384, "vel": 0.35}}
+{"id": "note.add", "params": {"channel": 1, "pattern": 0, "start": 1152, "key": 64, "len": 384, "vel": 0.35}}
+{"id": "note.add", "params": {"channel": 1, "pattern": 0, "start": 1152, "key": 68, "len": 384, "vel": 0.35}}
+{"id": "note.add", "params": {"channel": 2, "pattern": 0, "start": 1152, "key": 60, "len": 24, "vel": 0.8}}
+{"id": "note.add", "params": {"channel": 2, "pattern": 0, "start": 1248, "key": 61, "len": 24, "vel": 0.8}}
+{"id": "note.add", "params": {"channel": 2, "pattern": 0, "start": 1344, "key": 60, "len": 24, "vel": 0.8}}
+{"id": "note.add", "params": {"channel": 2, "pattern": 0, "start": 1440, "key": 61, "len": 24, "vel": 0.8}}
+{"id": "note.add", "params": {"channel": 3, "pattern": 0, "start": 1152, "key": 28, "len": 30, "vel": 0.8}}
+{"id": "note.add", "params": {"channel": 3, "pattern": 0, "start": 1200, "key": 28, "len": 30, "vel": 0.8}}
+{"id": "note.add", "params": {"channel": 3, "pattern": 0, "start": 1248, "key": 28, "len": 30, "vel": 0.8}}
+{"id": "note.add", "params": {"channel": 3, "pattern": 0, "start": 1296, "key": 28, "len": 30, "vel": 0.8}}
+{"id": "note.add", "params": {"channel": 3, "pattern": 0, "start": 1344, "key": 28, "len": 30, "vel": 0.8}}
+{"id": "note.add", "params": {"channel": 3, "pattern": 0, "start": 1392, "key": 28, "len": 30, "vel": 0.8}}
+{"id": "note.add", "params": {"channel": 3, "pattern": 0, "start": 1440, "key": 28, "len": 30, "vel": 0.8}}
+{"id": "note.add", "params": {"channel": 3, "pattern": 0, "start": 1488, "key": 28, "len": 30, "vel": 0.8}}

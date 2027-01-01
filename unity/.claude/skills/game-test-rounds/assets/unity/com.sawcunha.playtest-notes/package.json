@@ -1,0 +1,7 @@
+{
+  "name": "com.sawcunha.playtest-notes",
+  "displayName": "Playtest Notes",
+  "version": "1.9.0",
+  "unity": "2022.3",
+  "description": "Press F8 while playing, in the editor or in a development build, to write down a problem. The editor turns each note into a fix file in docs/. Not included in release builds."
+}

@@ -1,0 +1,306 @@
+termos,engine,skill
+ideia original existe parecido concorrente pesquisar mercado github idea exists similar competitor market research,todas,gd-idea
+validar ideia vale a pena vender testar premissa desistir escolher entre ideias validate idea worth premortem,todas,gd-validate-idea
+nome titulo batizar chamar descricao curta loja sinopse personagem nomear registrado marca name title naming tagline short description trademark,todas,gd-naming
+conceito pilares gancho publico pitch concept pillars hook audience,todas,gd-concept
+direcao arte estilo paleta guia visual assets art direction style palette,todas,art-direction-2d
+paleta cores wada palette colors,todas,color-palette
+cor cores colorir colors recolor,todas,color-game
+daltonismo daltonico contraste cores blind contrast colors,todas,color-check
+site css tailwind website landing,todas,color-site
+artcraft craft anicraft photocraft vectorcraft krita pixelorama inkscape programa ferramenta desenho art program tool,todas,art-tools-2d
+pixel art sprite retro 16x16 32x32,todas,art-pixel
+pintar ilustracao vetor cartoon camadas psd personagem desenhar paint illustration vector character layers draw,todas,art-painting-2d
+animar animacao sprite spritesheet andar ataque quadros 2d animate animation walk attack frames,todas,art-animation-2d
+tile tileset autotile parallax fundo cenario 2d emenda background scenery seam,todas,art-background-2d
+icone botao painel moldura nine slice cursor fonte arte interface icon button panel frame font,todas,art-ui-2d
+importar sprite borrado atlas ppu paper2d aseprite folha import blurry sheet,todas,art-import-2d
+historia enredo trama personagem vilao roteiro final conto campanha missao secundaria reviravolta story plot character villain script ending twist quest,todas,gd-story
+ficha personagem passado mundo lore biblia relacoes regras linha do tempo character sheet backstory world bible timeline,todas,gd-story-bible
+roteiro detalhado completo cena cenas gatilho cutscene passo detailed scene script trigger,todas,gd-scene-script
+storyboard quadros animatic enquadramento plano camera cutscene esboco cena desenhada shots framing sketch,todas,gd-storyboard
+validar historia boa furo roteiro cliche critica leitura coerente validate story plot hole coverage critique,todas,gd-validate-story
+fala falas dialogo legenda bark dublagem voz traduzir traducao localizacao dialogue lines subtitles voice translation localization,todas,gd-dialogue
+fase 2d plataforma metroidvania pulo mapa checkpoint ldtk tiled level platformer jump map,todas,gd-levels-2d
+narrativa escolha lore ambiental narrative choice,todas,gd-narrative
+desenhar sprite pixel silhueta draw silhouette,todas,pixelorama-draw
+animar sprite pixel ciclo animate cycle,todas,pixelorama-animate
+sombra sprite pixel shade shadow,todas,pixelorama-shade
+paleta sprite pixel cores palette colors,todas,pixelorama-palette
+tileset pixel tile,todas,pixelorama-tileset
+ossos 2d esqueleto psd importer sprite bones skeleton,unity,unity-2d-animation
+luz 2d light,unity,unity-2d-lighting
+camera 2d,unity,unity-2d-cameras
+vr realidade virtual headset quest openxr enjoo teleporte reality sickness teleport,todas,xr-vr
+ra ar mr realidade aumentada mista passthrough arcore arkit ancora arfoundation augmented mixed reality anchor,todas,xr-ar
+vr xr projeto criar openxr headset project create,unity,create-xr
+vr conforto enjoo interface texto comfort,todas,hz-immersive-designer
+vr quest desempenho revisar performance review,unity,hz-unity-code-review
+vr simulador testar sem headset quest simulator test without,todas,hz-xr-simulator-install-and-configure
+vr meta horizon loja publicar quest store publish,todas,hz-store-submit
+vr quest projeto novo criar new project,unreal,hz-new-project-creation
+mr sala moveis mruk cena quest mista room furniture scene mixed,unity,hz-unity-meta-mixed-reality-utility-kit
+quest camera imagem visao passthrough image vision,unity,hz-unity-passthrough-camera-access
+revisar qualidade codigo convencao analisador roslyn editorconfig asmdef review quality code convention analyzer,unity,code-quality-csharp
+revisar qualidade codigo padrao epic estatica asan memoria ponteiro review quality code standard static memory pointer,unreal,code-quality-cpp
+teste automatizado unitario nunit cobertura tdd automated unit test coverage,unity,code-tests-unity
+teste automatizado automation cqtest gauntlet functional catch2 automated unit test,unreal,code-tests-unreal
+lento fps desempenho otimizar travada memoria benchmark alocacao slow performance optimize stutter memory,todas,code-performance
+documentar documentacao comentario xml readme adr doxygen docfx document documentation comment,todas,code-documentation
+escrever teste nunit playmode editmode write test,unity,unity-tests-write
+cobertura playmode editmode framework coverage,unity,unity-testing
+teste ruim fraco revisar testes bad weak review tests,unity,test-review
+refatorar renomear extrair refactor rename extract,unity,csharp-refactoring
+refatorar revisar cpp refactor review,unreal,coding-guidance-cpp
+convencao csharp classe script convention class,unity,unity-coder
+arquitetura asmdef projeto csharp architecture project,unity,unity-architect
+async awaitable await cancelar cancel,unity,unity-async-patterns
+ecs dots burst jobs entidade multidao entity crowd,unity,unity-ecs-dots
+mass multidao entidade crowd entity,unreal,ue-mass-entity
+alocacao garbage coletor pool allocation collector,unity,unity-performance
+regressao p99 desempenho ci barreira regression performance,todas,game-perf-profiling
+ciclo awake destroy onenable ordem cycle order,unity,unity-lifecycle
+comentario xml summary documentar comment document,unity,csharp-docs
+adr decisao readme documentacao decision documentation,todas,documentation-and-adrs
+googletest gmock biblioteca cpp library,unreal,cpp-testing
+clang tidy cppcheck,unreal,static-analysis
+sanitizer asan ubsan tsan relatorio report,unreal,sanitizers
+salvar salvamento progresso save slot autosave saving load progress,todas,save-systems
+salvar salvamento progresso save savegame saving load progress,unreal,ue-serialization-savegames
+interface hud menu tela botao ui screen button,unity,create-ui
+interface hud menu tela botao ui umg slate widget screen button,unreal,ue-ui-umg-slate
+interface hud menu tela ux acessibilidade screen accessibility,todas,game-ui-ux
+script csharp monobehaviour codigo componente code component,unity,unity-csharp-scripting
+codigo cpp uclass uproperty classe code class,unreal,ue-cpp-foundations
+blueprint bp no evento dispatcher node,unreal,unreal-blueprints
+dados scriptableobject asset configuracao data configuration,unity,unity-scriptableobjects
+dados tabela datatable dataasset data table,unreal,ue-data-assets-tables
+entrada controle teclado gamepad input tecla control controller keyboard key,unity,unity-input-system
+entrada controle teclado gamepad input tecla control controller keyboard key,unreal,ue-input-system
+fisica colisao trigger rigidbody atravessa physics collision,unity,fix-3d-physics-collisions
+fisica 2d colisao physics collision,unity,create-2d-physics
+fisica colisao trace overlap atravessa physics collision,unreal,ue-physics-collision
+navegacao navmesh caminho pathfinding rota agente navigation path agent,unity,initialize-ai-navigation
+navegacao navmesh caminho pathfinding ia navigation path,unreal,ue-ai-navigation
+ia inimigo comportamento statetree estado enemy behavior state,unreal,ue-state-trees
+ia inimigo comportamento decisao enemy behavior decision,todas,game-ai
+animacao animator personagem blend animation character,unity,unity-animation
+animacao montage animinstance personagem animation character,unreal,ue-animation-system
+particula efeito vfx niagara explosao particle effect explosion,unreal,ue-niagara-effects
+particula efeito visual brilho clima particle effect glow mood,todas,game-visuals
+som audio musica mixer volume sound music,todas,audio-design
+som audio musica metasound sound music,unreal,ue-audio-system
+som audio memoria import sound memory,unity,optimize-audio
+impacto tremor juice sensacao hitstop impact shake feel,todas,game-feel
+dialogo conversa escolha ramificado ink yarn dialogue conversation choice branching,todas,dialogue-systems
+lento fps desempenho travada engasgo profiler slow performance stutter,unity,analyze-profiler-captures
+lento fps desempenho travada engasgo insights slow performance stutter automated test,unreal,ue-testing-debugging
+lento fps desempenho otimizar slow performance optimize,todas,performance-optimization
+teste automatizado unitario automated test,unity,unity-pipeline
+teste automatizado automation slow performance stutter automated test,unreal,ue-testing-debugging
+build gerar player compilar ci compile,unity,unity-build-pipeline
+build empacotar cook shipping package,unreal,unreal-packaging
+tamanho build apk grande size large,unity,unity-build-size
+steam depot steamcmd vdf enviar upload,todas,steam-publish
+steam loja publicar pagina prazo wishlist store publish page deadline,todas,store-steam
+epic loja publicar egs buildpatchtool store publish,todas,store-epic
+xbox loja publicar certificacao gdk microsoft store publish certification,todas,store-xbox
+dlss fsr xess upscaling,todas,graphics-upscaling
+directx dx12 pso raytracing,todas,graphics-directx12
+vulkan linux proton deck,todas,graphics-vulkan
+itch loja publicar butler store publish,todas,itch-publish
+online multiplayer rede replicar servidor network replicate server,unity,build-multiplayer-game
+online multiplayer rede replicacao rpc network replication,unreal,ue-networking-replication
+traducao idioma localizar translation language localize,unity,localize-unity-project
+tile tilemap 2d mapa map,unity,create-tile-palette-or-rule-tiles
+pixel art pixelado borrado pixelated blurry,unity,configure-2d-pixel-perfect
+sprite arte estilo textura icone gerar art style texture icon generate,todas,create-game-assets
+shader material outline dissolver dissolve,todas,shader-programming
+posprocesso bloom volume cor postprocessing color,unity,urp-postprocessing
+terreno editar script terrain edit,unity,edit-terrain
+camera codigo seguir tremor follow shake,todas,camera-systems
+camera springarm terceira pessoa third person,unreal,ue-gameplay-cameras
+habilidade gas ability atributo attribute,unreal,ue-gameplay-abilities
+procedural gerar masmorra semente generate dungeon seed,todas,procedural-gen
+pcg node cpp procedural,unreal,ue-procedural-generation
+telemetria metrica analytics evento telemetry metric event,unity,instrument-game-telemetry
+compra anuncio loja iap purchase ad store,unity,implement-in-app-purchases
+editor aberto rodar comando cena automatizar open run command scene automate,unity,unity-cli
+editor aberto rodar comando cena automatizar mcp open run command scene automate,unreal,unreal-mcp
+torre onda defesa tower defense wave,todas,tower-defense
+plataforma pulo platformer platform jump,todas,platformer
+carta baralho deck card,todas,card-game
+roguelike run permadeath,todas,roguelike
+quebra-cabeca puzzle match,todas,puzzle
+rpg nivel equipamento quest level equipment,todas,rpg
+tiro fps arma recuo shooter weapon recoil,todas,fps-shooter
+visual novel romance escolha choice,todas,visual-novel
+simplificar enxugar excesso sobra complicado codigo simplify lean bloat overengineering,todas,ponytail-review
+auditar auditoria projeto inteiro codigo morto audit whole repo dead,todas,ponytail-audit
+divida tecnica atalho pendencia technical debt shortcut,todas,ponytail-debt
+corrigir conserto bug erro defeito trava fix error crash,todas,game-fix
+dump dmp minidump windbg travamento crash,todas,windbg-user-exception-triage
+travamento trava crash shipping stompmalloc,unreal,code-quality-cpp
+il2cpp stripping link preserve reflexao reflection plugin nativo native,unity,code-quality-csharp
+rider breakpoint depurar debug,unreal,ue-live-debugging
+raytracing ray tracing rtx path megalights reflexo reflexos raios,todas,graphics-raytracing
+custo gpu profile nsight passe,unreal,ue-profile-gpu
+streamline dlss codigo engine,unreal,integrate-dlss-sr
+placa video gpu nvidia amd intel radeon geforce arc suporte,todas,graphics-raytracing
+rodada testar jogo vivo rodando qa smoke regressao exploratorio live test round running game,todas,game-test-rounds
+rodada rodadas teste testes round rounds,todas,game-test-rounds
+plano de testes quem testa responsavel estrategia test plan strategy,todas,game-test-rounds
+anotar problema jogando painel f8 build compilada note bug while playing,unity,game-test-rounds
+plano planejamento testes teste quem executa documentar,todas,game-test-rounds
+maquete blockout prototipo fase 3d cenario,unity,unity-editor-blockout
+maquete blockout prototipo fase 3d cenario,unreal,unreal-editor-blockout
+visual scripting grafo sem codigo,unity,unity-editor-visual-scripting
+desenho fase nivel 3d layout ritmo,todas,gd-level-design
+mudar decisao mudanca rumo,todas,game-change
+publicar lancar versao release,todas,game-release
+dividir quebrar tarefas entregas marcos,todas,game-milestones
+testes pesados demorados lentos tempo dos testes repetidos,todas,game-test-rounds
+cutscene cinematica assistida timeline playable director montar na engine playback cinematic,unity,unity-editor-timeline
+cutscene cinematica assistida sequencer level sequence montar na engine playback cinematic,unreal,unreal-editor-sequencer
+comecar comeco iniciar retomar continuar voltar proximo passo falta parei status situacao resumo start resume next step where,todas,game-maestro
+ambiente instalar configurar computador maquina preparar conectar conecta mcp cli plugin ferramentas pronto environment install setup connect,todas,game-tools
+adotar converter existente andamento comecado antigo herdado adopt existing convert,todas,game-adopt
+base tecnica arquitetura estrutura regras codigo pastas sistemas decidir motor versao architecture foundation structure,todas,game-architecture
+adicionar acrescentar implementar botao funcao tarefa pausar acelerar novo nova pedido recurso add implement feature task button,todas,game-task
+quebrou parou funciona sumiu travou erro excecao exception nullreferenceexception null congelou fecha sozinho reclamou broken stopped freeze,todas,game-fix
+tirar trocar mudei ideia desistir cortar abandonar virar direcao outra diferente pivot swap remove instead,todas,game-change
+soltar atualizacao patch hotfix lancamento publicar notas numero hoje update ship notes,todas,game-release
+melhorar avaliacoes reviews pedidos jogadores primeiro priorizar arrumar depois lancei improve feedback prioritize,todas,game-improve
+dividir pedacos partes menores etapas plano ordem cronograma split smaller pieces schedule,todas,game-milestones
+prototipo pessoas amigos jogaram entenderam perguntar observar opiniao divertido playtest questionario fora publico gostaram people friends asked feedback fun players,todas,gd-playtest
+prototipo prototipar rapido experimentar mecanica descartavel navegador provar prototype quick throwaway try mechanic,todas,prototype-fast
+continuar desistir continuo desisto duvida arriscar insistir mata abandonar keep quit doubt risk,todas,gd-validate-idea
+igual ja existe parecido semelhante original copiar same clone,todas,gd-idea
+mecanica ciclo minuto chato repetitivo regra verbo acao nucleo loop core boring mechanic rules,todas,gd-core-loop
+cabe tempo meses semanas horas prazo sozinho escopo grande cortar fit time months alone scope cut,todas,gd-scope
+forte fraca fraco ninguem usa inutil apelona custo dano atributos numeros desequilibrado equilibrar strong weak useless overpowered balance damage cost,todas,gd-balancing
+moeda dinheiro ouro sucata recurso recursos gastar ganhar sobrando falta preco loja economia inflacao money gold currency spend earn price,todas,gd-economy
+dificil facil passa perde morre injusto frustrante frustrados curva desafio hard easy unfair difficulty lose challenge,todas,gd-difficulty
+ensinar ensina aprender explicar entendem sabem primeiros minutos inicio instrucao teach learn explain onboarding,todas,gd-tutorial
+publico alvo para quem resumo frase emocao sentir target who feeling,todas,gd-concept
+conversa artificial natural texto voz frases robotico sotaque balao talk line wooden,todas,gd-dialogue
+batizar chamar nome nomes apelido cidade item call naming,todas,gd-naming
+mae pai irmao familia parentes passado segredo sabe quem personalidade aparencia family secret personality knows,todas,gd-story-bible
+detalhar detalha cena acontece passo momento detail scene beat,todas,gd-scene-script
+finais final escolhas decisoes consequencias ambiente endings choices consequences,todas,gd-narrative
+inimigos muitos quadros cai gargalo trava pesado esquenta fps lentidao frames drop bottleneck heavy many,todas,code-performance
+perde tudo fecha guardar continuar partida arquivo carregar lose close keep game file load,todas,save-systems
+barulho efeito sonoro tiro passos ruido trilha noise effect footsteps soundtrack,todas,audio-design
+impacto peso sem graca satisfatorio tremer sensacao tiro golpe punch satisfying weight,todas,game-feel
+pagina steam capsula trailer desejos app page capsule,todas,store-steam
+camera seguir tremendo treme tremer enquadrar zoom cinemachine follow jitter shake,unity,unity-editor-camera
+iluminar ilumina luz escura escuro noite clara dia sombra urp hdrp light dark night bright,unity,unity-editor-lighting
+iluminar ilumina luz escura escuro noite clara dia sombra lumen light dark night bright,unreal,unreal-editor-lighting
+oculos quest headset vr imersivo levar glasses immersive port,todas,xr-vr
+mesa celular camera sala real tabuleiro ar table phone room board,todas,xr-ar
+espalhar espalha arvores floresta pedras grama encher vegetacao povoar scatter trees forest rocks fill,unreal,unreal-editor-pcg
+mapa mundo gigante grande carregar demora aberto dividir streaming partition world huge large open loading,unreal,unreal-editor-world
+terreno deserto montanha relevo morro landscape heightmap terrain desert mountain,unreal,unreal-editor-landscape
+terreno montanha relevo morro mato estrada grama terrain mountain grass road,unity,unity-editor-terrain
+tabela numeros armas itens planilha datatable table numbers weapons items spreadsheet,unreal,unreal-editor-data
+confere revisa cpp codigo ruim vazamento ponteiro check leak,unreal,code-quality-cpp
+confere revisa csharp codigo ruim bagunca limpo check messy clean,unity,code-quality-csharp
+reflexo reflexos poca espelho agua raios vidro reflection puddle mirror water glass,todas,graphics-raytracing
+engasga engasgo primeira vez efeito shader compilar hitch first time compile,todas,graphics-directx12
+borrado desenho engine tamanho recortar folha blurry drawing size slice,todas,art-import-2d
+boneco correr andar pular bater mexer movimento caminhada personagem character run jump move,todas,art-animation-2d
+ingles espanhol idiomas portugues traduzir traduzido lingua english spanish languages translate,unity,localize-unity-project
+ingles espanhol idiomas portugues traduzir falas texto english spanish languages translate,todas,gd-dialogue
+confusa confuso informacao poluida menus legivel achar organizar confusing cluttered information readable,todas,game-ui-ux
+fase vista cima topo lado desenhar segunda corredor top down side view stage,todas,gd-levels-2d
+ritmo espaco caminho sala combate exploracao pacing space path room,todas,gd-level-design
+blocos cinza bloquear montar testar tamanho nivel grey gray boxes size,unity,unity-editor-blockout
+blocos cinza bloquear montar testar tamanho nivel grey gray boxes size,unreal,unreal-editor-blockout
+inimigo procurar caminho perseguir fugir patrulhar bloqueiam desviar chase flee patrol blocked avoid,unity,unity-editor-ai-behavior
+porta abrir mover plataforma sem programar escrever door open without code,unity,unity-editor-visual-scripting
+cena prefab organizar hierarquia pasta variante scene organize hierarchy folder variant,unity,unity-editor-scene-prefabs
+cara jeito visual estilo aparencia combinar terminar sozinho look visual finish,todas,art-direction-2d
+sugere sugestao combinacao combinar harmonia tema suggest combination harmony theme,todas,color-palette
+enxerga ver enxergar daltonica distinguir legivel see distinguish readable,todas,color-check
+fonte fontes tipografia letra letras titulo tamanho texto legenda typography font fonts type lettering subtitle,todas,typography
+criar propria minha letra fonte zero desenhada manuscrita acento ttf custom own font handmade glyph,todas,font-maker
+desenho conceito concept esboco referencia personagem moodboard sketch reference,todas,art-direction-2d
+direcao arte estilo 3d modelo modelos poligonos triangulos low poly cartoon toon contorno textura material camera cima style polygons outline texel,todas,art-direction-3d
+modelos combinam parecem jogos diferentes pesados escala tamanho boneco match scale,todas,art-direction-3d
+sombra sombras luz reflexo reflexos brilho vidro agua textura texturas ferrugem desgaste metal 3d realista estilizado shadow light reflection texture wear water glass,todas,art-direction-3d
+prototipo prototipar mapa mapas terreno relevo cidade real escala medidas etapas maquete metrics map terrain prototype gym zoo ladder,todas,gd-level-design
+mapa tower defense estrategia visto cima rota rotas alcance cobertura entrada route coverage choke,todas,gd-level-design
+importar modelo 3d fbx gltf glb obj pivo escala gigante eixo normais collider lod preset pacote comprado import model pivot scale axis pack,todas,art-import-3d
+ficha entrega modelador artista 3d pedir encomendar modelo delivery sheet artist,todas,art-import-3d
+hud interface jogo 3d barra vida cima inimigo marcador seta tela mundo diegetica icone modelo menu cena health bar marker world widget washed,todas,art-ui-3d
+interface jogo 3d some cenario legivel contraste texto camera overlay readable,todas,art-ui-3d
+veiculo veiculos carro carros caminhao dirigir roda suspensao fila rota estrada vehicle car wheel chaos traffic,todas,game-systems-3d
+colocar posicionar construir torre torreta terreno inclinado fantasma encaixe grade raycast selecionar varios placement ghost build slope select,todas,game-systems-3d
+muitas unidades centenas milhares multidao instancing instancia crowd units hundreds,todas,game-systems-3d
+agua rio vento chuva decalque destruicao quebrar predio particulas vfx graph niagara water wind rain decal destruction fracture,todas,game-systems-3d
+tecnologia 3d falta technology needed,todas,game-systems-3d
+furo furos roteiro historia contradicao contradiz incoerencia continuidade sentido sabe demais porque ninguem plot hole contradiction continuity,todas,gd-plot-holes
+genero corrida acao terceira pessoa souls aventura plataforma 3d carros dirigir estrategia rts simulacao cidade gerenciamento genre action racing strategy simulation,todas,gd-genres
+furtivo furtividade stealth terror horror susto suspense luta esporte futebol cooperativo party mundo aberto exploracao narrativo genre fighting sports open world,todas,gd-genres
+som musica trilha sonora ambiente dublagem voz compositor efeito sonoro biblioteca silencio sound music soundtrack composer voice,todas,audio-direction
+acessibilidade surdo cego legenda remapear botoes uma mao enjoo fotossensivel accessibility subtitles remap blind deaf,todas,gd-accessibility
+traduzir traducao idioma idiomas ingles localizacao texto nao cabe tradutor translate localization language,todas,game-localization
+multijogador online cooperativo versus servidor lag sala amigos tela dividida multiplayer netcode split screen lobby,todas,gd-multiplayer
+divulgar divulgacao marketing trailer capsula wishlist lista desejos streamer influenciador imprensa evento edital demo festival,todas,game-marketing
+telemetria onde jogadores param desistem metricas dados crash travou relatorio privacidade lgpd consentimento menores criancas analytics privacy crash report,todas,game-telemetry
+salvar save progresso carregar inventario itens item missao missoes conquista conquistas pausa pausar opcoes configuracoes velocidade tempo inventory quest achievement settings pause,todas,game-systems-common
+fisica personagem 3d boneco ragdoll tecido cabelo rosto treme atravessa parede physics character cloth hair,todas,game-systems-3d
+preco cobrar dlc microtransacao loot box caixa surpresa gratis monetizacao price monetization,todas,gd-economy
+fazer som gravar editar audio compor camada loop emenda soundcraft loopcraft audacity ffmpeg mcp record edit compose sound program,todas,audio-tools
+gerar som musica voz ia inteligencia artificial elevenlabs suno stable gerador generate ai sound music,todas,audio-generation
+lista sons cena cenas licenca sons creditos sound list scenes,todas,audio-direction
+ambiente ambiencia som fundo vento chuva grilos passaros noite bioma eco listener ouvinte ambience soundscape wind rain birds reverb,todas,audio-ambience
+motor carro explosao tiro impacto metal rangido radio megafone construir som engine explosion impact creak radio voice,todas,audio-tools
+biblioteca imagem imagens textura texturas modelos icones gratis free cc0 banco fotos kenney megascans library textures,todas,art-direction-3d
+biblioteca sons gratis free freesound sonniss library sounds,todas,audio-direction
+celular mobile android iphone ios toque dedo polegar retrato paisagem sessao curta touch portrait landscape phone thumb,todas,gd-mobile
+jogo para celular tela pequena adaptar portar bateria esquenta port,todas,gd-mobile
+google play store app apple appstore testflight aab keystore publicar celular mobile android iphone,todas,store-mobile
+custo custa orcamento quanto cobrir despesas contrato contratar freelancer socio dividir receita business budget cost hire contract,todas,game-business
+publisher publicadora editora proposta abrir empresa cnpj mei cnae imposto contador nota fiscal tax company,todas,game-business
+classificacao indicativa etaria idade iarc registro marca inpi direito autoral age rating trademark copyright,todas,game-business
+git versao controle branch backup copia seguranca perder projeto equipe dupla amigo lfs version control team,todas,game-teamwork
+conflito merge cena prefab travar arquivo perforce lock scene conflict,todas,game-teamwork
+build automatica automatico servidor ci cd github actions gameci pipeline automatic,todas,game-teamwork
+animacao animar 3d personagem ataque andar mixamo mocap retarget golpe peso clipe esqueleto pe desliza escorrega escorregando chao boneco duro carro torre root motion blend skeleton clip animation,todas,art-animation-3d
+trapaca trapacas cheat cheats debug depuracao depurar menu testar pular fase dar dinheiro invencivel comando god mode spawn,todas,game-debug-tools
+ferramenta editor janela propria atalho custom editor window tool,todas,game-debug-tools
+navegador web webgl html5 browser mac macos linux proton steam deck machine multiplataforma portar platform port notarization,todas,game-platforms
+nintendo switch playstation ps5 consoles publicar portar,todas,game-platforms
+ranking placar recorde pontuacao falsa leaderboard desafio diario evento eventos natal junina festa vivo online temporada temporadas passe batalha live season event daily,todas,game-live
+mod mods modding workshop suporte oficina conteudo criado editor de fases para jogadores mapas ugc user content,todas,game-mods
+encerrar abandonar projeto cancelar arquivar desistir parar desenvolver vender desligar servidor encerramento postmortem licoes retirar tirar loja shutdown cancel sunset,todas,game-closing
+vibracao vibrar controle tremer rumble haptic haptics gamepad joystick controller,unity,unity-input-system
+vibracao vibrar tremer rumble haptic juice,todas,game-feel
+controle xbox playstation joystick gamepad navegar menu foco controller navigation,todas,art-ui-3d
+shader shaders material hlsl glsl shadergraph,todas,shader-programming
+contratar pagar artista musico programador arrumar achar conseguir publisher hire artist,todas,game-business
+carro veiculo ladeira subida rampa anda car vehicle slope,todas,game-systems-3d
+proxima versao atualizar planejar next version,todas,game-improve
+avaliacao avaliacoes ruim ruins negativa review negativo,todas,game-improve
+jogo travando trava travar bug atravessa parede,todas,game-fix
+teste testar amigos amigo conhecidos familia,todas,gd-playtest
+fps caindo queda quadros lento frame rate drop,todas,code-performance
+desistir abandonar parar o projeto,todas,game-closing
+dinheiro recompensa por inimigo derrotado reward per enemy kill,todas,gd-economy
+acesso antecipado early access,todas,game-release
+dois programadores mesma cena,todas,game-teamwork
+console comandos comando,todas,game-debug-tools
+projeto meses parado voltar depois project,todas,game-closing
+arma torre nao funciona nao acerta defeito broken,todas,game-fix
+texturecraft materialcraft material maker armorpaint artcraft programa pintar textura textures 3d modelo ferrugem desgaste sujeira pbr bake mapas programas paint rust wear,todas,art-tools-3d
+gestao gerenciar lista listar prototipos prototipo aprovado fechar descartar versao passar levar unity unreal proximo ensinou manage prototypes handoff,todas,game-prototypes
+modelar modelagem modelo 3d criar fazer objeto peca prop blender meshmind malha carro torre make model mesh,todas,meshmind-asset
+modelo 3d quem faz comprar artista blender,todas,art-tools-3d
+rig joelho ombro cotovelo deforma deformado dobra errado estranho vertice weight painting review,todas,meshmind-rig-check
+personagem 3d animal criatura mascote monstro antropomorfico corpo esqueleto ossos rigar pelo pelos roupa roupas trocar tecido cauda orelha character creature rig skeleton clothes fur,todas,meshmind-character
+rosto boca fala falar piscar olho palpebra dente dentes lingua expressao sorriso viseme lip sync face mouth blink teeth,todas,meshmind-character
+pivo porta gaveta bau dobradica parte peca movel que abre gira moving part hinge joint,todas,meshmind-character
+modelo 3d imagem foto frente costas vistas ia gerar picture views generate,todas,meshmind-asset
+forma proporcao rascunho blockout objeto sculta shape draft,todas,meshmind-shape
+uv lod malha pesada arrumar modelo exportar fbx glb bake retopologia mesh repair,todas,meshmind-finish

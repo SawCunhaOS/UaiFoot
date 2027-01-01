@@ -1,0 +1,16 @@
+[
+  {"cmd": "draw.ellipse", "params": {"x": 6, "y": 6, "w": 52, "h": 52, "fill": "#f2b632", "stroke": "#7a4a12", "stroke_width": 4, "object": true}},
+  {"cmd": "draw.ellipse", "params": {"x": 16, "y": 16, "w": 32, "h": 32, "fill": "#ffd86b", "stroke": "#c98a1b", "stroke_width": 3, "object": true}},
+  {"cmd": "edit.select_all", "params": {}},
+  {"cmd": "modify.convert_to_symbol", "params": {"name": "coin", "kind": "graphic"}},
+  {"cmd": "timeline.insert_keyframe", "params": {"frame": 4}},
+  {"cmd": "timeline.goto", "params": {"frame": 4}},
+  {"cmd": "edit.select_all", "params": {}},
+  {"cmd": "element.set_transform", "params": {"sx": 0.12}},
+  {"cmd": "timeline.insert_keyframe", "params": {"frame": 8}},
+  {"cmd": "timeline.goto", "params": {"frame": 8}},
+  {"cmd": "edit.select_all", "params": {}},
+  {"cmd": "element.set_transform", "params": {"sx": 1}},
+  {"cmd": "timeline.create_tween", "params": {"frame": 0}},
+  {"cmd": "timeline.create_tween", "params": {"frame": 4}}
+]
