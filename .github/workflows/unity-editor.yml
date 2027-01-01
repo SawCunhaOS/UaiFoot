@@ -1,0 +1,150 @@
+# Abre o projeto na Unity de verdade: testes, build e fotos das telas.
+# Precisa dos segredos UNITY_EMAIL e UNITY_PASSWORD; sem eles, so avisa e passa.
+name: unity-editor
+
+on:
+  pull_request:
+    paths: ["unity/**", ".github/workflows/unity-editor.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: unity-editor-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  linux:
+    # um fork nunca chega perto da conta da Unity
+    if: github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    outputs:
+      ready: ${{ steps.account.outputs.ready }}
+    steps:
+      - id: account
+        env:
+          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+        run: |
+          if [ -n "$UNITY_EMAIL" ] && [ -n "$UNITY_PASSWORD" ]; then
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::Sem UNITY_EMAIL e UNITY_PASSWORD nos segredos: a Unity nao foi aberta"
+          fi
+      - if: steps.account.outputs.ready
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - if: steps.account.outputs.ready
+        name: free disk space
+        run: sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup
+      - if: steps.account.outputs.ready
+        uses: buildalon/unity-setup@cca24ba26c8813cf8ea13549e34d1489843954ad # v3.0.9
+        with:
+          version-file: unity/ProjectSettings/ProjectVersion.txt
+          build-targets: StandaloneLinux64
+      - if: steps.account.outputs.ready
+        uses: buildalon/activate-unity-license@b240f8434b2133b880284bcbfcf036e9517a3a97 # v3.0.8
+        with:
+          license: personal
+          username: ${{ secrets.UNITY_EMAIL }}
+          password: ${{ secrets.UNITY_PASSWORD }}
+      - if: steps.account.outputs.ready
+        name: first import and project setup
+        uses: buildalon/unity-action@96fcc50964bd104efe9fabab5f2769dda3f97bd6 # v4.0.6
+        with:
+          project-path: unity
+          log-name: setup
+          args: -quit -batchmode -nographics -executeMethod UaiFoot.EditorTools.ProjectSetup.ApplyFromMenu
+      - if: steps.account.outputs.ready
+        name: collect what the editor created
+        run: |
+          git -c core.quotepath=off ls-files -z --others --modified --exclude-standard unity > /tmp/created
+          tar --null -czf generated.tgz -T /tmp/created
+          tr '\0' '\n' < /tmp/created | head -200
+      - if: steps.account.outputs.ready
+        uses: actions/upload-artifact@v4
+        with:
+          name: unity-generated
+          path: generated.tgz
+      - if: steps.account.outputs.ready
+        name: EditMode tests
+        uses: buildalon/unity-action@96fcc50964bd104efe9fabab5f2769dda3f97bd6 # v4.0.6
+        with:
+          project-path: unity
+          log-name: tests
+          args: -batchmode -nographics -runTests -testPlatform EditMode -testResults ${{ github.workspace }}/test-results.xml
+      - if: steps.account.outputs.ready && !cancelled()
+        name: Linux build
+        uses: buildalon/unity-action@96fcc50964bd104efe9fabab5f2769dda3f97bd6 # v4.0.6
+        with:
+          project-path: unity
+          log-name: build-linux
+          build-target: StandaloneLinux64
+          args: -quit -batchmode -nographics -executeMethod UaiFoot.EditorTools.Builds.Linux
+      - if: steps.account.outputs.ready && !cancelled()
+        name: play a match and photograph every screen
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq xvfb libgl1-mesa-dri libglx-mesa0
+          chmod +x unity/Builds/Linux/UaiFoot.x86_64
+          failed=0
+          for size in 1280x720 1920x1080; do
+            timeout 900 xvfb-run -a -s "-screen 0 ${size}x24" unity/Builds/Linux/UaiFoot.x86_64 \
+              -tour "$PWD/shots/$size" -logFile "$PWD/shots/player-$size.log" -force-glcore \
+              -screen-fullscreen 0 -screen-width "${size%x*}" -screen-height "${size#*x}" || failed=1
+          done
+          exit $failed
+      - if: steps.account.outputs.ready && !cancelled()
+        uses: actions/upload-artifact@v4
+        with:
+          name: unity-evidence
+          path: |
+            shots
+            test-results.xml
+            unity/Builds/Logs
+      - if: steps.account.outputs.ready && !cancelled()
+        uses: actions/upload-artifact@v4
+        with:
+          name: UaiFoot-Linux
+          path: unity/Builds/Linux
+
+  builds:
+    needs: linux
+    if: needs.linux.outputs.ready
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: Web, module: webgl, target: WebGL }
+          - { name: Windows, module: windows-mono, target: StandaloneWindows64 }
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup
+      - uses: buildalon/unity-setup@cca24ba26c8813cf8ea13549e34d1489843954ad # v3.0.9
+        with:
+          version-file: unity/ProjectSettings/ProjectVersion.txt
+          modules: ${{ matrix.module }}
+      - uses: buildalon/activate-unity-license@b240f8434b2133b880284bcbfcf036e9517a3a97 # v3.0.8
+        with:
+          license: personal
+          username: ${{ secrets.UNITY_EMAIL }}
+          password: ${{ secrets.UNITY_PASSWORD }}
+      - uses: buildalon/unity-action@96fcc50964bd104efe9fabab5f2769dda3f97bd6 # v4.0.6
+        with:
+          project-path: unity
+          log-name: build-${{ matrix.name }}
+          build-target: ${{ matrix.target }}
+          args: -quit -batchmode -nographics -executeMethod UaiFoot.EditorTools.Builds.${{ matrix.name }}
+      - if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: UaiFoot-${{ matrix.name }}
+          path: |
+            unity/Builds/${{ matrix.name }}
+            unity/Builds/Logs
