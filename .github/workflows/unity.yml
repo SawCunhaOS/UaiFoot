@@ -1,0 +1,23 @@
+name: unity
+
+on:
+  pull_request:
+    paths: ["unity/**", ".github/workflows/unity.yml"]
+  push:
+    branches: [main]
+    paths: ["unity/**", ".github/workflows/unity.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  # o motor em C# nao depende da Unity: roda aqui contra os gabaritos do Rust
+  core:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - run: dotnet test -m:1
+        working-directory: unity/tools/dotnet
