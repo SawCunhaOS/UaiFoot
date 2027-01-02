@@ -1,0 +1,23 @@
+<ui:UXML xmlns:ui="UnityEngine.UIElements">
+    <ui:VisualElement class="squad-page">
+        <ui:VisualElement name="field-panel" class="panel field-panel">
+            <ui:VisualElement name="tools" />
+            <ui:VisualElement name="pitch" class="squad-pitch" />
+            <ui:VisualElement name="bench" class="squad-bench" />
+        </ui:VisualElement>
+        <ui:VisualElement name="list-panel" class="panel squad-list">
+            <ui:VisualElement name="hint" class="squad-hint" />
+            <ui:VisualElement class="player-head">
+                <ui:Label text="Nº" class="col-num on-dark" />
+                <ui:Label text="Jogador" class="col-name on-dark" />
+                <ui:Label text="Pos." class="col-pos on-dark" />
+                <ui:Label text="Força" class="col-value on-dark" />
+                <ui:Label text="Cond." class="col-value on-dark" />
+                <ui:Label text="Moral" class="col-value on-dark" />
+                <ui:Label text="Am." class="col-card on-dark" />
+                <ui:Label text="Situação" class="col-status-head on-dark" />
+            </ui:VisualElement>
+            <ui:ScrollView name="list" class="grow" />
+        </ui:VisualElement>
+    </ui:VisualElement>
+</ui:UXML>

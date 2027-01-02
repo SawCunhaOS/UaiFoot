@@ -14,6 +14,7 @@ import icons  # noqa: E402
 import people  # noqa: E402
 import scenery  # noqa: E402
 import strips  # noqa: E402
+from season import build as season  # noqa: E402
 from pix import strip  # noqa: E402
 
 ROOT = HERE.parents[1]
@@ -46,6 +47,7 @@ def build():
 
     (OUT / 'ui16.json').write_text(f'{{"pieces":[\n{rows(pieces)}\n],\n"strips":[\n{rows(strip_list)}\n]}}\n')
     people.write()
+    season.build()          # the first season, with its own season16.json
     return len(pieces), len(strip_list)
 
 

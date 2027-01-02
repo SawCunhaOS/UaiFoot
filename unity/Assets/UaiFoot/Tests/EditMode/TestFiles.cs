@@ -20,9 +20,22 @@ namespace UaiFoot.Core.Tests
         /// <summary>A private copy, for a test that changes players, referees or laws.</summary>
         public static FriendlyData NewData() => FriendlyData.Parse(Json.Value);
 
+        private static readonly Lazy<SeasonContent> Season = new Lazy<SeasonContent>(() => SeasonContent.Parse(
+            Json.Value, Read("Resources/Data/season.json"), Read("Resources/Data/events.json"), Read("Resources/Data/season-tuning.json")));
+
+        /// <summary>The season data; never changed by a career.</summary>
+        public static SeasonContent Content => Season.Value;
+
+        public static Career NewCareer(ulong seed, int clubId) => Career.Start(Content, seed, "Téc. Uai", clubId);
+
         public static JArray Golden(string name) => JArray.Parse(Read("Tests/EditMode/Golden/" + name));
 
-        private static string Read(string path) => File.ReadAllText(Path.Combine(Root.Value, path));
+        /// <summary>The full path of a file of Assets/UaiFoot.</summary>
+        public static string PathOf(string path) => Path.Combine(Root.Value, path);
+
+        public static string Text(string path) => Read(path);
+
+        private static string Read(string path) => File.ReadAllText(PathOf(path));
 
         private static string FindRoot()
         {

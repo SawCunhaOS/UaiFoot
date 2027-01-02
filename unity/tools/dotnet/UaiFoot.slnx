@@ -5,4 +5,7 @@
   <Folder Name="/Tests/">
     <Project Path="Tests/UaiFoot.Core.Tests.csproj" />
   </Folder>
+  <Folder Name="/Tools/">
+    <Project Path="Balance/Balance.csproj" />
+  </Folder>
 </Solution>

@@ -1,0 +1,108 @@
+#!/usr/bin/env python3
+"""Writes Assets/UaiFoot/Resources/Data/events.json from docs/design/inbox-events.md.
+
+The document is the source: edit the texts there and run this again. Standard library only.
+Anything in the document that does not parse stops the script, so no event is lost in silence.
+"""
+import json
+import re
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+SOURCE = ROOT / "docs/design/inbox-events.md"
+TARGET = ROOT / "Assets/UaiFoot/Resources/Data/events.json"
+
+OUTCOME = re.compile(r"(\d+): (.+?) \[([^\]]*)\](?: / |$)")
+OPTION = re.compile(r"- ([A-Z])(\*?) (.+?) => (.+)")
+EFFECT = re.compile(r"(Board|Crowd|Squad|Player|FitAll|Fit|Team)([+-]\d+)|(Out):(\d+)|(Next):([a-z0-9-]+):(\d+)")
+
+
+def fail(message):
+    sys.exit(f"{SOURCE.name}: {message}")
+
+
+def section(text, title):
+    found = re.search(rf"^## {title}\n(.*?)(?=^## |\Z)", text, re.M | re.S)
+    return found.group(1) if found else fail(f"section '{title}' not found")
+
+
+def table_rows(text):
+    """The rows of the first table, without the header and the ruler."""
+    rows = [[cell.strip() for cell in line.strip().strip("|").split("|")] for line in text.splitlines() if line.startswith("|")]
+    return rows[2:]
+
+
+def effect(text, event_id):
+    found = EFFECT.fullmatch(text.strip()) or fail(f"{event_id}: unknown effect '{text}'")
+    kind, amount, out, days, then, target, after = found.groups()
+    if kind:
+        return {"kind": kind, "amount": int(amount)}
+    if out:
+        return {"kind": out, "amount": int(days)}
+    return {"kind": then, "amount": int(after), "event": target}
+
+
+def option(line, event_id):
+    found = OPTION.fullmatch(line) or fail(f"{event_id}: bad option line: {line}")
+    _, star, label, rest = found.groups()
+    outcomes, end = [], 0
+    for part in OUTCOME.finditer(rest):
+        if part.start() != end:
+            break
+        end = part.end()
+        chance, reply, effects = part.groups()
+        outcomes.append({"chance": int(chance), "reply": reply,
+                         "effects": [effect(e, event_id) for e in effects.split(",")]})
+    if end != len(rest) or sum(o["chance"] for o in outcomes) != 100:
+        fail(f"{event_id}: bad outcomes: {rest}")
+    result = {"label": label}
+    if star:
+        result["default"] = True
+    result["outcomes"] = outcomes
+    return result
+
+
+def decisions(text, names):
+    events = []
+    for block in re.split(r"^### ", section(text, "Acontecimentos"), flags=re.M)[1:]:
+        lines = [line for line in block.splitlines() if line.strip()]
+        event_id, _, title = lines[0].partition(" · ")
+        head = re.fullmatch(r"quando: (\w+) \| sujeito: (\w+) \| peso: (\d+)", lines[1]) or fail(f"{event_id}: bad header")
+        sender, _, body = lines[2].partition(": ")
+        if sender not in names or not title or not body:
+            fail(f"{event_id}: bad title, sender or text")
+        options = [option(line, event_id) for line in lines[3:]]
+        if sum(1 for o in options if o.get("default")) != 1:
+            fail(f"{event_id}: needs exactly one option marked with *")
+        events.append({"id": event_id, "sender": sender, "senderName": names[sender], "title": title, "body": body,
+                       "when": head.group(1), "subject": head.group(2), "weight": int(head.group(3)), "options": options})
+    return events
+
+
+def main():
+    text = SOURCE.read_text(encoding="utf-8")
+    names = {row[0]: row[1].split(",")[0] for row in table_rows(section(text, "Quem escreve"))}
+    events = decisions(text, names)
+    for event_id, _, sender, body in table_rows(section(text, "Avisos")):
+        events.append({"id": event_id, "sender": sender, "senderName": names[sender], "body": body, "notice": True})
+
+    ids = [e["id"] for e in events]
+    if len(ids) != len(set(ids)):
+        fail("repeated id")
+    for e in events:
+        for o in e.get("options", []):
+            for r in o["outcomes"]:
+                for f in r["effects"]:
+                    if f["kind"] == "Next" and f["event"] not in ids:
+                        fail(f"{e['id']}: Next to an unknown event: {f['event']}")
+
+    # one event per line keeps the diff of a text change small
+    lines = ",\n".join(json.dumps(e, ensure_ascii=False, separators=(",", ":")) for e in events)
+    TARGET.write_text(f"[\n{lines}\n]\n", encoding="utf-8")
+    notices = sum(1 for e in events if e.get("notice"))
+    print(f"{TARGET.name}: {len(events) - notices} decisions, {notices} notices, {len(names)} senders")
+
+
+if __name__ == "__main__":
+    main()

@@ -14,6 +14,9 @@ namespace UaiFoot.Game
         public bool Knockout;
         public ulong Seed = NewSeed();
 
+        /// <summary>The career's match of the day; null in a friendly.</summary>
+        public FriendlyMatch CareerMatch;
+
         public bool Ready => Home >= 0 && Away >= 0;
 
         public static ulong NewSeed() => unchecked((ulong)DateTime.Now.Ticks);
@@ -45,12 +48,35 @@ namespace UaiFoot.Game
         private float crowdSwell;
         private Vector2Int size;
 
-        public FriendlyData Data { get; private set; }
+        /// <summary>The career's own copy while one is open, the untouched data otherwise.</summary>
+        public FriendlyData Data => Career?.Data ?? Content?.Base ?? friendly;
+        /// <summary>Null when the season data could not be read: only the friendly works then.</summary>
+        public SeasonContent Content { get; private set; }
+        public Career Career { get; private set; }
+        public int Slot { get; private set; }
+        /// <summary>The screen tour saves in a temporary folder.</summary>
+        public SaveStore Saves
+        {
+            get => saves ?? (saves = SaveStore.Default);
+            set => saves = value;
+        }
+        /// <summary>When the last save was tried, and whether it failed.</summary>
+        public float SavedAt { get; private set; } = float.NegativeInfinity;
+        public bool SaveFailed { get; private set; }
+        /// <summary>The screen tour plays the same career every time.</summary>
+        public ulong? CareerSeed;
+        /// <summary>The slot "Continuar" opens.</summary>
+        public static int LastSlot => Mathf.Clamp(PlayerPrefs.GetInt("lastSlot", 1), 1, SaveStore.Slots);
+
+        private FriendlyData friendly;
+        private SaveStore saves;
         public MatchChoice Choice { get; } = new MatchChoice();
         /// <summary>Tweens of the screen on display; cleared when it leaves.</summary>
         public Motion Motion { get; } = new Motion();
         public ScreenView Current { get; private set; }
         public bool Still => Motion.Reduced;
+        /// <summary>The curtain is between two screens.</summary>
+        public bool Changing => transition.Busy;
         /// <summary>A match speed just chosen in the settings, for the match that is waiting under them.</summary>
         public int? PickedSpeed;
 
@@ -70,14 +96,140 @@ namespace UaiFoot.Game
             SetUpPanel();
             ApplyMotionSetting();
 
-            var json = Resources.Load<TextAsset>("Data/friendly");
-            if (json == null)
-                Debug.LogError("UaiFoot: Resources/Data/friendly.json is missing.");
-            else
-                Data = FriendlyData.Parse(json.text);
+            LoadData();
             var people = Resources.Load<TextAsset>("Sprites/people");
             if (people != null)
                 KitPainter.UsePeople(people.text);
+        }
+
+        private void LoadData()
+        {
+            var json = Resources.Load<TextAsset>("Data/friendly");
+            if (json == null)
+            {
+                Debug.LogError("UaiFoot: Resources/Data/friendly.json is missing.");
+                return;
+            }
+            TextAsset season = Resources.Load<TextAsset>("Data/season"),
+                events = Resources.Load<TextAsset>("Data/events"),
+                tuning = Resources.Load<TextAsset>("Data/season-tuning");
+            if (season != null && events != null && tuning != null)
+            {
+                try
+                {
+                    Content = SeasonContent.Parse(json.text, season.text, events.text, tuning.text);
+                }
+                catch (Exception e)
+                {
+                    Debug.LogError("UaiFoot: the season data could not be read: " + e.Message);
+                }
+            }
+            else
+            {
+                Debug.LogError("UaiFoot: season.json, events.json or season-tuning.json is missing.");
+            }
+            if (Content == null)
+                friendly = FriendlyData.Parse(json.text);
+        }
+
+        public void OpenCareer(Career career, int slot)
+        {
+            Career = career;
+            Slot = slot;
+            PlayerPrefs.SetInt("lastSlot", slot);
+            ShowCareer();
+        }
+
+        /// <summary>A career that has just been started: written to its slot at once.</summary>
+        public void StartCareer(Career career, int slot)
+        {
+            Career = career;
+            Slot = slot;
+            SaveCareer();
+            OpenCareer(career, slot);
+        }
+
+        /// <summary>Opens the career of a slot; false when it cannot be read.</summary>
+        public bool Continue(int slot)
+        {
+            if (Content == null)
+                return false;
+            try
+            {
+                if (Saves.Load(slot, out CareerState state, out _) != LoadError.None)
+                    return false;
+                OpenCareer(Career.Resume(Content, state), slot);
+                return true;
+            }
+            catch (Exception e)
+            {
+                Debug.LogError("UaiFoot: the career could not be opened: " + e.Message);
+                return false;
+            }
+        }
+
+        /// <summary>The slot "Continuar" would open, with what it shows; -1 when there is none.</summary>
+        public int NewestSave(out SaveSummary summary)
+        {
+            summary = null;
+            if (Content == null)
+                return -1;
+            try
+            {
+                for (int i = 0; i < SaveStore.Slots; i++)
+                {
+                    int slot = (LastSlot - 1 + i) % SaveStore.Slots + 1;
+                    if (Saves.Summary(slot, out summary, out _) == LoadError.None)
+                        return slot;
+                }
+            }
+            catch (Exception e)
+            {
+                Debug.LogWarning("UaiFoot: the saves could not be read: " + e.Message);
+            }
+            return -1;
+        }
+
+        /// <summary>Home, or what the career is waiting for: the end of the season or a new job.</summary>
+        public void ShowCareer()
+        {
+            CareerPhase phase = Career.State.Phase;
+            if (phase == CareerPhase.SeasonOver)
+                Show(new SeasonEndView(this));
+            else if (phase == CareerPhase.Unemployed)
+                Show(new OffersView(this));
+            else
+                Show(new CareerHomeView(this));
+        }
+
+        /// <summary>Saves and goes to the title screen.</summary>
+        public void LeaveCareer()
+        {
+            SaveCareer();
+            Choice.CareerMatch = null;
+            Career = null;
+            Show(new HomeView(this));
+        }
+
+        public bool SaveCareer()
+        {
+            if (Career == null)
+                return false;
+            bool saved;
+            try
+            {
+                saved = Saves.Save(Slot, Career);
+            }
+            catch (Exception e)
+            {
+                Debug.LogError("UaiFoot: saving failed: " + e.Message);
+                saved = false;
+            }
+            SaveFailed = !saved;
+            SavedAt = Time.unscaledTime;
+            if (saved)
+                PlayerPrefs.SetInt("lastSlot", Slot);
+            return saved;
         }
 
         private void Start()

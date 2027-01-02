@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using UaiFoot.Core;
 using UnityEngine;
 using UnityEngine.UIElements;
@@ -19,8 +20,17 @@ namespace UaiFoot.Game
         private readonly int[] goals = new int[2];
         private readonly StatBlock statBlock;
         private readonly FriendlyMatch match;
+        // the career's round: the other games are played while this screen is read, then the week goes on
+        private readonly bool career;
+        private readonly Button proceed;
+        private bool simulating, left;
+        private readonly bool perf = Application.absoluteURL.Contains("perf");
+        private readonly Stopwatch total = new Stopwatch();
+        private float worstFrame;
 
-        public override VisualElement FirstFocus => rematch;
+        private const long FrameBudgetMs = 8;
+
+        public override VisualElement FirstFocus => career ? proceed : rematch;
 
         public FullTimeView(App app, FriendlyMatch match) : base(app, "FullTime")
         {
@@ -40,7 +50,13 @@ namespace UaiFoot.Game
                 choice.Home = choice.Away = -1;
                 app.Show(new ClubSelectView(app));
             });
-            shine = new Shine(rematch);
+            career = choice.CareerMatch == match;
+            proceed = Bind("career-continue", Proceed);
+            proceed.EnableInClassList("hidden", !career);
+            proceed.SetEnabled(false);
+            rematch.EnableInClassList("hidden", career);
+            Get<Button>("new").EnableInClassList("hidden", career);
+            shine = new Shine(career ? proceed : rematch);
 
             for (int side = 0; side < 2; side++)
             {
@@ -182,10 +198,95 @@ namespace UaiFoot.Game
             Fx.Enter(Motion, Get<VisualElement>("panel-summary"), 3);
             Fx.Enter(Motion, Get<VisualElement>("panel-away"), 4);
             statBlock.Set(match.Stats(0), match.Stats(1), Motion);
+            if (career)
+            {
+                app.Career.FinishUserMatch(match);
+                simulating = true;
+                ShowPanel(Ui.Text("Os outros jogos estão terminando…", "bold t24"));
+            }
+        }
+
+        private void ShowPanel(params VisualElement[] content)
+        {
+            // over the opponent's ratings: the player's own stay
+            var into = Get<ScrollView>(app.Choice.UserSide == 0 ? "ratings-away" : "ratings-home");
+            into.Clear();
+            into.horizontalScrollerVisibility = ScrollerVisibility.Hidden;
+            foreach (VisualElement element in content)
+                into.Add(element);
+        }
+
+        private void Simulate()
+        {
+            // "?perf" in the address: the browser's console gets what the round cost
+            if (perf)
+            {
+                worstFrame = Mathf.Max(worstFrame, Time.unscaledDeltaTime * 1000f);
+                total.Start();
+            }
+            var clock = Stopwatch.StartNew();
+            while (app.Career.SimulateNext())
+            {
+                if (clock.ElapsedMilliseconds >= FrameBudgetMs)
+                    return;
+            }
+            simulating = false;
+            RoundReport report = app.Career.CloseRound();
+            if (perf)
+                UnityEngine.Debug.Log($"perf: round simulated in {total.ElapsedMilliseconds} ms of wall time, longest frame {worstFrame:0} ms");
+            app.Choice.CareerMatch = null;
+            app.SaveCareer();
+            ShowRound(report);
+            proceed.SetEnabled(true);
+            proceed.Focus();
+        }
+
+        // results arrive one by one, then what they did to the place and to the two bars
+        private void ShowRound(RoundReport report)
+        {
+            Fixture own = report.UserFixture;
+            var content = new List<VisualElement> { Ui.Text(own.Round + "ª rodada", "list-head j t36") };
+            int myClub = app.Choice.UserSide == 0 ? own.Home : own.Away;
+            foreach (Fixture fixture in app.Career.Round(own.Level, own.Round))
+                content.Add(CareerHomeView.ScoreLine(app, fixture, myClub));
+            int results = content.Count;
+            content.Add(Ui.Text(report.PositionAfter == report.PositionBefore || report.PositionBefore == 0
+                ? "Posição: " + report.PositionAfter + "º"
+                : "Posição: " + report.PositionBefore + "º → " + report.PositionAfter + "º", "bold t24"));
+            var arrows = Ui.Element("arrows",
+                Change("Diretoria", report.BoardBefore, report.BoardAfter),
+                Change("Torcida", report.CrowdBefore, report.CrowdAfter));
+            content.Add(arrows);
+            foreach (int id in report.NewlyInjured)
+                content.Add(Ui.Element("row", Art.Icon("injury", Ui.Ink), Ui.Text(app.Data.GetPlayer(id).Name + " se machucou")));
+            foreach (int id in report.NewlySuspended)
+                content.Add(Ui.Element("row", Art.Icon("cross", Ui.Ink), Ui.Text(app.Data.GetPlayer(id).Name + " suspenso")));
+            ShowPanel(content.ToArray());
+            for (int i = 1; i < results; i++)
+                Fx.Slide(Motion, content[i], 480f, 0f, 0.2f, i * 0.12f);
+            for (int i = results; i < content.Count; i++)
+                Fx.Pop(Motion, content[i], results * 0.12f + (i - results) * 0.15f);
+        }
+
+        private static Label Change(string name, int before, int after)
+        {
+            int change = after - before;
+            return Ui.Text(name + (change > 0 ? " subiu +" + change : change < 0 ? " caiu " + change : " igual") + " · " + after,
+                change > 0 ? "badge bold arrow-up" : change < 0 ? "badge bold arrow-down" : "badge bold");
+        }
+
+        private void Proceed()
+        {
+            if (left || simulating)
+                return;
+            left = true;
+            app.ShowCareer();
         }
 
         public override void Update(float dt)
         {
+            if (simulating)
+                Simulate();
             stage.Tick(Motion.Time, app.Still);
             star.Loop(app.Still ? 0f : Motion.Time);
             shine.Update(Motion.Time, app.Still);
@@ -197,6 +298,12 @@ namespace UaiFoot.Game
         {
             if (key != KeyCode.Escape)
                 return false;
+            if (career)
+            {
+                if (proceed.enabledSelf)
+                    Proceed();
+                return true;
+            }
             app.Choice.Seed = MatchChoice.NewSeed();
             app.Show(new ClubSelectView(app));
             return true;

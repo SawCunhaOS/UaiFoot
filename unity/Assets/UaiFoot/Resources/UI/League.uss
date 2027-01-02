@@ -1,0 +1,13 @@
+.league { flex-grow: 1; min-height: 0; padding: 12px 16px; }
+.league-tools { flex-direction: row; align-items: center; justify-content: space-between; flex-shrink: 0; }
+.league-band { flex-shrink: 0; background-color: rgb(27, 54, 68); }
+.league-row { flex-direction: row; align-items: center; height: 40px; flex-shrink: 0; padding: 0 12px; }
+.league-head { height: 36px; }
+.league-pos { width: 72px; flex-shrink: 0; }
+.league-club { flex-grow: 1; flex-basis: 0; min-width: 0; }
+.league-value { width: 64px; flex-shrink: 0; -unity-text-align: middle-right; }
+.league-mark { width: 100px; flex-shrink: 0; -unity-text-align: middle-right; }
+.mark-up { color: rgb(7, 90, 73); }
+.mark-down { color: rgb(143, 14, 36); }
+.league-note { margin: 8px 12px; }
+.round-title { margin: 0 24px; }

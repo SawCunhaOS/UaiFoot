@@ -40,6 +40,14 @@ namespace UaiFoot.Game
             Director = new MatchDirector(seed, homeClubId, awayClubId);
             SyncPostures();
             Director.SetLineups(match.OnPitch(0), match.OnPitch(1));
+            // a match taken up in the middle (the quick game's "Assumir"): same clock, no half time twice
+            if (match.Phase != MatchPhase.FirstHalf)
+            {
+                halfTimeSeen = true;
+                Director.SetPhase(match.Phase);
+                Minute = match.Clock.Minute;
+                Stoppage = match.Clock.Stoppage;
+            }
         }
 
         public void Update(float dt)

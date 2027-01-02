@@ -20,9 +20,9 @@ namespace UaiFoot.Game
         private const float LogoLeft = 40f * Art.Pixel, LogoTop = 14f * Art.Pixel;
         // on a panel shorter than the frame the sky gives way, never the logo
         private const float MinTop = -40f;
-        private const float MenuLeft = 240f, TightHeight = 952f;
+        private const float MenuLeft = 304f, TightHeight = 952f;
 
-        private readonly Button play;
+        private readonly Button play, first;
         private readonly ActorStage stage = new ActorStage();
         private readonly Random random = new Random();
         private readonly List<SpriteActor> squad = new List<SpriteActor>();
@@ -37,18 +37,32 @@ namespace UaiFoot.Game
         private Vector3 laidOut;
         private int crowdFrame = -1;
 
-        public override VisualElement FirstFocus => play;
+        public override VisualElement FirstFocus => first;
 
         /// <param name="fromFilm">The films end on the logo: it is already in place.</param>
         public HomeView(App app, bool fromFilm = false) : base(app, "Home")
         {
             this.fromFilm = fromFilm;
             play = Bind("play", () => app.Show(new ClubSelectView(app)));
+            first = Bind("new-career", () => app.Show(new CareerStartView(app)));
+            Button resume = Get<Button>("continue");
+            int slot = app.NewestSave(out SaveSummary save);
+            resume.EnableInClassList("hidden", slot < 0);
+            if (slot >= 0)
+            {
+                Dress(resume, save);
+                first = Bind("continue", () =>
+                {
+                    if (!app.Continue(slot))
+                        app.Show(new CareerStartView(app));
+                });
+            }
+            first.AddToClassList("btn-primary");
             Bind("settings", () => app.Push(new SettingsView(app)));
             Bind("intro", () => app.Push(new IntroView(app, false, true)));
             Button quit = Bind("quit", Application.Quit);
             quit.EnableInClassList("hidden", Application.platform == RuntimePlatform.WebGLPlayer);
-            shine = new Shine(play);
+            shine = new Shine(first);
             menu = Get<VisualElement>("menu");
 
             Club club = app.Data.Clubs[random.Next(app.Data.Clubs.Count)];
@@ -79,6 +93,18 @@ namespace UaiFoot.Game
             logoShine = new Strip("logo-shine", SquadScale);
             logoShine.AddToClassList("home-logo-shine");
             logo.Add(logoShine);
+        }
+
+        private void Dress(Button resume, SaveSummary save)
+        {
+            if (save.ClubId >= 0)
+                resume.Add(Ui.Crest(app.Content.Base.GetClub(save.ClubId), 2));
+            string where = save.ClubId < 0 ? "Sem clube" : CareerUi.DivisionName(app.Content, save.Level);
+            var words = Ui.Element("continue-words",
+                Ui.Text("Continuar carreira", "j t36 continue-title"),
+                Ui.Text(where + " · " + CareerUi.Date(save.Date), "semi continue-line"));
+            words.pickingMode = PickingMode.Ignore;
+            resume.Add(words);
         }
 
         private void AddSquad(VisualElement scene, Club club)

@@ -1,0 +1,13 @@
+<ui:UXML xmlns:ui="UnityEngine.UIElements">
+    <ui:VisualElement class="screen season-end">
+        <ui:VisualElement name="ground" class="fill" picking-mode="Ignore" />
+        <ui:VisualElement class="topbar">
+            <ui:Label name="title" class="screen-title j t72" />
+        </ui:VisualElement>
+        <ui:VisualElement name="body" class="start-body" />
+        <ui:VisualElement class="bottombar">
+            <ui:Label text="Esc volta" class="on-dark" />
+            <ui:Button name="next" class="btn btn-primary t36" />
+        </ui:VisualElement>
+    </ui:VisualElement>
+</ui:UXML>

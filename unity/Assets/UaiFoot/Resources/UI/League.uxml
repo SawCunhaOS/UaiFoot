@@ -1,0 +1,7 @@
+<ui:UXML xmlns:ui="UnityEngine.UIElements">
+    <ui:VisualElement name="league-panel" class="panel league">
+        <ui:VisualElement name="tools" class="league-tools" />
+        <ui:VisualElement name="head" class="league-band" />
+        <ui:ScrollView name="list" class="grow" />
+    </ui:VisualElement>
+</ui:UXML>

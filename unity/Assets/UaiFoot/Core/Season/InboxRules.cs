@@ -1,0 +1,247 @@
+// Which decision arrives, and when: the days of the week, the triggers and the subjects of inbox-events.md (T008-P1).
+using System;
+using System.Collections.Generic;
+using System.Linq;
+
+namespace UaiFoot.Core
+{
+    public sealed partial class Career
+    {
+        private const int InboxTag = 41;
+        private const uint DrawPurpose = 1;
+        private const uint OutcomePurpose = 2;
+        // a drawn day sits in State.Scheduled with no event: PlayerId 0 while waiting, -1 once spent
+        private const int SlotWaiting = 0;
+        private const int SlotSpent = -1;
+
+        /// <summary>At most one decision a day: a follow-up due today, or the event of a drawn day.</summary>
+        private bool DeliverDecision()
+        {
+            if (State.ClubId < 0 || (State.Phase != CareerPhase.Preseason && State.Phase != CareerPhase.InSeason))
+            {
+                return false;
+            }
+            int today = State.Date;
+            DivisionState division = State.Divisions[LevelOf(State.ClubId) - 1];
+            List<int> matchDays = division.Fixtures.Select(f => f.Date).Distinct().OrderBy(d => d).ToList();
+            if (matchDays.Contains(today))
+            {
+                return false;
+            }
+            // day 0 (01/01/1970) was a Thursday
+            int monday = today - (today + 3) % 7;
+            DrawWeek(monday, matchDays);
+            if (State.Inbox.Count(i => i.Chosen == Open) >= Content.Tuning.MaxOpenDecisions)
+            {
+                return false;
+            }
+
+            var rng = SeedTree.Stream(State.Seed, InboxTag, DrawPurpose, today, 0, 0);
+            Scheduled follow = State.Scheduled.Find(s => s.EventId.Length > 0 && s.Date <= today);
+            if (follow != null)
+            {
+                State.Scheduled.Remove(follow);
+                EventDef def = Content.FindEvent(follow.EventId);
+                // gone if the event left the file, or the player left the squad
+                if (def != null && (follow.PlayerId < 0 || Content.Squad(State.ClubId).Contains(follow.PlayerId)))
+                {
+                    // a follow-up takes the place of a drawn one, so the week keeps its two or three
+                    Scheduled next = State.Scheduled.Find(s => s.EventId.Length == 0 && s.PlayerId == SlotWaiting && s.Date >= today);
+                    if (next != null)
+                    {
+                        next.PlayerId = SlotSpent;
+                    }
+                    Deliver(def, follow.PlayerId, matchDays);
+                    return true;
+                }
+            }
+
+            Scheduled slot = State.Scheduled.Find(s => s.EventId.Length == 0 && s.PlayerId == SlotWaiting && s.Date == today);
+            if (slot == null)
+            {
+                return false;
+            }
+            slot.PlayerId = SlotSpent;
+            return DrawEvent(rng, matchDays);
+        }
+
+        private void DrawWeek(int monday, List<int> matchDays)
+        {
+            if (State.Scheduled.Any(s => s.EventId.Length == 0 && s.Date >= monday))
+            {
+                return;
+            }
+            State.Scheduled.RemoveAll(s => s.EventId.Length == 0);
+            // Monday to Saturday, from today on: the first week starts after its Monday
+            var days = new List<int>();
+            for (int day = State.Date; day < monday + 6; day++)
+            {
+                if (!matchDays.Contains(day))
+                {
+                    days.Add(day);
+                }
+            }
+            var rng = SeedTree.Stream(State.Seed, InboxTag, DrawPurpose, monday, 0, null);
+            int count = Content.Tuning.DecisionsPerWeek + (rng.Below(100) < Content.Tuning.ExtraDecisionChance ? 1 : 0);
+            var drawn = new List<int>();
+            while (drawn.Count < count && days.Count > 0)
+            {
+                int at = (int)rng.Below((uint)days.Count);
+                drawn.Add(days[at]);
+                days.RemoveAt(at);
+            }
+            drawn.Sort();
+            State.Scheduled.AddRange(drawn.Select(d => new Scheduled { EventId = "", Date = d, PlayerId = SlotWaiting }));
+        }
+
+        /// <summary>By weight, first among those not seen this season, then among those old enough to come back.</summary>
+        private bool DrawEvent(ChaCha8Rng rng, List<int> matchDays)
+        {
+            int seasonStart = matchDays[0] - 6;
+            var fresh = new List<(EventDef Def, List<int> Who)>();
+            var again = new List<(EventDef Def, List<int> Who)>();
+            foreach (EventDef def in Content.Events)
+            {
+                if (def.Notice || def.Weight <= 0 || !Triggered(def.When)
+                    || State.Inbox.Any(i => i.Chosen == Open && i.EventId == def.Id))
+                {
+                    continue;
+                }
+                List<int> who = def.Subject == "None" ? null : Subjects(def.Subject);
+                if (who != null && who.Count == 0)
+                {
+                    continue;
+                }
+                Seen seen = State.Seen.Find(s => s.EventId == def.Id);
+                if (seen == null || seen.Date < seasonStart)
+                {
+                    fresh.Add((def, who));
+                }
+                else if (State.Date - seen.Date >= Content.Tuning.RepeatMinDays)
+                {
+                    again.Add((def, who));
+                }
+            }
+            List<(EventDef Def, List<int> Who)> pool = fresh.Count > 0 ? fresh : again;
+            if (pool.Count == 0)
+            {
+                return false;
+            }
+            int roll = (int)rng.Below((uint)pool.Sum(c => c.Def.Weight));
+            int pick = 0;
+            while (roll >= pool[pick].Def.Weight)
+            {
+                roll -= pool[pick].Def.Weight;
+                pick++;
+            }
+            List<int> subjects = pool[pick].Who;
+            Deliver(pool[pick].Def, subjects == null ? -1 : subjects[(int)rng.Below((uint)subjects.Count)], matchDays);
+            return true;
+        }
+
+        private void Deliver(EventDef def, int playerId, List<int> matchDays)
+        {
+            // the deadline is some days ahead, and never past the eve of the next match
+            int deadline = State.Date + Content.Tuning.DecisionDays;
+            int next = matchDays.FirstOrDefault(d => d > State.Date);
+            if (next > 0)
+            {
+                deadline = Math.Min(deadline, next - 1);
+            }
+            AddItem(new InboxItem
+            {
+                EventId = def.Id,
+                PlayerId = playerId,
+                OpponentId = NextOpponent(),
+                Deadline = deadline,
+                Chosen = Open,
+            });
+            Seen seen = State.Seen.Find(s => s.EventId == def.Id);
+            if (seen == null)
+            {
+                State.Seen.Add(new Seen { EventId = def.Id, Date = State.Date });
+            }
+            else
+            {
+                seen.Date = State.Date;
+            }
+        }
+
+        private int NextOpponent()
+        {
+            Fixture next = NextFixture;
+            if (next == null)
+            {
+                return -1;
+            }
+            return next.Home == State.ClubId ? next.Away : next.Home;
+        }
+
+        private bool Triggered(string when)
+        {
+            Tuning t = Content.Tuning;
+            Fixture[] fixtures = State.Divisions[LevelOf(State.ClubId) - 1].Fixtures;
+            List<Fixture> mine = fixtures.Where(f => f.Home == State.ClubId || f.Away == State.ClubId).ToList();
+            Fixture last = mine.LastOrDefault(f => f.Played && f.Date <= State.Date);
+            int margin = 0;
+            bool recent = last != null && State.Date - last.Date <= t.RecentResultDays;
+            if (recent)
+            {
+                margin = (last.HomeGoals - last.AwayGoals) * (last.Home == State.ClubId ? 1 : -1);
+            }
+            switch (when)
+            {
+                case "Any": return true;
+                case "Preseason": return State.Date < fixtures.Min(f => f.Date);
+                case "AfterWin": return margin > 0;
+                case "AfterLoss": return margin < 0;
+                case "AfterBigLoss": return margin <= -t.BigLossGoals;
+                case "WinStreak": return State.ResultStreak >= t.StreakFrom;
+                case "LossStreak": return State.ResultStreak <= -t.StreakFrom;
+                case "DerbyWeek": return NextOpponent() >= 0 && Content.IsDerby(State.ClubId, NextOpponent());
+                case "TopFour": return mine.Count(f => f.Played) >= t.TableTriggerRound && Position() <= 4;
+                case "BottomFour":
+                    return mine.Count(f => f.Played) >= t.TableTriggerRound
+                        && Position() > State.Divisions[LevelOf(State.ClubId) - 1].ClubIds.Length - 4;
+                case "LowBoard": return State.Board < t.LowBoard;
+                case "LowCrowd": return State.Crowd < t.LowCrowd;
+                case "HighCrowd": return State.Crowd > t.HighCrowd;
+                case "Chain": return false;
+                default: throw new InvalidOperationException("Unknown trigger: " + when);
+            }
+        }
+
+        private int Position() => Table(LevelOf(State.ClubId)).First(r => r.ClubId == State.ClubId).Position;
+
+        /// <summary>The user's starters, goalkeeper first; empty before there is a lineup.</summary>
+        private List<int> StarterIds() =>
+            State.Lineup?.Starters?.Select(s => s.PlayerId).Where(id => Content.Squad(State.ClubId).Contains(id)).ToList()
+            ?? new List<int>();
+
+        private List<int> Subjects(string subject)
+        {
+            Tuning t = Content.Tuning;
+            // only "Injured" talks about someone who cannot play
+            if (subject == "Injured")
+            {
+                return Content.Squad(State.ClubId).Where(id => Injured(Player(id))).ToList();
+            }
+            IEnumerable<int> fit = Content.Squad(State.ClubId).Where(id => !Injured(Player(id)));
+            int age(int id) => State.Year - Content.BirthYear(id);
+            switch (subject)
+            {
+                case "Any": return fit.ToList();
+                case "Starter": return fit.Intersect(StarterIds()).ToList();
+                case "Keeper": return fit.Intersect(StarterIds().Take(1)).ToList();
+                case "Tired": return fit.Where(id => Player(id).Condition < t.TiredCondition).ToList();
+                case "Booked": return fit.Where(id => Player(id).Yellows >= t.YellowsToSuspend - 1).ToList();
+                case "Benched": return fit.Where(id => Player(id).UnusedInRow >= t.BenchedMatches).ToList();
+                case "Scorer": return fit.Where(id => Player(id).LastGoals > 0).ToList();
+                case "LowMorale": return fit.Where(id => Player(id).Morale < t.LowMorale).ToList();
+                case "Veteran": return fit.Where(id => age(id) >= t.VeteranAge).ToList();
+                case "Youngster": return fit.Where(id => age(id) <= t.YoungsterAge).ToList();
+                default: throw new InvalidOperationException("Unknown subject: " + subject);
+            }
+        }
+    }
+}

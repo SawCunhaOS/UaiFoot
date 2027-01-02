@@ -1,0 +1,239 @@
+using System.Collections.Generic;
+using UaiFoot.Core;
+using UnityEngine;
+using UnityEngine.UIElements;
+
+namespace UaiFoot.Game
+{
+    /// <summary>The messages: open ones on top, and whoever wrote says it on the right.</summary>
+    public sealed class InboxView : CareerScreen
+    {
+        private const float LettersPerSecond = 70f;
+
+        private readonly ScrollView list;
+        private readonly VisualElement message;
+        private int selected;
+        private DecisionResult result;
+        private PortraitView speaker;
+        private SceneView office;
+        private bool talking, entered;
+
+        public override VisualElement FirstFocus => Root.Q<Button>("item-" + selected) ?? base.FirstFocus;
+
+        public InboxView(App app, int itemId = -1) : base(app, CareerPage.Inbox, "Inbox")
+        {
+            list = Get<ScrollView>("list");
+            message = Get<VisualElement>("message");
+            List<InboxItem> items = Ordered();
+            selected = itemId >= 0 ? itemId : items.Count > 0 ? items[0].Id : -1;
+            Build();
+        }
+
+        public override void Enter()
+        {
+            entered = true;
+            Fx.Enter(Motion, Get<VisualElement>("list-panel"), 0);
+            Fx.Enter(Motion, message, 1);
+            ShowMessage(true);
+        }
+
+        private List<InboxItem> Ordered()
+        {
+            var items = new List<InboxItem>(Career.State.Inbox);
+            items.Sort((a, b) =>
+            {
+                int open = (b.Chosen == -1).CompareTo(a.Chosen == -1);
+                if (open != 0)
+                    return open;
+                return a.Chosen == -1 ? a.Deadline.CompareTo(b.Deadline) : b.Id.CompareTo(a.Id);
+            });
+            return items;
+        }
+
+        private void Build()
+        {
+            list.Clear();
+            int index = 0;
+            foreach (InboxItem item in Ordered())
+            {
+                InboxText text = Career.Describe(item);
+                int id = item.Id;
+                bool open = item.Chosen == -1;
+                string state = open ? "Responder até " + CareerUi.ShortDate(item.Deadline)
+                    : item.Read ? CareerUi.ShortDate(item.Created) : "Novo · " + CareerUi.ShortDate(item.Created);
+                Button line = CareerUi.Holder(app, () => Open(id), index++ % 2 == 0 ? "btn inbox-row" : "btn inbox-row zebra",
+                    Art.Icon(open ? "warning" : item.Read ? "check" : "inbox", Ui.Ink),
+                    Ui.Element("decision-words",
+                        Ui.Text(Title(text), open || !item.Read ? "bold one-line" : "one-line"),
+                        Ui.Text(text.Sender + " · " + state, "one-line inbox-state")));
+                line.name = "item-" + id;
+                line.EnableInClassList("picked", id == selected);
+                list.Add(line);
+            }
+            if (!entered)
+                ShowMessage(false);
+        }
+
+        private void Open(int id)
+        {
+            selected = id;
+            result = null;
+            KeepFocus(Build);
+            ShowMessage(true);
+        }
+
+        private InboxItem Selected => Career.State.Inbox.Find(i => i.Id == selected);
+
+
+        private void ShowMessage(bool speak)
+        {
+            message.Clear();
+            office?.Dispose();
+            office = null;
+            speaker = null;
+            talking = false;
+            InboxItem item = Selected;
+            if (item == null)
+            {
+                message.Add(Ui.Text("Nenhum recado por aqui. Aproveite o sossego.", "bold t24"));
+                return;
+            }
+            InboxText text = Career.Describe(item);
+            string reply = text.Reply;
+            speaker = SeasonArt.Portrait(app.Content.FindEvent(item.EventId)?.Sender, text.Sender, Mood(item, reply));
+            // the board's warnings come from the president's own office
+            if (item.EventId == "alerta" || item.EventId == "ultimato")
+            {
+                office = SeasonArt.Scene("president-ultimatum", MyClub.Kits[0]);
+                if (office != null)
+                    message.Add(office);
+            }
+            message.Add(Ui.Element("message-head",
+                speaker,
+                Ui.Element("message-who",
+                    Ui.Text(Title(text), "j t48"),
+                    Ui.Text(text.Sender + " · " + CareerUi.Date(item.Created), "semi"))));
+
+            string words = reply ?? text.Body;
+            Label body = Ui.Text(words, "t24 message-text");
+            message.Add(Ui.Element("bubble message-bubble", body));
+
+            if (item.Chosen == -1)
+            {
+                var options = Ui.Element("message-options");
+                for (int i = 0; i < text.Options.Count; i++)
+                {
+                    int option = i;
+                    string label = text.Options[i] + (i == text.Default ? " (se o prazo vencer)" : "");
+                    options.Add(CareerUi.Button(app, label, () => Decide(item.Id, option), "option", "option-" + i));
+                }
+                message.Add(options);
+                message.Add(Ui.Text("Prazo: " + CareerUi.Date(item.Deadline), "semi"));
+            }
+            else if (result != null)
+            {
+                Arrows(message);
+            }
+
+            if (speak && item.Chosen != -1 && !item.Read)
+            {
+                Career.MarkRead(item.Id);
+                KeepFocus(Build);
+            }
+            else if (speak && !item.Read)
+            {
+                Career.MarkRead(item.Id);
+            }
+            if (speak && entered)
+                Speak(body, words);
+        }
+
+        // notices have no title: the character's name stands for it
+        private static string Title(InboxText text) => string.IsNullOrEmpty(text.Title) ? text.Sender : text.Title;
+
+        // the text is said a few letters at a time while the face moves
+        private void Speak(Label body, string words)
+        {
+            if (Motion.Reduced || string.IsNullOrEmpty(words))
+                return;
+            talking = true;
+            int shown = -1;
+            // the rest of the text is there, unseen: the balloon does not grow while it is said
+            body.enableRichText = true;
+            Motion.Tween(words.Length / LettersPerSecond, t =>
+            {
+                int count = Mathf.Clamp(Mathf.CeilToInt(words.Length * t), 0, words.Length);
+                if (count == shown)
+                    return;
+                shown = count;
+                body.text = count >= words.Length ? words : words.Substring(0, count) + "<alpha=#00>" + words.Substring(count);
+            }, 0.15f, () => talking = false);
+        }
+
+        private string Mood(InboxItem item, string reply)
+        {
+            if (result != null && reply != null)
+            {
+                int sum = result.Board + result.Crowd + result.Squad + result.Player + result.Cohesion;
+                return sum > 0 ? "happy" : sum < 0 ? "angry" : "neutral";
+            }
+            return item.Chosen == -1 ? "worried" : "neutral";
+        }
+
+        private void Decide(int id, int option)
+        {
+            result = Career.Decide(id, option);
+            app.SaveCareer();
+            selected = id;
+            RefreshFrame();
+            Build();
+            ShowMessage(true);
+            Root.schedule.Execute(() => Root.Q<Button>("item-" + id)?.Focus());
+        }
+
+        private void Arrows(VisualElement into)
+        {
+            var row = Ui.Element("arrows");
+            Arrow(row, "Diretoria", result.Board);
+            Arrow(row, "Torcida", result.Crowd);
+            Arrow(row, "Moral do elenco", result.Squad);
+            Arrow(row, "Moral do jogador", result.Player);
+            Arrow(row, "Condição", result.Condition);
+            Arrow(row, "Entrosamento", result.Cohesion);
+            if (row.childCount == 0)
+                row.Add(Ui.Text("Nada mudou nas contas.", "badge bold"));
+            into.Add(row);
+            for (int i = 0; i < row.childCount; i++)
+                Fx.Pop(Motion, row[i], 0.4f + i * 0.15f);
+        }
+
+        /// <summary>A chip with the sign and the word, so the colour is never the only clue.</summary>
+        private static void Arrow(VisualElement row, string name, int change)
+        {
+            if (change == 0)
+                return;
+            var chip = Ui.Element("arrow-chip",
+                Ui.Text(name + (change > 0 ? " subiu +" + change : " caiu " + change),
+                    change > 0 ? "badge bold arrow-up" : "badge bold arrow-down"));
+            SeasonStrip sign = SeasonArt.Picture(change > 0 ? "sign/arrow-up" : "sign/arrow-down", 2);
+            if (sign != null)
+                chip.Insert(0, sign);
+            row.Add(chip);
+        }
+
+        public override void Update(float dt)
+        {
+            base.Update(dt);
+            speaker?.Talk(talking && !app.Still, Motion.Time);
+            office?.Tick(Motion.Time, app.Still);
+        }
+
+        public override void Dispose() => office?.Dispose();
+
+        public override void Skip()
+        {
+            base.Skip();
+            talking = false;
+        }
+    }
+}

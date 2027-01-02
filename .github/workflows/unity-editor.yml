@@ -74,12 +74,19 @@ jobs:
         name: play a match and photograph every screen
         run: |
           chmod +x unity/Builds/Linux/UaiFoot.x86_64
+          # side by side to keep the step short; each size has its own HOME (saves, settings) and X display
           failed=0
+          display=99
+          pids=()
           for size in 1280x720 1600x900 1920x1080; do
-            timeout 900 xvfb-run -a -s "-screen 0 ${size}x24" unity/Builds/Linux/UaiFoot.x86_64 \
+            mkdir -p "$PWD/shots" "$RUNNER_TEMP/home-$size"
+            HOME="$RUNNER_TEMP/home-$size" timeout 900 xvfb-run -n "$display" -s "-screen 0 ${size}x24" unity/Builds/Linux/UaiFoot.x86_64 \
               -tour "$PWD/shots/$size" -logFile "$PWD/shots/player-$size.log" -force-glcore \
-              -screen-fullscreen 0 -screen-width "${size%x*}" -screen-height "${size#*x}" || failed=1
+              -screen-fullscreen 0 -screen-width "${size%x*}" -screen-height "${size#*x}" &
+            pids+=($!)
+            display=$((display + 1))
           done
+          for pid in "${pids[@]}"; do wait "$pid" || failed=1; done
           exit $failed
       - if: steps.account.outputs.ready && !cancelled()
         uses: actions/upload-artifact@v4

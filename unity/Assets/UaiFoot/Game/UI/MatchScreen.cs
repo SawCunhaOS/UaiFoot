@@ -58,7 +58,7 @@ namespace UaiFoot.Game
             session.Stepped += Refresh;
             view = MatchView.Create(app.Data, session, choice.Home, choice.Away);
             if (session.UserSide >= 0)
-                posture = clubs[session.UserSide].DefaultLineup.Posture;
+                posture = match.Posture(session.UserSide);
 
             clock = Get<Label>("clock");
             phase = Get<Label>("phase");
@@ -118,8 +118,15 @@ namespace UaiFoot.Game
             });
             Bind("settings", () => app.Push(new SettingsView(app)));
             abandonNo = Bind("abandon-no", CloseAbandon);
+            if (choice.CareerMatch != null)
+                abandonPanel.Q<Label>(className: "bold").text = "A partida recomeça do apito.";
             Bind("abandon-yes", () =>
             {
+                if (app.Choice.CareerMatch != null)
+                {
+                    CareerMatchFlow.Leave(app);
+                    return;
+                }
                 // the next one is a new match
                 app.Choice.Seed = MatchChoice.NewSeed();
                 app.Show(new PreMatchView(app));

@@ -1,0 +1,391 @@
+// The season's data: friendly.json plus season.json, events.json and season-tuning.json. Read field by field, as
+// FriendlyData, so IL2CPP stripping cannot break it.
+using System;
+using System.Collections.Generic;
+using Newtonsoft.Json.Linq;
+
+namespace UaiFoot.Core
+{
+    public sealed class SeasonContent
+    {
+        private const int DivisionCount = 3;
+        private const int DivisionSize = 20;
+        private const int PoolSize = 100;
+        private const int SquadSize = 23;
+
+        private static readonly string[] EffectKinds = { "Board", "Crowd", "Squad", "Player", "FitAll", "Fit", "Team", "Out", "Next" };
+
+        private readonly Dictionary<int, int[]> _squads = new Dictionary<int, int[]>();
+        private readonly Dictionary<int, int> _births = new Dictionary<int, int>();
+        private readonly HashSet<(int, int)> _rivals = new HashSet<(int, int)>();
+        private readonly Dictionary<string, EventDef> _eventsById = new Dictionary<string, EventDef>();
+
+        private SeasonContent()
+        {
+        }
+
+        /// <summary>Never changed.</summary>
+        public FriendlyData Base { get; private set; }
+        /// <summary>The first season.</summary>
+        public int SeasonYear { get; private set; }
+        /// <summary>Levels 1..3.</summary>
+        public IReadOnlyList<DivisionInfo> Divisions { get; private set; }
+        public IReadOnlyList<int> Pool { get; private set; }
+        public Tuning Tuning { get; private set; }
+        /// <summary>In file order.</summary>
+        public IReadOnlyList<EventDef> Events { get; private set; }
+
+        /// <summary>23 ids, ascending.</summary>
+        public IReadOnlyList<int> Squad(int clubId) =>
+            _squads.TryGetValue(clubId, out int[] squad) ? squad : throw new KeyNotFoundException("Not a season club: " + clubId);
+
+        public int BirthYear(int playerId) =>
+            _births.TryGetValue(playerId, out int year) ? year : throw new KeyNotFoundException("No birth year: " + playerId);
+
+        public bool IsDerby(int clubA, int clubB) => _rivals.Contains((Math.Min(clubA, clubB), Math.Max(clubA, clubB)));
+
+        /// <summary>Decision or notice; null if unknown.</summary>
+        public EventDef FindEvent(string id) => id != null && _eventsById.TryGetValue(id, out EventDef e) ? e : null;
+
+        public static SeasonContent Parse(string friendlyJson, string seasonJson, string eventsJson, string tuningJson)
+        {
+            if (seasonJson == null)
+            {
+                throw new ArgumentNullException(nameof(seasonJson));
+            }
+            if (eventsJson == null)
+            {
+                throw new ArgumentNullException(nameof(eventsJson));
+            }
+            if (tuningJson == null)
+            {
+                throw new ArgumentNullException(nameof(tuningJson));
+            }
+            var content = new SeasonContent { Base = FriendlyData.Parse(friendlyJson), Tuning = Tuning.Parse(tuningJson) };
+            content.ParseSeason(JObject.Parse(seasonJson));
+            content.ParseEvents(JArray.Parse(eventsJson));
+            return content;
+        }
+
+        private void ParseSeason(JObject root)
+        {
+            if (root.Int("version") != 1)
+            {
+                throw new FormatException("Unknown season data version.");
+            }
+            SeasonYear = root.Int("seasonYear");
+            foreach (JToken b in root.Need("births"))
+            {
+                _births.Add((int)b[0], (int)b[1]);
+            }
+
+            var seen = new HashSet<int>();
+            int[] Clubs(JToken list, int count)
+            {
+                int[] ids = list.Ints();
+                if (ids.Length != count)
+                {
+                    throw new FormatException($"Expected {count} clubs, found {ids.Length}.");
+                }
+                Array.Sort(ids);
+                foreach (int id in ids)
+                {
+                    if (!seen.Add(id))
+                    {
+                        throw new FormatException("Repeated club: " + id);
+                    }
+                    AddSquad(id);
+                }
+                return ids;
+            }
+
+            var divisions = new List<DivisionInfo>();
+            foreach (JToken d in root.Need("divisions"))
+            {
+                int level = d.Int("level");
+                if (level != divisions.Count + 1)
+                {
+                    throw new FormatException("Divisions out of order.");
+                }
+                divisions.Add(new DivisionInfo { Level = level, Name = (string)d.Need("name"), ClubIds = Clubs(d.Need("clubs"), DivisionSize) });
+            }
+            if (divisions.Count != DivisionCount)
+            {
+                throw new FormatException("Expected three divisions.");
+            }
+            Divisions = divisions;
+            Pool = Clubs(root.Need("pool"), PoolSize);
+            foreach (JToken r in root.Need("rivals"))
+            {
+                _rivals.Add(((int)r[0], (int)r[1]));
+            }
+        }
+
+        private void AddSquad(int clubId)
+        {
+            Lineup lineup = Base.GetClub(clubId).DefaultLineup;
+            var squad = new List<int>(SquadSize);
+            foreach (Starter s in lineup.Starters)
+            {
+                squad.Add(s.PlayerId);
+            }
+            squad.AddRange(lineup.Bench);
+            squad.Sort();
+            if (squad.Count != SquadSize)
+            {
+                throw new FormatException($"Club {clubId} has {squad.Count} players.");
+            }
+            foreach (int id in squad)
+            {
+                if (!_births.ContainsKey(id))
+                {
+                    throw new FormatException("No birth year: " + id);
+                }
+            }
+            _squads.Add(clubId, squad.ToArray());
+        }
+
+        private void ParseEvents(JArray list)
+        {
+            var events = new List<EventDef>(list.Count);
+            foreach (JToken e in list)
+            {
+                var def = new EventDef
+                {
+                    Id = (string)e.Need("id"),
+                    Sender = (string)e.Need("sender"),
+                    SenderName = (string)e["senderName"] ?? (string)e.Need("sender"),
+                    Title = (string)e["title"] ?? "",
+                    Body = (string)e.Need("body"),
+                    When = (string)e["when"] ?? "",
+                    Subject = (string)e["subject"] ?? "None",
+                    Weight = (int?)e["weight"] ?? 0,
+                    Notice = (bool?)e["notice"] ?? false,
+                };
+                var options = new List<EventOption>();
+                if (e["options"] != null)
+                {
+                    foreach (JToken o in e["options"])
+                    {
+                        options.Add(ParseOption(def.Id, o));
+                    }
+                }
+                def.Options = options.ToArray();
+                bool oneDefault = options.FindAll(o => o.IsDefault).Count == 1;
+                if (def.Notice ? options.Count != 0 : !oneDefault)
+                {
+                    throw new FormatException("A decision needs one default option, a notice none: " + def.Id);
+                }
+                _eventsById.Add(def.Id, def);
+                events.Add(def);
+            }
+            foreach (EventDef def in events)
+            {
+                foreach (EventOption option in def.Options)
+                {
+                    foreach (EventOutcome outcome in option.Outcomes)
+                    {
+                        foreach (EventEffect effect in outcome.Effects)
+                        {
+                            if (effect.Kind == "Next" && FindEvent(effect.Event) == null)
+                            {
+                                throw new FormatException("Unknown event after " + def.Id + ": " + effect.Event);
+                            }
+                        }
+                    }
+                }
+            }
+            Events = events;
+        }
+
+        private static EventOption ParseOption(string eventId, JToken o)
+        {
+            var outcomes = new List<EventOutcome>();
+            int total = 0;
+            foreach (JToken r in o.Need("outcomes"))
+            {
+                var effects = new List<EventEffect>();
+                foreach (JToken f in r.Need("effects"))
+                {
+                    var effect = new EventEffect { Kind = (string)f.Need("kind"), Amount = f.Int("amount"), Event = (string)f["event"] };
+                    if (Array.IndexOf(EffectKinds, effect.Kind) < 0)
+                    {
+                        throw new FormatException("Unknown effect in " + eventId + ": " + effect.Kind);
+                    }
+                    effects.Add(effect);
+                }
+                var outcome = new EventOutcome { Chance = r.Int("chance"), Reply = (string)r.Need("reply"), Effects = effects.ToArray() };
+                total += outcome.Chance;
+                outcomes.Add(outcome);
+            }
+            if (total != 100)
+            {
+                throw new FormatException("Chances must add up to 100: " + eventId);
+            }
+            return new EventOption { Label = (string)o.Need("label"), IsDefault = (bool?)o["default"] ?? false, Outcomes = outcomes.ToArray() };
+        }
+    }
+
+    /// <summary>One int per key of season-tuning.json; initial values in docs/design/season.md.</summary>
+    public sealed class Tuning
+    {
+        // inbox
+        public int DecisionsPerWeek, ExtraDecisionChance, MaxOpenDecisions, DecisionDays, RepeatMinDays,
+            InjuryNoticeDays;
+        // event triggers and subjects
+        public int RecentResultDays, BigLossGoals, StreakFrom, TableTriggerRound, LowBoard, LowCrowd, HighCrowd,
+            TiredCondition, LowMorale, BenchedMatches, VeteranAge, YoungsterAge, HomeLowMorale;
+        // condition, injury, cards
+        public int StartCondition, RecoveryBase, RecoveryStaminaDivisor, VeteranRecoveryPenalty, ReturnCondition,
+            YellowsToSuspend, RedBan, ShortRestDays, MinAvailable, EmergencyCondition, BenchSize;
+        // morale
+        public int MoraleStart, MoraleWin, MoraleDraw, MoraleLoss, MoraleBigLoss, MoraleStarter, MoraleUnused,
+            MoraleGoal, MoraleTarget, MoraleDivisor, MoraleMin, MoraleMax;
+        // cohesion: by how many starters are repeated
+        public int CohesionStart, CohesionKeep9, CohesionKeep7, CohesionKeep5, CohesionKeepFew, CohesionMin,
+            CohesionMax;
+        // confidence
+        public int BoardStart, CrowdStart, FavourPerStrength, FavourHome, FavourAway, FavourLimit, BoardWin, CrowdWin,
+            BoardDrawDivisor, CrowdDrawDivisor, BoardLoss, CrowdLoss, BoardBigLoss, CrowdBigLoss, StreakBonus,
+            DerbyMultiplier, BoardPatientPercent, BoardBalancedPercent, BoardDemandingPercent, ProtestCrowd,
+            ProtestBoard, AlertBoard, UltimatumBoard, UltimatumMinGames, UltimatumPoints, UltimatumGames,
+            UltimatumRecovery;
+        // goals and reputation on arrival
+        public int GoalTopRank, GoalTopPosition, GoalMidRank, GoalMidPosition, GoalLowPosition, ReputationC,
+            ReputationB, ReputationA, OfferStrongFrom, OfferStrongTo, OfferMidTo, OfferWeakTo;
+        // year end and offers
+        public int PromotedCount, PoolTop, ReputationChampion, ReputationPromoted, ReputationGoal, ReputationMissed,
+            ReputationRelegated, ReputationSacked, BoardChampion, BoardPromoted, BoardGoal, BoardMissed,
+            BoardRelegated, SackRelegatedGoal, SackPositionsBelow, OfferReputationB, OfferReputationA,
+            OffersWhenSacked, MaxYearEndOffers, BestPlayerMinApps;
+
+        internal static Tuning Parse(string json)
+        {
+            JObject root = JObject.Parse(json);
+            // each key is taken out as it is read: what is left over is a mistake in the file
+            int Take(string name)
+            {
+                int value = root.Int(name);
+                root.Remove(name);
+                return value;
+            }
+
+            var tuning = new Tuning
+            {
+                DecisionsPerWeek = Take("DecisionsPerWeek"),
+                ExtraDecisionChance = Take("ExtraDecisionChance"),
+                MaxOpenDecisions = Take("MaxOpenDecisions"),
+                DecisionDays = Take("DecisionDays"),
+                RepeatMinDays = Take("RepeatMinDays"),
+                InjuryNoticeDays = Take("InjuryNoticeDays"),
+                RecentResultDays = Take("RecentResultDays"),
+                BigLossGoals = Take("BigLossGoals"),
+                StreakFrom = Take("StreakFrom"),
+                TableTriggerRound = Take("TableTriggerRound"),
+                LowBoard = Take("LowBoard"),
+                LowCrowd = Take("LowCrowd"),
+                HighCrowd = Take("HighCrowd"),
+                TiredCondition = Take("TiredCondition"),
+                LowMorale = Take("LowMorale"),
+                BenchedMatches = Take("BenchedMatches"),
+                VeteranAge = Take("VeteranAge"),
+                YoungsterAge = Take("YoungsterAge"),
+                HomeLowMorale = Take("HomeLowMorale"),
+                StartCondition = Take("StartCondition"),
+                RecoveryBase = Take("RecoveryBase"),
+                RecoveryStaminaDivisor = Take("RecoveryStaminaDivisor"),
+                VeteranRecoveryPenalty = Take("VeteranRecoveryPenalty"),
+                ReturnCondition = Take("ReturnCondition"),
+                YellowsToSuspend = Take("YellowsToSuspend"),
+                RedBan = Take("RedBan"),
+                ShortRestDays = Take("ShortRestDays"),
+                MinAvailable = Take("MinAvailable"),
+                EmergencyCondition = Take("EmergencyCondition"),
+                BenchSize = Take("BenchSize"),
+                MoraleStart = Take("MoraleStart"),
+                MoraleWin = Take("MoraleWin"),
+                MoraleDraw = Take("MoraleDraw"),
+                MoraleLoss = Take("MoraleLoss"),
+                MoraleBigLoss = Take("MoraleBigLoss"),
+                MoraleStarter = Take("MoraleStarter"),
+                MoraleUnused = Take("MoraleUnused"),
+                MoraleGoal = Take("MoraleGoal"),
+                MoraleTarget = Take("MoraleTarget"),
+                MoraleDivisor = Take("MoraleDivisor"),
+                MoraleMin = Take("MoraleMin"),
+                MoraleMax = Take("MoraleMax"),
+                CohesionStart = Take("CohesionStart"),
+                CohesionKeep9 = Take("CohesionKeep9"),
+                CohesionKeep7 = Take("CohesionKeep7"),
+                CohesionKeep5 = Take("CohesionKeep5"),
+                CohesionKeepFew = Take("CohesionKeepFew"),
+                CohesionMin = Take("CohesionMin"),
+                CohesionMax = Take("CohesionMax"),
+                BoardStart = Take("BoardStart"),
+                CrowdStart = Take("CrowdStart"),
+                FavourPerStrength = Take("FavourPerStrength"),
+                FavourHome = Take("FavourHome"),
+                FavourAway = Take("FavourAway"),
+                FavourLimit = Take("FavourLimit"),
+                BoardWin = Take("BoardWin"),
+                CrowdWin = Take("CrowdWin"),
+                BoardDrawDivisor = Take("BoardDrawDivisor"),
+                CrowdDrawDivisor = Take("CrowdDrawDivisor"),
+                BoardLoss = Take("BoardLoss"),
+                CrowdLoss = Take("CrowdLoss"),
+                BoardBigLoss = Take("BoardBigLoss"),
+                CrowdBigLoss = Take("CrowdBigLoss"),
+                StreakBonus = Take("StreakBonus"),
+                DerbyMultiplier = Take("DerbyMultiplier"),
+                BoardPatientPercent = Take("BoardPatientPercent"),
+                BoardBalancedPercent = Take("BoardBalancedPercent"),
+                BoardDemandingPercent = Take("BoardDemandingPercent"),
+                ProtestCrowd = Take("ProtestCrowd"),
+                ProtestBoard = Take("ProtestBoard"),
+                AlertBoard = Take("AlertBoard"),
+                UltimatumBoard = Take("UltimatumBoard"),
+                UltimatumMinGames = Take("UltimatumMinGames"),
+                UltimatumPoints = Take("UltimatumPoints"),
+                UltimatumGames = Take("UltimatumGames"),
+                UltimatumRecovery = Take("UltimatumRecovery"),
+                GoalTopRank = Take("GoalTopRank"),
+                GoalTopPosition = Take("GoalTopPosition"),
+                GoalMidRank = Take("GoalMidRank"),
+                GoalMidPosition = Take("GoalMidPosition"),
+                GoalLowPosition = Take("GoalLowPosition"),
+                ReputationC = Take("ReputationC"),
+                ReputationB = Take("ReputationB"),
+                ReputationA = Take("ReputationA"),
+                OfferStrongFrom = Take("OfferStrongFrom"),
+                OfferStrongTo = Take("OfferStrongTo"),
+                OfferMidTo = Take("OfferMidTo"),
+                OfferWeakTo = Take("OfferWeakTo"),
+                PromotedCount = Take("PromotedCount"),
+                PoolTop = Take("PoolTop"),
+                ReputationChampion = Take("ReputationChampion"),
+                ReputationPromoted = Take("ReputationPromoted"),
+                ReputationGoal = Take("ReputationGoal"),
+                ReputationMissed = Take("ReputationMissed"),
+                ReputationRelegated = Take("ReputationRelegated"),
+                ReputationSacked = Take("ReputationSacked"),
+                BoardChampion = Take("BoardChampion"),
+                BoardPromoted = Take("BoardPromoted"),
+                BoardGoal = Take("BoardGoal"),
+                BoardMissed = Take("BoardMissed"),
+                BoardRelegated = Take("BoardRelegated"),
+                SackRelegatedGoal = Take("SackRelegatedGoal"),
+                SackPositionsBelow = Take("SackPositionsBelow"),
+                OfferReputationB = Take("OfferReputationB"),
+                OfferReputationA = Take("OfferReputationA"),
+                OffersWhenSacked = Take("OffersWhenSacked"),
+                MaxYearEndOffers = Take("MaxYearEndOffers"),
+                BestPlayerMinApps = Take("BestPlayerMinApps"),
+            };
+            if (root.Count != 0)
+            {
+                throw new FormatException("Unknown tuning keys: " + root.ToString());
+            }
+            return tuning;
+        }
+    }
+}

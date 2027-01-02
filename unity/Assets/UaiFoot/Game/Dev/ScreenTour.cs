@@ -10,11 +10,11 @@ using UnityEngine.UIElements;
 namespace UaiFoot.Game
 {
     /// <summary>
-    /// Plays one friendly by itself, pressing the real buttons, and saves pictures of every screen.
+    /// Plays one friendly and a season of the career by itself, pressing the real buttons, and saves pictures.
     /// Only runs with "-tour FOLDER" on the command line, so a build can be checked where nobody can play it.
     /// Exits with 1 if any error was logged or a screen did not show up.
     /// </summary>
-    public sealed class ScreenTour : MonoBehaviour
+    public sealed partial class ScreenTour : MonoBehaviour
     {
         private const float StepTimeout = 20f, HalfTimeout = 240f;
         // layout and fonts settle over a few frames, and the arrival animations end
@@ -59,6 +59,8 @@ namespace UaiFoot.Game
                 yield return null;
             }
             document = FindAnyObjectByType<UIDocument>();
+            // before the title screen exists: it looks at the saves
+            UseTemporarySaves();
 
             yield return Films();
             yield return SpriteProof.Run(document.rootVisualElement, app.Data.Clubs[3].Kits[0], name => Shot(name, 0f));
@@ -117,6 +119,7 @@ namespace UaiFoot.Game
             yield return LongNamesAndBoxes();
             yield return Shootout();
             yield return ReducedMotion();
+            yield return CareerTour();
 
             Debug.Log($"ScreenTour: {shots} pictures, {problems} problems");
             Application.Quit(problems > 0 ? 1 : 0);

@@ -5,6 +5,7 @@
             <ui:Label text="Fim de jogo" class="screen-title n t72" />
             <ui:Button name="rematch" text="Revanche" class="btn btn-primary" />
             <ui:Button name="new" text="Novo jogo" class="btn" />
+            <ui:Button name="career-continue" text="Continuar" class="btn btn-primary" />
         </ui:VisualElement>
         <ui:VisualElement name="result" class="panel result">
             <ui:VisualElement class="result-row">

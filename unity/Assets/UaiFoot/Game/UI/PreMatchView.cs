@@ -35,11 +35,19 @@ namespace UaiFoot.Game
         public PreMatchView(App app) : base(app, "PreMatch")
         {
             Get<VisualElement>("ground").Add(Ui.Stripes());
-            Bind("back", () => app.Show(new ClubSelectView(app)));
+            Bind("back", () =>
+            {
+                if (Choice.CareerMatch != null)
+                    CareerMatchFlow.Leave(app);
+                else
+                    app.Show(new ClubSelectView(app));
+            });
             start = Bind("start", () => app.Show(new MatchScreen(app, match)));
             shine = new Shine(start);
 
-            Get<VisualElement>("rules").Add(Ui.Checkbox("Mata-mata (empate vai à prorrogação e aos pênaltis)",
+            // a league match of the career has no knockout to choose
+            if (Choice.CareerMatch == null)
+                Get<VisualElement>("rules").Add(Ui.Checkbox("Mata-mata (empate vai à prorrogação e aos pênaltis)",
                 Choice.Knockout, value =>
                 {
                     app.Play("clique");
@@ -85,7 +93,7 @@ namespace UaiFoot.Game
         }
 
         private void Create() =>
-            match = new FriendlyMatch(app.Data, Choice.Home, Choice.Away, Choice.Seed, Choice.UserSide, Choice.Knockout);
+            match = Choice.CareerMatch ?? new FriendlyMatch(app.Data, Choice.Home, Choice.Away, Choice.Seed, Choice.UserSide, Choice.Knockout);
 
         private void Draw()
         {
@@ -119,11 +127,15 @@ namespace UaiFoot.Game
             }
         }
 
+        // in the career the player is the coach of their own side
+        private string Coach(Club club, int side) =>
+            Choice.CareerMatch != null && Choice.UserSide == side ? app.Career.State.CoachName : club.CoachName;
+
         private void DrawHeader(VisualElement head, Club club, int side)
         {
             var info = Ui.Element(side == 0 ? "head-text" : "head-text head-text-away",
                 Ui.NamePlate(club, "j t36"),
-                Ui.Text($"Força {club.Strength} · Técnico: {club.CoachName}", "semi one-line"),
+                Ui.Text($"Força {club.Strength} · Técnico: {Coach(club, side)}", "semi one-line"),
                 Ui.Text(side == 0 ? "Em casa: " + club.StadiumName : "Visitante", "one-line"));
             if (Choice.UserSide == side)
                 info.Add(Ui.Text("Você comanda", "badge bold"));
@@ -235,7 +247,10 @@ namespace UaiFoot.Game
         {
             if (key != KeyCode.Escape)
                 return false;
-            app.Show(new ClubSelectView(app));
+            if (Choice.CareerMatch != null)
+                CareerMatchFlow.Leave(app);
+            else
+                app.Show(new ClubSelectView(app));
             return true;
         }
     }

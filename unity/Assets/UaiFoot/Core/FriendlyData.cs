@@ -87,6 +87,73 @@ namespace UaiFoot.Core
             return data;
         }
 
+        /// <summary>
+        /// A career's private copy: clubs and players are its own, to be written with the day's condition, morale and
+        /// cohesion; rules, referees and what no one writes are shared.
+        /// </summary>
+        internal FriendlyData Fork()
+        {
+            var copy = new FriendlyData
+            {
+                Laws = Laws,
+                Tactics = Tactics,
+                PlayerRules = PlayerRules,
+                RatingTable = RatingTable,
+                Date = Date,
+                NextMatchId = NextMatchId,
+                Chaos = Chaos,
+                _fatigueBps = _fatigueBps,
+                _injuryBps = _injuryBps,
+            };
+            copy.Referees.AddRange(Referees);
+            foreach (KeyValuePair<int, int> coach in _coachTactics)
+            {
+                copy._coachTactics.Add(coach.Key, coach.Value);
+            }
+            foreach (Player p in _players.Values)
+            {
+                copy._players.Add(p.Id, new Player
+                {
+                    Id = p.Id,
+                    Name = p.Name,
+                    NaturalPosition = p.NaturalPosition,
+                    ShirtNumber = p.ShirtNumber,
+                    Strength = p.Strength,
+                    Morale = p.Morale,
+                    Condition = p.Condition,
+                    Streak = p.Streak,
+                    Attributes = p.Attributes,
+                    Familiarity = p.Familiarity,
+                    FreeKickTrait = p.FreeKickTrait,
+                    PenaltyStopperTrait = p.PenaltyStopperTrait,
+                });
+            }
+            copy._ordered = new Club[_ordered.Length];
+            for (int i = 0; i < _ordered.Length; i++)
+            {
+                Club c = _ordered[i];
+                var club = new Club
+                {
+                    Id = c.Id,
+                    Slug = c.Slug,
+                    Name = c.Name,
+                    State = c.State,
+                    CoachName = c.CoachName,
+                    StadiumName = c.StadiumName,
+                    PrimaryColor = c.PrimaryColor,
+                    SecondaryColor = c.SecondaryColor,
+                    Kits = c.Kits,
+                    Strength = c.Strength,
+                    DefaultLineup = c.DefaultLineup,
+                    CoachId = c.CoachId,
+                    Cohesion = c.Cohesion,
+                };
+                copy._clubs.Add(club.Id, club);
+                copy._ordered[i] = club;
+            }
+            return copy;
+        }
+
         /// <summary>Ordered by Id.</summary>
         public IReadOnlyList<Club> Clubs => _ordered;
 

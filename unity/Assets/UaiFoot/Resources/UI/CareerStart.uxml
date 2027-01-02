@@ -1,0 +1,12 @@
+<ui:UXML xmlns:ui="UnityEngine.UIElements">
+    <ui:VisualElement class="screen career-start">
+        <ui:VisualElement name="ground" class="fill" picking-mode="Ignore" />
+        <ui:VisualElement class="topbar">
+            <ui:Label name="title" class="screen-title j t72" />
+        </ui:VisualElement>
+        <ui:VisualElement name="body" class="start-body" />
+        <ui:VisualElement class="bottombar">
+            <ui:Button name="back" text="Voltar" class="btn" />
+        </ui:VisualElement>
+    </ui:VisualElement>
+</ui:UXML>
