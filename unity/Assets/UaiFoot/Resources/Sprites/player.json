@@ -130,6 +130,62 @@
    "count": 2,
    "fps": 2,
    "loop": true
+  },
+  {
+   "name": "breathe",
+   "dir": "down",
+   "row": 16,
+   "count": 4,
+   "fps": 3,
+   "loop": true
+  },
+  {
+   "name": "talk",
+   "dir": "down",
+   "row": 17,
+   "count": 4,
+   "fps": 8,
+   "loop": true
+  },
+  {
+   "name": "walk",
+   "dir": "side",
+   "row": 18,
+   "count": 6,
+   "fps": 8,
+   "loop": true
+  },
+  {
+   "name": "juggle",
+   "dir": "down",
+   "row": 19,
+   "count": 8,
+   "fps": 10,
+   "loop": true
+  },
+  {
+   "name": "sit",
+   "dir": "down",
+   "row": 20,
+   "count": 2,
+   "fps": 2,
+   "loop": true
+  },
+  {
+   "name": "jump",
+   "dir": "down",
+   "row": 21,
+   "count": 6,
+   "fps": 10,
+   "loop": true
+  },
+  {
+   "name": "clap",
+   "dir": "down",
+   "row": 22,
+   "count": 4,
+   "fps": 8,
+   "loop": true
   }
  ]
 }

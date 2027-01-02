@@ -13,7 +13,10 @@ from palette import KEYS, OUTLINE, allowed_player_colors, rgb  # noqa: E402
 SPRITES = Path(__file__).resolve().parents[1] / 'Assets/UaiFoot/Resources/Sprites'
 THREE = ['idle', 'run', 'kick']
 SIDE_ONLY = ['header', 'slide', 'celebrate', 'hurt', 'gk_idle', 'gk_dive', 'gk_hold']
-GROUNDED = {'idle', 'kick', 'gk_idle', 'gk_hold'}   # a foot on the pivot line in every frame
+# clips off the ball, appended after the match ones
+SCENE_CLIPS = {('breathe', 'down'), ('talk', 'down'), ('walk', 'side'), ('juggle', 'down'), ('sit', 'down'),
+               ('jump', 'down'), ('clap', 'down')}
+GROUNDED = {'idle', 'kick', 'gk_idle', 'gk_hold', 'breathe', 'talk', 'sit', 'clap'}   # a foot on the pivot line in every frame
 SIZES = {'pitch': (960, 600), 'goal_left': (32, 104), 'goal_right': (32, 104), 'stands': (960, 112),
          'ball': (32, 8), 'shadow': (16, 6), 'ball_shadow': (6, 3), 'flag': (16, 16), 'cards': (16, 10),
          'star': (8, 8)}
@@ -42,7 +45,7 @@ def main():
     sheet = load('player')
     check((meta['cell'], meta['pivotX'], meta['pivotY']) == (32, 16, 28), 'player.json: cell/pivot')
     clips = meta['clips']
-    wanted = {(n, d) for n in THREE for d in ('side', 'down', 'up')} | {(n, 'side') for n in SIDE_ONLY}
+    wanted = {(n, d) for n in THREE for d in ('side', 'down', 'up')} | {(n, 'side') for n in SIDE_ONLY} | SCENE_CLIPS
     got = [(c['name'], c['dir']) for c in clips]
     check(set(got) == wanted and len(got) == len(wanted), f'clip list differs: {set(got) ^ wanted}')
     check(sorted(c['row'] for c in clips) == list(range(len(clips))), 'rows are not 0..n-1')

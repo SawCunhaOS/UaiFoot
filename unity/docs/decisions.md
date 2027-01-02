@@ -27,3 +27,8 @@ Só as que ainda valem, por assunto, uma linha cada. As substituídas vão para 
 | 2027-01-01 | O motor pode mudar para os jogadores jogarem de verdade na partida ao vivo; melhorias ficam à vontade | Pedido do Saw |
 | 2027-01-01 | Projeto na pasta `unity/` do repositório UaiFoot | Escolha do Saw |
 | 2027-01-01 | Unity 6.7 LTS (6000.7.1f1) | Escolha do Saw |
+
+## Ordem de início e Configurações (01/01/2027)
+
+- **Decidido pelo Saw:** a abertura vem antes de a tela inicial aparecer. Ordem: vinheta, vídeo de abertura, tela inicial, Configurações e demais telas.
+- (sugestão) Os dois vídeos tocam sempre, podem ser pulados e há como desligar em Configurações. Configurações segue o padrão do Tribunal Zureta: modo de tela, resolução com confirmação de 15 segundos e VSync.

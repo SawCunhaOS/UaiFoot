@@ -185,8 +185,10 @@ def side(neck=(16, 13), hip=(15, 19), ln=None, lf=None, an=None, af=None,
 
 
 # ---------------------------------------------------------------- front / back view
-def upright(view, bob=0, ll=None, lr=None, al=None, ar=None, lean=0):
-    """view 'down' (faces the camera) or 'up'. l/r are the screen left and right."""
+def upright(view, bob=0, ll=None, lr=None, al=None, ar=None, lean=0, face=None, head=0, ball=None,
+            stamp_ball=None):
+    """view 'down' (faces the camera) or 'up'. l/r are the screen left and right.
+    face: another front head; head: extra rows for the head; ball: top left of a ball in front."""
     f = Frame()
     neck_y = 13 + bob
     hip_y = 19 + bob
@@ -204,7 +206,9 @@ def upright(view, bob=0, ll=None, lr=None, al=None, ar=None, lean=0):
     f.add(stamp(TORSO_FRONT if front else TORSO_BACK, 12, neck_y), sep=True)
     f.add(arm((11, neck_y + 1), *al), sep=True)
     f.add(arm((20, neck_y + 1), *ar), sep=True)
-    f.add(stamp(HEAD_FRONT if front else HEAD_BACK, 12 + lean, neck_y - 8), sep=True)
+    f.add(stamp(face or (HEAD_FRONT if front else HEAD_BACK), 12 + lean, neck_y - 8 + head), sep=True)
+    if ball:
+        f.add(stamp(stamp_ball or BALL_HELD, *ball), sep=True)
     f.outline()
     return f
 
@@ -423,6 +427,149 @@ def gk_hold():
     ]
 
 
+# ---------------------------------------------------------------- off the ball (menus and scenes)
+def face_front(mouth='shut', shut=False):
+    """HEAD_FRONT with another mouth, or with the eyes shut."""
+    rows = list(HEAD_FRONT)
+    if shut:
+        rows[4] = "zSsssSssz"
+        rows[5] = ".SzzsSzzS"
+    if mouth == 'open':
+        rows[6] = ".SsseeSS."
+    elif mouth == 'wide':
+        rows[6] = ".SseeeSS."
+        rows[7] = "..SSeSS.."
+    elif mouth == 'smile':
+        rows[6] = ".SsesseS."
+        rows[7] = "..SSeeS.."
+    return rows
+
+
+JUGGLE_BALL = [
+    ".ggd.",
+    "ggggd",
+    "gddgg",
+    "gddgG",
+    ".GGd.",
+]
+STAND = dict(ll=(P(14, 22), P(14, 25), 'front'), lr=(P(18, 22), P(18, 25), 'front'))
+REST = dict(al=(P(10, 16), P(10, 19)), ar=(P(21, 16), P(21, 19)))
+LOW = dict(al=(P(10, 17), P(10, 20)), ar=(P(21, 17), P(21, 20)))
+WIDE = dict(al=(P(9, 17), P(9, 20)), ar=(P(22, 17), P(22, 20)))
+
+
+def breathe():
+    return [
+        upright('down', 0, **STAND, **REST),
+        upright('down', 1, **STAND, **LOW),
+        upright('down', 1, **STAND, **WIDE, lean=1),        # looks to the side
+        upright('down', 0, **STAND, **REST, face=face_front(shut=True)),
+    ]
+
+
+def talk():
+    return [
+        upright('down', 0, **STAND, al=REST['al'], ar=(P(22, 17), P(23, 16)), face=face_front('smile')),
+        upright('down', 0, **STAND, al=REST['al'], ar=(P(23, 16), P(24, 13)), face=face_front('open')),
+        upright('down', 0, **STAND, al=(P(9, 17), P(8, 16)), ar=(P(23, 15), P(25, 12)), face=face_front('wide'),
+                head=-1),
+        upright('down', 1, **STAND, al=LOW['al'], ar=(P(23, 17), P(24, 15)), face=face_front('open'), lean=1),
+    ]
+
+
+def walk_side():
+    def pose(y, ln, lf, an, af):
+        return side(neck=(16, y), hip=(15, y + 6), ln=ln, lf=lf, an=an, af=af)
+    fwd = (P(18, 22), P(20, 24), 'up')
+    back = (P(14, 22), P(11, 24), 'down')
+    load_ = (P(18, 22), P(17, 25), 'flat')
+    trail = (P(13, 22), P(9, 23), 'down')
+    stand = (P(16, 22), P(15, 25), 'flat')
+    swing = (P(20, 21), P(12, 22), 'down')     # knee ahead, foot trailing in the air
+    return [
+        pose(13, fwd, back, (P(12, 16), P(11, 19)), (P(20, 16), P(22, 18))),
+        pose(14, load_, trail, (P(12, 17), P(12, 20)), (P(20, 17), P(21, 20))),
+        pose(12, stand, swing, (P(14, 15), P(14, 18)), (P(18, 15), P(19, 18))),
+        pose(13, back, fwd, (P(18, 16), P(20, 18)), (P(15, 16), P(13, 18))),
+        pose(14, trail, load_, (P(17, 17), P(19, 20)), (P(15, 17), P(14, 20))),
+        pose(12, swing, stand, (P(15, 15), P(16, 18)), (P(17, 15), P(17, 18))),
+    ]
+
+
+def juggle():
+    stand_l, stand_r = STAND['ll'], STAND['lr']
+    up_r = (P(20, 22), P(20, 23), 'front')
+    half_r = (P(19, 22), P(19, 24), 'front')
+    out = dict(al=(P(8, 15), P(6, 16)), ar=(P(23, 15), P(25, 16)))
+    mid = dict(al=(P(9, 16), P(7, 18)), ar=(P(22, 16), P(24, 18)))
+    right = [
+        dict(bob=0, ll=stand_l, lr=up_r, lean=1, ball=(18, 19), **out),
+        dict(bob=0, ll=stand_l, lr=half_r, lean=1, ball=(17, 16), **mid),
+        dict(bob=1, ll=stand_l, lr=stand_r, face=face_front('open'), ball=(14, 13), **mid),
+        dict(bob=0, ll=stand_l, lr=stand_r, lean=-1, ball=(11, 16), **out),
+    ]
+    left = []
+    for d in right:
+        m = mirror_pose(d)
+        m.update(face=d.get('face'), lean=-d.get('lean', 0), ball=(27 - d['ball'][0], d['ball'][1]))
+        left.append(m)
+    return [upright('down', stamp_ball=JUGGLE_BALL, **p) for p in right + left]
+
+
+def sitting(drop):
+    """On the turf, seen from the front: knees up and apart, forearms resting on them, head bowed."""
+    f = Frame()
+    neck_y = 16 + drop
+    f.add(stamp(PELVIS_FRONT, 12, 22))
+    f.add(stamp(TORSO_FRONT, 12, neck_y), sep=True)
+    for hip_x, knee_x, ankle_x in ((14, 10, 11), (18, 22, 21)):
+        f.add(limb([(hip_x, 24), (knee_x, 21)], [4], [[(0.75, 'shorts'), (1.0, 'skin')]]), sep=True)
+        f.add(limb([(knee_x, 21), (ankle_x, 25)], [3], [[(0.25, 'skin'), (1.0, 'socks')]]), sep=True)
+        f.add(boot((ankle_x, 25), 'front'), sep=True)
+    # arms over the knees, hands hanging inside
+    f.add(arm((11, neck_y + 1), (10, 20), (13, 22)), sep=True)
+    f.add(arm((20, neck_y + 1), (21, 20), (18, 22)), sep=True)
+    f.add(stamp(face_front(shut=drop > 0), 12, neck_y - 7 + drop), sep=True)
+    f.outline()
+    return f
+
+
+def sit():
+    return [sitting(0), sitting(1)]
+
+
+def jump():
+    joy = face_front('wide')
+    return [
+        # crouch, arms swung back
+        upright('down', 3, ll=(P(12, 23), P(13, 25), 'front'), lr=(P(20, 23), P(19, 25), 'front'),
+                al=(P(8, 19), P(8, 22)), ar=(P(23, 19), P(23, 22))),
+        # push off
+        upright('down', 0, **STAND, al=(P(8, 14), P(6, 13)), ar=(P(23, 14), P(25, 13)), face=face_front('open')),
+        upright('down', -2, ll=(P(14, 20), P(14, 23), 'front'), lr=(P(18, 20), P(18, 23), 'front'),
+                al=(P(8, 11), P(6, 7)), ar=(P(23, 11), P(25, 7)), face=joy),
+        # apex: knees out, fists to the sky
+        upright('down', -3, ll=(P(11, 19), P(12, 21), 'front'), lr=(P(21, 19), P(20, 21), 'front'),
+                al=(P(8, 7), P(8, 3)), ar=(P(23, 7), P(23, 3)), face=joy),
+        upright('down', -1, ll=(P(13, 21), P(13, 23), 'front'), lr=(P(19, 21), P(19, 23), 'front'),
+                al=(P(7, 12), P(5, 9)), ar=(P(24, 12), P(26, 9)), face=joy),
+        # land
+        upright('down', 2, ll=(P(12, 23), P(13, 25), 'front'), lr=(P(20, 23), P(19, 25), 'front'),
+                al=(P(7, 16), P(5, 17)), ar=(P(24, 16), P(26, 17)), face=face_front('smile')),
+    ]
+
+
+def clap():
+    happy = face_front('smile')
+    shout = face_front('open')
+    return [
+        upright('down', 0, **STAND, al=(P(8, 16), P(9, 13)), ar=(P(23, 16), P(22, 13)), face=shout),
+        upright('down', 0, **STAND, al=(P(8, 18), P(12, 15)), ar=(P(23, 18), P(19, 15)), face=happy),
+        upright('down', 1, **STAND, al=(P(9, 20), P(15, 16)), ar=(P(22, 20), P(16, 16)), face=happy),
+        upright('down', 0, **STAND, al=(P(8, 19), P(10, 16)), ar=(P(23, 19), P(21, 16)), face=shout),
+    ]
+
+
 CLIPS = [
     # name, dir, fps, loop, builder
     ('idle', 'side', 2, True, idle_side),
@@ -441,6 +588,14 @@ CLIPS = [
     ('gk_idle', 'side', 6, True, gk_idle),
     ('gk_dive', 'side', 12, False, gk_dive),
     ('gk_hold', 'side', 2, True, gk_hold),
+    # rows are only ever appended: the ones above must not move
+    ('breathe', 'down', 3, True, breathe),
+    ('talk', 'down', 8, True, talk),
+    ('walk', 'side', 8, True, walk_side),
+    ('juggle', 'down', 10, True, juggle),
+    ('sit', 'down', 2, True, sit),
+    ('jump', 'down', 10, True, jump),
+    ('clap', 'down', 8, True, clap),
 ]
 
 
