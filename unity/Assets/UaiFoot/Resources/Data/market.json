@@ -21,6 +21,7 @@
  "growthAgeUpTo":[19,21,23,29,31,99], "growthMin":[1,0,0,-1,-2,-4], "growthMax":[4,3,2,1,0,-1], "keeperAgeShift":2,
  "gamesForBonus":10, "ratingForBonus":7, "youngUpTo":23, "youngFewGames":4, "talentOver":[2,12],
  "retireFromAge":34, "retirePercent":[15,35,60,100], "keeperRetireShift":2,
- "newcomerAge":[17,18], "newcomerBelow":[6,12], "newcomerTalent":[10,20],
- "bidDays":3, "rescueDays":7, "rescueOffers":3
+ "newcomerAge":[17,18], "newcomerBelow":[9,15], "newcomerTalent":[10,20],
+ "bidDays":3, "rescueDays":7, "rescueOffers":3,
+ "highCashRounds":10, "recentDays":10, "newcomerDays":30
 }

@@ -31,10 +31,10 @@
 .approach-fact { flex-shrink: 0; margin-bottom: 4px; }
 .approach-line { font-size: 22px; white-space: normal; flex-shrink: 0; }
 
-.approach-posture { flex-grow: 1; min-width: 0; padding: 4px 16px; justify-content: center; }
+.approach-posture { flex-grow: 1; min-width: 0; padding: 4px 8px; justify-content: center; }
 .approach-postures { flex-direction: row; justify-content: space-between; flex-shrink: 0; }
 .root .btn.approach-posture-pick { flex-grow: 1; flex-basis: 0; height: 84px; margin: 0 2px; padding: 4px 2px 8px 2px; align-items: center; justify-content: center; }
-.approach-posture-name { font-size: 20px; max-width: 100%; }
+.approach-posture-name { font-size: 22px; max-width: 100%; }
 .root .btn-on > .approach-posture-name { color: rgb(251, 244, 216); }
 .root .btn.approach-chances { flex-direction: row; align-items: center; flex-shrink: 0; height: 30px; min-height: 0; margin: 1px 0; padding: 0 4px; background-image: none; background-color: transparent; border-width: 2px; border-color: transparent; }
 .root .btn.approach-chances:focus, .root .btn.approach-chances:hover { border-color: rgb(184, 91, 0); }

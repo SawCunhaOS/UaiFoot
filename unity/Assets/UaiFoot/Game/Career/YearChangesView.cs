@@ -45,8 +45,20 @@ namespace UaiFoot.Game
                 Column("Parou ou saiu", changes, "market/icon-retired", YearChangeKind.Retired, YearChangeKind.Left),
                 Column("Chegou", changes, "market/icon-free", YearChangeKind.Arrived));
             done = CareerUi.Button(app, "Começar o ano", then, "btn-primary t36", "year-done");
-            body.Add(Ui.Element("panel year-panel",
-                Ui.Text("Quem mudou", "j t48 year-title"), men, columns, done));
+            var panel = Ui.Element("panel year-panel", Ui.Text("Quem mudou", "j t48 year-title"));
+            if (changes.Count == 0)
+            {
+                panel.Add(Ui.Element("year-nobody",
+                    SeasonArt.Portrait("tiao", "Tião", "happy", 6),
+                    Ui.Text("Tião: o grupo voltou igualzinho, chefe. Nem um corte de cabelo novo.", "semi t36 year-said")));
+            }
+            else
+            {
+                panel.Add(men);
+                panel.Add(columns);
+            }
+            panel.Add(done);
+            body.Add(panel);
         }
 
         private static VisualElement Column(string title, IReadOnlyList<YearChange> changes, string icon,

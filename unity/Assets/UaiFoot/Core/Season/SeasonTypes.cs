@@ -398,6 +398,8 @@ namespace UaiFoot.Core
         public int Board, Crowd, Squad, Player, Condition, Cohesion;
         /// <summary>Rehearsal of the current approach.</summary>
         public int Drill;
+        /// <summary>Thousands of reais that came in or went out.</summary>
+        public int Cash;
         public PromiseKind? Promise;
     }
 
@@ -443,6 +445,7 @@ namespace UaiFoot.Core
         public EventOption[] Options;
         /// <summary>Talks about focus, approach, personality or promise: out of the draw without tactics.json.</summary>
         internal bool NeedsTactics;
+        internal bool NeedsMarket;
     }
 
     public sealed class EventOption

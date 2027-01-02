@@ -182,14 +182,15 @@ namespace UaiFoot.Game
                 return null;
             var box = Ui.Element("last-day");
             Style(box);
-            SeasonStrip clock = SeasonArt.Picture("market/clock", Art.Pixel);
+            // 48x48 art: at one panel px each it fits the line of the home card's button
+            SeasonStrip clock = SeasonArt.Picture("market/clock", 1);
             if (clock != null)
             {
                 box.Add(clock);
                 if (!app.Still)
                     clock.schedule.Execute(() => clock.Loop(Time.unscaledTime)).Every(100);
             }
-            box.Add(Ui.Text(DaysLeft(window.DaysLeft), "badge bold"));
+            box.Add(Ui.Text(window.DaysLeft <= 1 ? "Janela: hoje" : "Janela: " + window.DaysLeft + " dias", "badge bold"));
             return box;
         }
 

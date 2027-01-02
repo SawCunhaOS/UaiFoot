@@ -15,7 +15,7 @@ namespace UaiFoot.Game
     {
         private const ulong Seed = 7;
         // 19 rounds with their decisions, and room for a sacking
-        private const int MaxSteps = 200;
+        private const int MaxSteps = 300;
 
         private int matches;
 
@@ -100,6 +100,8 @@ namespace UaiFoot.Game
                     yield return Press("paper-next");
                 else if (app.Current is FarewellView)
                     yield return Press("farewell-next");
+                else if (app.Current is YearChangesView)
+                    yield return Press("year-done");
                 else if (app.Current is PresentationView)
                     yield return Press(Visible("presentation-next") != null ? "presentation-next"
                         : Visible("speech-0") != null ? "speech-0" : "presentation-done");

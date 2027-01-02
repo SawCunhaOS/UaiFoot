@@ -241,6 +241,15 @@ namespace UaiFoot.Core
                             result.Drill += Rehearsal(now) - before;
                         }
                         break;
+                    case "Cash":
+                        // never below zero: it takes what there is
+                        if (Market != null && State.ClubId >= 0)
+                        {
+                            int amount = n < 0 ? -Math.Min(-n, Math.Max(0, Cash)) : n;
+                            Spend(State.ClubId, -amount);
+                            result.Cash += amount;
+                        }
+                        break;
                     case "Promise":
                         PromiseKind kind = KindOf(effect.Event);
                         if (CanPromise(item.PlayerId, kind))

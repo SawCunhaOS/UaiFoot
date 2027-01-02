@@ -36,7 +36,7 @@ namespace UaiFoot.Game
                 stage.Put(kitMan, to.x + 56, to.y - 48);
 
             Button done = CareerUi.Button(app, "Continuar", close, "btn-primary", "signed-close");
-            box.Add(Ui.Element("signed-foot",
+            box.Add(Ui.Element("signed-plate",
                 Ui.Text(career.NameOf(playerId) + " chegou!", "badge j t48"),
                 Ui.Text(TableLines.Say(TableLines.Signed, playerId + career.State.Date), "badge semi t24"),
                 done));

@@ -60,20 +60,17 @@ namespace UaiFoot.Game
                 string[] poses = { "idle", "think", "agree", "refuse" };
                 for (int i = 0; i < poses.Length; i++)
                     agent[i] = stage.Stand("market/agent-" + poses[i], seat);
-                // mine on the left, the player behind the table
+                // mine on the left behind the desk, the player standing by; the office draws the desk itself
                 SeasonStrip me = SeasonArt.Picture("portrait/coach-" + CoachFace.Of(Career.State) + "-neutral", Scale);
                 if (me != null)
-                    stage.Put(me, 112, 128);
+                    stage.Put(me, 112, 160);
                 SpriteActor man = actors.Add(stage, Dress(), Scale);
-                man.Stand(232 * Scale, 190 * Scale, 2 * Scale);
-                SeasonStrip table = SeasonArt.Picture("market/table", Scale);
-                if (table != null)
-                    stage.Put(table, 104, 170);
+                man.Stand(204 * Scale, 208 * Scale, 2 * Scale);
                 SeasonStrip phone = stage.Stand("market/phone", stage.Point("phone", 396, 196));
                 folder = SeasonArt.Picture("market/folder", Scale);
                 if (folder != null)
                 {
-                    stage.Put(folder, 150, 172);
+                    stage.Put(folder, 150, 188);
                     folder.style.visibility = Visibility.Hidden;
                 }
 
@@ -121,9 +118,6 @@ namespace UaiFoot.Game
                         agent[i].style.visibility = i == pose ? Visibility.Visible : Visibility.Hidden;
                 }
                 speech.Clear();
-                int rep = 1 + Math.Max(0, deal.FromClub) % 3;
-                string face = next == Mood.Happy ? "happy" : next == Mood.Angry ? "angry" : "neutral";
-                speech.Add(ApproachUi.Piece("market/rep-" + rep + "-" + face, 2));
                 var words = Ui.Element("bubble desk-bubble", Ui.Text(line, "semi t24 desk-words"));
                 if (!string.IsNullOrEmpty(reason))
                     words.Add(Ui.Text(reason, "bold t24 desk-words"));

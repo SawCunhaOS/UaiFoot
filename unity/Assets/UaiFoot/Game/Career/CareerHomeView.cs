@@ -140,11 +140,13 @@ namespace UaiFoot.Game
             body.Add(Ui.Element("row",
                 Art.Icon(check.Ok ? "check" : "warning", Ui.Ink),
                 Ui.Text(fixture.Round + "ª rodada · " + (check.Ok ? "Escalação válida" : "Escalação com problema"), "semi check-line")));
-            body.Add(Ui.Element("row",
-                CareerUi.Button(app, "Ajustar tática", () => app.Show(new SquadView(app)), null, "adjust")));
-            body.Add(LockerRoomView.FocusLine(app));
+            var tools = Ui.Element("row",
+                CareerUi.Button(app, "Ajustar tática", () => app.Show(new SquadView(app)), null, "adjust"));
+            // beside the button: the card has no room for one more line at 1280x720
             if (MarketUi.LastDayClock(app) is VisualElement clock)
-                body.Add(clock);
+                tools.Add(clock);
+            body.Add(tools);
+            body.Add(LockerRoomView.FocusLine(app));
         }
 
         private static VisualElement Side(Club club, string where) =>

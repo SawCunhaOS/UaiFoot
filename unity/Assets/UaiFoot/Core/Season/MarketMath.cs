@@ -177,6 +177,7 @@ namespace UaiFoot.Core
             GateLevelPercent, GateCrowdPercent, WinBonus, PrizeLevelPercent, ListedPercent, ListedDays, BidPercent,
             ContractYearsChance, PositionNeeds, GrowthAgeUpTo, GrowthMin, GrowthMax, TalentOver, RetirePercent,
             NewcomerAge, NewcomerBelow, NewcomerTalent, ValueThousand, StartWagePercent;
+        public int HighCashRounds, RecentDays, NewcomerDays;
         public int BidDays, RescueDays, RescueOffers;
         public int ValueRounds, LastYearPercent, ValueStep, AskingPercent, StarterPercent, BenchedPercent, BenchedGames,
             AcceptBargain, AcceptPerSurplus, AcceptBargainMax, AcceptFair, AcceptIrresistible, PlayerBase, PlayerAbove,
@@ -255,6 +256,7 @@ namespace UaiFoot.Core
                 KeeperRetireShift = Take("keeperRetireShift"), NewcomerAge = List("newcomerAge"),
                 NewcomerBelow = List("newcomerBelow"), NewcomerTalent = List("newcomerTalent"),
                 BidDays = Take("bidDays"), RescueDays = Take("rescueDays"), RescueOffers = Take("rescueOffers"),
+                HighCashRounds = Take("highCashRounds"), RecentDays = Take("recentDays"), NewcomerDays = Take("newcomerDays"),
             };
             if (root.Count != 0)
             {

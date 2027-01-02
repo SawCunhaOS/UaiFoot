@@ -34,7 +34,11 @@ namespace UaiFoot.Core
 
         /// <summary>Ascending. A club out of the three divisions keeps the squad of the data.</summary>
         public IReadOnlyList<int> Squad(int clubId) =>
-            SquadIndex.TryGetValue(clubId, out List<int> squad) && clubId >= 0 ? squad : Content.Squad(clubId);
+            SquadIndex.TryGetValue(clubId, out List<int> squad) && clubId >= 0 ? squad
+            : Enrolled(clubId) ? (IReadOnlyList<int>)Array.Empty<int>() : Content.Squad(clubId);
+
+        // a club of the divisions may have nobody left: its players of the data are somewhere else
+        private bool Enrolled(int clubId) => State.Players != null && State.Clubs != null && Club(clubId) != null;
 
         public IReadOnlyList<int> FreeAgents =>
             SquadIndex.TryGetValue(-1, out List<int> free) ? free : (IReadOnlyList<int>)Array.Empty<int>();

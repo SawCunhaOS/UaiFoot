@@ -9,14 +9,14 @@ namespace UaiFoot.Game
         /// <summary>By the class name of the screen. The order is saved: new ones go at the end.</summary>
         public static readonly (string Screen, string Text)[] Tips =
         {
-            ("CareerHomeView", "O botão grande leva até o próximo jogo. Se chegar recado no caminho, o tempo para."),
-            ("InboxView", "Recado pede resposta, chefe. Cada escolha mexe com alguém."),
-            ("SquadView", "Mexeu no time? Confirme antes de sair, senão o mexido não vale."),
-            ("ApproachView", "A estrela mostra quem ganha de quem. Olhe o jeito deles antes."),
-            ("LockerRoomView", "O foco da semana muda o vestiário. Um de cada vez."),
+            ("CareerHomeView", "O botão grande leva até o próximo jogo. Chegou recado no caminho? A gente para e lê."),
+            ("InboxView", "Recado tem prazo. Se vencer, quem responde sou eu, chefe. Faço até a sua voz."),
+            ("SquadView", "Mexeu no time? Confirme antes de sair. Escalação na cabeça não entra em campo."),
+            ("ApproachView", "Cada jeito ganha de dois e perde de dois. Olhe o deles antes de escolher o seu."),
+            ("LockerRoomView", "Físico cuida da perna, Tático ensaia o jeito, Folga levanta o ânimo. Um de cada vez."),
             ("LeagueView", "Tem as três séries aqui. Espiar a de cima não paga multa."),
-            ("PreMatchView", "Dê uma olhada no adversário antes de entrar em campo."),
-            ("MatchScreen", "Espaço pausa. As teclas 1, 2 e 3 mudam a pressa."),
+            ("PreMatchView", "Última olhada no adversário, chefe. O jeito do time ainda dá para mudar."),
+            ("MatchScreen", "Espaço pausa. As teclas 1, 2 e 3 mudam a pressa. A minha, nada muda."),
         };
 
         /// <summary>The tip of a screen that is still unseen; -1 when there is none.</summary>
@@ -113,7 +113,7 @@ namespace UaiFoot.Game
             clock = 0f;
             var words = Ui.Element("bubble tip-bubble",
                 Ui.Text(Ui.Touch && TipBook.Tips[tip].Screen == "MatchScreen"
-                    ? "O botão de pausa segura o jogo. 1x, 2x e 4x mudam a pressa."
+                    ? "O botão de pausa segura o jogo. 1x, 2x e 4x mudam a pressa. A minha, nada muda."
                     : TipBook.Tips[tip].Text, "semi t24 tip-words"),
                 Ui.Element("row",
                     Answer("Entendi", () => { }),

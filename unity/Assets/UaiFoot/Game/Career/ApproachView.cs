@@ -240,7 +240,7 @@ namespace UaiFoot.Game
                 Button button = CareerUi.Holder(app, () => Change(() => editor.SetPosture(chosen)),
                     value == editor.Posture ? "btn approach-posture-pick btn-on" : "btn approach-posture-pick",
                     ApproachUi.Piece("locker/posture-" + Postures[(int)value], 2),
-                    Ui.Text(Ui.PostureName(value), "one-line approach-posture-name"));
+                    Ui.Text(Ui.PostureName(value), "one-line semi approach-posture-name"));
                 button.name = "posture-" + (int)value;
                 row.Add(button);
             }

@@ -109,7 +109,8 @@ namespace UaiFoot.Core
             var again = new List<(EventDef Def, List<int> Who)>();
             foreach (EventDef def in Content.Events)
             {
-                if (def.Notice || def.Weight <= 0 || (def.NeedsTactics && Data.Plan == null) || !Triggered(def.When)
+                if (def.Notice || def.Weight <= 0 || (def.NeedsTactics && Data.Plan == null)
+                    || (def.NeedsMarket && Market == null) || !Triggered(def.When)
                     || State.Inbox.Any(i => i.Chosen == Unanswered && i.EventId == def.Id))
                 {
                     continue;
@@ -192,7 +193,7 @@ namespace UaiFoot.Core
             return next.Home == State.ClubId ? next.Away : next.Home;
         }
 
-        private bool Triggered(string when)
+        internal bool Triggered(string when)
         {
             Tuning t = Content.Tuning;
             Fixture[] fixtures = State.Divisions[LevelOf(State.ClubId) - 1].Fixtures;
@@ -227,9 +228,28 @@ namespace UaiFoot.Core
                 case "SameStyle": return KnownWay().HasValue;
                 case "StyleWon": return margin > 0 && State.LastDuel == (int)DuelResult.Won && State.LastDuelDate == last.Date;
                 case "StyleLost": return margin < 0 && State.LastDuel == (int)DuelResult.Lost && State.LastDuelDate == last.Date;
+                case "WindowOpen": return Window.Open;
+                case "WindowClosing": return Window.Open && Window.DaysLeft <= Market.LastDays;
+                case "BoughtRecently": return Recent(d => d.To == State.ClubId);
+                case "SoldRecently": return Recent(d => d.From == State.ClubId && d.Kind == DealKind.Transfer);
+                case "CashLow": return Cash < Market.LowCashRounds * WageBill(State.ClubId);
+                case "CashHigh": return Cash > Market.HighCashRounds * WageBill(State.ClubId);
+                case "FacingFormer": return FacingFormer();
                 case "Chain": return false;
                 default: throw new InvalidOperationException("Unknown trigger: " + when);
             }
+        }
+
+        // a signing or a sale of the last days; renewals and the year turning are not one
+        private bool Recent(Func<Deal, bool> which) =>
+            State.Deals.Any(d => State.Date - d.Date <= Market.RecentDays && which(d)
+                && (d.Kind == DealKind.Transfer || d.Kind == DealKind.Loan || d.Kind == DealKind.Free));
+
+        private bool FacingFormer()
+        {
+            int next = NextOpponent();
+            return next >= 0 && State.Deals.Any(d => d.From == State.ClubId && d.To == next
+                && d.Kind == DealKind.Transfer && ClubOf(d.PlayerId) == next);
         }
 
         private int Position() => Table(LevelOf(State.ClubId)).First(r => r.ClubId == State.ClubId).Position;
@@ -239,7 +259,7 @@ namespace UaiFoot.Core
             State.Lineup?.Starters?.Select(s => s.PlayerId).Where(id => Squad(State.ClubId).Contains(id)).ToList()
             ?? new List<int>();
 
-        private List<int> Subjects(string subject)
+        internal List<int> Subjects(string subject)
         {
             Tuning t = Content.Tuning;
             // only "Injured" talks about someone who cannot play
@@ -261,6 +281,13 @@ namespace UaiFoot.Core
                 case "LowMorale": return fit.Where(id => Player(id).Morale < t.LowMorale).ToList();
                 case "Veteran": return fit.Where(id => age(id) >= t.VeteranAge).ToList();
                 case "Youngster": return fit.Where(id => age(id) <= t.YoungsterAge).ToList();
+                case "Newcomer":
+                    return fit.Where(id => Player(id).Joined >= YearStart && Player(id).Joined > 0
+                        && State.Date - Player(id).Joined <= Market.NewcomerDays).ToList();
+                case "OnLoan": return fit.Where(id => Player(id).OwnerId != State.ClubId).ToList();
+                case "Expiring":
+                    return fit.Where(id => Player(id).ContractYear <= State.Year && Player(id).OwnerId == State.ClubId)
+                        .ToList();
                 default:
                     return Enum.TryParse(subject, out Trait trait)
                         ? fit.Where(id => TraitOf(id) == trait).ToList()

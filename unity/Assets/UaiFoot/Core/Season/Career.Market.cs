@@ -904,6 +904,7 @@ namespace UaiFoot.Core
             p.Wage = wage;
             p.ContractYear = until;
             Record(new Deal { Date = State.Date, PlayerId = playerId, From = p.ClubId, To = p.ClubId, Kind = DealKind.Renewal });
+            KeepRenewal(playerId);
             return MarketResult.Yes(NameOf(playerId) + " renovou até " + until + ".");
         }
     }

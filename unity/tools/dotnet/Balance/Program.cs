@@ -3,7 +3,8 @@
 //   dotnet run -c Release --project tools/dotnet/Balance -- --seasons 200 --seed 1 --level 3 [--pilot careful]
 //   [--csv FILE] [--posture Ofensiva]
 //   dotnet run -c Release --project tools/dotnet/Balance -- --matrix --matches 10000 --seed 1
-// --matrix measures the tactics instead (Matrix.cs). --no-plan leaves tactics.json out of either mode: the old engine.
+//   dotnet run -c Release --project tools/dotnet/Balance -- --market --years 10 --seeds 20 --level 3 [--pilot flipper]
+// --matrix measures the tactics and --market the market (MarketRun.cs) instead. --no-plan leaves tactics.json out of either mode: the old engine.
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -22,13 +23,16 @@ string only = null, csv = null;
 Posture? posture = null;
 int perCell = 10000;
 // the two switches take no value
-bool matrix = args.Contains("--matrix"), noPlan = args.Contains("--no-plan");
-args = args.Where(a => a != "--matrix" && a != "--no-plan").ToArray();
+bool matrix = args.Contains("--matrix"), noPlan = args.Contains("--no-plan"), market = args.Contains("--market");
+int years = 10, seeds = 20;
+args = args.Where(a => a != "--matrix" && a != "--no-plan" && a != "--market").ToArray();
 for (int i = 0; i + 1 < args.Length; i += 2)
 {
     string value = args[i + 1];
     switch (args[i])
     {
+        case "--years": years = int.Parse(value); break;
+        case "--seeds": seeds = int.Parse(value); break;
         case "--seasons": seasons = int.Parse(value); break;
         case "--seed": seed = ulong.Parse(value); break;
         case "--level": level = int.Parse(value); break;
@@ -39,11 +43,16 @@ for (int i = 0; i + 1 < args.Length; i += 2)
         default: Console.Error.WriteLine("Unknown argument: " + args[i]); return 2;
     }
 }
-if (args.Length % 2 != 0 || level < 1 || level > 3 || seasons < 1 || (only != null && only != "careful" && only != "careless"))
+if (args.Length % 2 != 0 || level < 1 || level > 3 || seasons < 1 || years < 1 || seeds < 1
+    || (only != null && only != "careful" && only != "careless" && !(market && only == "flipper")))
 {
     Console.Error.WriteLine("Usage: --seasons N --seed S --level 1|2|3 [--pilot careful|careless] [--csv FILE] [--posture P]"
-        + " | --matrix --matches N --seed S; --no-plan in both");
+        + " | --matrix --matches N --seed S | --market --years N --seeds S --level L; --no-plan in all");
     return 2;
+}
+if (market)
+{
+    return MarketRun.Measure(Load(!noPlan), years, seeds, seed, level, only);
 }
 if (matrix)
 {

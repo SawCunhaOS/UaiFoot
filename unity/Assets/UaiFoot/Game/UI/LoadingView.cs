@@ -17,11 +17,11 @@ namespace UaiFoot.Game
         public static readonly string[] DayTips =
         {
             "Jogador contente corre mais. O descontente também corre, mas para a rádio.",
-            "Formação boa é a que o time entende. A outra fica bonita na prancheta.",
-            "A diretoria olha a tabela. A torcida olha o último jogo.",
-            "Quem joga sem parar chega cansado justo quando não pode.",
-            "Promessa feita no vestiário é anotada. Eles têm caderno.",
-            "Perdeu? O café continua quente e domingo tem outro.",
+            "Repetir o time dá entrosamento. Eles já sabem quem grita e quem só aponta.",
+            "Clássico mexe em dobro com a torcida e a diretoria. Com o vizinho, mexe o ano todo.",
+            "Condição abaixo de 75 é perna pedindo banco. Ela pede baixinho, fique de olho.",
+            "Promessa feita no vestiário tem prazo. E o Zé tem a cópia.",
+            "Perdeu? O café continua quente, e amanhã é outro dia de treino.",
             "Espaço pausa a partida. Dá tempo de pensar, e de pegar um pão de queijo.",
             "O Ventania nunca chegou atrasado. Também nunca chegou cedo.",
         };

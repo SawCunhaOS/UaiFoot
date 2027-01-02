@@ -15,8 +15,14 @@ namespace UaiFoot.Core
         private const int Leaders = 2;
         private const int Hotheads = 3;
 
-        private static readonly string[] EffectKinds = { "Board", "Crowd", "Squad", "Player", "FitAll", "Fit", "Team", "Out", "Next", "Drill", "Promise" };
-        private static readonly string[] PromiseWords = { "starter", "place", "rest" };
+        private static readonly string[] EffectKinds = { "Board", "Crowd", "Squad", "Player", "FitAll", "Fit", "Team", "Out", "Next", "Drill", "Promise", "Cash" };
+        private static readonly string[] PromiseWords = { "starter", "place", "rest", "renew" };
+
+        private static readonly string[] MarketTriggers =
+        {
+            "WindowOpen", "WindowClosing", "BoughtRecently", "SoldRecently", "CashLow", "CashHigh", "FacingFormer",
+        };
+        private static readonly string[] MarketSubjects = { "Newcomer", "OnLoan", "Expiring" };
 
         private readonly Dictionary<int, int[]> _squads = new Dictionary<int, int[]>();
         private readonly Dictionary<int, int> _births = new Dictionary<int, int>();
@@ -228,6 +234,8 @@ namespace UaiFoot.Core
                 def.NeedsTactics = def.When.StartsWith("Focus", StringComparison.Ordinal)
                     || def.When.StartsWith("Style", StringComparison.Ordinal) || def.When == "SameStyle"
                     || Enum.TryParse(def.Subject, out Trait _);
+                def.NeedsMarket = Array.IndexOf(MarketTriggers, def.When) >= 0
+                    || Array.IndexOf(MarketSubjects, def.Subject) >= 0;
                 foreach (EventOption option in def.Options)
                 {
                     foreach (EventOutcome outcome in option.Outcomes)
@@ -235,6 +243,7 @@ namespace UaiFoot.Core
                         foreach (EventEffect effect in outcome.Effects)
                         {
                             def.NeedsTactics |= effect.Kind == "Drill" || effect.Kind == "Promise";
+                            def.NeedsMarket |= effect.Kind == "Cash" || effect.Event == "renew";
                             if (effect.Kind == "Promise"
                                 && (def.Subject == "None" || Array.IndexOf(PromiseWords, effect.Event) < 0))
                             {

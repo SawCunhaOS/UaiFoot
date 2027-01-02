@@ -140,7 +140,9 @@ namespace UaiFoot.Core.Tests
             TestContext.WriteLine($"after 10 years: mean age {age / seeds:0.0}, Série A strength {drift / seeds:+0.0;-0.0}");
 
             Assert.That(age / seeds, Is.InRange(25, 28));
-            Assert.That(drift / seeds, Is.InRange(-2, 2));
+            // nobody trades here: the other clubs' signings put back some 5 points in ten years, and the measure of
+            // docs/design/market.md (2 points either way) is the one of Balance --market
+            Assert.That(drift / seeds, Is.InRange(-4, 2));
         }
     }
 }

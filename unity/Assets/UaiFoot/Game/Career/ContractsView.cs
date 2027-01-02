@@ -20,6 +20,8 @@ namespace UaiFoot.Game
             list = new ScrollView();
             list.AddToClassList("grow");
             var head = Line("contract-head", "Nome", "Idade", "Força", "Salário", "Termina", "Moral");
+            head.Insert(0, Ui.Element("contract-gap"));
+            head.Add(Ui.Element("contract-buttons-gap"));
             Content.Add(Ui.Element("panel contracts-panel", bill, head, list, answer));
 
             MoneyLine round = Career.State.LastRound ?? new MoneyLine();
@@ -64,7 +66,7 @@ namespace UaiFoot.Game
                     last ? "neste ano" : state.ContractYear.ToString(), state.Morale.ToString());
                 if (last)
                 {
-                    line.AddToClassList("contract-last");
+                    line[4].AddToClassList("contract-ending");
                     line.Insert(0, ApproachUi.Piece("market/icon-contract", 2));
                 }
                 else
@@ -73,15 +75,15 @@ namespace UaiFoot.Game
                 }
                 bool listed = Career.State.Listings?.Exists(l => l.PlayerId == id) ?? false;
                 int playerId = id;
-                line.Add(CareerUi.Button(app, "Renovar", () => Renew(playerId), "contract-button", "renew-" + id));
+                line.Add(CareerUi.Button(app, "Renovar", () => Renew(playerId), "contract-button contract-renew", "renew-" + id));
                 line.Add(CareerUi.Button(app, listed ? "Tirar da venda" : "Pôr à venda", () =>
                 {
                     Told(Career.List(playerId, !listed));
-                }, "contract-button", "list-" + id));
+                }, "contract-button contract-list", "list-" + id));
                 line.Add(CareerUi.Button(app, "Dispensar", () => CareerUi.Confirm(app, Root,
                     "Dispensar " + Career.NameOf(playerId) + "? Custa " + MarketUi.Money(Career.ReleaseCost(playerId))
                     + " e ele sai hoje.", "Dispensar", () => Told(Career.Release(playerId))),
-                    "contract-button", "release-" + id));
+                    "contract-button contract-release", "release-" + id));
                 list.Add(line);
             }
         }

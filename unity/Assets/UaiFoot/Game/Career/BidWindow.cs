@@ -34,8 +34,16 @@ namespace UaiFoot.Game
                     .Select(id => CareerUi.LastName(career.NameOf(id)) + " (" + career.StrengthOf(id) + ")"));
 
             var said = Ui.Text(left, "semi t24 bid-said");
+            var notice = Ui.Element("bid-notice", said);
+            if (others.Count == 0)
+            {
+                // selling him leaves a hole: it has to be seen before "Aceitar"
+                notice.AddToClassList("bid-warning");
+                said.AddToClassList("bold");
+                notice.Insert(0, Art.Icon("warning", Ui.Ink));
+            }
             var buttons = Ui.Element("row");
-            box.Add(Ui.Element("panel bid-panel", Ui.Element("bid-top", spot, middle, club), said, buttons));
+            box.Add(Ui.Element("panel bid-panel", Ui.Element("bid-top", spot, middle, club), notice, buttons));
             Button more = null;
 
             void Answer(BidAnswer answer)
@@ -48,6 +56,9 @@ namespace UaiFoot.Game
                     line = result.Ok ? TableLines.PaidMore : open ? null : TableLines.GaveUp;
                 else if (result.Ok)
                     line = answer == BidAnswer.Accept ? TableLines.Accepted : TableLines.Refused;
+                notice.RemoveFromClassList("bid-warning");
+                if (notice.childCount > 1)
+                    notice.RemoveAt(0);
                 said.text = line == null ? result.Message : TableLines.Say(line, bid.Id) + "\n" + result.Message;
                 // a raise that was taken leaves the offer on the table, at the new price
                 if (open)

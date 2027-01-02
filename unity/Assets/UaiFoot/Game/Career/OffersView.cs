@@ -106,7 +106,11 @@ namespace UaiFoot.Game
         {
             Career.StartNextSeason();
             app.SaveCareer();
-            app.ShowCareer();
+            // who stays gets the same look at the squad as after a season with no offers
+            if (Career.YearChanges.Count > 0)
+                app.Show(new YearChangesView(app, app.ShowCareer));
+            else
+                app.ShowCareer();
         }
     }
 }

@@ -250,21 +250,65 @@ namespace UaiFoot.Game
             Player player = app.Data.GetPlayer(row.PlayerId);
             var spot = Ui.Element("card-man");
             stage.Dispose();
-            man = stage.Add(spot, Dress(row.ClubId, row.PlayerId), 6);
+            man = stage.Add(spot, Dress(row.ClubId, row.PlayerId), 7);
             card.Add(spot);
             card.Add(Ui.Text(Career.NameOf(row.PlayerId), "j t36 card-line one-line"));
-            card.Add(Ui.Text(Ui.PositionName(player.NaturalPosition) + " · " + row.Age + " anos · força " + row.Strength, "semi t24 card-line"));
-            int rival = MarketUi.Rival(Career, row.PlayerId);
-            card.Add(Ui.Text(MarketUi.Compare(rival < 0 ? 0 : row.Strength - Career.StrengthOf(rival),
-                rival < 0 ? null : CareerUi.LastName(Career.NameOf(rival))), "bold t24 card-line"));
-            card.Add(Ui.Text(MarketUi.Hint(row.Hint), "card-line"));
-            card.Add(Ui.Text("Salário " + MarketUi.Money(row.Wage) + " por rodada", "card-line"));
+            card.Add(Ui.Text(Ui.PositionName(player.NaturalPosition) + " · " + MarketUi.Hint(row.Hint), "semi t24 card-line"));
+            foreach (Position position in BestPositions(row.PlayerId, player.NaturalPosition))
+            {
+                int strength = Career.StrengthAt(row.PlayerId, position);
+                card.Add(Ui.Element("card-strength",
+                    Ui.Text(Ui.PositionName(position), "bold card-position"),
+                    Ui.Meter((strength + 5) / 10),
+                    Ui.Text(strength.ToString(), "bold card-number")));
+            }
+            Compare(row);
+            card.Add(Ui.Text(row.ClubId < 0 ? "Livre: não há o que pagar"
+                : MarketUi.ClubName(app.Data, row.ClubId) + " pede " + MarketUi.Money(row.Asking), "bold t24 card-line"));
             if (row.DoorClosed)
                 card.Add(Ui.Text(DoorText(row.PlayerId), "badge bold"));
             card.Add(Ui.Element("grow"));
             card.Add(CareerUi.Button(app, "Fazer proposta", () => Offer(row.PlayerId, false), "btn-primary", "market-offer"));
             if (row.ClubId >= 0)
                 card.Add(CareerUi.Button(app, "Pedir emprestado", () => Offer(row.PlayerId, true), null, "market-loan"));
+        }
+
+        // him and my man of the position, line by line
+        private void Compare(MarketRow row)
+        {
+            int rival = MarketUi.Rival(Career, row.PlayerId);
+            string name = rival < 0 ? null : CareerUi.LastName(Career.NameOf(rival));
+            card.Add(Ui.Text(MarketUi.Compare(rival < 0 ? 0 : row.Strength - Career.StrengthOf(rival), name),
+                "bold card-line card-versus"));
+            PlayerState mine = rival < 0 ? null : Career.Player(rival);
+            PlayerState his = Career.Player(row.PlayerId);
+            card.Add(Pair("", "Ele", name ?? "Seu", "bold"));
+            card.Add(Pair("Força", row.Strength.ToString(), mine == null ? "-" : Career.StrengthOf(rival).ToString(), ""));
+            card.Add(Pair("Idade", row.Age.ToString(), mine == null ? "-" : Career.Age(rival).ToString(), ""));
+            card.Add(Pair("Salário", MarketUi.Money(row.Wage), mine == null ? "-" : MarketUi.Money(mine.Wage), ""));
+            card.Add(Pair("Contrato", row.ClubId < 0 || his.ContractYear <= 0 ? "-" : his.ContractYear.ToString(),
+                mine == null ? "-" : mine.ContractYear.ToString(), ""));
+        }
+
+        private static VisualElement Pair(string what, string his, string mine, string classes) =>
+            Ui.Element("card-pair",
+                Ui.Text(what, "card-pair-what one-line"),
+                Ui.Text(his, "card-pair-value one-line " + classes),
+                Ui.Text(mine, "card-pair-value one-line " + classes));
+
+        private List<Position> BestPositions(int playerId, Position natural)
+        {
+            var positions = new List<Position>();
+            foreach (Position position in (Position[])Enum.GetValues(typeof(Position)))
+            {
+                if ((position == Position.Gol) == (natural == Position.Gol))
+                    positions.Add(position);
+            }
+            positions.Sort((a, b) => a == natural ? -1 : b == natural ? 1
+                : Career.StrengthAt(playerId, b).CompareTo(Career.StrengthAt(playerId, a)));
+            if (positions.Count > 3)
+                positions.RemoveRange(3, positions.Count - 3);
+            return positions;
         }
 
         private KitColors Dress(int clubId, int playerId)
@@ -341,7 +385,7 @@ namespace UaiFoot.Game
                     }), "deal-button", "bid-" + bid.Id));
             }
             if (bids.childCount == 0)
-                bids.Add(Ui.Text("Ninguém fez proposta.", "t24 deal-line"));
+                bids.Add(Nobody("tiao", "Tião", "Tião: ninguém ligou ainda. O telefone tá funcionando, eu testei."));
 
             foreach (Listing listing in Career.State.Listings ?? new List<Listing>())
             {
@@ -354,7 +398,7 @@ namespace UaiFoot.Game
                 }, "deal-button", "unlist-" + id));
             }
             if (listed.childCount == 0)
-                listed.Add(Ui.Text("Ninguém à venda.", "t24 deal-line"));
+                listed.Add(Nobody("ze", "Zé", "Zé: ninguém à venda. Bom, que eu já bordei o nome de todo mundo."));
 
             List<Deal> deals = Career.State.Deals ?? new List<Deal>();
             for (int i = deals.Count - 1; i >= 0 && done.childCount < DealsShown; i--)
@@ -367,8 +411,13 @@ namespace UaiFoot.Game
                     done.Add(Ui.Text(CareerUi.ShortDate(deal.Date) + " · " + words, "deal-line"));
             }
             if (done.childCount == 0)
-                done.Add(Ui.Text("Nenhum negócio ainda.", "t24 deal-line"));
+                done.Add(Nobody("presi", "Astolfo", "Astolfo: nenhum negócio ainda. O cofre agradece."));
         }
+
+        private static VisualElement Nobody(string code, string name, string line) =>
+            Ui.Element("deals-empty",
+                SeasonArt.Portrait(code, name, "neutral", 4),
+                Ui.Text(line, "semi t24 deals-empty-words"));
 
         public override void Update(float dt)
         {

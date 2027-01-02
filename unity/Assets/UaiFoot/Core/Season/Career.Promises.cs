@@ -35,7 +35,8 @@ namespace UaiFoot.Core
             }
             foreach (Promise p in OpenPromises)
             {
-                if (p.RoundsLeft > 1 || !IsAvailable(p.PlayerId))
+                // no lineup breaks a word about the contract
+                if (p.Kind == PromiseKind.Renew || p.RoundsLeft > 1 || !IsAvailable(p.PlayerId))
                 {
                     continue;
                 }
@@ -137,14 +138,33 @@ namespace UaiFoot.Core
         }
 
         private static PromiseKind KindOf(string word) =>
-            word == "starter" ? PromiseKind.Starter : word == "place" ? PromiseKind.Place : PromiseKind.Rest;
+            word == "starter" ? PromiseKind.Starter : word == "place" ? PromiseKind.Place
+            : word == "renew" ? PromiseKind.Renew : PromiseKind.Rest;
 
         /// <summary>A free slot, and no open word to this player that the new one repeats or contradicts.</summary>
         internal bool CanPromise(int playerId, PromiseKind kind) =>
-            Data.Plan != null && kind != PromiseKind.Renew && LevelOf(State.ClubId) != 0
+            Data.Plan != null && (kind != PromiseKind.Renew || CanRenew(playerId)) && LevelOf(State.ClubId) != 0
             && State.Promises.Count < Data.Plan.PromiseMax && Contains(Squad(State.ClubId), playerId)
             && !State.Promises.Exists(p => p.PlayerId == playerId
                 && (p.Kind == kind || p.Kind == PromiseKind.Rest || kind == PromiseKind.Rest));
+
+        // a word to renew only makes sense for who is ours and in the last year
+        private bool CanRenew(int playerId)
+        {
+            PlayerState p = FindPlayer(playerId);
+            return Market != null && p != null && p.OwnerId == State.ClubId && p.ContractYear <= State.Year;
+        }
+
+        // kept the day the contract is signed
+        private void KeepRenewal(int playerId)
+        {
+            Promise promise = State.Promises.Find(x => x.PlayerId == playerId && x.Kind == PromiseKind.Renew);
+            if (promise != null)
+            {
+                State.Promises.Remove(promise);
+                KeepWord(promise);
+            }
+        }
 
         internal void AddPromise(int playerId, PromiseKind kind)
         {
@@ -152,7 +172,7 @@ namespace UaiFoot.Core
             {
                 return;
             }
-            bool starts = kind != PromiseKind.Rest;
+            bool starts = kind == PromiseKind.Starter || kind == PromiseKind.Place;
             State.Promises.Add(new Promise
             {
                 Id = State.NextPromiseId++,
@@ -160,7 +180,7 @@ namespace UaiFoot.Core
                 Kind = kind,
                 Made = State.Date,
                 Needed = starts ? Data.Plan.PromiseStarts : 1,
-                RoundsLeft = starts ? Data.Plan.PromiseRounds : 1,
+                RoundsLeft = kind == PromiseKind.Rest ? 1 : Data.Plan.PromiseRounds,
             });
         }
 
@@ -187,7 +207,7 @@ namespace UaiFoot.Core
             foreach (Promise p in State.Promises.ToArray())
             {
                 // a round he could not play does not count against the word
-                if (_sidelined.Contains(p.PlayerId))
+                if (p.Kind != PromiseKind.Renew && _sidelined.Contains(p.PlayerId))
                 {
                     continue;
                 }
@@ -196,7 +216,7 @@ namespace UaiFoot.Core
                 {
                     p.Done = played == null ? 1 : 0;
                 }
-                else if (played != null && played.Starter && StartsFor(p, State.Lineup))
+                else if (p.Kind != PromiseKind.Renew && played != null && played.Starter && StartsFor(p, State.Lineup))
                 {
                     p.Done++;
                 }

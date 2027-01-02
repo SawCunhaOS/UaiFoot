@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Writes Assets/UaiFoot/Resources/Data/events.json from docs/design/inbox-events.md and the events of
-docs/design/tactics.md.
+docs/design/tactics.md and docs/design/market.md.
 
 The documents are the source: edit the texts there and run this again. Standard library only.
 Anything in the document that does not parse stops the script, so no event is lost in silence.
@@ -13,19 +13,21 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 SOURCE = ROOT / "docs/design/inbox-events.md"
 TACTICS = ROOT / "docs/design/tactics.md"
+MARKET = ROOT / "docs/design/market.md"
 TARGET = ROOT / "Assets/UaiFoot/Resources/Data/events.json"
 
 OUTCOME = re.compile(r"(\d+): (.+?) \[([^\]]*)\](?: / |$)")
 OPTION = re.compile(r"- ([A-Z])(\*?) (.+?) => (.+)")
 EFFECT = re.compile(
-    r"(Board|Crowd|Squad|Player|FitAll|Fit|Team|Drill)([+-]\d+)|(Out):(\d+)|(Next):([a-z0-9-]+):(\d+)"
-    r"|(Promise):(starter|place|rest)")
+    r"(Board|Crowd|Squad|Player|FitAll|Fit|Team|Drill|Cash)([+-]\d+)|(Out):(\d+)|(Next):([a-z0-9-]+):(\d+)"
+    r"|(Promise):(starter|place|rest|renew)")
 # what InboxRules.cs knows how to check: an event with anything else would stop the game, so it stops here
 TRIGGERS = {"Any", "Preseason", "AfterWin", "AfterLoss", "AfterBigLoss", "WinStreak", "LossStreak", "DerbyWeek",
             "TopFour", "BottomFour", "LowBoard", "LowCrowd", "HighCrowd", "Chain", "FocusPhysical", "FocusTactical",
-            "FocusRest", "SameStyle", "StyleWon", "StyleLost"}
+            "FocusRest", "SameStyle", "StyleWon", "StyleLost", "WindowOpen", "WindowClosing", "BoughtRecently",
+            "SoldRecently", "CashLow", "CashHigh", "FacingFormer"}
 SUBJECTS = {"None", "Any", "Starter", "Keeper", "Injured", "Tired", "Booked", "Benched", "Scorer", "LowMorale",
-            "Veteran", "Youngster", "Leader", "Hothead", "Vain", "Homebody", "Partygoer", "Hardworker", "Quiet"}
+            "Veteran", "Youngster", "Leader", "Hothead", "Vain", "Homebody", "Partygoer", "Hardworker", "Quiet", "Newcomer", "OnLoan", "Expiring"}
 
 
 def fail(message):
@@ -104,6 +106,7 @@ def main():
     names = {row[0]: row[1].split(",")[0] for row in table_rows(section(text, "Quem escreve"))}
     events = decisions(text, names)
     events += decisions(TACTICS.read_text(encoding="utf-8"), names)
+    events += decisions(MARKET.read_text(encoding="utf-8"), names)
     for event_id, _, sender, body in table_rows(section(text, "Avisos")):
         events.append({"id": event_id, "sender": sender, "senderName": names[sender], "body": body, "notice": True})
 
