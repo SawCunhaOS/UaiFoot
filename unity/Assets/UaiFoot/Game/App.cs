@@ -477,6 +477,7 @@ namespace UaiFoot.Game
             root.Add(tips);
             ring = new FocusRing();
             root.Add(ring);
+            TouchKeyboard.Watch(root);
             curtain = new Curtain();
             root.Add(curtain);
         }
