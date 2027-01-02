@@ -541,7 +541,7 @@ Triste e carinhosa, com um sorriso no meio. Ordem: conversa com o Astolfo, capit
 ### champion
 PRESI: Sente aqui. Na minha cadeira, hoje pode. A diretoria decidiu mudar. Mas a taça que você trouxe não muda de lugar: eu tiro o pó dela toda sexta, e sozinho.
 CAPTAIN: {p}: Naquele dia da taça, você ficou atrás na foto. A gente pôs outra no armário, com você na frente.
-ZE: Guardei a chuteira da final, chefe. Ela perguntou se você volta. Eu disse que taça não anda sozinha.
+ZE: Guardei a chuteira do título, chefe. Ela perguntou se você volta. Eu disse que taça não anda sozinha.
 BIA: Oi, é a Bia. Meu pai falou que quem ganha taça não vai embora nunca, só muda de endereço. Eu levantei a taça no dia da festa. Pesava mais que o meu irmão. Obrigada por ela. Meu irmão eu também levantei, mas não teve foto. Se você ganhar outra, me chama? Eu já sei segurar.
 
 ### relegated
@@ -650,3 +650,147 @@ Só o que a carreira sabe contar hoje. `H` é `State.History`; `F` são as parti
 | streak | Clube | Vitórias em fila, agora | State.ResultStreak, se for maior que 0 |
 
 Total de vitórias na carreira, maior goleada de todos os tempos e maior sequência da carreira **não dá para mostrar hoje**: o save não guarda partidas de anos anteriores. Se a tela quiser, precisa de contadores novos.
+
+## Copas e estadual
+**Ainda não exportado.** `newspaper.py` não lê esta seção, e `newspaper.json` continua igual, até o motor ter os fatos das copas (T022 e T023-P1). Textos propostos em 02/01/2027 **(sugestão)**, sem a leitura de quem não escreveu. Limites e regras de gênero: os de "Como ler".
+
+### Trocas novas
+| Troca | O que é | Conta no limite |
+|---|---|---|
+| {phase} | `PhaseName(cup, phase)` da partida que acabou: `Oitavas de final`. Só no começo da frase, sem artigo | 16 |
+| {steps} | `CupUi.Steps`: `Duas divisões acima`. Só no começo da frase | 19 |
+
+Em decisão por pênaltis, `{score}` é um empate (`1 a 1`). Por isso nenhum texto daqui diz "venceu por" nem "perdeu por". `{year}` é o ano da temporada.
+
+### Fatos novos
+| Fato | Como calcular |
+|---|---|
+| Cup | `UserFixture.Cup` |
+| Through | `RoundReport.Through` |
+| CupWon | `RoundReport.Champion` |
+| Steps | `StepsAbove(adversário)` |
+
+### Situações das copas
+Momento novo, `AfterTie`: no dia de copa ou estadual, no lugar de `AfterRound`. Mesma regra: a primeira linha que valer. `{p}` não é usado.
+
+| id | `Front` | Momento | Condição |
+|---|---|---|---|
+| giant-killed | GiantKilled | AfterTie | Through && !CupWon && Steps > 0 |
+| cup-title | CupTitle | AfterTie | CupWon && Cup == National |
+| state-title | StateTitle | AfterTie | CupWon && Cup == State |
+| cup-out | CupOut | AfterTie | !Through && !CupWon |
+| cup-through | CupThrough | AfterTie | Through |
+
+O `!CupWon` da primeira linha é de propósito: sem ele, ganhar a **final** de um clube de divisão acima daria a capa do gigante, e a da taça nunca sairia. `cup-out` e `cup-through` servem às duas competições, e por isso dizem "mata-mata", e não "copa".
+
+### Capas das copas
+Cinco por situação, que é o mínimo que o script já cobra.
+
+#### giant-killed · Derrubou um gigante
+- {club} derruba um gigante | {steps} é onde joga {opp}. Hoje erraram o degrau.
+- Gigante tropeça em quintal pequeno | {opp} olhava para cima. {club} estava logo ali embaixo.
+- Mapa precisa de correção | {steps}, diz a tabela, mora {opp}. Hoje era aqui ao lado.
+- Cidade pequena, barulho grande | {opp} ouviu de perto. O sino da praça pediu folga, e ninguém deu.
+- Ninguém avisou que era impossível | O Tavinho ia avisar e esqueceu. {club} tirou {opp}.
+
+#### cup-title · Título da copa
+- {club} leva a copa | A Adalgisa mandou imprimir sem cortar nada, nem o choro do Valdivino.
+- A copa de {year} dorme aqui | Está na cozinha da Dona Cida. Quem quiser ver, lave as mãos.
+- Seis fases, e a última foi festa | {club} ficou com a taça, e a cidade ficou sem voz.
+- Quarta-feira agora é feriado | O prefeito assinou em cima do bumbo. {club} levou a copa.
+- O país aprendeu o nosso nome | {club}, com todas as letras. O Tavinho soletrou por telefone.
+
+#### state-title · Título do estadual
+- {club} manda no estado | A taça parece uma jarra, e a cidade achou mais prático assim.
+- É taça, é jarra, é nossa | O prefeito entregou com discurso. Na metade, já tinha suco nela.
+- Vizinho, pode vir ver a taça | Visitas das duas às quatro. Torcida de {opp} ganha lugar na sombra.
+- Três jogos, uma jarra, muito suco | {club} levou o estadual. Dona Cida mandou buscar mais laranja.
+- Estadual de {year} já tem dono | {club} ergueu a jarra pela alça. Pelo bico, ela pinga.
+
+#### cup-out · Eliminação
+- Paramos por aqui | {phase}: quem segue é {opp}. A gente também, mas para casa.
+- {club} sai do mata-mata | {phase}. A arquibancada desceu a rampa de braço dado.
+- A mala volta antes do combinado | Quem passou foi {opp}. Metade das roupas nem saiu do cabide.
+- Mata-mata não dá segunda chance | A cidade dá. Já tem gente guardando lugar na grade para o próximo jogo.
+- Sobrou feijão, faltou placar | Ficou {score}. Dona Cida serve hoje no portão, e é para repetir.
+
+#### cup-through · Classificação
+- {club} segue no mata-mata | {phase}: passou. O Tião desfez a mala só para fazer outra.
+- Ainda não é hora de guardar a mala | {opp} fica. O motorista já pediu o próximo endereço.
+- Passou, e a marmita vai junto | Ficou {score}. Dona Cida pôs mais feijão de molho, por confiança.
+- A chave anda, e o nosso nome anda nela | O Tavinho preenchia a lápis. Hoje a editora emprestou a caneta.
+- Quem tem pressa, que torça por outro | Passamos por {opp}. A cidade aceita mais uma noite sem dormir.
+
+### Falas do sorteio
+Cena E05-02, 6 segundos. Quem fala é sempre o Tião, em um balão. Limite **(sugestão)**: 80, com `{opp}` valendo 23. Uma fala de `open` enquanto a tigela roda; quando o papel abre, uma da primeira linha que valer. Não repetir até acabar a lista. O estadual não tem cena: a chave dele já vem pronta.
+
+| Lista | Condição |
+|---|---|
+| open | Antes de abrir a bolinha |
+| final | `phase == 6` |
+| derby | `IsDerby` |
+| giant | `StepsAbove(opp) > 0` |
+| lower | `StepsAbove(opp) < 0` |
+| home | O clube joga em casa |
+| away | sempre |
+
+#### open
+- O moço mexe as bolinhas como quem escolhe tomate na feira.
+- Vou fechar os olhos, chefe. Depois você me conta.
+- O Astolfo está de dedos cruzados. Até o da chave da garagem.
+- Essa bolinha ficou por último na tigela. Conheço gente assim.
+
+#### final
+- Duas bolinhas só, chefe. E nenhuma delas me deixou dormir.
+- Final contra {opp}. Passei a camisa boa e queimei a outra.
+- {opp}, na final. A bolinha tremeu. Ou foi a minha mão.
+
+#### derby
+- {opp}! Tanta bolinha, e sai o vizinho. Conto ao Juca depois.
+- É {opp}. O pano do Juca nem secou do último.
+- Deu {opp}. Esta semana eu compro pão em outro bairro.
+
+#### giant
+- {opp}. Jogam lá em cima. Sorte que o elenco gosta de escada.
+- Saiu {opp}. O Astolfo mandou conferir a bolinha. Duas vezes.
+- É {opp}. Respira, chefe. Eu respiro depois.
+
+#### lower
+- {opp}. Jogam lá embaixo, sem medo. Medo tenho eu.
+- Saiu {opp}. Não sorria, chefe, que a tigela está olhando.
+- É {opp}. O elenco gostou demais. Vou esconder a tabela deles.
+
+#### home
+- {opp}, e é aqui. Dona Cida já perguntou quantos pratos.
+- Em casa, contra {opp}. O Ventania nem precisa fazer mala.
+- {opp} vem aqui. Vou varrer o vestiário deles. Por cima.
+
+#### away
+- {opp}, e é lá. O motorista sabe o caminho. Vou levar um mapa.
+- Fora, contra {opp}. Separei a garrafa térmica grande.
+- {opp}, e é fora. Levo travesseiro ou coragem? Levo os dois.
+
+### Falas da taça
+Cena E05-06, 5 segundos. Faixa em cima e um balão embaixo, de uma das cinco pessoas. Limites **(sugestão)**: faixa 46, fala 80. Não repetir a mesma fala enquanto houver outra.
+
+| Copa | Faixa |
+|---|---|
+| National | {club} ergue a copa! |
+| State | {club} ergue a jarra! |
+
+#### National
+- PRESI: Ela vai dormir na minha vaga. O Ventania que pare do lado.
+- CIDA: Bonita. Agora tira da mesa, que eu vou servir.
+- JUCA: Eu disse que dava! Está no pano, embaixo de outras cinco faixas!
+- BIA: Eu estou na última fila, e ela brilha até aqui.
+- ZE: Engraxei a taça também, chefe. Estava com cara de quem andou muito.
+
+#### State
+- PREFEITO: Declaro inaugurada a jarra! Segurem pela alça. O bico é do suco.
+- CIDA: Já enchi. Quem erguer, ergue devagar.
+- PRESI: É uma jarra. Mas é a minha jarra. Do clube, eu quis dizer.
+- JUCA: Meu cunhado vem almoçar. Vai beber dela, e vai ser calado!
+- TIAO: Ela pinga um pouquinho, chefe. Sorri para a foto e não olha o sapato.
+
+### Apresentação e despedida
+O contrato de E05 não pede variante nova. `State.Goal` não muda com as copas, e as seis despedidas continuam valendo.

@@ -66,7 +66,13 @@ namespace UaiFoot.Core.Tests
                 Assert.AreEqual(4, after[1].Intersect(before[0]).Count());
                 Assert.AreEqual(4, after[2].Intersect(before[1]).Count());
                 Assert.AreEqual((12, 12), (summary.Promoted.Length, summary.Relegated.Length));
-                Assert.AreEqual(1380, career.State.Players.Length);
+                // with the market, people come and go: the invariant is the squad of each club (T017 A8)
+                foreach (int club in after.SelectMany(c => c))
+                {
+                    IReadOnlyList<int> squad = career.Squad(club);
+                    Assert.That(squad.Count, Is.InRange(18, 30), "seed " + seed);
+                    Assert.GreaterOrEqual(squad.Count(id => career.Data.GetPlayer(id).NaturalPosition == Position.Gol), 2, "seed " + seed);
+                }
                 CollectionAssert.IsOrdered(career.State.Players.Select(p => p.Id));
                 CollectionAssert.AreEqual(after.SelectMany(c => c).OrderBy(c => c), career.State.Clubs.Select(c => c.Id));
                 CollectionAssert.Contains(after.SelectMany(c => c), career.State.ClubId);

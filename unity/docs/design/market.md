@@ -142,7 +142,7 @@ Uma vez por ano, na virada. A evolução é um número que soma em todos os atri
 - 10 jogos ou mais: +1. Média 7 ou mais com 10 jogos: +1. Até 23 anos com menos de 4 jogos: -1.
 - **Teto:** cada jogador tem um talento de 2 a 12 pontos acima da força de hoje, sorteado uma vez e nunca mostrado em número.
 - **Aposentadoria:** aos 34, 15%; 35, 35%; 36, 60%; 37, todos. Goleiro joga 2 anos a mais. Avisa em janeiro: dá para se despedir.
-- **Quem entra no lugar:** um garoto de 17 ou 18 anos, mesma posição, com força 8 a 14 abaixo e talento alto. Usa a mesma ficha de dados com nome novo (motivo em `technical/market.md`).
+- **Quem entra no lugar:** um garoto de 17 ou 18 anos, mesma posição, com força 6 a 12 abaixo (era 8 a 14: em 10 viradas a Série A perdia 2,7 pontos, acima dos 2 aceitos) e talento alto. Usa a mesma ficha de dados com nome novo (motivo em `technical/market.md`).
 
 A tela "Quem mudou" mostra antes de qualquer outra coisa do ano novo: sobe, desce, para e chega.
 
