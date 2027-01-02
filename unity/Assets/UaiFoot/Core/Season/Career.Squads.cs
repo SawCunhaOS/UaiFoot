@@ -52,6 +52,11 @@ namespace UaiFoot.Core
         /// </summary>
         public int Strength(int clubId)
         {
+            // a club outside the divisions has only what the data says
+            if (LevelOf(clubId) == 0)
+            {
+                return Data.GetClub(clubId).Strength;
+            }
             if (!_strengths.TryGetValue(clubId, out int strength))
             {
                 _strengths.Add(clubId, strength = Measure(clubId));

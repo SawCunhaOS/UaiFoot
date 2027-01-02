@@ -10,7 +10,9 @@ namespace UaiFoot.Core
 {
     public static class SaveCodec
     {
-        public const int Format = 4;
+        public const int Format = 5;
+        // no save of an older format was ever released; once one is, its number stays here and new fields are read by format
+        private const int MinFormat = 5;
 
         // a newer game must keep the magic, the format at byte 4 and the CRC at the end, so this one can say TooNew
         private static readonly byte[] Magic = { (byte)'U', (byte)'A', (byte)'I', (byte)'S' };
@@ -46,7 +48,7 @@ namespace UaiFoot.Core
             LoadError error = Open(bytes, r =>
             {
                 ReadHead(r);
-                read = ReadState(r);
+                read = ReadState(r, BitConverter.ToInt32(bytes, 4));
                 // leftover bytes mean the file is not what this code wrote
                 if (r.BaseStream.Position != r.BaseStream.Length)
                 {
@@ -83,8 +85,7 @@ namespace UaiFoot.Core
             {
                 return LoadError.TooNew;
             }
-            // no save of an older format was ever released, so none is migrated
-            if (format < Format || BitConverter.ToInt32(bytes, 8) != end - HeaderSize)
+            if (format < MinFormat || BitConverter.ToInt32(bytes, 8) != end - HeaderSize)
             {
                 return LoadError.Damaged;
             }
@@ -279,6 +280,7 @@ namespace UaiFoot.Core
             });
             w.Write(s.NextBidId);
             w.Write(s.MarketOn);
+            WriteCups(w, s);
         }
 
         private static void WriteSpell(BinaryWriter w, Spell s)
@@ -358,6 +360,114 @@ namespace UaiFoot.Core
             U8(w, (int)l.Approach);
         }
 
+        private static void WriteCupFields(BinaryWriter w, Fixture f)
+        {
+            U8(w, (int)f.Cup);
+            S8(w, f.HomePens);
+            S8(w, f.AwayPens);
+            w.Write(f.ExtraTime);
+        }
+
+        private static void WriteCups(BinaryWriter w, CareerState s)
+        {
+            Many(w, s.Cups, (o, c) =>
+            {
+                U8(o, (int)c.Cup);
+                Text(o, c.State);
+                U8(o, c.Phase);
+                Ints(o, c.Alive);
+                Many(o, c.Ties, (t, f) =>
+                {
+                    t.Write(f.Id);
+                    U8(t, f.Level);
+                    U8(t, f.Round);
+                    t.Write(f.Date);
+                    t.Write(f.Home);
+                    t.Write(f.Away);
+                    S8(t, f.HomeGoals);
+                    S8(t, f.AwayGoals);
+                    U8(t, f.HomeYellows);
+                    U8(t, f.AwayYellows);
+                    U8(t, f.HomeReds);
+                    U8(t, f.AwayReds);
+                    WriteCupFields(t, f);
+                });
+                o.Write(c.ChampionId);
+                o.Write(c.Groups != null);
+                if (c.Groups != null)
+                {
+                    Ints(o, c.Groups);
+                }
+            });
+            w.Write(s.DrawDue);
+            w.Write(s.SeasonStart);
+            Many(w, s.CupHistory, (o, x) =>
+            {
+                U8(o, (int)x.Cup);
+                o.Write(x.Year);
+                o.Write(x.ClubId);
+                U8(o, x.Phase);
+                o.Write(x.OpponentId);
+                U8(o, x.GoalsFor);
+                U8(o, x.GoalsAgainst);
+                o.Write(x.Won);
+                o.Write(x.ByPens);
+                Text(o, x.State);
+            });
+            Many(w, s.Leagues, (o, x) =>
+            {
+                o.Write(x.Year);
+                U8(o, x.Level);
+                o.Write(x.ChampionId);
+                o.Write(x.Points);
+                o.Write(x.ScorerId);
+                o.Write(x.ScorerClubId);
+                o.Write(x.ScorerGoals);
+                Text(o, x.ScorerName);
+            });
+            Many(w, s.Legends, (o, x) =>
+            {
+                o.Write(x.PlayerId);
+                o.Write(x.Generation);
+                o.Write(x.ClubId);
+                o.Write(x.FromYear);
+                o.Write(x.ToYear);
+                o.Write(x.Apps);
+                o.Write(x.Goals);
+                o.Write(x.Look);
+                Text(o, x.Name);
+            });
+            Many(w, s.Memories, (o, x) =>
+            {
+                U8(o, (int)x.Kind);
+                o.Write(x.Date);
+                o.Write(x.Year);
+                o.Write(x.ClubId);
+                o.Write(x.OtherClubId);
+                o.Write(x.PlayerId);
+                o.Write(x.A);
+                o.Write(x.B);
+                Text(o, x.PlayerName);
+            });
+        }
+
+        private static CupState ReadCup(BinaryReader r) => new CupState
+        {
+            Cup = (Cup)r.ReadByte(),
+            State = r.ReadString(),
+            Phase = r.ReadByte(),
+            Alive = Ints(r),
+            Ties = Array(r, o => new Fixture
+            {
+                Id = o.ReadInt32(), Level = o.ReadByte(), Round = o.ReadByte(), Date = o.ReadInt32(), Home = o.ReadInt32(), Away = o.ReadInt32(),
+                HomeGoals = o.ReadSByte(), AwayGoals = o.ReadSByte(), HomeYellows = o.ReadByte(),
+                AwayYellows = o.ReadByte(), HomeReds = o.ReadByte(), AwayReds = o.ReadByte(), Cup = (Cup)o.ReadByte(),
+                HomePens = o.ReadSByte(), AwayPens = o.ReadSByte(), ExtraTime = o.ReadBoolean(),
+            }),
+            ChampionId = r.ReadInt32(),
+            Groups = r.ReadBoolean() ? Ints(r) : null,
+        };
+
         private static void WriteDivision(BinaryWriter w, DivisionState d)
         {
             U8(w, d.Level);
@@ -376,6 +486,7 @@ namespace UaiFoot.Core
                 U8(o, f.AwayYellows);
                 U8(o, f.HomeReds);
                 U8(o, f.AwayReds);
+                WriteCupFields(o, f);
             });
         }
 
@@ -419,6 +530,7 @@ namespace UaiFoot.Core
             Text(w, p.Name);
             w.Write(p.Joined);
             w.Write(p.PaidPrice);
+            w.Write(p.CupGoals);
         }
 
         private static void WriteItem(BinaryWriter w, InboxItem i)
@@ -495,7 +607,8 @@ namespace UaiFoot.Core
         };
 
         // object initializers run top to bottom, so the order here is the order in the file
-        private static CareerState ReadState(BinaryReader r) => new CareerState
+        // every field since MinFormat is there; a later one is read as: format >= N ? ... : default
+        private static CareerState ReadState(BinaryReader r, int format) => new CareerState
         {
             Seed = r.ReadUInt64(),
             CoachName = r.ReadString(),
@@ -604,6 +717,32 @@ namespace UaiFoot.Core
             })),
             NextBidId = r.ReadInt32(),
             MarketOn = r.ReadBoolean(),
+            Cups = new List<CupState>(Array(r, ReadCup)),
+            DrawDue = r.ReadBoolean(),
+            SeasonStart = r.ReadInt32(),
+            CupHistory = new List<CupRecord>(Array(r, o => new CupRecord
+            {
+                Cup = (Cup)o.ReadByte(), Year = o.ReadInt32(), ClubId = o.ReadInt32(), Phase = o.ReadByte(),
+                OpponentId = o.ReadInt32(), GoalsFor = o.ReadByte(), GoalsAgainst = o.ReadByte(), Won = o.ReadBoolean(),
+                ByPens = o.ReadBoolean(), State = o.ReadString(),
+            })),
+            Leagues = new List<LeagueSummary>(Array(r, o => new LeagueSummary
+            {
+                Year = o.ReadInt32(), Level = o.ReadByte(), ChampionId = o.ReadInt32(), Points = o.ReadInt32(),
+                ScorerId = o.ReadInt32(), ScorerClubId = o.ReadInt32(), ScorerGoals = o.ReadInt32(),
+                ScorerName = Maybe(o),
+            })),
+            Legends = new List<Legend>(Array(r, o => new Legend
+            {
+                PlayerId = o.ReadInt32(), Generation = o.ReadInt32(), ClubId = o.ReadInt32(), FromYear = o.ReadInt32(),
+                ToYear = o.ReadInt32(), Apps = o.ReadInt32(), Goals = o.ReadInt32(), Look = o.ReadInt32(), Name = Maybe(o),
+            })),
+            Memories = new List<Memory>(Array(r, o => new Memory
+            {
+                Kind = (MemoryKind)o.ReadByte(), Date = o.ReadInt32(), Year = o.ReadInt32(), ClubId = o.ReadInt32(),
+                OtherClubId = o.ReadInt32(), PlayerId = o.ReadInt32(), A = o.ReadInt32(), B = o.ReadInt32(),
+                PlayerName = Maybe(o),
+            })),
         };
 
         private static Spell ReadSpell(BinaryReader r) => new Spell
@@ -696,6 +835,10 @@ namespace UaiFoot.Core
                 AwayYellows = o.ReadByte(),
                 HomeReds = o.ReadByte(),
                 AwayReds = o.ReadByte(),
+                Cup = (Cup)o.ReadByte(),
+                HomePens = o.ReadSByte(),
+                AwayPens = o.ReadSByte(),
+                ExtraTime = o.ReadBoolean(),
             }),
         };
 
@@ -729,6 +872,7 @@ namespace UaiFoot.Core
             Name = Maybe(r),
             Joined = r.ReadInt32(),
             PaidPrice = r.ReadInt32(),
+            CupGoals = r.ReadInt32(),
         };
 
         private static InboxItem ReadItem(BinaryReader r) => new InboxItem

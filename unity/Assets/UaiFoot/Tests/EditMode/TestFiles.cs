@@ -27,6 +27,13 @@ namespace UaiFoot.Core.Tests
         /// <summary>The season data; never changed by a career.</summary>
         public static SeasonContent Content => Season.Value;
 
+        private static readonly Lazy<SeasonContent> Cups = new Lazy<SeasonContent>(() => SeasonContent.Parse(
+            Json.Value, Read("Resources/Data/season.json"), Read("Resources/Data/events.json"), Read("Resources/Data/season-tuning.json"),
+            Read("Resources/Data/tactics.json"), Read("Resources/Data/market.json"), Read("Resources/Data/cups.json")));
+
+        /// <summary>With the cups, as the game runs. Content leaves them out, for the tests of the league alone.</summary>
+        public static SeasonContent WithCups => Cups.Value;
+
         public static Career NewCareer(ulong seed, int clubId) => Career.Start(Content, seed, "Téc. Uai", clubId);
 
         public static JArray Golden(string name) => JArray.Parse(Read("Tests/EditMode/Golden/" + name));

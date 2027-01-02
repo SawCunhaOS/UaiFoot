@@ -108,7 +108,29 @@ namespace UaiFoot.Core.Tests
             byte[] end = SaveCodec.Write(straight.State, Summary());
             CollectionAssert.AreEqual(end, SaveCodec.Write(reopened.State, Summary()));
             TestContext.WriteLine("Save at the end of a season: " + end.Length + " bytes");
-            Assert.LessOrEqual(end.Length, 150000);
+            Assert.LessOrEqual(end.Length, 170000);
+        }
+
+        [Test]
+        public void WithCups_SaveAndOpenEveryDay_EndsTheSeasonWithTheSameBytes()
+        {
+            int club = TestFiles.WithCups.Divisions[2].ClubIds[0];
+            Career straight = Career.Start(TestFiles.WithCups, 11, "Téc. Uai", club);
+            Career reopened = Career.Start(TestFiles.WithCups, 11, "Téc. Uai", club);
+            bool running = true;
+            for (int day = 0; running; day++)
+            {
+                Assert.Less(day, 400, "the season does not end");
+                running = SeasonDay.Live(straight, i => SeasonDay.AnyOption(straight, i));
+                SeasonDay.Live(reopened, i => SeasonDay.AnyOption(reopened, i));
+                Assert.AreEqual(LoadError.None, SaveCodec.Read(SaveCodec.Write(reopened.State, Summary()), out CareerState state));
+                reopened = Career.Resume(TestFiles.WithCups, state);
+            }
+
+            byte[] end = SaveCodec.Write(straight.State, Summary());
+            CollectionAssert.AreEqual(end, SaveCodec.Write(reopened.State, Summary()));
+            TestContext.WriteLine("Save with cups at the end of a season: " + end.Length + " bytes");
+            Assert.LessOrEqual(end.Length, 170000);
         }
 
         /// <summary>Puts the checksum back after a change made on purpose.</summary>
@@ -130,6 +152,7 @@ namespace UaiFoot.Core.Tests
             {
                 Id = 2027400 + id, Level = 3, Round = 19, Date = 21000 + id, Home = 52, Away = 61,
                 HomeGoals = 4, AwayGoals = 1, HomeYellows = 2, AwayYellows = 3, HomeReds = 1, AwayReds = 2,
+                Cup = Cup.National, HomePens = 4, AwayPens = 3, ExtraTime = true,
             };
             PlayerState Man(int id) => new PlayerState
             {
@@ -137,6 +160,7 @@ namespace UaiFoot.Core.Tests
                 LastPlayed = 20899, Apps = 12, Goals = 5, Assists = 4, RatingSum = 90, RatingCount = 12, UnusedInRow = 1,
                 LastGoals = 2, LastRating = 7, OnLeave = true, ClubId = 52, OwnerId = 61, Wage = 12, ContractYear = 2028,
                 Growth = -3, Talent = 9, Generation = 1, BornYear = 2010, Name = "Garoto Novo", Joined = 20880, PaidPrice = 580,
+                CupGoals = 3,
             };
             return new CareerState
             {
@@ -234,6 +258,48 @@ namespace UaiFoot.Core.Tests
                 },
                 NextBidId = 5,
                 MarketOn = true,
+                Cups = new List<CupState>
+                {
+                    new CupState
+                    {
+                        Cup = Cup.State, State = "MG", Phase = 2, Alive = new[] { 52, 61 }, Ties = new[] { Game(3) },
+                        ChampionId = 52, Groups = new[] { 1 },
+                    },
+                },
+                DrawDue = true,
+                SeasonStart = 20850,
+                CupHistory = new List<CupRecord>
+                {
+                    new CupRecord
+                    {
+                        Cup = Cup.National, Year = 2027, ClubId = 52, Phase = 3, OpponentId = 61, GoalsFor = 2,
+                        GoalsAgainst = 1, Won = true, ByPens = true, State = "MG",
+                    },
+                },
+                Leagues = new List<LeagueSummary>
+                {
+                    new LeagueSummary
+                    {
+                        Year = 2027, Level = 3, ChampionId = 52, Points = 41, ScorerId = 7, ScorerClubId = 61,
+                        ScorerGoals = 13, ScorerName = "Ronto",
+                    },
+                },
+                Legends = new List<Legend>
+                {
+                    new Legend
+                    {
+                        PlayerId = 7, Generation = 1, ClubId = 52, FromYear = 2027, ToYear = 2030, Apps = 90, Goals = 44,
+                        Look = 5, Name = "Ronto",
+                    },
+                },
+                Memories = new List<Memory>
+                {
+                    new Memory
+                    {
+                        Kind = MemoryKind.Signed, Date = 20899, Year = 2027, ClubId = 52, OtherClubId = 61, PlayerId = 7,
+                        A = 2, B = 1, PlayerName = "Ronto",
+                    },
+                },
             };
         }
 

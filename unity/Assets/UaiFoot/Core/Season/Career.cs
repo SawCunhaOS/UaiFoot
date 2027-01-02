@@ -9,7 +9,6 @@ namespace UaiFoot.Core
     {
         private const string DefaultCoachName = "Téc. Uai";
         private const int MaxCoachName = 24;
-        private const int PreseasonDays = 6;
 
         private Career(SeasonContent content, CareerState state)
         {
@@ -38,7 +37,8 @@ namespace UaiFoot.Core
                 Seed = seed,
                 CoachName = CleanName(coachName),
                 Year = content.SeasonYear,
-                Date = Schedule.Dates(content.SeasonYear, 1)[0] - PreseasonDays,
+                Date = Schedule.StartOf(content.SeasonYear, content.Cups),
+                SeasonStart = Schedule.StartOf(content.SeasonYear, content.Cups),
                 Phase = CareerPhase.Preseason,
                 ClubId = clubId,
                 Divisions = new DivisionState[content.Divisions.Count],
@@ -77,6 +77,7 @@ namespace UaiFoot.Core
             career.ResetPeople(true);
             career.StartContracts();
             career.StartMoney();
+            career.BuildCups();
             career.SyncData();
             career.StartWeeks();
             career.PostNotice("bem-vindo", -1, state.Goal);
@@ -92,6 +93,11 @@ namespace UaiFoot.Core
             if (state == null)
             {
                 throw new ArgumentNullException(nameof(state));
+            }
+            // a newer game may have more front pages than the save knows
+            if (state.FrontUses != null && state.FrontUses.Length < Enum.GetValues(typeof(Front)).Length)
+            {
+                Array.Resize(ref state.FrontUses, Enum.GetValues(typeof(Front)).Length);
             }
             return new Career(content, state);
         }
@@ -112,6 +118,12 @@ namespace UaiFoot.Core
                 return AdvanceStop.MatchDay;
             }
             State.Date++;
+            // ties without the user go by on their own
+            if (SilentDay() && SeasonPlayed)
+            {
+                CloseSeason();
+                return AdvanceStop.SeasonOver;
+            }
             RecoverDay();
             RunMarketDay();
             bool matchDay = TodayFixtures().Count > 0;
@@ -129,19 +141,13 @@ namespace UaiFoot.Core
             return AdvanceStop.MatchDay;
         }
 
-        /// <summary>Of the user's club; null after the last round or without a club.</summary>
+        /// <summary>League or cup, the nearest; null after the last one or without a club.</summary>
         public Fixture NextFixture
         {
             get
             {
-                int level = LevelOf(State.ClubId);
-                if (level == 0)
-                {
-                    return null;
-                }
-                // by round: the first one not played is the next
-                return Array.Find(State.Divisions[level - 1].Fixtures,
-                    f => !f.Played && (f.Home == State.ClubId || f.Away == State.ClubId));
+                IReadOnlyList<Fixture> next = NextFixtures(1);
+                return next.Count == 0 ? null : next[0];
             }
         }
 

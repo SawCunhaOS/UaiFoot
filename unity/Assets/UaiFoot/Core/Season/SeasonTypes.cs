@@ -94,6 +94,15 @@ namespace UaiFoot.Core
         public List<Deal> Deals = new List<Deal>();
         public int NextBidId = 1;
         public bool MarketOn;
+        public List<CupState> Cups = new List<CupState>();
+        /// <summary>The draw of a phase the user is in, not seen yet.</summary>
+        public bool DrawDue;
+        /// <summary>First day of the year.</summary>
+        public int SeasonStart;
+        public List<CupRecord> CupHistory = new List<CupRecord>();
+        public List<LeagueSummary> Leagues = new List<LeagueSummary>();
+        public List<Legend> Legends = new List<Legend>();
+        public List<Memory> Memories = new List<Memory>();
     }
 
     /// <summary>One stay at a club.</summary>
@@ -185,6 +194,71 @@ namespace UaiFoot.Core
         public int HomeGoals = -1, AwayGoals = -1;
         public int HomeYellows, AwayYellows, HomeReds, AwayReds;
         public bool Played => HomeGoals >= 0;
+
+        /// <summary>None in the league; in a cup Level is 0 and Round is the phase, from 1.</summary>
+        public Cup Cup;
+        public int HomePens = -1, AwayPens = -1;
+        public bool ExtraTime;
+
+        /// <summary>Club id by goals, then penalties; -1 while not played or drawn in the league.</summary>
+        public int Winner => !Played ? -1
+            : HomeGoals != AwayGoals ? (HomeGoals > AwayGoals ? Home : Away)
+            : HomePens != AwayPens ? (HomePens > AwayPens ? Home : Away)
+            : -1;
+    }
+
+    /// <summary>Continental is for E07; new ones go at the end.</summary>
+    public enum Cup { None, State, National, Continental }
+
+    public sealed class CupState
+    {
+        public Cup Cup;
+        /// <summary>"MG" in a state cup; empty in the others.</summary>
+        public string State;
+        /// <summary>Of the last ties drawn, from 1; 0 before the first draw.</summary>
+        public int Phase;
+        /// <summary>Ascending.</summary>
+        public int[] Alive;
+        /// <summary>All phases, by id.</summary>
+        public Fixture[] Ties;
+        /// <summary>-1 while open.</summary>
+        public int ChampionId = -1;
+        /// <summary>Null; E07 uses it.</summary>
+        public int[] Groups;
+    }
+
+    /// <summary>The last tie of the user's club in a cup.</summary>
+    public sealed class CupRecord
+    {
+        public Cup Cup;
+        public int Year, ClubId, Phase, OpponentId, GoalsFor, GoalsAgainst;
+        public bool Won, ByPens;
+        public string State;
+    }
+
+    public sealed class LeagueSummary
+    {
+        public int Year, Level, ChampionId, Points, ScorerId, ScorerClubId, ScorerGoals;
+        public string ScorerName;
+    }
+
+    public sealed class Legend
+    {
+        public int PlayerId, Generation, ClubId, FromYear, ToYear, Apps, Goals, Look;
+        public string Name;
+    }
+
+    public enum MemoryKind
+    {
+        Title, CupTitle, Promotion, Relegation, Sacking, GiantKilled, BigWin, BigLoss, DerbyWin, Sold, Signed,
+        PromiseBroken, YouthDebut,
+    }
+
+    public sealed class Memory
+    {
+        public MemoryKind Kind;
+        public int Date, Year, ClubId, OtherClubId, PlayerId, A, B;
+        public string PlayerName;
     }
 
     public sealed class ClubState
@@ -231,6 +305,8 @@ namespace UaiFoot.Core
         public string Name;
         /// <summary>Date of the last move and what the club paid; 0 at the start.</summary>
         public int Joined, PaidPrice;
+        /// <summary>Of the season, in the cups: not in the league's scorers.</summary>
+        public int CupGoals;
     }
 
     public sealed class MoneyLine
@@ -363,6 +439,9 @@ namespace UaiFoot.Core
         public int BoardBefore, BoardAfter, CrowdBefore, CrowdAfter, PositionBefore, PositionAfter;
         public IReadOnlyList<int> NewlyInjured, NewlySuspended;
         public AdvanceStop Stop;
+        /// <summary>Only for a cup tie of the user: prize in thousands, through, and champion.</summary>
+        public int Prize;
+        public bool Through, Champion;
         /// <summary>The user's approach and how it did against the other one.</summary>
         public Approach Approach;
         public DuelResult Duel;

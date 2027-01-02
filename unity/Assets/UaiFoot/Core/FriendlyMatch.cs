@@ -121,6 +121,8 @@ namespace UaiFoot.Core
 
         public int Score(int side) => State.Teams[side].Goals;
 
+        public bool HadExtraTime => State.WentToExtra;
+
         /// <summary>Null without shootout.</summary>
         public int[] ShootoutScore => State.Shootout == null ? null : (int[])State.Shootout.Score.Clone();
 

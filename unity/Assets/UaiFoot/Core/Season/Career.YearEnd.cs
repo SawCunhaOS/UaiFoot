@@ -114,7 +114,8 @@ namespace UaiFoot.Core
             State.Divisions = next.Divisions;
             State.Pool = next.Pool;
             State.Year++;
-            State.Date = Schedule.Dates(State.Year, 1)[0] - PreseasonDays;
+            State.Date = Schedule.StartOf(State.Year, Content.Cups);
+            State.SeasonStart = State.Date;
             State.Phase = CareerPhase.Preseason;
             State.OfferClubIds = Array.Empty<int>();
             // the days drawn and the follow-ups belong to the season that ended
@@ -152,6 +153,7 @@ namespace UaiFoot.Core
             SyncData();
             BuildSeason();
             ResetPeople(false);
+            BuildCups();
             DropPromises();
             if (stayed)
             {
@@ -175,6 +177,7 @@ namespace UaiFoot.Core
         /// <summary>Phase = SeasonOver, Summary, History, reputation, offers.</summary>
         internal void CloseSeason()
         {
+            CloseYearBook();
             DropDecisions();
             SeasonRecord record = Record();
             record.Champion = record.Position == 1;

@@ -9,14 +9,11 @@ namespace UaiFoot.Core
         private const int SuggestFirstGames = 3;
         private const int SuggestAfterDefeats = 2;
 
-        /// <param name="clubId">Any of the clubs of the divisions.</param>
+        /// <param name="clubId">Any club of the data: a cup brings some from outside the divisions.</param>
         public ScoutReport Scout(int clubId)
         {
-            int level = LevelOf(clubId);
-            if (level == 0)
-            {
-                throw new ArgumentException("Not a club of the divisions: " + clubId, nameof(clubId));
-            }
+            // from outside, the sectors are compared with the last division
+            int level = LevelOf(clubId) == 0 ? State.Divisions.Length : LevelOf(clubId);
             var report = new ScoutReport { ClubId = clubId, Weak = Array.Empty<Approach>(), Gap = GapOf(clubId) };
             if (Data.Plan == null)
             {
@@ -39,21 +36,36 @@ namespace UaiFoot.Core
             return report;
         }
 
-        /// <summary>The user's next ones, not played yet.</summary>
+        /// <summary>The user's next ones, league and cup, not played yet, by date.</summary>
         public IReadOnlyList<Fixture> NextFixtures(int count)
         {
             var next = new List<Fixture>();
             int level = LevelOf(State.ClubId);
-            if (level != 0)
+            if (level == 0)
             {
-                // by round, so the first ones are the nearest
-                foreach (Fixture f in State.Divisions[level - 1].Fixtures)
+                return next;
+            }
+            foreach (Fixture f in State.Divisions[level - 1].Fixtures)
+            {
+                if (!f.Played && (f.Home == State.ClubId || f.Away == State.ClubId))
                 {
-                    if (next.Count < count && !f.Played && (f.Home == State.ClubId || f.Away == State.ClubId))
+                    next.Add(f);
+                }
+            }
+            foreach (CupState cup in State.Cups)
+            {
+                foreach (Fixture f in cup.Ties)
+                {
+                    if (!f.Played && (f.Home == State.ClubId || f.Away == State.ClubId))
                     {
                         next.Add(f);
                     }
                 }
+            }
+            next.Sort((a, b) => a.Date != b.Date ? a.Date.CompareTo(b.Date) : a.Id.CompareTo(b.Id));
+            if (next.Count > count)
+            {
+                next.RemoveRange(count, next.Count - count);
             }
             return next;
         }
@@ -70,6 +82,15 @@ namespace UaiFoot.Core
             Approach main = PlanRules.Preferred(usual).Main;
             var me = new SidePlan { Approach = mine, Rehearsal = Rehearsal(mine), FitBps = LineupFits()[(int)mine] };
             var them = new SidePlan { Approach = main, Rehearsal = plan.RehearsalAi[0], FitBps = usual[(int)main] };
+            foreach (Fixture f in NextFixtures(int.MaxValue))
+            {
+                if (f.Home == clubId || f.Away == clubId)
+                {
+                    DivisionEdge(f, State.ClubId, me);
+                    DivisionEdge(f, clubId, them);
+                    break;
+                }
+            }
             return plan.Percent(posture, me, plan.AiPosture(GapOf(clubId)), them);
         }
 

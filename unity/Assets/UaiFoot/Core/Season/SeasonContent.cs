@@ -62,11 +62,14 @@ namespace UaiFoot.Core
         public EventDef FindEvent(string id) => id != null && _eventsById.TryGetValue(id, out EventDef e) ? e : null;
 
         /// <summary>market.json; null = no market: no cash, no window, the squads of the data.</summary>
+        /// <summary>Null without cups.json: no cup is played and the year starts as before.</summary>
+        public CupRules Cups { get; private set; }
+
         public MarketRules Market { get; private set; }
 
         /// <param name="tacticsJson">tactics.json; null = no approaches, no focus, no promises.</param>
         public static SeasonContent Parse(string friendlyJson, string seasonJson, string eventsJson, string tuningJson,
-            string tacticsJson = null, string marketJson = null)
+            string tacticsJson = null, string marketJson = null, string cupsJson = null)
         {
             if (seasonJson == null)
             {
@@ -84,6 +87,7 @@ namespace UaiFoot.Core
             content.ParseSeason(JObject.Parse(seasonJson));
             content.ParseEvents(JArray.Parse(eventsJson));
             content.Market = marketJson == null ? null : MarketRules.Parse(marketJson);
+            content.Cups = cupsJson == null ? null : CupRules.Parse(cupsJson);
             if (tacticsJson != null)
             {
                 content.Base.UsePlan(tacticsJson);

@@ -33,6 +33,26 @@ namespace UaiFoot.Core
             return dates;
         }
 
+        /// <summary>The dates of a cup, one per phase, all counted from the first league Sunday.</summary>
+        public static int[] CupDates(int year, CupRules rules, Cup cup)
+        {
+            int sunday = Dates(year, 1)[0];
+            bool state = cup == Cup.State;
+            int[] days = state ? rules.State.Days : rules.National.Days;
+            var dates = new int[days.Length];
+            for (int i = 0; i < days.Length; i++)
+            {
+                // the national cup: the Wednesday after that league Sunday
+                dates[i] = state ? sunday - days[i] : sunday + 7 * (days[i] - 1) + 3;
+            }
+            return dates;
+        }
+
+        /// <summary>The first day of the year.</summary>
+        public static int StartOf(int year, CupRules rules) => Dates(year, 1)[0] - (rules?.StartDaysBefore ?? PreseasonDays);
+
+        private const int PreseasonDays = 6;
+
         /// <summary>
         /// The rounds of a league with an even number of clubs. The order of the clubs and who hosts first are drawn;
         /// home and away of a club differ by one at most. The second turn mirrors the first.

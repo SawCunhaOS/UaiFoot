@@ -226,6 +226,7 @@ namespace UaiFoot.Core
                     InjuryBps = State.PhysicalDays >= plan.PhysicalDaysForInjury ? plan.PhysicalInjuryBps : 10000,
                 };
                 mine.Use(State.Lineup.Approach);
+                DivisionEdge(fixture, clubId, mine);
                 return mine;
             }
             int[] usual = UsualFits(clubId);
@@ -240,13 +241,37 @@ namespace UaiFoot.Core
                     : Approaches.Duel(second, habit.Value) == DuelResult.Won ? second
                     : chosen;
             }
-            return new SidePlan
+            var theirs = new SidePlan
             {
                 Approach = chosen,
                 Main = main,
                 Rehearsal = plan.RehearsalAi[chosen == main ? 0 : 1],
                 FitBps = usual[(int)chosen],
             };
+            DivisionEdge(fixture, clubId, theirs);
+            return theirs;
+        }
+
+        // in a cup, each division of difference helps the side above and costs the one below (docs/design/cups.md)
+        private void DivisionEdge(Fixture fixture, int clubId, SidePlan side)
+        {
+            if (fixture.Cup == Cup.None || Rules == null)
+            {
+                return;
+            }
+            int other = fixture.Home == clubId ? fixture.Away : fixture.Home;
+            int edge = (Depth(other) - Depth(clubId)) * Rules.StepBps;
+            side.FitBps += edge;
+            if (side.Fits != null)
+            {
+                // a copy: the fits of the lineup are not this match's
+                var fits = (int[])side.Fits.Clone();
+                for (int i = 0; i < fits.Length; i++)
+                {
+                    fits[i] += edge;
+                }
+                side.Fits = fits;
+            }
         }
 
         /// <summary>What the user's match leaves: rehearsal, habit, the duel and the crowd.</summary>

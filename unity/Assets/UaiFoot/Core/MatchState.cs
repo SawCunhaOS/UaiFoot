@@ -228,6 +228,8 @@ namespace UaiFoot.Core
         public int MinuteOfHalf;
         /// <summary>Minutes with the ball.</summary>
         public readonly int[] Possession = new int[2];
+        /// <summary>Extra time was started, whoever ended up deciding.</summary>
+        public bool WentToExtra;
         /// <summary>Who had the ball in the last step; -1 if nobody played it.</summary>
         public int PossessionSide = -1;
         public readonly int[] Stoppage = new int[4];

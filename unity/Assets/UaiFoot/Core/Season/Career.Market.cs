@@ -58,7 +58,7 @@ namespace UaiFoot.Core
         private const int SearchLimit = 200;
         private const int MostListedOffers = 3;
 
-        private int YearStart => Schedule.Dates(State.Year, 1)[0] - PreseasonDays;
+        private int YearStart => Schedule.StartOf(State.Year, Content.Cups);
 
         private bool Dealing => Market != null && LevelOf(State.ClubId) != 0
             && (State.Phase == CareerPhase.Preseason || State.Phase == CareerPhase.InSeason);
@@ -88,7 +88,7 @@ namespace UaiFoot.Core
                 else
                 {
                     window.NextOpens = today < secondStart ? secondStart
-                        : Schedule.Dates(State.Year + 1, 1)[0] - PreseasonDays;
+                        : Schedule.StartOf(State.Year + 1, Content.Cups);
                 }
                 return window;
             }

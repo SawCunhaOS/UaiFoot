@@ -147,6 +147,7 @@ namespace UaiFoot.Core
             else if (Input.Tiebreak == TiebreakMode.ExtraTimeThenPenalties && !extra)
             {
                 events.Add(new EngineEvent(MatchEventKind.ExtraTimeStarted));
+                WentToExtra = true;
                 Phase = MatchPhase.ExtraFirstHalf;
             }
             else

@@ -237,7 +237,7 @@ namespace UaiFoot.Core
                 // injuries go on into the next season
                 p.InjuredUntil = p.InjuredUntil > State.Date ? p.InjuredUntil : 0;
                 p.Suspended = p.Yellows = p.Streak = p.LastPlayed = 0;
-                p.Apps = p.Goals = p.Assists = p.RatingSum = p.RatingCount = p.UnusedInRow = 0;
+                p.Apps = p.Goals = p.CupGoals = p.Assists = p.RatingSum = p.RatingCount = p.UnusedInRow = 0;
                 p.LastGoals = p.LastRating = 0;
                 p.OnLeave = p.OnLeave && p.InjuredUntil != 0;
             }
@@ -263,8 +263,6 @@ namespace UaiFoot.Core
         /// <summary>Condition, return from injury, Monday morale, then the day of training.</summary>
         internal void RecoverDay()
         {
-            // nobody gets condition back on a round day: all clubs play
-            bool rest = TodayFixtures().Count == 0;
             bool monday = Schedule.DayOfWeek(State.Date) == DayOfWeek.Monday;
             IReadOnlyList<int> mine = LevelOf(State.ClubId) == 0 ? Array.Empty<int>() : Squad(State.ClubId);
             int myTarget = mine.Count == 0 ? Tuning.MoraleTarget : MoraleTargetFor(State.ClubId);
@@ -282,7 +280,8 @@ namespace UaiFoot.Core
                         PostNotice("volta", p.Id);
                     }
                 }
-                if (rest && !hurt)
+                // who plays today gets nothing back
+                if (!PlaysToday(p.ClubId) && !hurt)
                 {
                     int gain = Tuning.RecoveryBase + Stamina(p.Id) / Tuning.RecoveryStaminaDivisor;
                     if (Age(p.Id) >= Tuning.VeteranAge)
@@ -302,7 +301,7 @@ namespace UaiFoot.Core
             {
                 RustWeek();
             }
-            if (rest)
+            if (!PlaysToday(State.ClubId))
             {
                 TrainDay();
             }
@@ -331,6 +330,11 @@ namespace UaiFoot.Core
             {
                 result += Tuning.MoraleBigLoss;
             }
+            // who is outside the divisions has no file: nothing of theirs is kept
+            if (LevelOf(clubId) == 0)
+            {
+                return;
+            }
             bool mine = clubId == State.ClubId;
             var eleven = new List<int>();
             // ascending ids
@@ -356,7 +360,7 @@ namespace UaiFoot.Core
                 if (perf != null)
                 {
                     ApplyInjury(fixture, p, perf, mine, report);
-                    ApplyCards(p, perf, mine, report);
+                    ApplyCards(p, perf, mine, report, fixture.Cup == Cup.None || Rules.CountYellows);
                 }
 
                 int morale = p.Morale + TraitMorale(id, result, MoraleCause.Result);
@@ -379,7 +383,14 @@ namespace UaiFoot.Core
                 if (played)
                 {
                     p.Apps++;
-                    p.Goals += perf.Goals;
+                    if (fixture.Cup == Cup.None)
+                    {
+                        p.Goals += perf.Goals;
+                    }
+                    else
+                    {
+                        p.CupGoals += perf.Goals;
+                    }
                     p.Assists += perf.Assists;
                 }
                 // of the club's last match: zero for who sat it out
@@ -415,11 +426,11 @@ namespace UaiFoot.Core
             }
         }
 
-        private void ApplyCards(PlayerState p, Performance perf, bool mine, RoundReport report)
+        private void ApplyCards(PlayerState p, Performance perf, bool mine, RoundReport report, bool countYellows)
         {
             int ban = perf.SentOff ? Tuning.RedBan : 0;
             // the two yellows that send off do not count towards the accumulation
-            int yellows = perf.SentOff && perf.Yellows >= 2 ? 0 : perf.Yellows;
+            int yellows = !countYellows || (perf.SentOff && perf.Yellows >= 2) ? 0 : perf.Yellows;
             p.Yellows += yellows;
             if (p.Yellows >= Tuning.YellowsToSuspend)
             {
@@ -522,7 +533,13 @@ namespace UaiFoot.Core
         {
             ReleaseEmergency(clubId);
             LineupChoice choice = State.Lineup;
-            if (clubId != State.ClubId)
+            if (LevelOf(clubId) == 0)
+            {
+                choice = OutsideChoice(clubId);
+                kickOff = kickOff ?? Data.GetClub(clubId).DefaultLineup.Posture;
+                choice.Posture = kickOff.Value;
+            }
+            else if (clubId != State.ClubId)
             {
                 Lineup usual = Data.GetClub(clubId).DefaultLineup;
                 choice = BuildLineup(clubId, usual.Formation, kickOff ?? usual.Posture);
@@ -551,6 +568,83 @@ namespace UaiFoot.Core
                 Bench = (int[])choice.Bench.Clone(),
                 Tactic = tactic,
             };
+        }
+
+        private const int OutsideSquad = 18;
+
+        // The usual eleven of the data. A club of the reserve may have lost players to the divisions: then it picks
+        // among who is left, and borrows from the rest of the reserve if that is not enough.
+        private LineupChoice OutsideChoice(int clubId)
+        {
+            Lineup usual = Data.GetClub(clubId).DefaultLineup;
+            bool whole = true;
+            foreach (Starter s in usual.Starters)
+            {
+                whole &= FindPlayer(s.PlayerId) == null;
+            }
+            var ids = new List<int>();
+            if (whole)
+            {
+                foreach (Starter s in usual.Starters)
+                {
+                    ids.Add(s.PlayerId);
+                }
+                ids.AddRange(usual.Bench);
+            }
+            else
+            {
+                AddFree(ids, clubId);
+                for (int i = 0; i < State.Pool.Length && (ids.Count < OutsideSquad || Keepers(ids) < 2); i++)
+                {
+                    AddFree(ids, State.Pool[i]);
+                }
+            }
+            // as the data has them: the copy may remember a time in the divisions
+            foreach (int id in ids)
+            {
+                if (FindPlayer(id) == null)
+                {
+                    Player copy = Data.GetPlayer(id), origin = Content.Base.GetPlayer(id);
+                    copy.Condition = origin.Condition;
+                    copy.Morale = origin.Morale;
+                    copy.Streak = origin.Streak;
+                    copy.Attributes = origin.Attributes;
+                    copy.Strength = origin.Strength;
+                    copy.Name = origin.Name;
+                }
+            }
+            if (!whole)
+            {
+                var players = new List<Player>();
+                foreach (int id in ids)
+                {
+                    players.Add(Data.GetPlayer(id));
+                }
+                return LineupBuilder.Build(Data, FindFormation(usual.Formation) ?? Data.Tactics.Formations[0], usual.Posture,
+                    players, _ => 100, Tuning.BenchSize);
+            }
+            var slots = new SlotChoice[usual.Starters.Count];
+            for (int i = 0; i < slots.Length; i++)
+            {
+                Starter s = usual.Starters[i];
+                slots[i] = new SlotChoice { PlayerId = s.PlayerId, Row = s.Row, Col = s.Col };
+            }
+            var bench = new List<int>(usual.Bench);
+            return new LineupChoice
+            {
+                Formation = usual.Formation, Posture = usual.Posture, Starters = slots, Bench = bench.ToArray(),
+            };
+        }
+
+        private void AddFree(List<int> ids, int clubId)
+        {
+            foreach (int id in Content.Squad(clubId))
+            {
+                if (FindPlayer(id) == null && !ids.Contains(id))
+                {
+                    ids.Add(id);
+                }
+            }
         }
 
         /// <summary>

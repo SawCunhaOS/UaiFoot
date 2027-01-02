@@ -145,11 +145,11 @@ namespace UaiFoot.Core
                     hero = id;
                     heroGoals = p.LastGoals;
                 }
-                if (p.Goals > spell.ScorerGoals)
+                if (p.Goals + p.CupGoals > spell.ScorerGoals)
                 {
                     spell.ScorerId = id;
                     spell.ScorerName = NameOf(id);
-                    spell.ScorerGoals = p.Goals;
+                    spell.ScorerGoals = p.Goals + p.CupGoals;
                     spell.ScorerYear = State.Year;
                 }
             }
@@ -170,8 +170,8 @@ namespace UaiFoot.Core
             Award(Medal.Crowd, State.Crowd >= 90);
             Award(Medal.Settled, State.GamesInCharge >= 38);
 
-            // the end of the season and a sacking have fronts of their own
-            if (MustSack || Array.TrueForAll(State.Divisions, d => Array.TrueForAll(d.Fixtures, x => x.Played)))
+            // the end of the season and a sacking have fronts of their own, and so does a cup tie (RecordTie)
+            if (f.Cup != Cup.None || MustSack || LeagueOver)
             {
                 return;
             }
@@ -289,13 +289,12 @@ namespace UaiFoot.Core
         private int CleanInARow(Fixture last)
         {
             int clean = 0;
-            foreach (Fixture f in State.Divisions[last.Level - 1].Fixtures)
+            foreach (Fixture f in MyMatches())
             {
-                if (!f.Played || (f.Home != State.ClubId && f.Away != State.ClubId))
+                if (f.Date <= last.Date)
                 {
-                    continue;
+                    clean = (f.Home == State.ClubId ? f.AwayGoals : f.HomeGoals) == 0 ? clean + 1 : 0;
                 }
-                clean = (f.Home == State.ClubId ? f.AwayGoals : f.HomeGoals) == 0 ? clean + 1 : 0;
             }
             return clean;
         }

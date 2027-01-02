@@ -175,7 +175,7 @@ static SeasonContent Load(bool plan)
             {
                 string Read(string name) => File.ReadAllText(Path.Combine(data, name));
                 return SeasonContent.Parse(Read("friendly.json"), Read("season.json"), Read("events.json"), Read("season-tuning.json"),
-                    plan ? Read("tactics.json") : null, Read("market.json"));
+                    plan ? Read("tactics.json") : null, Read("market.json"), Read("cups.json"));
             }
         }
     }

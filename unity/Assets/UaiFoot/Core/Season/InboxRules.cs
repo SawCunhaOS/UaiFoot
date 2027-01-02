@@ -23,7 +23,11 @@ namespace UaiFoot.Core
             }
             int today = State.Date;
             DivisionState division = State.Divisions[LevelOf(State.ClubId) - 1];
-            List<int> matchDays = division.Fixtures.Select(f => f.Date).Distinct().OrderBy(d => d).ToList();
+            // the days the user's club plays, cups included, and the league's
+            List<int> matchDays = division.Fixtures.Select(f => f.Date)
+                .Concat(State.Cups.SelectMany(c => c.Ties)
+                    .Where(f => f.Home == State.ClubId || f.Away == State.ClubId).Select(f => f.Date))
+                .Distinct().OrderBy(d => d).ToList();
             if (matchDays.Contains(today))
             {
                 return false;
@@ -90,6 +94,10 @@ namespace UaiFoot.Core
             }
             var rng = SeedTree.Stream(State.Seed, InboxTag, DrawPurpose, monday, 0, null);
             int count = Content.Tuning.DecisionsPerWeek + (rng.Below(100) < Content.Tuning.ExtraDecisionChance ? 1 : 0);
+            // a week with a cup tie of ours has less talk
+            bool cupWeek = State.Cups.Exists(c => Array.Exists(c.Ties, f => f.Date >= monday && f.Date < monday + 7
+                && (f.Home == State.ClubId || f.Away == State.ClubId)));
+            count = cupWeek ? Rules.WeekDecisions : count;
             var drawn = new List<int>();
             while (drawn.Count < count && days.Count > 0)
             {
@@ -104,7 +112,7 @@ namespace UaiFoot.Core
         /// <summary>By weight, first among those not seen this season, then among those old enough to come back.</summary>
         private bool DrawEvent(ChaCha8Rng rng, List<int> matchDays)
         {
-            int seasonStart = matchDays[0] - 6;
+            int seasonStart = State.SeasonStart;
             var fresh = new List<(EventDef Def, List<int> Who)>();
             var again = new List<(EventDef Def, List<int> Who)>();
             foreach (EventDef def in Content.Events)

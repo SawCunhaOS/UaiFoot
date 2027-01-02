@@ -114,16 +114,15 @@ namespace UaiFoot.Core
             foreach (Fixture f in today)
             {
                 FriendlyMatch match = f == user ? _userMatch : _results[f.Id];
-                f.HomeGoals = match.Score(0);
-                f.AwayGoals = match.Score(1);
-                TeamStats home = match.Stats(0), away = match.Stats(1);
-                f.HomeYellows = home.Yellows;
-                f.HomeReds = home.Reds;
-                f.AwayYellows = away.Yellows;
-                f.AwayReds = away.Reds;
+                Score(f, match);
                 ApplyMatch(f, match, report);
             }
-            PayRound(today);
+            // a day is either of the league or of the cups
+            bool cup = today[0].Cup != Cup.None;
+            if (!cup)
+            {
+                PayRound(today);
+            }
             YearChanges = Array.Empty<YearChange>();
             FriendlyMatch played = _userMatch;
             if (user != null)
@@ -135,22 +134,43 @@ namespace UaiFoot.Core
             _results.Clear();
             _userMatch = null;
             _userFinished = false;
-            State.Phase = CareerPhase.InSeason;
-            if (user != null)
+            if (cup)
             {
-                ApplyConfidence(user);
-                RecordMatch(user, played, report.PositionBefore);
+                CloseCupDay(today, report);
+                if (user != null)
+                {
+                    RecordMatch(user, played, report.PositionBefore);
+                    RecordTie(user, report);
+                }
+            }
+            else
+            {
+                State.Phase = CareerPhase.InSeason;
+                if (user != null)
+                {
+                    ApplyConfidence(user);
+                    RecordMatch(user, played, report.PositionBefore);
+                }
+                if (today.Exists(f => f.Round == 1))
+                {
+                    DrawNational();
+                }
             }
             report.BoardAfter = State.Board;
             report.CrowdAfter = State.Crowd;
             report.PositionAfter = UserPosition();
             report.Stop = AdvanceStop.None;
-            if (Array.TrueForAll(State.Divisions, d => Array.TrueForAll(d.Fixtures, f => f.Played)))
+            // out of the cups when the league ends: what is left of them is played now
+            if (LeagueOver && !UserWaits)
+            {
+                FinishCups();
+            }
+            if (SeasonPlayed)
             {
                 CloseSeason();
                 report.Stop = AdvanceStop.SeasonOver;
             }
-            else if (MustSack)
+            else if (MustSack && !LeagueOver)
             {
                 SackUser();
                 report.Stop = AdvanceStop.Sacked;
@@ -248,7 +268,81 @@ namespace UaiFoot.Core
                     }
                 }
             }
+            foreach (CupState cup in State.Cups)
+            {
+                foreach (Fixture f in cup.Ties)
+                {
+                    if (f.Date == State.Date && !f.Played)
+                    {
+                        today.Add(f);
+                    }
+                }
+            }
             return today;
+        }
+
+        /// <summary>Of the user's club this year, played, by date.</summary>
+        internal List<Fixture> MyMatches()
+        {
+            var mine = new List<Fixture>();
+            void Take(Fixture[] fixtures)
+            {
+                foreach (Fixture f in fixtures)
+                {
+                    if (f.Played && (f.Home == State.ClubId || f.Away == State.ClubId))
+                    {
+                        mine.Add(f);
+                    }
+                }
+            }
+            int level = LevelOf(State.ClubId);
+            if (level != 0)
+            {
+                Take(State.Divisions[level - 1].Fixtures);
+            }
+            foreach (CupState cup in State.Cups)
+            {
+                Take(cup.Ties);
+            }
+            mine.Sort((a, b) => a.Date.CompareTo(b.Date));
+            return mine;
+        }
+
+        /// <summary>The round of the league, or the ties of the phase.</summary>
+        internal List<Fixture> SameDay(Fixture fixture) =>
+            new List<Fixture>(fixture.Cup == Cup.None ? Round(fixture.Level, fixture.Round) : Ties(fixture.Cup, fixture.Round));
+
+        /// <summary>Played or not.</summary>
+        internal bool PlaysToday(int clubId)
+        {
+            bool Among(Fixture[] fixtures) =>
+                Array.Exists(fixtures, f => f.Date == State.Date && (f.Home == clubId || f.Away == clubId));
+            foreach (DivisionState division in State.Divisions)
+            {
+                if (Among(division.Fixtures))
+                {
+                    return true;
+                }
+            }
+            return State.Cups.Exists(c => Among(c.Ties));
+        }
+
+        private static void Score(Fixture f, FriendlyMatch match)
+        {
+            f.HomeGoals = match.Score(0);
+            f.AwayGoals = match.Score(1);
+            TeamStats home = match.Stats(0), away = match.Stats(1);
+            f.HomeYellows = home.Yellows;
+            f.HomeReds = home.Reds;
+            f.AwayYellows = away.Yellows;
+            f.AwayReds = away.Reds;
+            if (f.Cup != Cup.None)
+            {
+                int[] shootout = match.ShootoutScore;
+                f.HomePens = shootout == null ? -1 : shootout[0];
+                f.AwayPens = shootout == null ? -1 : shootout[1];
+                f.ExtraTime = match.HadExtraTime;
+            }
         }
 
         private Fixture UserFixtureToday() => TodayFixtures().Find(f => f.Home == State.ClubId || f.Away == State.ClubId);
@@ -281,13 +375,15 @@ namespace UaiFoot.Core
             {
                 Match = fixture.Id,
                 Days = fixture.Date,
-                Type = Content.IsDerby(fixture.Home, fixture.Away) ? MatchType.Classico : MatchType.Liga,
+                Type = Content.IsDerby(fixture.Home, fixture.Away) ? MatchType.Classico
+                    : fixture.Cup == Cup.None ? MatchType.Liga : MatchType.Copa,
                 Home = EngineLineup(fixture.Home, KickOff(fixture, true)),
                 Away = EngineLineup(fixture.Away, KickOff(fixture, false)),
                 Chaos = Data.Chaos,
                 Limit = SubstitutionLimit.Oficial,
                 Referee = FriendlyMatch.ChooseReferee(Data, State.Seed, fixture.Id),
-                Tiebreak = TiebreakMode.None,
+                Tiebreak = fixture.Cup == Cup.None ? TiebreakMode.None
+                    : fixture.Cup == Cup.State ? TiebreakMode.PenaltiesOnly : TiebreakMode.ExtraTimeThenPenalties,
             };
             // after the lineups: the emergency release may change who is in the user's one
             input.HomePlan = PlanFor(fixture, fixture.Home);

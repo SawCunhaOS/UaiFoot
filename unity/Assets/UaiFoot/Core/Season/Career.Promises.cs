@@ -116,10 +116,8 @@ namespace UaiFoot.Core
             {
                 return;
             }
-            Fixture today = Array.Find(State.Divisions[LevelOf(State.ClubId) - 1].Fixtures,
-                f => f.Date == State.Date && f.Played && (f.Home == State.ClubId || f.Away == State.ClubId));
-            if (today == null || (today.Home == State.ClubId) != today.HomeGoals > today.AwayGoals
-                || today.HomeGoals == today.AwayGoals)
+            Fixture today = MyMatches().Find(f => f.Date == State.Date);
+            if (today == null || today.Winner != State.ClubId)
             {
                 return;
             }

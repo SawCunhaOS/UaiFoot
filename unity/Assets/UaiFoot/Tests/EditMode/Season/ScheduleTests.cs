@@ -50,6 +50,36 @@ namespace UaiFoot.Core.Tests
         }
 
         [Test]
+        public void Cups2027_FallOnTheDaysOfTheDesign()
+        {
+            CupRules rules = TestFiles.WithCups.Cups;
+            int Day(int month, int day) => (int)(new DateTime(2027, month, day) - new DateTime(1970, 1, 1)).TotalDays;
+
+            Assert.AreEqual(Day(3, 18), Schedule.StartOf(2027, rules));
+            CollectionAssert.AreEqual(new[] { Day(3, 24), Day(3, 28), Day(3, 31) }, Schedule.CupDates(2027, rules, Cup.State));
+            CollectionAssert.AreEqual(new[] { Day(4, 14), Day(4, 28), Day(5, 12), Day(6, 2), Day(6, 23), Day(7, 14) },
+                Schedule.CupDates(2027, rules, Cup.National));
+            Assert.AreEqual(Schedule.Dates(2027, 19)[0] - 6, Schedule.StartOf(2027, null));
+        }
+
+        [Test]
+        public void ThirtyYears_NobodyPlaysWithLessThanThreeDaysInBetween()
+        {
+            CupRules rules = TestFiles.WithCups.Cups;
+            for (int year = 2027; year <= 2056; year++)
+            {
+                // the worst case: a club alive in everything
+                int[] dates = Schedule.Dates(year, 19).Concat(Schedule.CupDates(year, rules, Cup.State))
+                    .Concat(Schedule.CupDates(year, rules, Cup.National)).OrderBy(d => d).ToArray();
+                for (int i = 1; i < dates.Length; i++)
+                {
+                    Assert.GreaterOrEqual(dates[i] - dates[i - 1], 3, year + ", match " + i);
+                }
+                Assert.Less(Schedule.StartOf(year, rules), dates[0]);
+            }
+        }
+
+        [Test]
         public void TwoTurns_MirrorTheFirst()
         {
             int[] clubs = Enumerable.Range(0, 20).ToArray();
