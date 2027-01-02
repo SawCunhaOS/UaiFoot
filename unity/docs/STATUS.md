@@ -10,7 +10,7 @@ published_version: none
 As decisões travadas estão em `decisions.md`.
 
 ## Dúvidas abertas
-- A versão Unity precisa abrir os saves da versão em Rust?
+Nenhuma. Saves da versão em Rust não precisam abrir (01/01/2027).
 
 ## Histórico
 | Data | O que mudou | Evidência |

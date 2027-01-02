@@ -33,3 +33,12 @@ Só as que ainda valem, por assunto, uma linha cada. As substituídas vão para 
 - **Decidido pelo Saw:** a abertura vem antes de a tela inicial aparecer. Ordem: vinheta, vídeo de abertura, tela inicial, Configurações e demais telas.
 - (sugestão) Os dois vídeos tocam sempre, podem ser pulados e há como desligar em Configurações. Configurações segue o padrão do Tribunal Zureta: modo de tela, resolução com confirmação de 15 segundos e VSync.
 - **Decidido pelo Saw (01/01/2027):** vinheta e vídeo de abertura aprovados no primeiro corte ("Ficou perfeito"). A versão final trouxe três retoques: chute na parede animado, olhar sem o braço na frente e logo maior no fim.
+
+## Mandato e rumo (01/01/2027)
+
+- **Decidido pelo Saw:** é um jogo novo, com mudança completa. Não precisa abrir os saves da versão em Rust, e qualquer alteração necessária está liberada.
+- **Decidido pelo Saw:** daqui em diante o Claude decide como responsável pelo jogo.
+- Decisão do responsável: a paridade com o Rust deixa de ser meta. O Rust vira referência de regras e números; o que não for divertido muda ou sai.
+- Decisão do responsável: a ordem passa a ser por experiência jogável. Depois do amistoso vem uma temporada curta e completa, do primeiro dia ao campeão, e cada etapa seguinte aprofunda essa temporada.
+- Continuam com o Saw: juntar o PR na main, publicar versão, gastar dinheiro e usar IA generativa em arte ou som.
+
