@@ -19,6 +19,7 @@ namespace UaiFoot.Game
         private readonly SeasonSummary summary;
         private readonly List<SeasonStrip> strips = new List<SeasonStrip>();
         private SceneView scenery;
+        private Party party;
         private int step;
         private bool entered;
 
@@ -93,6 +94,7 @@ namespace UaiFoot.Game
             confetti.Clear();
             strips.Clear();
             scenery = null;
+            party = null;
             stage.Dispose();
             if (step == 0)
                 Scene();
@@ -132,7 +134,9 @@ namespace UaiFoot.Game
             body.AddToClassList("ceremony");
             if (record.Champion)
             {
-                Champion(club, phrase);
+                party = new Party(app, club, "ceremony/stage-cup", "ceremony/lift-cup");
+                body.Add(party);
+                body.Add(Ui.Text(phrase, "story-plate champion-plate bold t24 arrive"));
                 return;
             }
             var back = Ui.Element("cover ceremony-back");
@@ -167,26 +171,6 @@ namespace UaiFoot.Game
             }
             if (record.Promoted)
                 Confetti(club);
-        }
-
-        // the captain lifts the cup on the drawn stage, the squad around and the coach behind
-        private void Champion(Club club, string phrase)
-        {
-            var room = new CoverStage("ceremony/stage-cup", 0.5f, 0.78f);
-            body.Add(room);
-            ArtStage stage = room.Stage;
-            void Stand(string name, int x, int y)
-            {
-                SeasonStrip strip = stage.Stand(name, new Vector2Int(x, y));
-                if (strip != null)
-                    strips.Add(strip);
-            }
-            Stand("coach/coach-" + CoachFace.Of(Career.State) + "-arms-up", 320, 226);
-            Stand("ceremony/squad", 100, 240);
-            Stand("ceremony/squad", 380, 240);
-            Stand("ceremony/lift-cup", 240, 240);
-            body.Add(Ui.Text(phrase, "story-plate champion-plate bold t24 arrive"));
-            Confetti(club);
         }
 
         private void Confetti(Club club)
@@ -328,6 +312,7 @@ namespace UaiFoot.Game
             float time = Motion.Time;
             stage.Tick(time, app.Still);
             scenery?.Tick(time, app.Still);
+            party?.Tick(time, app.Still);
             for (int i = 0; i < strips.Count; i++)
                 strips[i].Loop(app.Still ? 0f : time);
             for (int i = 0; i < confetti.Count; i++)

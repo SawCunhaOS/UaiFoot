@@ -16,6 +16,7 @@ namespace UaiFoot.Game
         private const int Notes = 2, RecentDays = 10;
 
         private static readonly string[] Numbers = { "três", "quatro", "cinco", "seis", "sete", "oito", "nove", "dez" };
+        private static readonly string[] StepsUp = { "Uma divisão acima", "Duas divisões acima", "Três divisões acima" };
 
         private static JObject root;
 
@@ -82,6 +83,8 @@ namespace UaiFoot.Game
                 .Replace("{minute}", minute)
                 .Replace("{goals}", Numbers[Mathf.Clamp(page.PlayerGoals - 3, 0, Numbers.Length - 1)])
                 .Replace("{speech}", page.Kind == PageKind.Presentation ? (string)Speech(page.Points, page.Level, page.Speech)?["quote"] ?? "" : "")
+                .Replace("{phase}", page.Cup == Cup.None ? "" : Career.PhaseName(page.Cup, page.Round))
+                .Replace("{steps}", page.Steps > 0 ? StepsUp[Mathf.Min(page.Steps, StepsUp.Length) - 1] : "")
                 .Replace("{year}", page.Year.ToString(CultureInfo.InvariantCulture))
                 .Replace("{points}", page.Points.ToString(CultureInfo.InvariantCulture))
                 .Replace("{division}", CareerUi.DivisionName(content, page.Level));

@@ -92,5 +92,91 @@ namespace UaiFoot.Tests
                 Assert.AreEqual(1, row.Played);
             Assert.Throws<InvalidOperationException>(() => career.CloseRound());
         }
+
+        private static SeasonContent cups;
+
+        private static SeasonContent Cups => cups ?? (cups = SeasonContent.Parse(SeasonFiles.Read("friendly"),
+            SeasonFiles.Read("season"), SeasonFiles.Read("events"), SeasonFiles.Read("season-tuning"),
+            cupsJson: SeasonFiles.Read("cups")));
+
+        private static void PlayDay(Career career, FriendlyMatch match)
+        {
+            while (!match.Finished)
+                match.Step();
+            career.FinishUserMatch(match);
+            while (career.SimulateNext())
+            {
+            }
+            career.CloseRound();
+        }
+
+        // a career on the day of its first tie of that cup; null when it never gets there with a team to field
+        private static Career OnCupDay(ulong seed, Cup cup)
+        {
+            Career career = Career.Start(Cups, seed, "Teste", Career.OpeningOffers(Cups, seed)[0].ClubId);
+            for (int day = 0; day < 90; day++)
+            {
+                if (career.AdvanceDay() != AdvanceStop.MatchDay)
+                    continue;
+                if (!career.CheckLineup(career.State.Lineup).Ok)
+                    return null;
+                if (career.NextFixture.Cup == cup)
+                    return career;
+                PlayDay(career, career.CreateUserMatch());
+            }
+            return null;
+        }
+
+        // the first career whose tie of that cup is level after ninety minutes
+        private static ulong SeedOfADraw(Cup cup)
+        {
+            for (ulong seed = 1; seed <= 80; seed++)
+            {
+                FriendlyMatch match = OnCupDay(seed, cup)?.CreateUserMatch();
+                if (match == null)
+                    continue;
+                while (!match.Finished && match.Phase != MatchPhase.PenaltyShootout && match.Phase != MatchPhase.ExtraFirstHalf)
+                    match.Step();
+                if (!match.Finished)
+                    return seed;
+            }
+            throw new InvalidOperationException("No drawn tie in 80 careers.");
+        }
+
+        [TestCase(Cup.State)]
+        [TestCase(Cup.National)]
+        public void ADrawnCupTieIsDecidedAndCounted(Cup cup)
+        {
+            Career career = OnCupDay(SeedOfADraw(cup), cup);
+            Fixture tie = career.NextFixture;
+
+            PlayDay(career, career.CreateUserMatch());
+
+            Assert.IsTrue(tie.Played);
+            Assert.AreEqual(cup == Cup.National, tie.ExtraTime);
+            if (tie.HomeGoals == tie.AwayGoals)
+                Assert.AreNotEqual(tie.HomePens, tie.AwayPens);
+            Assert.That(tie.Winner == tie.Home || tie.Winner == tie.Away);
+        }
+
+        [Test]
+        public void ADrawnCupTieTakenLiveReachesTheEndOfTheShootout()
+        {
+            Career career = OnCupDay(SeedOfADraw(Cup.State), Cup.State);
+            FriendlyMatch match = career.CreateUserMatch();
+            MatchSession session = Session(career, match);
+
+            for (int frame = 0; frame < 400000 && !session.Over; frame++)
+            {
+                session.Update(Frame);
+                if (session.AtHalfTime)
+                    session.StartSecondHalf();
+            }
+
+            Assert.IsTrue(session.Over);
+            int[] kicks = match.ShootoutScore;
+            Assert.IsNotNull(kicks);
+            Assert.AreNotEqual(kicks[0], kicks[1]);
+        }
     }
 }

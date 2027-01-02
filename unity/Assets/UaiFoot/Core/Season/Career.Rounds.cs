@@ -364,7 +364,7 @@ namespace UaiFoot.Core
             return 0;
         }
 
-        private FriendlyMatch BuildMatch(Fixture fixture, int userSide)
+        internal FriendlyMatch BuildMatch(Fixture fixture, int userSide)
         {
             // written once, before the first match of the day: then the copy stays and the order does not matter
             if (_results.Count == 0 && !_userFinished)

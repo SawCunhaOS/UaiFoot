@@ -4,6 +4,7 @@
 //   [--csv FILE] [--posture Ofensiva]
 //   dotnet run -c Release --project tools/dotnet/Balance -- --matrix --matches 10000 --seed 1
 //   dotnet run -c Release --project tools/dotnet/Balance -- --market --years 10 --seeds 20 --level 3 [--pilot flipper]
+//   dotnet run -c Release --project tools/dotnet/Balance -- --cups --matches 10000 --seed 1 | --cups --seasons 200 --level 3
 // --matrix measures the tactics and --market the market (MarketRun.cs) instead. --no-plan leaves tactics.json out of either mode: the old engine.
 using System;
 using System.Collections.Generic;
@@ -23,9 +24,11 @@ string only = null, csv = null;
 Posture? posture = null;
 int perCell = 10000;
 // the two switches take no value
-bool matrix = args.Contains("--matrix"), noPlan = args.Contains("--no-plan"), market = args.Contains("--market");
+bool matrix = args.Contains("--matrix"), noPlan = args.Contains("--no-plan"), market = args.Contains("--market"), cups = args.Contains("--cups");
+// --cups takes the table of ties or whole years, by which of the two counts was asked for
+bool ties = args.Contains("--matches");
 int years = 10, seeds = 20;
-args = args.Where(a => a != "--matrix" && a != "--no-plan" && a != "--market").ToArray();
+args = args.Where(a => a != "--matrix" && a != "--no-plan" && a != "--market" && a != "--cups").ToArray();
 for (int i = 0; i + 1 < args.Length; i += 2)
 {
     string value = args[i + 1];
@@ -47,12 +50,16 @@ if (args.Length % 2 != 0 || level < 1 || level > 3 || seasons < 1 || years < 1 |
     || (only != null && only != "careful" && only != "careless" && !(market && only == "flipper")))
 {
     Console.Error.WriteLine("Usage: --seasons N --seed S --level 1|2|3 [--pilot careful|careless] [--csv FILE] [--posture P]"
-        + " | --matrix --matches N --seed S | --market --years N --seeds S --level L; --no-plan in all");
+        + " | --matrix --matches N --seed S | --market --years N --seeds S --level L | --cups --matches N --seed S | --cups --seasons N --level L; --no-plan in all");
     return 2;
 }
 if (market)
 {
     return MarketRun.Measure(Load(!noPlan), years, seeds, seed, level, only);
+}
+if (cups)
+{
+    return ties ? CupRun.Matches(Load(!noPlan), perCell, seed) : CupRun.Seasons(Load(!noPlan), seasons, seed, level);
 }
 if (matrix)
 {
@@ -116,7 +123,9 @@ if (level == 3)
     Line("Campeão entre os 5 mais fortes, %",
         100 * all.Average(r => content.Base.GetClub(r.Champion).Strength >= fifth ? 1.0 : 0), "0.0", 60, 85);
 }
-Line("Lesões por clube na temporada", all.Average(r => r.InjuriesPerClub), "0.0", 4, 9);
+// of the league rounds: the cups bring more matches, and so more injuries, on top of the band
+Line("Lesões por clube na liga", all.Average(r => r.InjuriesPerClub), "0.0", 4, 9);
+Console.WriteLine($"    com os dias de copa de quem joga: {all.Average(r => r.InjuriesPerClub + r.CupInjuries / (double)clubs.Length):0.0}");
 Line("Suspensões por clube", all.Average(r => r.SuspensionsPerClub), "0.0", 8, 18);
 Line("Clube com 14+ disponíveis, % dos dias", 100 * (1 - all.Sum(r => r.ShortDays) / (double)all.Sum(r => r.ClubDays)), "0.00", 99, 100);
 
@@ -139,7 +148,7 @@ Line("Demissão: fortes menos fracos, pontos", Share(all, ranked, (1, 7), r => r
 if (pilots.Length == 2)
 {
     // tactics are what lets the careful coach pull away
-    Line("Pontos a mais do cuidadoso", Points(results["careful"]) - Points(results["careless"]), "0.0", noPlan ? 2 : 5, noPlan ? 6 : 10);
+    Line("Pontos a mais do cuidadoso", Points(results["careful"]) - Points(results["careless"]), "0.0", noPlan ? 2 : 3, noPlan ? 6 : 8);
 }
 
 Console.WriteLine();
@@ -230,6 +239,8 @@ static Result Play(SeasonContent content, ulong seed, int level, int clubId, boo
             }
         }
         LineupChoice usual = career.State.Lineup;
+        Fixture today = career.NextFixture;
+        bool cup = today.Cup != Cup.None;
         Posture wanted = posture ?? usual.Posture;
         // the careful pilot reads the report: the approach first, then the posture that goes with it
         Approach? approach = careful && plan ? BestApproach(career) : null;
@@ -241,6 +252,11 @@ static Result Play(SeasonContent content, ulong seed, int level, int clubId, boo
         {
             LineupChoice choice = career.AutoLineup(usual.Formation, wanted);
             choice.Approach = approach ?? choice.Approach;
+            if (careful && CupRun.WorthResting(career, today))
+            {
+                LineupChoice reserves = CupRun.Rest(career, choice);
+                choice = career.CheckLineup(reserves).Ok ? reserves : choice;
+            }
             LineupCheck check = career.SetLineup(choice);
             if (!check.Ok)
             {
@@ -271,7 +287,7 @@ static Result Play(SeasonContent content, ulong seed, int level, int clubId, boo
         }
         bool wasFirst = firstJob;
         RoundReport report = career.CloseRound();
-        rounds++;
+        rounds += cup ? 0 : 1;
 
         // and spends the week on the group when it is down, else on the way to play the next one
         if (careful && plan && career.State.Phase == CareerPhase.InSeason && career.NextFixture != null)
@@ -289,18 +305,19 @@ static Result Play(SeasonContent content, ulong seed, int level, int clubId, boo
                 bool hurt = p.InjuredUntil > before[id].InjuredUntil;
                 // one is served before a new ban is added, so a second ban in a row shows as the same number
                 bool banned = p.Suspended > Math.Max(0, before[id].Suspended - 1);
-                result.Injuries += hurt ? 1 : 0;
+                result.Injuries += hurt && !cup ? 1 : 0;
+                result.CupInjuries += hurt && cup ? 1 : 0;
                 result.Suspensions += banned ? 1 : 0;
-                result.MyInjuries += hurt && club == mine ? 1 : 0;
+                result.MyInjuries += hurt && !cup && club == mine ? 1 : 0;
                 result.MySuspensions += banned && club == mine ? 1 : 0;
             }
         }
-        if (wasFirst)
+        if (wasFirst && !cup)
         {
             result.Games++;
             result.Points = career.Table(level).First(r => r.ClubId == clubId).Points;
         }
-        if (rounds == 10)
+        if (rounds == 10 && !cup)
         {
             result.MoraleHalf = Morale(career, content, clubId);
         }
@@ -398,7 +415,7 @@ static int Best(EventDef def)
 
 internal sealed class Result
 {
-    public int Club, Points, Games, Decisions, MyInjuries, MySuspensions, Injuries, Suspensions, ClubDays, ShortDays;
+    public int CupInjuries, Club, Points, Games, Decisions, MyInjuries, MySuspensions, Injuries, Suspensions, ClubDays, ShortDays;
     public int Champion, ChampionPoints, FourthPoints, SeventeenthPoints, Matches, Goals, HomeWins, Draws;
     public double MoraleHalf, MoraleEnd, OthersMorale, InjuriesPerClub, SuspensionsPerClub;
     public bool Sacked, SackedMidSeason;

@@ -133,12 +133,13 @@ namespace UaiFoot.Game
                 events = Resources.Load<TextAsset>("Data/events"),
                 tuning = Resources.Load<TextAsset>("Data/season-tuning"),
                 tactics = Resources.Load<TextAsset>("Data/tactics"),
-                market = Resources.Load<TextAsset>("Data/market");
+                market = Resources.Load<TextAsset>("Data/market"),
+                cups = Resources.Load<TextAsset>("Data/cups");
             if (season != null && events != null && tuning != null)
             {
                 try
                 {
-                    Content = SeasonContent.Parse(json.text, season.text, events.text, tuning.text, tactics?.text, market?.text);
+                    Content = SeasonContent.Parse(json.text, season.text, events.text, tuning.text, tactics?.text, market?.text, cups?.text);
                 }
                 catch (Exception e)
                 {
@@ -157,9 +158,18 @@ namespace UaiFoot.Game
             }
         }
 
+        // the parties already seen in this run: a party is not saved, and a loaded career does not repeat it
+        private readonly HashSet<(int Year, Cup Cup)> celebrated = new HashSet<(int, Cup)>();
+
         public void OpenCareer(Career career, int slot)
         {
             papers.Clear();
+            celebrated.Clear();
+            foreach (CupState cup in career.Cups)
+            {
+                if (cup.ChampionId == career.State.ClubId)
+                    celebrated.Add((career.State.Year, cup.Cup));
+            }
             Career = career;
             Slot = slot;
             PlayerPrefs.SetInt("lastSlot", slot);
@@ -234,6 +244,15 @@ namespace UaiFoot.Game
                 return;
             }
             CareerState state = Career.State;
+            // a cup won: its party, once, before anything the end of the year has to say
+            foreach (CupState cup in Career.Cups)
+            {
+                if (cup.ChampionId >= 0 && cup.ChampionId == state.ClubId && celebrated.Add((state.Year, cup.Cup)))
+                {
+                    Show(new CeremonyView(this, cup.Cup, ShowCareer));
+                    return;
+                }
+            }
             if (state.Phase == CareerPhase.SeasonOver)
                 Show(new SeasonEndView(this));
             else if (state.FarewellDue)
@@ -242,8 +261,22 @@ namespace UaiFoot.Game
                 Show(new OffersView(this));
             else if (state.PresentationDue)
                 Show(new PresentationView(this));
+            else if (DrawToSee())
+                Show(new DrawView(this, ShowCareer));
             else
                 Show(new CareerHomeView(this));
+        }
+
+        // only the national cup is drawn on stage: the state's bracket comes ready
+        private bool DrawToSee()
+        {
+            if (!Career.State.DrawDue)
+                return false;
+            Fixture tie = Career.UserTie(Cup.National);
+            if (tie != null && !tie.Played)
+                return true;
+            Career.SeeDraw();
+            return false;
         }
 
         /// <summary>The front page if the settings want it, and then what comes next.</summary>

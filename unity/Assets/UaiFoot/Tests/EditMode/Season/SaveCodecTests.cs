@@ -160,7 +160,7 @@ namespace UaiFoot.Core.Tests
                 LastPlayed = 20899, Apps = 12, Goals = 5, Assists = 4, RatingSum = 90, RatingCount = 12, UnusedInRow = 1,
                 LastGoals = 2, LastRating = 7, OnLeave = true, ClubId = 52, OwnerId = 61, Wage = 12, ContractYear = 2028,
                 Growth = -3, Talent = 9, Generation = 1, BornYear = 2010, Name = "Garoto Novo", Joined = 20880, PaidPrice = 580,
-                CupGoals = 3,
+                CupGoals = 3, UncountedApps = 2, UncountedGoals = 1,
             };
             return new CareerState
             {
@@ -224,6 +224,7 @@ namespace UaiFoot.Core.Tests
                         OpponentId = 61, Home = true, Derby = true, GoalsFor = 2, GoalsAgainst = 1, PositionBefore = 3,
                         Position = 1, Streak = -2, PlayerId = 7, PlayerName = "Ronto", PlayerGoals = 2, Speech = 2, TableFrom = 1,
                         Table = new[] { 52, 41 }, Scores = new[] { 61, 62, 0, 1 },
+                        Cup = Cup.National, Steps = -2,
                     },
                 },
                 FrontUses = new[] { 1, 2 },

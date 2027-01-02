@@ -70,6 +70,65 @@ namespace UaiFoot.Core.Tests
         }
 
         [Test]
+        public void ANationalTie_CanBeDecidedInExtraTime()
+        {
+            for (ulong seed = 0; seed < 50; seed++)
+            {
+                Career career = NewCareer(seed);
+                career.DrawNational();
+                career.FinishCups();
+                Fixture tie = career.FindCup(Cup.National).Ties.FirstOrDefault(f => f.ExtraTime && f.HomePens < 0);
+                if (tie == null)
+                {
+                    continue;
+                }
+                Assert.AreNotEqual(tie.HomeGoals, tie.AwayGoals);
+                Assert.AreEqual(tie.HomeGoals > tie.AwayGoals ? tie.Home : tie.Away, tie.Winner);
+                return;
+            }
+            Assert.Fail("no tie was decided in extra time");
+        }
+
+        [Test]
+        public void ACupMatchDuringAnUltimatum_LeavesItAsItWas()
+        {
+            Career career = NewCareer(5);
+            ToMatchDay(career);
+            career.State.Pressure = BoardPressure.Ultimatum;
+            career.State.PressurePoints = 1;
+            career.State.PressureGames = 2;
+            career.State.Board = 20;
+
+            SeasonPlay.Round(career);
+
+            Assert.AreEqual((BoardPressure.Ultimatum, 1, 2),
+                (career.State.Pressure, career.State.PressurePoints, career.State.PressureGames));
+            Assert.AreNotEqual(CareerPhase.Unemployed, career.State.Phase);
+        }
+
+        // docs/design/cups.md: one suspension for everything, a red in the cup keeps him out of the next match
+        [Test]
+        public void ARedCardInTheCup_SuspendsForTheNextMatch_AndCupYellowsDoNotAddUp()
+        {
+            for (ulong seed = 1; seed < 200; seed++)
+            {
+                Career career = NewCareer(seed);
+                ToMatchDay(career);
+                Fixture tie = career.NextFixture;
+                SeasonPlay.Round(career);
+                if ((tie.Home == career.State.ClubId ? tie.HomeReds : tie.AwayReds) == 0)
+                {
+                    continue;
+                }
+                var squad = career.State.Players.Where(p => p.ClubId == career.State.ClubId).ToList();
+                Assert.IsTrue(squad.Any(p => p.Suspended > 0));
+                Assert.IsTrue(squad.All(p => p.Yellows == 0));
+                return;
+            }
+            Assert.Fail("no red card in the first tie of 200 seeds");
+        }
+
+        [Test]
         public void ThirdAgainstFirst_WeighsThreeThousandEachWay()
         {
             Career career = NewCareer(5);
@@ -80,7 +139,8 @@ namespace UaiFoot.Core.Tests
             foreach (int club in new[] { third, first })
             {
                 SidePlan plain = career.PlanFor(league, club), weighed = career.PlanFor(cup, club);
-                Assert.AreEqual(club == third ? -3000 : 3000, weighed.FitBps - plain.FitBps);
+                int two = 2 * TestFiles.WithCups.Cups.StepBps;
+                Assert.AreEqual(club == third ? -two : two, weighed.FitBps - plain.FitBps);
             }
         }
 

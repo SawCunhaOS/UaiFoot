@@ -68,3 +68,5 @@ Decisões do responsável pelo jogo. Detalhe em `design/season.md` e nos marcos.
 - Pênalti: câmera atrás do batedor, em pênalti durante o jogo e na disputa. Antes da disputa, quem joga escolhe a ordem dos batedores. O resultado continua vindo do motor; a cena só o mostra.
 - Contrato da arte nova: pasta `Resources/UI16/extra/` e `extra16.json`, mesmo formato de `season16.json`.
 - Equilíbrio aceito pelo responsável (02/01/2027): técnico cuidadoso ganha de 3 a 8 pontos por temporada sobre o desatento, medido 4,5, 3,7 e 3,3 nas Séries A, B e C. Contratar bem na Série B rende pouco (1,7 ponto por ano, meta 3 a 8): rever depois que houver gente jogando.
+- Como a arte é feita: pixel art por código (Python e Pillow, em `art/`), sem IA e sem ArtCraft. O Saw foi avisado em 02/01/2027, depois do fato; a pergunta que o projeto manda fazer não foi feita antes.
+- **Decidido pelo Saw (02/01/2027):** a arte continua como está, feita por código.

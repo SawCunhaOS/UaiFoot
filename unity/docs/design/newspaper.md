@@ -652,7 +652,7 @@ Só o que a carreira sabe contar hoje. `H` é `State.History`; `F` são as parti
 Total de vitórias na carreira, maior goleada de todos os tempos e maior sequência da carreira **não dá para mostrar hoje**: o save não guarda partidas de anos anteriores. Se a tela quiser, precisa de contadores novos.
 
 ## Copas e estadual
-**Ainda não exportado.** `newspaper.py` não lê esta seção, e `newspaper.json` continua igual, até o motor ter os fatos das copas (T022 e T023-P1). Textos propostos em 02/01/2027 **(sugestão)**, sem a leitura de quem não escreveu. Limites e regras de gênero: os de "Como ler".
+As trocas, os fatos, as situações e as capas desta seção já são exportados por `newspaper.py`. As falas do sorteio e da taça ainda não: entram com as cenas (T024). Textos propostos em 02/01/2027 **(sugestão)**, sem a leitura de quem não escreveu. Limites e regras de gênero: os de "Como ler".
 
 ### Trocas novas
 | Troca | O que é | Conta no limite |

@@ -192,8 +192,18 @@ namespace UaiFoot.Core
             {
                 throw new InvalidOperationException(check.Message);
             }
+            int from = FindPlayer(playerId).ClubId;
             Relocate(FindPlayer(playerId), toClub, kind);
             FindPlayer(playerId).PaidPrice = price;
+            if (State.ClubId >= 0 && from == State.ClubId && kind == DealKind.Transfer)
+            {
+                Remember(MemoryKind.Sold, toClub, playerId, price);
+            }
+            else if (State.ClubId >= 0 && toClub == State.ClubId
+                && (kind == DealKind.Transfer || kind == DealKind.Loan || kind == DealKind.Free))
+            {
+                Remember(MemoryKind.Signed, from, playerId, price);
+            }
             if (price != 0 && State.Deals.Count > 0)
             {
                 State.Deals[State.Deals.Count - 1].Price = price;
@@ -215,6 +225,14 @@ namespace UaiFoot.Core
                     }
                 }
                 State.Lineup.Bench = Array.FindAll(State.Lineup.Bench, id => id != playerId);
+            }
+            if (State.ClubId >= 0 && from == State.ClubId && toClub != from)
+            {
+                CountForLegend(player);
+            }
+            else if (State.ClubId >= 0 && toClub == State.ClubId && from != toClub)
+            {
+                SkipForLegend(player);
             }
             player.ClubId = toClub;
             if (kind != DealKind.Loan)

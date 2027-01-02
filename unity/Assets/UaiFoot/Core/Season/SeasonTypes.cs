@@ -138,7 +138,7 @@ namespace UaiFoot.Core
         public int Date, ClubId;
     }
 
-    public enum PageKind { Round, SeasonEnd, Presentation, Sacked, Opening }
+    public enum PageKind { Round, SeasonEnd, Presentation, Sacked, Opening, Cup }
 
     /// <summary>
     /// The situations of docs/design/newspaper.md, "Situações", in the order of the table: the first one that holds
@@ -149,7 +149,7 @@ namespace UaiFoot.Core
         UltimatumMet, Ultimatum, DebutWin, DebutDraw, DebutLoss, DerbyWin, DerbyDraw, DerbyLoss, Leader, WinStreak5,
         LossStreak5, HatTrick, Comeback, LateWinner, OwnGoalWon, OwnGoalLost, KeeperHero, OutOfZone, Bottom,
         WinStreak3, LossStreak3, BigWin, BigLoss, RedCard, Goalless, Win, TightWin, Draw, Loss, Title, Promotion,
-        Relegation, SeasonEnd, Presentation, Sacking, SeasonOpening,
+        Relegation, SeasonEnd, Presentation, Sacking, SeasonOpening, GiantKilled, CupTitle, StateTitle, CupOut, CupThrough,
     }
 
     public enum Speech { Board, Crowd, Squad }
@@ -178,6 +178,9 @@ namespace UaiFoot.Core
         public int[] Table;
         /// <summary>Home, away, home goals, away goals.</summary>
         public int[] Scores;
+        /// <summary>Only in Cup pages: which one (Round is then the phase) and divisions of the opponent above.</summary>
+        public Cup Cup;
+        public int Steps;
     }
 
     public sealed class DivisionState
@@ -307,6 +310,8 @@ namespace UaiFoot.Core
         public int Joined, PaidPrice;
         /// <summary>Of the season, in the cups: not in the league's scorers.</summary>
         public int CupGoals;
+        /// <summary>Apps and goals of the season that are not to be counted again in the legends.</summary>
+        public int UncountedApps, UncountedGoals;
     }
 
     public sealed class MoneyLine
@@ -525,6 +530,8 @@ namespace UaiFoot.Core
         /// <summary>Talks about focus, approach, personality or promise: out of the draw without tactics.json.</summary>
         internal bool NeedsTactics;
         internal bool NeedsMarket;
+        /// <summary>Its trigger is one of docs/design/cups.md.</summary>
+        internal bool AboutCups;
     }
 
     public sealed class EventOption

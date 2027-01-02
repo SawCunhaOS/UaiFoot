@@ -35,6 +35,7 @@ namespace UaiFoot.Game
         public FullTimeView(App app, FriendlyMatch match) : base(app, "FullTime")
         {
             this.match = match;
+            Root.styleSheets.Add(Resources.Load<StyleSheet>("UI/CupDayStyle"));
             MatchChoice choice = app.Choice;
             Club[] clubs = { app.Data.GetClub(choice.Home), app.Data.GetClub(choice.Away) };
             Get<VisualElement>("ground").Add(Ui.Stripes());
@@ -245,14 +246,42 @@ namespace UaiFoot.Game
         private void ShowRound(RoundReport report)
         {
             Fixture own = report.UserFixture;
-            var content = new List<VisualElement> { Ui.Text(own.Round + "ª rodada", "list-head bold t36") };
+            bool cup = own.Cup != Cup.None;
+            var content = new List<VisualElement>
+            {
+                Ui.Text(cup ? CupUi.Title(app, own) : own.Round + "ª rodada", "list-head bold t36"),
+            };
             int myClub = app.Choice.UserSide == 0 ? own.Home : own.Away;
-            foreach (Fixture fixture in app.Career.Round(own.Level, own.Round))
+            var day = new List<Fixture>(cup ? app.Career.Ties(own.Cup, own.Round) : app.Career.Round(own.Level, own.Round));
+            // a cup day can be long: the player's own tie goes first
+            int mine = day.FindIndex(f => f.Home == myClub || f.Away == myClub);
+            if (cup && mine > 0)
+            {
+                Fixture first = day[mine];
+                day.RemoveAt(mine);
+                day.Insert(0, first);
+            }
+            if (cup)
+            {
+                ShowVerdict(report);
+                if (report.Prize > 0)
+                {
+                    Label prize = Ui.Text("Prêmio: " + MarketUi.Money(report.Prize), "badge bold arrow-up");
+                    content.Add(prize);
+                    Motion.Tween(0.8f, t => prize.text = "Prêmio: " + MarketUi.Money((int)(report.Prize * t)), 0.3f);
+                }
+                Fixture next = NextAfter(report);
+                if (next != null)
+                    content.Add(Ui.Text($"Próximo jogo: {CareerUi.Weekday(next.Date)}, {CareerUi.ShortDate(next.Date)}", "bold t24"));
+            }
+            int head = content.Count;
+            foreach (Fixture fixture in day)
                 content.Add(CareerHomeView.ScoreLine(app, fixture, myClub));
             int results = content.Count;
-            content.Add(Ui.Text(report.PositionAfter == report.PositionBefore || report.PositionBefore == 0
-                ? "Posição: " + report.PositionAfter + "º"
-                : "Posição: " + report.PositionBefore + "º → " + report.PositionAfter + "º", "bold t24"));
+            if (!cup)
+                content.Add(Ui.Text(report.PositionAfter == report.PositionBefore || report.PositionBefore == 0
+                    ? "Posição: " + report.PositionAfter + "º"
+                    : "Posição: " + report.PositionBefore + "º → " + report.PositionAfter + "º", "bold t24"));
             var arrows = Ui.Element("arrows",
                 Change("Diretoria", report.BoardBefore, report.BoardAfter),
                 Change("Torcida", report.CrowdBefore, report.CrowdAfter));
@@ -265,10 +294,35 @@ namespace UaiFoot.Game
             foreach (int id in report.NewlySuspended)
                 content.Add(Ui.Element("row", Art.Icon("cross", Ui.Ink), Ui.Text(app.Data.GetPlayer(id).Name + " suspenso")));
             ShowPanel(content.ToArray());
-            for (int i = 1; i < results; i++)
-                Fx.Slide(Motion, content[i], 480f, 0f, 0.2f, i * 0.12f);
+            // past the first screenful the lines are out of sight: they need no wait of their own
+            for (int i = head; i < results; i++)
+                Fx.Slide(Motion, content[i], 480f, 0f, 0.2f, Motion.Stagger(Mathf.Min(i, 12), 0.12f));
             for (int i = results; i < content.Count; i++)
-                Fx.Pop(Motion, content[i], results * 0.12f + (i - results) * 0.15f);
+                Fx.Pop(Motion, content[i], Mathf.Min(results, 12) * 0.12f + (i - results) * 0.15f);
+        }
+
+        // through or out, across the screen, between the score and the scene
+        private void ShowVerdict(RoundReport report)
+        {
+            VisualElement verdict = report.Champion
+                ? Ui.Text("Campeão!", "cup-champion j t72")
+                : (VisualElement)SeasonArt.Picture(report.Through ? "cup/banner-through" : "cup/banner-out", Art.Pixel)
+                ?? Ui.Text(report.Through ? "Classificado!" : "Fim da linha", "j t72");
+            verdict.name = report.Through ? "cup-through" : "cup-out";
+            var row = Ui.Element("cup-verdict", verdict);
+            VisualElement scene = Get<VisualElement>("scene");
+            scene.parent.Insert(scene.parent.IndexOf(scene), row);
+            PixelType.ApplyAll(row);
+            Fx.Pop(Motion, verdict);
+        }
+
+        // the next tie of this cup while in it, whatever comes next otherwise
+        private Fixture NextAfter(RoundReport report)
+        {
+            if (report.Stop == AdvanceStop.SeasonOver || report.Stop == AdvanceStop.Sacked)
+                return null;
+            Fixture tie = report.Through && !report.Champion ? app.Career.UserTie(report.UserFixture.Cup) : null;
+            return tie != null && !tie.Played ? tie : app.Career.NextFixture;
         }
 
         private static Label Change(string name, int before, int after)

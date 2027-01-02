@@ -33,11 +33,25 @@ namespace UaiFoot.Game
             }
             this.tab = tab;
             level = Mathf.Max(1, Career.LevelOf(Career.State.ClubId));
-            round = Career.NextFixture != null ? Mathf.Max(1, Career.NextFixture.Round - 1) : Rounds;
+            round = LastRound();
+            if (Career.Cups.Count > 0)
+                Content.Insert(0, CupTabs.Build(app, CupTab.League));
             tools = Get<VisualElement>("tools");
             body = Get<VisualElement>("head");
             list = Get<ScrollView>("list");
             Build();
+        }
+
+        // the last league round played, or the first: the next match of the career may be a cup tie
+        private int LastRound()
+        {
+            int next = Rounds + 1;
+            foreach (Fixture f in Career.State.Divisions[level - 1].Fixtures)
+            {
+                if (!f.Played && f.Round < next)
+                    next = f.Round;
+            }
+            return Mathf.Clamp(next - 1, 1, Rounds);
         }
 
         public override void Enter()

@@ -250,6 +250,7 @@ namespace UaiFoot.Core
 
         private void BreakWord(Promise promise)
         {
+            Remember(MemoryKind.PromiseBroken, playerId: promise.PlayerId, a: (int)promise.Kind);
             bool leader = TraitOf(promise.PlayerId) == Trait.Leader;
             foreach (int id in Squad(State.ClubId))
             {

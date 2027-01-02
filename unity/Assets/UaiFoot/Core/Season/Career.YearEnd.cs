@@ -66,6 +66,11 @@ namespace UaiFoot.Core
             {
                 return;
             }
+            // what these players did before today was not for us
+            foreach (int id in Squad(clubId))
+            {
+                SkipForLegend(Player(id));
+            }
             State.Phase = CareerPhase.InSeason;
             State.PresentationDue = true;
             State.FarewellDue = false;
@@ -172,6 +177,7 @@ namespace UaiFoot.Core
             {
                 PostNotice("bem-vindo", -1, State.Goal);
             }
+            AnnounceStateCup();
         }
 
         /// <summary>Phase = SeasonOver, Summary, History, reputation, offers.</summary>
@@ -229,6 +235,7 @@ namespace UaiFoot.Core
         {
             DropDecisions();
             DropPromises();
+            CountSquad();
             State.Bids.Clear();
             State.Doors.Clear();
             State.Listings.Clear();

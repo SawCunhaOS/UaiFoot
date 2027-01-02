@@ -61,7 +61,7 @@ namespace UaiFoot.Game
             if (MarketUi.Ready)
                 Item("nav-market", "Mercado", "transfers", page == MarketUi.Page, () => app.Show(new MarketView(app)),
                     Career.OpenBids?.Count > 0 ? Career.OpenBids.Count.ToString() : null);
-            Item("nav-league", "Campeonato", "trophy", page == CareerPage.League, () => app.Show(new LeagueView(app)));
+            Item("nav-league", "Competições", "trophy", page == CareerPage.League, () => app.Show(new LeagueView(app)));
             Item("nav-gallery", "Galeria", "camera", false,
                 () => app.Show(new GalleryView(app, app.Career, () => app.ShowCareer())));
             Item("nav-settings", "Configurações", "settings", false, () => app.Push(new SettingsView(app)));

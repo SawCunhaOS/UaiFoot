@@ -28,10 +28,43 @@ namespace UaiFoot.Tests
                         Kind = front == Front.Presentation ? PageKind.Presentation : PageKind.Round, Front = front,
                         Variant = variant, Level = 3, ClubId = club, OpponentId = club,
                         PlayerId = career.State.Lineup.Starters[1].PlayerId, PlayerGoals = 3, Points = 16,
+                        Cup = Cup.National, Round = 3, Steps = 2,
                     };
                     (string headline, string subtitle) = Paper.Story(career.Content, page, "Teste");
                     StringAssert.DoesNotContain("{", headline + subtitle, front.ToString());
                     Assert.IsNotEmpty(headline, front.ToString());
+                }
+            }
+        }
+
+        [Test]
+        public void CupFronts_FitTheSheetWithTheLongestNames()
+        {
+            Career career = SeasonFiles.OnMatchDay();
+            // the clubs from abroad play no cup
+            var clubs = career.Content.Base.Clubs;
+            Club longest = null;
+            for (int i = 0; i < clubs.Count; i++)
+            {
+                if (!string.IsNullOrEmpty(clubs[i].State) && (longest == null || clubs[i].Name.Length > longest.Name.Length))
+                    longest = clubs[i];
+            }
+            int club = longest.Id;
+            foreach (Front front in new[] { Front.GiantKilled, Front.CupTitle, Front.StateTitle, Front.CupOut, Front.CupThrough })
+            {
+                var stories = (JArray)Paper.Situation(front)["stories"];
+                Assert.GreaterOrEqual(stories.Count, 5, front.ToString());
+                for (int variant = 0; variant < stories.Count; variant++)
+                {
+                    var page = new Clipping
+                    {
+                        Kind = PageKind.Cup, Front = front, Variant = variant, ClubId = club, OpponentId = club,
+                        Cup = Cup.National, Round = 3, Steps = 2, GoalsFor = 2, GoalsAgainst = 1, Year = 2027,
+                    };
+                    (string headline, string subtitle) = Paper.Story(career.Content, page, "Teste");
+                    StringAssert.DoesNotContain("{", headline + subtitle);
+                    Assert.LessOrEqual(headline.Length, 46, headline);
+                    Assert.LessOrEqual(subtitle.Length, 90, subtitle);
                 }
             }
         }

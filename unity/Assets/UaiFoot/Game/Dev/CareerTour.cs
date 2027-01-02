@@ -18,6 +18,8 @@ namespace UaiFoot.Game
         private const int MaxSteps = 300;
 
         private int matches;
+        // the cup pictures already taken: each is wanted once
+        private readonly System.Collections.Generic.HashSet<string> cupShots = new System.Collections.Generic.HashSet<string>();
 
         private void UseTemporarySaves()
         {
@@ -51,6 +53,9 @@ namespace UaiFoot.Game
                 yield break;
             }
             yield return YearEnd();
+            foreach (string name in new[] { "cup-draw", "cup-list", "cup-bracket", "cup-night", "cup-through", "cup-out" })
+                if (!cupShots.Contains(name))
+                    Debug.Log("ScreenTour: this season gave no picture of " + name);
         }
 
         private IEnumerator StartCareer()
@@ -102,6 +107,18 @@ namespace UaiFoot.Game
                     yield return Press("farewell-next");
                 else if (app.Current is YearChangesView)
                     yield return Press("year-done");
+                else if (app.Current is DrawView)
+                {
+                    yield return WaitFor("draw-next", StepTimeout);
+                    yield return CupShot("cup-draw", 0.5f);
+                    yield return Press("draw-next");
+                }
+                else if (app.Current is CeremonyView)
+                {
+                    yield return WaitFor("ceremony-next", StepTimeout);
+                    yield return CupShot("cup-won", 0.5f);
+                    yield return Press("ceremony-next");
+                }
                 else if (app.Current is PresentationView)
                     yield return Press(Visible("presentation-next") != null ? "presentation-next"
                         : Visible("speech-0") != null ? "speech-0" : "presentation-done");
@@ -109,6 +126,30 @@ namespace UaiFoot.Game
                     yield break;
                 yield return Arrive<ScreenView>();
             }
+        }
+
+        private IEnumerator CupShot(string name, float delay)
+        {
+            if (cupShots.Add(name))
+                yield return Shot(name, delay);
+        }
+
+        // the national cup's page once as a long list and once as a bracket
+        private IEnumerator CupPages()
+        {
+            CupState cup = app.Career.FindCup(Cup.National);
+            if (cup == null || cup.Phase == 0 || !(app.Current is CareerHomeView))
+                yield break;
+            string name = (64 >> cup.Phase) > 8 ? "cup-list" : "cup-bracket";
+            if (cupShots.Contains(name))
+                yield break;
+            yield return Press("nav-league");
+            yield return Arrive<LeagueView>();
+            yield return Press("cup-tab-national");
+            yield return Arrive<CupView>();
+            yield return CupShot(name, 1.5f);
+            yield return Press("nav-home");
+            yield return Arrive<CareerHomeView>();
         }
 
         private IEnumerator Pages()
@@ -178,6 +219,12 @@ namespace UaiFoot.Game
             yield return Shot("league-rounds");
             yield return Press("tab-2");
             yield return Shot("league-scorers-before");
+            yield return Press("cup-tab-state");
+            yield return Arrive<CupView>();
+            yield return Shot("state-cup", 1.5f);
+            yield return Press("cup-tab-national");
+            yield return Arrive<CupView>();
+            yield return Shot("cup-empty", 1f);
             yield return Press("nav-home");
             yield return Arrive<CareerHomeView>();
 
@@ -187,6 +234,15 @@ namespace UaiFoot.Game
             yield return Tip();
             if (MarketUi.Ready)
                 yield return Market();
+        }
+
+        // the clubs that bid are of a division; a cup opponent may not be
+        private int NextLeagueOpponent()
+        {
+            foreach (Fixture next in app.Career.NextFixtures(int.MaxValue))
+                if (next.Cup == Cup.None)
+                    return next.Home == app.Career.State.ClubId ? next.Away : next.Home;
+            return NextOpponent();
         }
 
         private int NextOpponent()
@@ -266,6 +322,10 @@ namespace UaiFoot.Game
                     yield return Press("nav-home");
                     yield return Arrive<CareerHomeView>();
                 }
+                else if (app.Current is CareerHomeView && NationalPageWanted())
+                {
+                    yield return CupPages();
+                }
                 else if (Visible("match-quick") != null)
                 {
                     matches++;
@@ -279,6 +339,12 @@ namespace UaiFoot.Game
             }
             Settings.ReducedMotion = reduced;
             app.ApplyMotionSetting();
+        }
+
+        private bool NationalPageWanted()
+        {
+            CupState cup = app.Career.FindCup(Cup.National);
+            return cup != null && cup.Phase > 0 && !cupShots.Contains((64 >> cup.Phase) > 8 ? "cup-list" : "cup-bracket");
         }
 
         private IEnumerator DaysDone()
@@ -308,6 +374,7 @@ namespace UaiFoot.Game
 
         private IEnumerator Match()
         {
+            bool cup = app.Career.NextFixture.Cup != Cup.None;
             if (matches == 1)
             {
                 yield return Shot("match-day", 1.5f);
@@ -315,6 +382,8 @@ namespace UaiFoot.Game
                 yield return Arrive<PreMatchView>();
                 yield return Shot("career-tunnel", 1f);
                 yield return Shot("career-pre-match", 3f);
+                if (cup)
+                    yield return CupShot("cup-night", 0.2f);
                 yield return Press("change-approach");
                 yield return Shot("prematch-approach", 0.5f);
                 yield return Press("quick-approach-" + (int)app.Career.State.Lineup.Approach);
@@ -355,6 +424,11 @@ namespace UaiFoot.Game
             yield return Arrive<FullTimeView>();
             for (float t = 0f; t < StepTimeout && !(Visible("career-continue")?.enabledSelf ?? false); t += Time.unscaledDeltaTime)
                 yield return null;
+            if (cup)
+            {
+                bool through = app.Current.Root.Q("cup-through") != null;
+                yield return CupShot(through ? "cup-through" : "cup-out", 3f);
+            }
             if (matches <= 2)
             {
                 yield return Shot("round-results-arriving", 0.4f);
@@ -455,6 +529,9 @@ namespace UaiFoot.Game
             yield return Arrive<CareerHomeView>();
             yield return Shot("new-season", 1.5f);
             yield return Gallery();
+            yield return CupGallery();
+            yield return Ceremonies();
+            yield return QuickCupTimes();
             yield return Sacked();
             yield return Press("nav-exit");
             yield return Arrive<HomeView>();
@@ -481,6 +558,107 @@ namespace UaiFoot.Game
                 yield return Arrive<GalleryView>();
             }
             yield return Press("gallery-back");
+            yield return Arrive<CareerHomeView>();
+        }
+
+        // two cups written into the save by hand, photographed on the shelves and taken out again
+        private IEnumerator CupGallery()
+        {
+            CareerState state = app.Career.State;
+            var won = new[] { Cup.National, Cup.State };
+            var records = new System.Collections.Generic.List<CupRecord>();
+            foreach (Cup kind in won)
+                records.Add(new CupRecord
+                {
+                    Cup = kind, Year = app.Career.Spell?.ToYear ?? state.Year, ClubId = state.ClubId, Won = true,
+                    State = app.Data.GetClub(state.ClubId).State,
+                });
+            state.CupHistory.AddRange(records);
+            yield return Press("nav-gallery");
+            yield return Arrive<GalleryView>();
+            yield return Shot("gallery-cups", 1.5f);
+            yield return Press("gallery-numbers");
+            yield return Shot("gallery-cups-list", 1f);
+            yield return Press("gallery-club");
+            yield return Shot("gallery-cups-club", 1f);
+            yield return Press("gallery-back");
+            yield return Arrive<CareerHomeView>();
+            state.CupHistory.RemoveAll(records.Contains);
+        }
+
+        // the party of each cup, whatever the season gave
+        private IEnumerator Ceremonies()
+        {
+            foreach (Cup kind in new[] { Cup.National, Cup.State })
+            {
+                app.Show(new CeremonyView(app, kind, app.ShowCareer));
+                yield return Arrive<CeremonyView>();
+                yield return WaitFor("ceremony-next", StepTimeout);
+                yield return Shot(kind == Cup.State ? "state-title" : "cup-title", 0.5f);
+                yield return Press("ceremony-next");
+                yield return ScreenGone<CeremonyView>();
+                yield return PassStory();
+                yield return Arrive<CareerHomeView>();
+            }
+        }
+
+        // five quick knockout matches at their real pace, the first one with a shootout (acceptance: 3 minutes on average)
+        private IEnumerator QuickCupTimes()
+        {
+            int home = app.Career.State.Divisions[0].ClubIds[0], away = app.Career.State.Divisions[0].ClubIds[1];
+            ulong shootout = 0;
+            for (ulong candidate = 1; candidate <= 2000 && shootout == 0; candidate++)
+            {
+                var trial = new FriendlyMatch(app.Data, home, away, candidate, 0, true);
+                while (!trial.Finished)
+                    trial.Step();
+                if (trial.ShootoutScore != null)
+                    shootout = candidate;
+            }
+            if (shootout == 0)
+            {
+                Debug.LogError("ScreenTour: no seed goes to penalties");
+                yield break;
+            }
+            float total = 0f;
+            const int count = 5;
+            for (int i = 0; i < count; i++)
+            {
+                app.Choice.CareerMatch = null;
+                app.Choice.Home = home;
+                app.Choice.Away = away;
+                app.Choice.UserSide = 0;
+                app.Choice.Knockout = true;
+                app.Choice.Seed = shootout + (ulong)i;
+                var match = new FriendlyMatch(app.Data, home, away, shootout + (ulong)i, 0, true);
+                app.Show(new QuickMatchView(app, match));
+                yield return Arrive<QuickMatchView>();
+                float start = Time.realtimeSinceStartup;
+                bool shot = i > 0;
+                for (float t = 0f; t < HalfTimeout && !(app.Current is FullTimeView); t += Time.unscaledDeltaTime)
+                {
+                    if (!shot && match.Phase == MatchPhase.PenaltyShootout)
+                    {
+                        shot = true;
+                        yield return Shot("quick-shootout", 2f);
+                    }
+                    // half time and a hurt player both wait for this button
+                    if (Visible("resume") != null)
+                        yield return Press("resume");
+                    yield return null;
+                }
+                if (!(app.Current is FullTimeView))
+                {
+                    Debug.LogError("ScreenTour: the quick cup match did not end");
+                    yield break;
+                }
+                float seconds = Time.realtimeSinceStartup - start;
+                total += seconds;
+                Debug.Log($"ScreenTour: quick cup match {i + 1}: {seconds:0} s{(match.ShootoutScore == null ? "" : ", penalties")}");
+            }
+            Debug.Log($"ScreenTour: quick cup match average: {total / count:0} s (limit 180 s)");
+            app.ShowCareer();
+            yield return PassStory();
             yield return Arrive<CareerHomeView>();
         }
 

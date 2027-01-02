@@ -95,9 +95,7 @@ namespace UaiFoot.Core
             var rng = SeedTree.Stream(State.Seed, InboxTag, DrawPurpose, monday, 0, null);
             int count = Content.Tuning.DecisionsPerWeek + (rng.Below(100) < Content.Tuning.ExtraDecisionChance ? 1 : 0);
             // a week with a cup tie of ours has less talk
-            bool cupWeek = State.Cups.Exists(c => Array.Exists(c.Ties, f => f.Date >= monday && f.Date < monday + 7
-                && (f.Home == State.ClubId || f.Away == State.ClubId)));
-            count = cupWeek ? Rules.WeekDecisions : count;
+            count = CupWeekFrom(monday) ? Rules.WeekDecisions : count;
             var drawn = new List<int>();
             while (drawn.Count < count && days.Count > 0)
             {
@@ -147,6 +145,13 @@ namespace UaiFoot.Core
                 }
             }
             List<(EventDef Def, List<int> Who)> pool = fresh.Count > 0 ? fresh : again;
+            // in a week of a cup tie the talk of the cup comes first, new or not
+            if (CupWeekFrom(State.Date - (State.Date + 3) % 7))
+            {
+                List<(EventDef Def, List<int> Who)> cup = fresh.Where(c => c.Def.AboutCups).ToList();
+                cup = cup.Count > 0 ? cup : again.Where(c => c.Def.AboutCups).ToList();
+                pool = cup.Count > 0 ? cup : pool;
+            }
             if (pool.Count == 0)
             {
                 return false;
@@ -243,10 +248,54 @@ namespace UaiFoot.Core
                 case "CashLow": return Cash < Market.LowCashRounds * WageBill(State.ClubId);
                 case "CashHigh": return Cash > Market.HighCashRounds * WageBill(State.ClubId);
                 case "FacingFormer": return FacingFormer();
+                case "CupDraw": return AliveIn(Cup.National) && State.Date - NationalDrawDate() <= CupNewsDays;
+                case "CupWeek": return CupTieAhead() is Fixture soon && soon.Date - State.Date <= CupWeekDays;
+                case "GiantWeek": return CupTieAhead() is Fixture big && StepsAbove(Other(big)) > 0;
+                case "CupWon": return CupTieBehind(CupNewsDays) is Fixture won && won.Winner == State.ClubId;
+                case "CupLost": return CupTieBehind(CupNewsDays) is Fixture lost && lost.Winner != State.ClubId;
+                case "CupFinal": return CupTieAhead() is Fixture end && end.Cup == Cup.National && IsFinal(end);
+                case "CupDerby": return CupTieAhead() is Fixture near && Content.IsDerby(State.ClubId, Other(near));
+                case "AwayTrip":
+                    return CupTieAhead() is Fixture trip && trip.Away == State.ClubId
+                        && Data.GetClub(trip.Home).State != Data.GetClub(State.ClubId).State;
+                case "StateWeek": return NextFixture?.Cup == Cup.State;
+                case "StateFinal": return NextFixture is Fixture last8 && last8.Cup == Cup.State && IsFinal(last8);
+                case "AfterExtraTime": return CupTieBehind(ExtraTimeDays) is Fixture longer && longer.ExtraTime;
                 case "Chain": return false;
                 default: throw new InvalidOperationException("Unknown trigger: " + when);
             }
         }
+
+        private const int CupNewsDays = 3;
+        private const int ExtraTimeDays = 2;
+        private const int CupWeekDays = 6;
+
+        private int Other(Fixture f) => f.Home == State.ClubId ? f.Away : f.Home;
+
+        private static bool IsFinal(Fixture f) => (f.Cup == Cup.State ? 8 : 64) >> f.Round == 1;
+
+        private bool Mine(Fixture f) => f.Home == State.ClubId || f.Away == State.ClubId;
+
+        private IEnumerable<Fixture> MyTies() => State.Cups.SelectMany(c => c.Ties).Where(Mine);
+
+        private Fixture CupTieAhead() => MyTies().Where(f => !f.Played).OrderBy(f => f.Date).FirstOrDefault();
+
+        private Fixture CupTieBehind(int days) =>
+            MyTies().Where(f => f.Played && State.Date - f.Date <= days).OrderBy(f => f.Date).LastOrDefault();
+
+        // the day the phase being played was drawn: the first at the first league round, the others when one ends
+        private int NationalDrawDate()
+        {
+            CupState cup = FindCup(Cup.National);
+            if (cup.Phase <= 1)
+            {
+                return State.Divisions[0].Fixtures.Min(f => f.Date);
+            }
+            return cup.Ties.Where(f => f.Round == cup.Phase - 1).Max(f => f.Date);
+        }
+
+        // whether the week that begins on this day has a cup tie of ours
+        private bool CupWeekFrom(int monday) => MyTies().Any(f => f.Date >= monday && f.Date < monday + 7);
 
         // a signing or a sale of the last days; renewals and the year turning are not one
         private bool Recent(Func<Deal, bool> which) =>

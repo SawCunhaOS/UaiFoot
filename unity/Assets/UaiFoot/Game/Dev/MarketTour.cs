@@ -28,7 +28,7 @@ namespace UaiFoot.Game
             int man = career.Squad(mine)[career.Squad(mine).Count - 1];
             var bid = new Bid
             {
-                Id = career.State.NextBidId, PlayerId = man, ClubId = NextOpponent(), Price = 240,
+                Id = career.State.NextBidId, PlayerId = man, ClubId = NextLeagueOpponent(), Price = 240,
                 Created = career.State.Date, Deadline = career.State.Date + 3,
             };
             career.State.Bids.Add(bid);

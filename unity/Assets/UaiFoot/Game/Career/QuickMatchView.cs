@@ -23,14 +23,14 @@ namespace UaiFoot.Game
         private readonly ScrollView feed;
         private readonly VisualElement stop, postures, numbers;
         private readonly StatBlock statBlock;
-        private readonly Button takeOver;
+        private readonly Button takeOver, result;
         private readonly Func<int, string> playerName, clubName;
         private float wait = StepTime;
         // plays of a penalty, told only after its window closes
         private IReadOnlyList<MatchEvent> held;
         private bool stopped, halfTimeSeen, over, left;
 
-        public override VisualElement FirstFocus => takeOver;
+        public override VisualElement FirstFocus => takeOver.ClassListContains("hidden") ? result : takeOver;
         public override bool InMatch => true;
 
         public QuickMatchView(App app, FriendlyMatch match) : base(app, "QuickMatch")
@@ -63,7 +63,7 @@ namespace UaiFoot.Game
             statBlock = new StatBlock(clubs[0], clubs[1]);
             numbers.Add(statBlock);
             takeOver = Bind("take-over", TakeOver);
-            Bind("result", SeeResult);
+            result = Bind("result", SeeResult);
             // touch has no Esc
             Button leave = Bind("leave", AskLeave);
             leave.EnableInClassList("hidden", !Ui.Touch);
@@ -109,7 +109,8 @@ namespace UaiFoot.Game
         private void Refresh()
         {
             clock.text = Clock();
-            phase.text = Narration.Phase(match.Phase);
+            int[] kicks = match.ShootoutScore;
+            phase.text = kicks == null ? Narration.Phase(match.Phase) : $"Pênaltis: {kicks[0]} x {kicks[1]}";
             statBlock.Set(match.Stats(0), match.Stats(1), Motion);
         }
 
@@ -128,6 +129,15 @@ namespace UaiFoot.Game
         {
             int from = match.Events.Count;
             IReadOnlyList<MatchEvent> events = match.Step();
+            // the shootout can be taken over until its first kick
+            foreach (MatchEvent e in events)
+            {
+                if (e.Kind == MatchEventKind.ShootoutKick && !takeOver.ClassListContains("hidden"))
+                {
+                    takeOver.AddToClassList("hidden");
+                    result.Focus();
+                }
+            }
             if (PenaltyCall.Find(match.Events, from, clubs[0].Id, _ => -1) != null)
                 held = events;
             else

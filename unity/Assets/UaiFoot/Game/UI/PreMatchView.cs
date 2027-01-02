@@ -27,6 +27,8 @@ namespace UaiFoot.Game
         private readonly List<(SpriteActor Actor, int Order, int Row)> walkers = new List<(SpriteActor, int, int)>();
         private FriendlyMatch match;
         private VisualElement strip;
+        // the cup night's floodlights and paper, looping
+        private readonly List<SeasonStrip> night = new List<SeasonStrip>();
 
         private MatchChoice Choice => app.Choice;
 
@@ -64,6 +66,52 @@ namespace UaiFoot.Game
             Draw();
             BuildStrip();
             Root.Add(tunnel);
+            BuildCupNight();
+        }
+
+        // a cup tie of the career is played at night, and the smaller side's crowd brings the paper
+        private void BuildCupNight()
+        {
+            Fixture fixture = Choice.CareerMatch == null ? null : app.Career.NextFixture;
+            if (fixture == null || fixture.Cup == Cup.None)
+                return;
+            Root.styleSheets.Add(Resources.Load<StyleSheet>("UI/CupDayStyle"));
+            var sky = Ui.Element("cup-sky");
+            sky.pickingMode = PickingMode.Ignore;
+            sky.style.backgroundImage = new StyleBackground(SeasonArt.Texture("cup/night-sky"));
+            Get<VisualElement>("ground").Add(sky);
+
+            int opponent = Choice.UserSide == 0 ? fixture.Away : fixture.Home;
+            int steps = app.Career.StepsAbove(opponent);
+            string words = CupUi.Title(app, fixture)
+                + (steps > 0 ? " · Eles jogam " + CupUi.Steps(app.Career, opponent).ToLowerInvariant() : "");
+            VisualElement banner = Get<VisualElement>("rules");
+            banner.Add(Night("cup/floodlight", 2));
+            banner.Add(Ui.Text(words, "cup-phase bold t24"));
+            banner.Add(Night("cup/floodlight", 2));
+
+            // steps > 0: they are above, so the paper is the user's; equal sides both have it
+            for (int side = 0; side < 2; side++)
+            {
+                bool user = side == Choice.UserSide;
+                if (steps != 0 && user != steps > 0)
+                    continue;
+                var paper = Ui.Element(side == 0 ? "cup-paper cup-paper-home" : "cup-paper cup-paper-away");
+                paper.pickingMode = PickingMode.Ignore;
+                for (int i = 0; i < 2; i++)
+                    paper.Add(Night("cup/confetti", Art.Pixel));
+                Root.Add(paper);
+            }
+        }
+
+        private VisualElement Night(string name, int scale)
+        {
+            SeasonStrip piece = SeasonArt.Picture(name, scale);
+            if (piece == null)
+                return new VisualElement();
+            piece.pickingMode = PickingMode.Ignore;
+            night.Add(piece);
+            return piece;
         }
 
         private VisualElement BuildTunnel()
@@ -311,6 +359,8 @@ namespace UaiFoot.Game
         {
             stage.Tick(Motion.Time, app.Still);
             shine.Update(Motion.Time, app.Still);
+            foreach (SeasonStrip piece in night)
+                piece.Loop(app.Still ? 0f : Motion.Time);
         }
 
         public override void Dispose()

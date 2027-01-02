@@ -18,6 +18,12 @@ namespace UaiFoot.Core
         private static readonly string[] EffectKinds = { "Board", "Crowd", "Squad", "Player", "FitAll", "Fit", "Team", "Out", "Next", "Drill", "Promise", "Cash" };
         private static readonly string[] PromiseWords = { "starter", "place", "rest", "renew" };
 
+        private static readonly string[] CupTriggers =
+        {
+            "CupDraw", "CupWeek", "GiantWeek", "CupWon", "CupLost", "CupFinal", "CupDerby", "AwayTrip", "StateWeek",
+            "StateFinal", "AfterExtraTime",
+        };
+
         private static readonly string[] MarketTriggers =
         {
             "WindowOpen", "WindowClosing", "BoughtRecently", "SoldRecently", "CashLow", "CashHigh", "FacingFormer",
@@ -240,6 +246,7 @@ namespace UaiFoot.Core
                     || Enum.TryParse(def.Subject, out Trait _);
                 def.NeedsMarket = Array.IndexOf(MarketTriggers, def.When) >= 0
                     || Array.IndexOf(MarketSubjects, def.Subject) >= 0;
+                def.AboutCups = Array.IndexOf(CupTriggers, def.When) >= 0;
                 foreach (EventOption option in def.Options)
                 {
                     foreach (EventOutcome outcome in option.Outcomes)

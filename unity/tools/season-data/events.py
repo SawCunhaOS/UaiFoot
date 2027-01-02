@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Writes Assets/UaiFoot/Resources/Data/events.json from docs/design/inbox-events.md and the events of
-docs/design/tactics.md and docs/design/market.md.
+docs/design/tactics.md and docs/design/market.md and docs/design/cups.md.
 
 The documents are the source: edit the texts there and run this again. Standard library only.
 Anything in the document that does not parse stops the script, so no event is lost in silence.
@@ -14,6 +14,7 @@ ROOT = Path(__file__).resolve().parents[2]
 SOURCE = ROOT / "docs/design/inbox-events.md"
 TACTICS = ROOT / "docs/design/tactics.md"
 MARKET = ROOT / "docs/design/market.md"
+CUPS = ROOT / "docs/design/cups.md"
 TARGET = ROOT / "Assets/UaiFoot/Resources/Data/events.json"
 
 OUTCOME = re.compile(r"(\d+): (.+?) \[([^\]]*)\](?: / |$)")
@@ -25,7 +26,8 @@ EFFECT = re.compile(
 TRIGGERS = {"Any", "Preseason", "AfterWin", "AfterLoss", "AfterBigLoss", "WinStreak", "LossStreak", "DerbyWeek",
             "TopFour", "BottomFour", "LowBoard", "LowCrowd", "HighCrowd", "Chain", "FocusPhysical", "FocusTactical",
             "FocusRest", "SameStyle", "StyleWon", "StyleLost", "WindowOpen", "WindowClosing", "BoughtRecently",
-            "SoldRecently", "CashLow", "CashHigh", "FacingFormer"}
+            "SoldRecently", "CashLow", "CashHigh", "FacingFormer", "CupDraw", "CupWeek", "GiantWeek", "CupWon", "CupLost",
+            "CupFinal", "CupDerby", "AwayTrip", "StateWeek", "StateFinal", "AfterExtraTime"}
 SUBJECTS = {"None", "Any", "Starter", "Keeper", "Injured", "Tired", "Booked", "Benched", "Scorer", "LowMorale",
             "Veteran", "Youngster", "Leader", "Hothead", "Vain", "Homebody", "Partygoer", "Hardworker", "Quiet", "Newcomer", "OnLoan", "Expiring"}
 
@@ -107,7 +109,9 @@ def main():
     events = decisions(text, names)
     events += decisions(TACTICS.read_text(encoding="utf-8"), names)
     events += decisions(MARKET.read_text(encoding="utf-8"), names)
-    for event_id, _, sender, body in table_rows(section(text, "Avisos")):
+    cups = CUPS.read_text(encoding="utf-8")
+    events += decisions(cups, names)
+    for event_id, _, sender, body in table_rows(section(text, "Avisos")) + table_rows(section(cups, "Avisos")):
         events.append({"id": event_id, "sender": sender, "senderName": names[sender], "body": body, "notice": True})
 
     ids = [e["id"] for e in events]

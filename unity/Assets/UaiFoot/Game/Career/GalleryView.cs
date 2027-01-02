@@ -109,11 +109,13 @@ namespace UaiFoot.Game
 
         private static string SeriesArt(int level) => "gallery/trophy-serie-" + (level == 1 ? "a" : level == 2 ? "b" : "c");
 
+        private static string CupArt(Cup cup) => "gallery/trophy-" + (cup == Cup.State ? "estadual" : "copa-nacional");
+
         private void Coach()
         {
             List<SeasonRecord> history = career.State.History;
             ArtStage stage = room.Stage;
-            Shelves(stage, history);
+            Shelves(stage, history, CareerRecords.CupsWon(career.State));
             // down on the carpet, in front of the spotlight
             var coach = stage.Stand("coach/coach-" + CoachFace.Of(career.State) + "-arms-up",
                 stage.Point("spotlight", 400, 214) + new Vector2Int(0, 18), 3);
@@ -159,6 +161,8 @@ namespace UaiFoot.Game
                     cups.Add(Ui.Text(r.Year + " · " + (r.Champion ? "Campeão da " : "Acesso na ")
                         + CareerUi.DivisionName(career.Content, r.Level) + " · " + Team(r.ClubId).Name, "t24 gallery-note"));
             }
+            foreach (CupRecord r in CareerRecords.CupsWon(career.State))
+                Note(cups, r.Year + " · " + CareerRecords.CupTitle(r) + " · " + Team(r.ClubId).Name);
             if (cups.childCount == 0)
                 Note(cups, Paper.EmptyShelf("coach-cups", history.Count));
 
@@ -174,7 +178,7 @@ namespace UaiFoot.Game
                 clubs.Add(career.State.ClubId);
             Line(numbers, "seasons", years.Count.ToString());
             Line(numbers, "clubs", clubs.Count.ToString());
-            Line(numbers, "titles", history.FindAll(r => r.Champion).Count.ToString());
+            Line(numbers, "titles", (history.FindAll(r => r.Champion).Count + CareerRecords.CupsWon(career.State).Count).ToString());
             Line(numbers, "promotions", history.FindAll(r => r.Promoted).Count.ToString());
             Line(numbers, "goals-met", history.FindAll(r => !r.Sacked && r.Position <= r.Goal).Count.ToString());
             Line(numbers, "sackings", history.FindAll(r => r.Sacked).Count.ToString());
@@ -182,10 +186,13 @@ namespace UaiFoot.Game
             PixelType.ApplyAll(detail);
         }
 
-        // one cup per title on the shelves; a series never won shows its silhouette
-        private void Shelves(ArtStage room, List<SeasonRecord> history)
+        // one cup per title on the shelves; a series or a cup never won shows its silhouette. The shelves are
+        // filled in order and there are ten places, so the silhouettes are the ones left out of a full room.
+        private void Shelves(ArtStage room, List<SeasonRecord> history, List<CupRecord> knockouts)
         {
             var cups = new List<(string Art, bool Won)>();
+            foreach (CupRecord r in knockouts)
+                cups.Add((CupArt(r.Cup), true));
             foreach (SeasonRecord r in history)
             {
                 if (r.Champion)
@@ -197,6 +204,11 @@ namespace UaiFoot.Game
             {
                 if (!history.Exists(r => r.Champion && r.Level == level))
                     cups.Add((SeriesArt(level) + "-locked", false));
+            }
+            foreach (Cup kind in new[] { Cup.National, Cup.State })
+            {
+                if (!knockouts.Exists(r => r.Cup == kind))
+                    cups.Add((CupArt(kind) + "-locked", false));
             }
             if (!history.Exists(r => r.CoachOfYear && !r.Sacked))
                 cups.Add(("gallery/trophy-coach-year-locked", false));
@@ -281,13 +293,17 @@ namespace UaiFoot.Game
                 if (r.Champion)
                     won.Add(r);
             }
-            Shelves(room.Stage, won);
+            List<CupRecord> knockouts = CareerRecords.CupsWon(career.State, clubId)
+                .FindAll(r => spell == null || (r.Year >= spell.FromYear && r.Year <= spell.ToYear));
+            Shelves(room.Stage, won, knockouts);
 
             VisualElement panel = Detail("gallery-detail gallery-club arrive");
             VisualElement shelf = CareerUi.Card(panel, "Taças no clube", club.Name);
             foreach (SeasonRecord r in won)
                 Note(shelf, r.Year + " · Campeão da " + CareerUi.DivisionName(career.Content, r.Level));
-            if (won.Count == 0)
+            foreach (CupRecord r in knockouts)
+                Note(shelf, r.Year + " · " + CareerRecords.CupTitle(r));
+            if (won.Count == 0 && knockouts.Count == 0)
                 Note(shelf, Paper.EmptyShelf("club-cups", clubId));
 
             VisualElement records = CareerUi.Card(panel, "Recordes", null);

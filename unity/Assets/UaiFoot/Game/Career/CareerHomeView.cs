@@ -139,7 +139,7 @@ namespace UaiFoot.Game
             LineupCheck check = Career.CheckLineup(Career.State.Lineup);
             body.Add(Ui.Element("row",
                 Art.Icon(check.Ok ? "check" : "warning", Ui.Ink),
-                Ui.Text(fixture.Round + "ª rodada · " + (check.Ok ? "Escalação válida" : "Escalação com problema"), "semi check-line")));
+                Ui.Text(NextLine(fixture, check.Ok), "semi check-line")));
             var tools = Ui.Element("row",
                 CareerUi.Button(app, "Ajustar tática", () => app.Show(new SquadView(app)), null, "adjust"));
             // beside the button: the card has no room for one more line at 1280x720
@@ -147,6 +147,17 @@ namespace UaiFoot.Game
                 tools.Add(clock);
             body.Add(tools);
             body.Add(LockerRoomView.FocusLine(app));
+        }
+
+        // the card has one line: in a cup the gap in divisions takes the place of "valid", which the icon already says
+        private string NextLine(Fixture fixture, bool valid)
+        {
+            string problem = valid ? "" : " · Escalação com problema";
+            if (fixture.Cup == Cup.None)
+                return fixture.Round + "ª rodada" + (valid ? " · Escalação válida" : problem);
+            string steps = CupUi.Steps(Career, fixture.Home == Career.State.ClubId ? fixture.Away : fixture.Home);
+            string gap = !valid || steps == null ? "" : " · " + steps;
+            return CupUi.Title(app, fixture) + gap + problem;
         }
 
         private static VisualElement Side(Club club, string where) =>
@@ -425,6 +436,8 @@ namespace UaiFoot.Game
         public static VisualElement ScoreLine(App app, Fixture fixture, int myClub)
         {
             string score = fixture.Played ? fixture.HomeGoals + "×" + fixture.AwayGoals : "×";
+            if (fixture.HomePens >= 0)
+                score += $" ({fixture.HomePens}×{fixture.AwayPens} p)";
             var line = Ui.Element("score-line",
                 Ui.Text(app.Data.GetClub(fixture.Home).Name, "score-home one-line"),
                 Ui.Text(score, "badge bold score-mid"),

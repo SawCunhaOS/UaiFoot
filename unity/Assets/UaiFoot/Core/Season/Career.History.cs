@@ -170,6 +170,15 @@ namespace UaiFoot.Core
             Award(Medal.Crowd, State.Crowd >= 90);
             Award(Medal.Settled, State.GamesInCharge >= 38);
 
+            if (won && derby)
+            {
+                Remember(MemoryKind.DerbyWin, opponent, a: goalsFor, b: goalsAgainst);
+            }
+            if (Math.Abs(goalsFor - goalsAgainst) >= 3)
+            {
+                Remember(won ? MemoryKind.BigWin : MemoryKind.BigLoss, opponent, a: goalsFor, b: goalsAgainst);
+            }
+
             // the end of the season and a sacking have fronts of their own, and so does a cup tie (RecordTie)
             if (f.Cup != Cup.None || MustSack || LeagueOver)
             {
@@ -301,6 +310,11 @@ namespace UaiFoot.Core
 
         private void RecordSeason(SeasonRecord record)
         {
+            if (record.Champion || record.Promoted || record.Relegated)
+            {
+                Remember(record.Champion ? MemoryKind.Title : record.Promoted ? MemoryKind.Promotion : MemoryKind.Relegation,
+                    a: record.Level, b: record.Position);
+            }
             bool sackedBefore = State.History.Exists(r => r != record && r.Sacked);
             Award(Medal.GoalMet, !record.Sacked && record.Position <= record.Goal);
             Award(Medal.FairPlay, SeasonReds(record) <= 2);
@@ -337,6 +351,7 @@ namespace UaiFoot.Core
         private void RecordSacking(SeasonRecord record)
         {
             CurrentSpell().Ended = true;
+            Remember(MemoryKind.Sacking, a: record.Level, b: record.Position);
             State.FarewellDue = true;
             State.PresentationDue = false;
             PrintSeason(PageKind.Sacked, Front.Sacking, record);
@@ -435,7 +450,7 @@ namespace UaiFoot.Core
         private int[] OtherScores(Fixture own)
         {
             var scores = new List<int>();
-            foreach (Fixture f in Round(own.Level, own.Round))
+            foreach (Fixture f in SameDay(own))
             {
                 if (f != own && f.Played && scores.Count < PageScores * 4)
                 {

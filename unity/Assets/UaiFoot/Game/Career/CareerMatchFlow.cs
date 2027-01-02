@@ -17,7 +17,7 @@ namespace UaiFoot.Game
             choice.Home = fixture.Home;
             choice.Away = fixture.Away;
             choice.UserSide = fixture.Home == career.State.ClubId ? 0 : 1;
-            choice.Knockout = false;
+            choice.Knockout = fixture.Cup != Cup.None;
             choice.CareerMatch = match;
             if (live)
                 app.Show(new PreMatchView(app));

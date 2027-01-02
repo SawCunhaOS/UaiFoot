@@ -1,0 +1,11 @@
+/* The draw and the cup ceremony, over their drawn stages. */
+.cover { position: absolute; left: 0; top: 0; right: 0; bottom: 0; overflow: hidden; }
+.draw-title { position: absolute; top: 16px; align-self: center; }
+.draw-name { -unity-text-align: middle-center; font-size: 32px; color: rgb(8, 34, 47); margin: 0; padding: 0; }
+.draw-crest { width: 240px; align-items: center; }
+.draw-talk { position: absolute; left: 0; right: 0; bottom: 72px; flex-direction: row; align-items: center; justify-content: center; }
+.draw-bubble { max-width: 900px; margin-left: 12px; padding: 12px 24px; flex-shrink: 1; }
+.draw-words { white-space: normal; }
+.draw-foot { position: absolute; bottom: 16px; align-self: center; }
+.draw-go { position: absolute; right: 16px; bottom: 12px; }
+.ceremony-band { position: absolute; top: 16px; align-self: center; }

@@ -69,6 +69,16 @@ namespace UaiFoot.Core
 
         public void SeeDraw() => State.DrawDue = false;
 
+        /// <summary>The first day of the year, with the state cup already drawn.</summary>
+        private void AnnounceStateCup()
+        {
+            Fixture tie = UserTie(Cup.State);
+            if (tie != null)
+            {
+                PostNotice("estadual", opponent: Other(tie));
+            }
+        }
+
         private ChaCha8Rng CupRng(uint purpose, uint id) => SeedTree.Stream(State.Seed, CupTag, purpose, State.Date, id, null);
 
         /// <summary>Start and StartNextSeason, after BuildSeason: the state cup drawn, the national one waiting.</summary>
@@ -127,7 +137,21 @@ namespace UaiFoot.Core
             cup.Ties = CupDraw.FirstNational(State.Year, cup.Alive, id => Data.GetClub(id).Strength, date,
                 CupRng(NationalDraw, 1));
             cup.Phase = 1;
-            State.DrawDue |= AliveIn(Cup.National);
+            AnnounceDraw(Cup.National);
+        }
+
+        // the draw of a phase the user is in: something to watch, and a notice for the national one
+        private void AnnounceDraw(Cup kind)
+        {
+            if (!AliveIn(kind))
+            {
+                return;
+            }
+            State.DrawDue = true;
+            if (kind == Cup.National)
+            {
+                PostNotice("copa-sorteio", opponent: Other(UserTie(kind)));
+            }
         }
 
         /// <summary>Who goes through, what it is worth, the next draw or the champion. Ties of one cup and phase.</summary>
@@ -177,7 +201,7 @@ namespace UaiFoot.Core
                 all.AddRange(CupDraw.Next(State.Year, cup, date, rng));
                 cup.Ties = all.ToArray();
                 cup.Phase++;
-                State.DrawDue |= AliveIn(kind);
+                AnnounceDraw(kind);
             }
         }
 

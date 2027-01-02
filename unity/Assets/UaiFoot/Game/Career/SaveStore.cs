@@ -117,6 +117,17 @@ namespace UaiFoot.Game
             }
         }
 
+        // in a cup Fixture.Round is the phase: the slot shows the league's round
+        private static int NextLeagueRound(Career career)
+        {
+            foreach (Fixture fixture in career.NextFixtures(int.MaxValue))
+            {
+                if (fixture.Cup == Cup.None)
+                    return fixture.Round;
+            }
+            return 0;
+        }
+
         private static SaveSummary SummaryOf(Career career)
         {
             CareerState state = career.State;
@@ -128,7 +139,7 @@ namespace UaiFoot.Game
                 Year = state.Year,
                 Date = state.Date,
                 // 0 once there is no match left to play
-                Round = career.NextFixture?.Round ?? 0,
+                Round = NextLeagueRound(career),
             };
             if (summary.Level > 0)
             {

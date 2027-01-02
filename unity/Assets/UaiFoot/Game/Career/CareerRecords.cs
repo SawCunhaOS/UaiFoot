@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using UaiFoot.Core;
 
 namespace UaiFoot.Game
@@ -53,6 +54,13 @@ namespace UaiFoot.Game
             }
             return records;
         }
+
+        /// <summary>The cups won, oldest first; the save keeps the last tie of each, and a won one is the title.</summary>
+        public static List<CupRecord> CupsWon(CareerState state, int clubId = -1) =>
+            state.CupHistory.FindAll(r => r.Won && (clubId < 0 || r.ClubId == clubId));
+
+        public static string CupTitle(CupRecord record) =>
+            record.Cup == Cup.State ? $"Campeão do {CupUi.Name(record.Cup)} ({record.State})" : "Campeão da " + CupUi.Name(record.Cup);
 
         // by the margin, then by the goals of the side that scored more; the first one stays on a tie
         private static bool Wider(MatchMark mark, MatchMark old)

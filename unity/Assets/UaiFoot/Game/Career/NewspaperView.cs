@@ -195,7 +195,7 @@ namespace UaiFoot.Game
 
         private string Score()
         {
-            if (page.Kind != PageKind.Round)
+            if (page.Kind != PageKind.Round && page.Kind != PageKind.Cup)
                 return Club(page.ClubId).Name;
             int home = page.Home ? page.ClubId : page.OpponentId, away = page.Home ? page.OpponentId : page.ClubId;
             int first = page.Home ? page.GoalsFor : page.GoalsAgainst, second = page.Home ? page.GoalsAgainst : page.GoalsFor;

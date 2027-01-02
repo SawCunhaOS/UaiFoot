@@ -344,6 +344,8 @@ namespace UaiFoot.Core
             U8(w, c.TableFrom);
             Ints(w, c.Table);
             Ints(w, c.Scores);
+            U8(w, (int)c.Cup);
+            S8(w, c.Steps);
         }
 
         private static void WriteLineup(BinaryWriter w, LineupChoice l)
@@ -531,6 +533,8 @@ namespace UaiFoot.Core
             w.Write(p.Joined);
             w.Write(p.PaidPrice);
             w.Write(p.CupGoals);
+            w.Write(p.UncountedApps);
+            w.Write(p.UncountedGoals);
         }
 
         private static void WriteItem(BinaryWriter w, InboxItem i)
@@ -806,6 +810,8 @@ namespace UaiFoot.Core
             TableFrom = r.ReadByte(),
             Table = Ints(r),
             Scores = Ints(r),
+            Cup = (Cup)r.ReadByte(),
+            Steps = r.ReadSByte(),
         };
 
         private static LineupChoice ReadLineup(BinaryReader r) => new LineupChoice
@@ -873,6 +879,8 @@ namespace UaiFoot.Core
             Joined = r.ReadInt32(),
             PaidPrice = r.ReadInt32(),
             CupGoals = r.ReadInt32(),
+            UncountedApps = r.ReadInt32(),
+            UncountedGoals = r.ReadInt32(),
         };
 
         private static InboxItem ReadItem(BinaryReader r) => new InboxItem

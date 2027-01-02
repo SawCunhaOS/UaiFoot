@@ -81,6 +81,7 @@ namespace UaiFoot.Core
             career.SyncData();
             career.StartWeeks();
             career.PostNotice("bem-vindo", -1, state.Goal);
+            career.AnnounceStateCup();
             return career;
         }
 

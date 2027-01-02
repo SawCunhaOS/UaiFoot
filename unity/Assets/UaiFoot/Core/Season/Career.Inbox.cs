@@ -123,13 +123,13 @@ namespace UaiFoot.Core
         }
 
         /// <param name="number">Goes to InboxItem.Outcome: days, the option applied or the goal.</param>
-        internal void PostNotice(string eventId, int playerId = -1, int number = 0)
+        internal void PostNotice(string eventId, int playerId = -1, int number = 0, int opponent = -1)
         {
             if (Content.FindEvent(eventId)?.Notice != true)
             {
                 throw new ArgumentException("Not a notice: " + eventId, nameof(eventId));
             }
-            AddItem(new InboxItem { EventId = eventId, PlayerId = playerId, OpponentId = -1, Chosen = NoticeMark, Outcome = number });
+            AddItem(new InboxItem { EventId = eventId, PlayerId = playerId, OpponentId = opponent, Chosen = NoticeMark, Outcome = number });
         }
 
         /// <summary>Closes the open ones without effect.</summary>

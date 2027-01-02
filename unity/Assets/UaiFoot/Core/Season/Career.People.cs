@@ -237,7 +237,7 @@ namespace UaiFoot.Core
                 // injuries go on into the next season
                 p.InjuredUntil = p.InjuredUntil > State.Date ? p.InjuredUntil : 0;
                 p.Suspended = p.Yellows = p.Streak = p.LastPlayed = 0;
-                p.Apps = p.Goals = p.CupGoals = p.Assists = p.RatingSum = p.RatingCount = p.UnusedInRow = 0;
+                p.UncountedApps = p.UncountedGoals = p.Apps = p.Goals = p.CupGoals = p.Assists = p.RatingSum = p.RatingCount = p.UnusedInRow = 0;
                 p.LastGoals = p.LastRating = 0;
                 p.OnLeave = p.OnLeave && p.InjuredUntil != 0;
             }
@@ -383,6 +383,10 @@ namespace UaiFoot.Core
                 if (played)
                 {
                     p.Apps++;
+                    if (mine)
+                    {
+                        RememberDebut(p);
+                    }
                     if (fixture.Cup == Cup.None)
                     {
                         p.Goals += perf.Goals;

@@ -21,11 +21,13 @@ CAPTAIN, ZE, LETTER = 120, 120, 320
 NAME, DESCRIPTION, EMPTY_SHELF, RECORD = 24, 80, 90, 30
 MIN_STORIES, MIN_NOTES, ACHIEVEMENTS = 5, 40, 20
 STYLES = ["humble", "ambitious", "funny"]
-MOMENTS = {"AfterRound", "SeasonEnd", "Sacked", "Arrival", "NewSeason"}
+MOMENTS = {"AfterRound", "AfterTie", "SeasonEnd", "Sacked", "Arrival", "NewSeason"}
+CUPS = "Copas e estadual"
 CLUB_TOKENS = {"club", "coach"}
 MATCH_TOKENS = CLUB_TOKENS | {"opp", "score", "pos", "round"}
 MOMENT_TOKENS = {"AfterRound": MATCH_TOKENS, "SeasonEnd": CLUB_TOKENS | {"pos", "year"}, "Sacked": CLUB_TOKENS | {"pos", "year"},
-                 "Arrival": CLUB_TOKENS | {"speech"}, "NewSeason": CLUB_TOKENS | {"year"}}
+                 "Arrival": CLUB_TOKENS | {"speech"}, "NewSeason": CLUB_TOKENS | {"year"},
+                 "AfterTie": CLUB_TOKENS | {"opp", "score", "pos", "phase", "steps", "year"}}
 EXTRA_TOKENS = {"late-winner": {"minute"}, "hat-trick": {"goals"}}
 PLAQUE_TOKENS = {"club", "coach", "p", "pos", "year", "division", "points"}
 EFFECTS = ("Board", "Crowd", "Squad")
@@ -62,8 +64,8 @@ def tables(text):
     return found
 
 
-def blocks(text):
-    for block in re.split(r"^### ", text, flags=re.M)[1:]:
+def blocks(text, level=3):
+    for block in re.split(rf"^{'#' * level} ", text, flags=re.M)[1:]:
         lines = [line for line in block.splitlines() if line.strip()]
         yield lines[0].strip(), lines[1:]
 
@@ -106,8 +108,13 @@ def read_paper(text, widths):
 
 
 def read_situations(text, widths, facts):
+    cups = section(text, CUPS)
+    covers = list(blocks(section(text, "Capas"))) + list(blocks(section(cups, "Capas das copas", 3), 4))
+    # the order of the tables is the order of Front in the engine: the cups come after the rest
     table = tables(section(text, "Situações"))[0]
-    stories = {head.partition(" · ")[0]: (head.partition(" · ")[2], lines) for head, lines in blocks(section(text, "Capas"))}
+    # the table of the cups also names the Front, and has no player
+    table += [[name, moment, when, "-"] for name, _, moment, when in tables(section(cups, "Situações das copas", 3))[0]]
+    stories = {head.partition(" · ")[0]: (head.partition(" · ")[2], lines) for head, lines in covers}
     for name in set(stories) ^ {row[0] for row in table}:
         fail(f"{name}: needs a line in the table of situations and a section in Capas")
     situations, headlines = [], set()
@@ -269,8 +276,11 @@ def read_gallery(text, widths):
 def main():
     text = SOURCE.read_text(encoding="utf-8")
     events = {e["id"]: e for e in json.loads((DATA / "events.json").read_text(encoding="utf-8"))}
-    widths = {row[0].strip("{}"): int(row[2]) for row in tables(section(text, "Como ler"))[0]}
-    facts = {name.strip() for row in tables(section(text, "Fatos"))[0] for name in row[0].split(",")}
+    cups = section(text, CUPS)
+    tokens = tables(section(text, "Como ler"))[0] + tables(section(cups, "Trocas novas", 3))[0]
+    widths = {row[0].strip("{}"): int(row[2]) for row in tokens}
+    fact_rows = tables(section(text, "Fatos"))[0] + tables(section(cups, "Fatos novos", 3))[0]
+    facts = {name.strip() for row in fact_rows for name in row[0].split(",")} | {"National", "State"}
 
     # a club or a player longer than the limits assume would break the page in silence
     friendly = json.loads((DATA / "friendly.json").read_text(encoding="utf-8"))
