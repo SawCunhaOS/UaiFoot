@@ -60,6 +60,7 @@ namespace UaiFoot.Game
             first.AddToClassList("btn-primary");
             Bind("settings", () => app.Push(new SettingsView(app)));
             Bind("intro", () => app.Push(new IntroView(app, false, true)));
+            Bind("credits", () => app.Push(new CreditsView(app)));
             Button quit = Bind("quit", Application.Quit);
             quit.EnableInClassList("hidden", Application.platform == RuntimePlatform.WebGLPlayer);
             shine = new Shine(first);

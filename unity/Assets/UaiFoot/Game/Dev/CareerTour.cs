@@ -26,6 +26,9 @@ namespace UaiFoot.Game
             if (Directory.Exists(saves))
                 Directory.Delete(saves, true);
             app.Saves = new SaveStore(saves);
+            // a file that does not open, for the card that says so
+            Directory.CreateDirectory(saves);
+            File.WriteAllText(Path.Combine(saves, "slot3.sav"), "not a save");
             app.CareerSeed = Seed;
             Settings.Newspaper = 0;
         }
@@ -57,6 +60,11 @@ namespace UaiFoot.Game
             yield return Press("new-career");
             yield return Arrive<CareerStartView>();
             yield return Shot("career-slots");
+            yield return Press("slot-why-3");
+            yield return Arrive<ErrorView>();
+            yield return Shot("error-damaged-save");
+            app.Pop();
+            yield return Arrive<CareerStartView>();
             yield return Press("slot-new-1");
             TextField name = document.rootVisualElement.Q<TextField>("coach-name");
             if (name != null)
@@ -137,6 +145,18 @@ namespace UaiFoot.Game
             if (app.Career.CheckLineup(app.Career.State.Lineup).Ok == false)
                 Debug.LogError("ScreenTour: the suggested lineup was not confirmed");
 
+            yield return Press("tab-approach");
+            yield return Arrive<ApproachView>();
+            yield return Shot("approach");
+            yield return Press("tab-locker");
+            yield return Arrive<LockerRoomView>();
+            yield return Shot("locker-room", 1.5f);
+            yield return PressFirst("locker-man");
+            yield return Shot("player-card", 0.5f);
+            yield return Press("card-close");
+            yield return Press("tab-team");
+            yield return Arrive<SquadView>();
+
             yield return Press("nav-league");
             if (Visible("confirm-yes") != null)
             {
@@ -155,6 +175,22 @@ namespace UaiFoot.Game
             yield return Press("advance-day");
             yield return Shot("day-strip", 0.1f);
             yield return DaysDone();
+            yield return Tip();
+        }
+
+        private IEnumerator Tip()
+        {
+            PlayerPrefs.DeleteKey("tipsSeen");
+            TipsLayer.Enabled = true;
+            app.TipsInTour = true;
+            app.Show(new CareerHomeView(app));
+            yield return Arrive<CareerHomeView>();
+            yield return Shot("tip", 2f);
+            // turned off for a frame, the bubble goes away
+            TipsLayer.Enabled = false;
+            yield return null;
+            TipsLayer.Enabled = true;
+            app.TipsInTour = false;
         }
 
         private int OutfieldOnBench(LineupChoice lineup)

@@ -138,13 +138,15 @@ namespace UaiFoot.Game
                     : error == LoadError.TooNew ? "Salvo por uma versão mais nova do jogo. Atualize para abrir."
                     : "Este arquivo está estragado e não abre.";
                 card.Add(Ui.Text(text, "offer-line slot-empty"));
+                if (error == LoadError.Damaged)
+                    card.Add(CareerUi.Button(app, "O que houve?", () => app.Push(ErrorView.DamagedSave(app)), null, "slot-why-" + index));
                 main = CareerUi.Button(app, "Nova carreira", () => New(index), "btn-primary", "slot-new-" + index);
                 main.SetEnabled(content);
                 // an unreadable file is never written over without asking
                 if (error != LoadError.Empty)
                 {
                     main = CareerUi.Button(app, "Nova carreira", () => CareerUi.Confirm(app, Root,
-                        "Começar aqui apaga o arquivo que não abre. Continuar?", "Apagar e começar", () => New(index)),
+                        "O arquivo que não abre fica guardado com .bad no nome. Começar aqui?", "Começar aqui", () => New(index)),
                         "btn-primary", "slot-new-" + index);
                     main.SetEnabled(content);
                 }

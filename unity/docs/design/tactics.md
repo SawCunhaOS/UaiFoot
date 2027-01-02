@@ -29,7 +29,7 @@ Os pesos de setor das posturas deixam de valer. No lugar, dois multiplicadores:
 | Postura | Minhas chances | Chances do outro | Peso do jeito | É a melhor quando |
 |---|---|---|---|---|
 | Retranca | 43% | 43% | 40% | O outro é bem mais forte, o jeito dele ganha do meu, ou estou segurando a vitória |
-| Defensiva | 77% | 74% | 65% | Times parecidos sem vantagem no jeito, ou o outro é um pouco mais forte |
+| Defensiva | 77% | 73,5% | 65% | Times parecidos sem vantagem no jeito, ou o outro é um pouco mais forte |
 | Equilibrada | 100% | 100% | 100% | O meu jeito ganha do dele |
 | Ofensiva | 123% | 121% | 65% | Sou mais forte |
 | Tudo ao ataque | 145% | 156% | 40% | Estou perdendo e o tempo acaba |
@@ -45,7 +45,7 @@ Cada jeito ganha de dois e perde de dois. A tela mostra; ninguém precisa decora
 | Bola longa | Pressão alta, Contra-ataque | Passa por cima de quem sobe e empurra para trás quem espera | Toque curto, Pelas pontas |
 | Pelas pontas | Toque curto, Bola longa | Abre o campo e cruza antes de o outro se arrumar | Pressão alta, Contra-ataque |
 
-Ganhou o duelo: minhas chances x (1 + 11% x ensaio x peso da minha postura x peso da postura dele), e as dele x (1 - a mesma conta). "Ensaio" é o de quem ganha, de 0 a 1. Mesmo jeito dos dois lados: nada.
+Ganhou o duelo: minhas chances x (1 + 13% x ensaio x peso da minha postura x peso da postura dele), e as dele x (1 - a mesma conta). "Ensaio" é o de quem ganha, de 0 a 1. Mesmo jeito dos dois lados: nada.
 
 ### 3. Jeito se ensaia
 Cada clube tem um **ensaio** de 10 a 100 para cada jeito. É o que cria a escolha: o jeito certo mal ensaiado vale menos que o jeito da casa.
@@ -79,6 +79,32 @@ Mesma simulação, com os números acima, meu ensaio em 80 e o do outro em 70, 1
 Com 8.000 partidas, a partir do placar, de Retranca a Tudo ao ataque: perdendo por 1 aos 70, 0,14, 0,20, 0,24, 0,28 e **0,30**. Ganhando por 1 aos 70, **2,64**, 2,49, 2,38, 2,33 e 2,21.
 
 **Lê-se assim:** na Equilibrada, entre iguais, jeito certo contra jeito errado vale 0,28 ponto por jogo (o marco pede de 0,2 a 0,4), e cada postura é a melhor em alguma situação. Errou o jeito? Mudar a postura salva parte do estrago. Acertou? Ficar na Equilibrada é o que mais aproveita.
+
+### Medido no projeto (02/01/2027, vale sobre as tabelas acima)
+`tools/dotnet/Balance -- --matrix --matches 10000 --seed 1`, ensaio 80 contra 70. Saiu tudo `OK`: certo contra errado 0,27 ponto, cada jeito com 51,0% dos pontos, 5 de 5 posturas são a melhor em alguma casa, a que mais vence leva 38% das casas, certo com ensaio 30 ganha só 0,07.
+
+| Casa | Retranca | Defensiva | Equilibrada | Ofensiva | Tudo ao ataque |
+|---|---|---|---|---|---|
+| -4 ganha | 1,18 | 1,25 | 1,26 | 1,22 | 1,07 |
+| -4 igual | 1,14 | 1,17 | 1,11 | 1,12 | 0,99 |
+| -4 perde | 1,12 | 1,10 | 0,99 | 1,03 | 0,93 |
+| 0 ganha | 1,32 | 1,42 | 1,47 | 1,46 | 1,34 |
+| 0 igual | 1,29 | 1,34 | 1,33 | 1,35 | 1,26 |
+| 0 perde | 1,26 | 1,27 | 1,20 | 1,26 | 1,19 |
+| +4 ganha | 1,44 | 1,56 | 1,62 | 1,63 | 1,54 |
+| +4 igual | 1,41 | 1,49 | 1,50 | 1,54 | 1,47 |
+| +4 perde | 1,38 | 1,43 | 1,40 | 1,46 | 1,42 |
+| perdendo por 1 aos 70 | 0,11 | 0,17 | 0,21 | 0,25 | 0,28 |
+| ganhando por 1 aos 70 | 2,65 | 2,52 | 2,42 | 2,36 | 2,24 |
+
+Antes (motor de E02, sem `tactics.json`, 4.000 partidas, times iguais): Retranca 1,26, Defensiva 1,33, Equilibrada 1,41, Ofensiva 1,42, Tudo ao ataque 1,33, sem duelo para mudar nada. Perdendo por 1 aos 70: 0,28 a 0,34. Ganhando por 1 aos 70: 2,43 a 2,47. Hoje, entre iguais, o plano bom (jeito certo, melhor postura) faz 1,47 e o ruim (jeito errado, Tudo ao ataque) 1,19: 0,28 por jogo.
+
+**O que mudou em `tactics.json`, um número por vez:**
+
+| Número | De | Para | Previsão | Resultado |
+|---|---|---|---|---|
+| `concedeBps` da Defensiva | 7420 | 7350 | A Defensiva passa a ser a melhor com folga em alguma casa | Passou em 2 casas, mas a Equilibrada perdeu as dela: 4 de 5 |
+| `duelBps` | 1100 | 1300 | A Equilibrada volta a ser a melhor com jeito certo, sem passar de 0,40 | 5 de 5; certo contra errado 0,23 para 0,27 |
 
 ### O que impede uma resposta sempre certa
 | Abuso | Freio |

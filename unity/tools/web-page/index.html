@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>UaiFoot</title>
+<meta name="claude:search" content="UaiFoot, jogo de técnico de futebol em pixel art 16 bits. Escolha um clube, jogue amistosos ou uma carreira, decida a escalação, leia o jornal e veja a partida ao vivo com sprites. Football manager game that runs in the browser.">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<style>
+:root{color-scheme:dark;--slate:#1b3644;--deep:#0c1f28;--ivory:#ebd999;--sienna:#b85e00}
+*{box-sizing:border-box;margin:0}
+html,body{height:100%;overflow:hidden;background:var(--deep);color:var(--ivory);font:600 17px/1.5 "IBM Plex Sans",system-ui,sans-serif;touch-action:none}
+canvas{position:fixed;inset:0;width:100%;height:100%;display:block;outline:0;image-rendering:pixelated}
+#load{position:fixed;inset:0;display:grid;place-content:center;justify-items:center;gap:28px;padding:24px;text-align:center;
+ background:linear-gradient(#3f8ecb 0 46%,#7fb08a 46% 58%,#46963f 58% 100%)}
+#load img{width:min(82vw,720px);image-rendering:pixelated}
+#bar{width:min(76vw,560px);height:28px;border:4px solid var(--deep);background:var(--slate);box-shadow:0 6px 0 rgba(0,0,0,.25)}
+#fill{height:100%;width:0;background:var(--sienna);border-top:4px solid #e08a2c}
+#say{background:var(--deep);padding:8px 16px;min-height:42px}
+#turn{position:fixed;inset:auto 0 0 0;display:none;background:var(--deep);border-top:4px solid var(--sienna);padding:14px 20px;text-align:center;z-index:3}
+@media (orientation:portrait) and (max-width:900px){#turn{display:block}}
+</style>
+</head>
+<body>
+<canvas id="game" tabindex="0"></canvas>
+<div id="load">
+  <img src="logo.png" alt="UaiFoot">
+  <div id="bar" role="progressbar" aria-valuemin="0" aria-valuemax="100"><div id="fill"></div></div>
+  <p id="say">O Ventania foi buscar o jogo. Ele vem vindo.</p>
+</div>
+<p id="turn">Vire o celular de lado para jogar.</p>
+<script src="Build/Web.loader.js"></script>
+<script>
+{
+const say = document.getElementById('say'), fill = document.getElementById('fill'), bar = document.getElementById('bar');
+const canvas = document.getElementById('game');
+let player = null;
+// The player stops on a raw touch ("trying to suspend without WebAssembly.promising"), so a finger speaks mouse:
+// a tap clicks, a drag scrolls the list under it.
+{
+  let start = null, last = null, moved = false;
+  // the browser only lets sound start inside a real touch
+  const wake = () => { try { player?.Module.WEBAudio?.audioContext?.resume(); } catch { /* no sound then */ } };
+  const mouse = (type, t, buttons) => canvas.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true, view: window,
+    clientX: t.clientX, clientY: t.clientY, screenX: t.screenX, screenY: t.screenY, button: 0, buttons }));
+  const on = (type, act) => window.addEventListener(type, e => {
+    if (e.target !== canvas) return;
+    e.preventDefault(); e.stopImmediatePropagation(); act(e.changedTouches[0]);
+  }, { capture: true, passive: false });
+  on('touchstart', t => { start = last = t; moved = false; mouse('mousemove', t, 0); });
+  on('touchmove', t => {
+    if (!start) return;
+    if (!moved && Math.hypot(t.clientX - start.clientX, t.clientY - start.clientY) < 10) return;
+    moved = true;
+    canvas.dispatchEvent(new WheelEvent('wheel', { bubbles: true, cancelable: true, view: window, clientX: start.clientX, clientY: start.clientY,
+      deltaX: last.clientX - t.clientX, deltaY: (last.clientY - t.clientY) * 2 }));
+    last = t;
+  });
+  on('touchend', t => {
+    wake();
+    if (start && !moved) { mouse('mousedown', t, 1); setTimeout(() => mouse('mouseup', t, 0), 60); }
+    start = null;
+  });
+  on('touchcancel', () => { start = null; });
+  for (const type of ['pointerdown', 'pointermove', 'pointerup', 'pointercancel'])
+    window.addEventListener(type, e => { if (e.pointerType === 'touch') e.stopImmediatePropagation(); }, true);
+}
+const fail = text => { say.textContent = 'Não deu para abrir o jogo: ' + text; };
+if (typeof createUnityInstance !== 'function') fail('o carregador não chegou. Recarregue a página.');
+else createUnityInstance(canvas, {
+  dataUrl: 'Build/Web.data.bin', frameworkUrl: 'Build/Web.framework.bin', codeUrl: 'Build/Web.wasm.bin',
+  streamingAssetsUrl: 'StreamingAssets', companyName: 'SawCunhaOS', productName: 'UaiFoot', productVersion: '0.1',
+  // the smallest interface is 1600x900: a phone needs all its real pixels
+  devicePixelRatio: Math.max(window.devicePixelRatio || 1, Math.min(3, 1600 / Math.max(innerWidth, innerHeight))),
+  showBanner: (text, type) => { if (type === 'error') fail(text); else console.warn(text); },
+}, p => {
+  const n = Math.round(p * 100);
+  fill.style.width = n + '%'; bar.setAttribute('aria-valuenow', n);
+  if (n > 88) say.textContent = 'Chegou. Está limpando os pés.';
+}).then(made => { player = made; document.getElementById('load').remove(); canvas.focus(); }, e => fail(e && e.message || e));
+}
+</script>
+</body>
+</html>

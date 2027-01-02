@@ -90,6 +90,7 @@ namespace UaiFoot.Game
             yield return Films();
             yield return SpriteProof.Run(document.rootVisualElement, app.Data.Clubs[3].Kits[0], name => Shot(name, 0f));
             yield return OptionScreens();
+            yield return SupportScreens();
 
             app.Show(new ClubSelectView(app));
             yield return Shot("transition", 0.12f);
@@ -187,6 +188,28 @@ namespace UaiFoot.Game
             yield return Press("box-yes");
             yield return Press("back");
             yield return WaitForView<HomeView>();
+        }
+
+        // loading, credits and the error boxes
+        private IEnumerator SupportScreens()
+        {
+            app.Show(new LoadingView(app, new Action[0], () => app.Show(new HomeView(app))));
+            yield return Shot("loading", 0.5f);
+            yield return Arrive<HomeView>();
+            yield return Press("credits");
+            yield return Arrive<CreditsView>();
+            yield return Shot("credits", 4f);
+            app.Pop();
+            yield return Arrive<HomeView>();
+            foreach ((string name, ErrorView view) in new[]
+                { ("error-no-space", ErrorView.NoSpace(app, () => false, () => { })), ("error-film", ErrorView.FilmMissing(app)) })
+            {
+                app.Push(view);
+                yield return Arrive<ErrorView>();
+                yield return Shot(name);
+                app.Pop();
+                yield return Arrive<HomeView>();
+            }
         }
 
         // A light club with the longest name there is: dark letters, two-line plates, and every box.

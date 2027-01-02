@@ -108,9 +108,9 @@ namespace UaiFoot.Game
 
             RectInt mast = sheet.Box("masthead", 14, 10, 272, 34);
             Words(mast, Paper.Name, 72, "j paper-centre");
-            // the ears sit beside the name, on two lines
-            Words(new RectInt(mast.x, mast.y + 5, 76, 24), Paper.Ear(page), 18, "semi");
-            Words(new RectInt(mast.xMax - 76, mast.y + 5, 76, 24), Paper.Motto, 18, "semi paper-right");
+            // the ears sit beside the name, on two lines, inside the ball ornaments
+            Words(new RectInt(mast.x + 16, mast.y + 5, 76, 24), Paper.Ear(page), 18, "semi");
+            Words(new RectInt(mast.xMax - 92, mast.y + 5, 76, 24), Paper.Motto, 18, "semi paper-right");
             Words(sheet.Box("dateline", 14, 47, 272, 9),
                 CareerUi.Date(page.Date) + "  ·  " + Paper.Price(page), 20, "semi paper-centre");
             full = title;

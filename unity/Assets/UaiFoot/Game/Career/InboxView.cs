@@ -234,7 +234,7 @@ namespace UaiFoot.Game
             if (change == 0)
                 return;
             var chip = Ui.Element("arrow-chip",
-                Ui.Text(name + (change > 0 ? " subiu +" + change : " caiu " + change),
+                Ui.Text(name + (change > 0 ? " subiu +" + change : " caiu " + -change),
                     change > 0 ? "badge bold arrow-up" : "badge bold arrow-down"));
             SeasonStrip sign = SeasonArt.Picture(change > 0 ? "sign/arrow-up" : "sign/arrow-down", 2);
             if (sign != null)

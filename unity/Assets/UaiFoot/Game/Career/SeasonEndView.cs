@@ -28,6 +28,7 @@ namespace UaiFoot.Game
         public SeasonEndView(App app) : base(app, "SeasonEnd")
         {
             Root.styleSheets.Add(Resources.Load<StyleSheet>("UI/Career"));
+            Root.styleSheets.Add(Resources.Load<StyleSheet>("UI/Story"));
             Get<VisualElement>("ground").Add(Ui.Stripes());
             body = Get<VisualElement>("body");
             title = Get<Label>("title");
@@ -283,16 +284,19 @@ namespace UaiFoot.Game
                 : record.Champion ? "Taça no armário! Já mandei fazer a minha foto com ela."
                 : met ? "Meta cumprida. Fico satisfeito. Comigo mesmo, por ter escolhido bem."
                 : "A meta era " + CareerUi.Goal(record.Goal).ToLowerInvariant() + ". Passou perto, ou nem tanto. Você fica.";
-            var panel = Ui.Element("panel end-board arrive",
-                Ui.Element("message-head",
-                    SeasonArt.Portrait("presi", "Presidência", summary.Sacked ? "angry" : met ? "happy" : "worried"),
-                    Ui.Element("bubble message-bubble", Ui.Text(words, "t24 message-text"))),
-                Ui.Text("Reputação " + (summary.ReputationChange >= 0 ? "subiu +" : "caiu ") + summary.ReputationChange +
-                    " · agora " + Career.State.Reputation, "bold t24"));
-            scenery = SeasonArt.Scene(summary.Sacked ? "president-sacking" : met ? "president-congrats" : "president-ultimatum", ClubOfRecord.Kits[0]);
-            if (scenery != null)
-                panel.Insert(0, scenery);
-            body.Add(panel);
+            body.AddToClassList("ceremony");
+            // the bottom of the drawing is kept, so the president sits above the talk
+            body.Add(new CoverStage("farewell/office", 0.5f, 1f));
+            body.Add(Ui.Text("Reputação " + (summary.ReputationChange >= 0 ? "subiu +" : "caiu ") +
+                Math.Abs(summary.ReputationChange) + " · agora " + Career.State.Reputation, "story-plate bold t24 arrive"));
+            var talk = Ui.Element("story-talk arrive",
+                SeasonArt.Portrait("presi", "Astolfo", summary.Sacked ? "angry" : met ? "happy" : "worried"),
+                Ui.Element("bubble message-bubble story-words",
+                    Ui.Text("Astolfo", "bold t24"),
+                    Ui.Text(words, "t24 message-text")));
+            talk.style.alignSelf = Align.Center;
+            talk.style.marginBottom = 16;
+            body.Add(talk);
         }
 
         public override void Update(float dt)

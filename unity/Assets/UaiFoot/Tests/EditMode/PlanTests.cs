@@ -167,7 +167,7 @@ namespace UaiFoot.Core.Tests
         [Test]
         public void ChancePercent_IsTheProductOfBothPostures_WithoutADuel()
         {
-            int[] own = { 4300, 7700, 10000, 12300, 14500 }, concede = { 4300, 7420, 10000, 12080, 15600 };
+            int[] own = { 4300, 7700, 10000, 12300, 14500 }, concede = { 4300, 7350, 10000, 12080, 15600 };
             FriendlyMatch match = NewMatch(1);
             Set(match, 0, Approach.Wings);
             Set(match, 1, Approach.Wings);

@@ -271,7 +271,7 @@ namespace UaiFoot.Game
         private static Label Change(string name, int before, int after)
         {
             int change = after - before;
-            return Ui.Text(name + (change > 0 ? " subiu +" + change : change < 0 ? " caiu " + change : " igual") + " · " + after,
+            return Ui.Text(name + (change > 0 ? " subiu +" + change : change < 0 ? " caiu " + -change : " igual") + " · " + after,
                 change > 0 ? "badge bold arrow-up" : change < 0 ? "badge bold arrow-down" : "badge bold");
         }
 

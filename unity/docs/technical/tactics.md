@@ -45,9 +45,9 @@ flowchart LR
 ```json
 {"version":1,
  "ownBps":[4300,7700,10000,12300,14500],
- "concedeBps":[4300,7420,10000,12080,15600],
+ "concedeBps":[4300,7350,10000,12080,15600],
  "shareBps":[4000,6500,10000,6500,4000],
- "duelBps":1100, "fitMaxBps":400, "fitBpsPerPoint":200,
+ "duelBps":1300, "fitMaxBps":400, "fitBpsPerPoint":200,
  "fitAttributes":[["Passe","Decisao"],["Resistencia","Desarme"],["Velocidade","Posicionamento"],["Cabeceio","Forca"],["Cruzamento","Drible"]],
  "rehearsalStart":[60,40,20], "rehearsalAi":[70,45], "rehearsalFriendly":70,
  "rehearsalMatch":5, "rehearsalTraining":2, "rehearsalIdle":-2, "rehearsalRestEveryDays":2,

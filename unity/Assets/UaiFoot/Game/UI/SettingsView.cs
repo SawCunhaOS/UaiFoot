@@ -333,6 +333,7 @@ namespace UaiFoot.Game
                 }));
             }
             body.Add(Row("Jornal", papers.ToArray()));
+            body.Add(Check("Dicas do Tião", TipsLayer.Enabled, value => TipsLayer.Enabled = value));
             body.Add(Check("Mostrar abertura ao iniciar", Settings.ShowIntro, value => Settings.ShowIntro = value));
             body.Add(Row("Abertura", Ui.Button("Rever abertura", () => app.Push(new IntroView(app, false, true)))));
         }

@@ -101,7 +101,7 @@
   "BoardMissed": 50,
   "BoardRelegated": 45,
   "SackRelegatedGoal": 10,
-  "SackPositionsBelow": 10,
+  "SackPositionsBelow": 11,
   "OfferReputationB": 35,
   "OfferReputationA": 60,
   "OffersWhenSacked": 3,

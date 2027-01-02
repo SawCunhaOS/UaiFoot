@@ -36,7 +36,7 @@ namespace UaiFoot.Core.Tests
             int chance = Rules.Chance(2600, Posture.Equilibrada, Plan(Approach.ShortPassing), Posture.Equilibrada,
                 Plan(Approach.LongBall));
 
-            Assert.AreEqual(2828, chance);
+            Assert.AreEqual(2870, chance);
         }
 
         [Test]
@@ -45,7 +45,7 @@ namespace UaiFoot.Core.Tests
             int chance = Rules.Chance(2600, Posture.Equilibrada, Plan(Approach.LongBall, 10), Posture.Equilibrada,
                 Plan(Approach.ShortPassing, 100));
 
-            Assert.AreEqual(2600 * 8900 / 10000, chance);
+            Assert.AreEqual(2600 * 8700 / 10000, chance);
         }
 
         [Test]

@@ -75,7 +75,7 @@ namespace UaiFoot.Game
         private void BuildTools()
         {
             tools.Clear();
-            var shapes = Ui.Element("tool-row", Ui.Text("Formação", "bold tool-name"));
+            var shapes = Ui.Element("tool-row formations", Ui.Text("Formação", "bold tool-name"));
             foreach (string name in Career.Formations)
             {
                 string formation = name;

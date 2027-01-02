@@ -13,11 +13,11 @@ namespace UaiFoot.Core.Tests
         public void Favourite_WinsLittleAndLosesMuch()
         {
             int favour = Confidence.Favour(T, 70, 66, true);
-            Assert.AreEqual(45, favour);
-            Assert.AreEqual(3, Confidence.Board(T, favour, 1, 0, 1, false, 1));
-            Assert.AreEqual(-8, Confidence.Board(T, favour, 0, 1, -1, false, 1));
-            Assert.AreEqual(-1, Confidence.Board(T, favour, 1, 1, 0, false, 1));
-            Assert.AreEqual(-2, Confidence.Crowd(T, favour, 1, 1, 0, false));
+            Assert.AreEqual(21, favour);
+            Assert.AreEqual(4, Confidence.Board(T, favour, 1, 0, 1, false, 1));
+            Assert.AreEqual(-7, Confidence.Board(T, favour, 0, 1, -1, false, 1));
+            Assert.AreEqual(0, Confidence.Board(T, favour, 1, 1, 0, false, 1));
+            Assert.AreEqual(-1, Confidence.Crowd(T, favour, 1, 1, 0, false));
             Assert.AreEqual(50, Confidence.Favour(T, 90, 60, true));
             Assert.AreEqual(-50, Confidence.Favour(T, 60, 90, false));
             Assert.AreEqual(-5, Confidence.Favour(T, 66, 66, false));

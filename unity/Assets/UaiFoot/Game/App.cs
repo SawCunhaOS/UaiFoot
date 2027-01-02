@@ -27,6 +27,8 @@ namespace UaiFoot.Game
     {
         /// <summary>The screen tour drives the game: films always, and the window as the command line set it.</summary>
         public static bool Touring;
+        /// <summary>The tour turns the tips on only to photograph one.</summary>
+        public bool TipsInTour;
 
         private readonly Dictionary<string, AudioClip> clips = new Dictionary<string, AudioClip>();
         private readonly Motion transition = new Motion();
@@ -35,6 +37,7 @@ namespace UaiFoot.Game
         private VisualElement root, host;
         private Curtain curtain;
         private FocusRing ring;
+        private TipsLayer tips;
         private Action pending;
         private ScreenView arriving;
         // screens waiting under the current one, with what had the focus
@@ -97,7 +100,6 @@ namespace UaiFoot.Game
             SetUpPanel();
             ApplyMotionSetting();
 
-            LoadData();
             var people = Resources.Load<TextAsset>("Sprites/people");
             if (people != null)
                 KitPainter.UsePeople(people.text);
@@ -258,7 +260,14 @@ namespace UaiFoot.Game
         /// <summary>Saves and goes to the title screen.</summary>
         public void LeaveCareer()
         {
-            SaveCareer();
+            if (Career == null || SaveCareer())
+                QuitCareer();
+            else
+                Push(ErrorView.NoSpace(this, SaveCareer, QuitCareer));
+        }
+
+        private void QuitCareer()
+        {
             Choice.CareerMatch = null;
             Career = null;
             papers.Clear();
@@ -310,7 +319,20 @@ namespace UaiFoot.Game
                     e.StopPropagation();
             }, TrickleDown.TrickleDown);
 
-            // nothing of Home exists until the films are over
+            if (Touring)
+            {
+                LoadData();
+                FirstScreen();
+            }
+            else
+            {
+                Show(new LoadingView(this, new Action[] { LoadData }, FirstScreen));
+            }
+        }
+
+        // nothing of Home exists until the films are over
+        private void FirstScreen()
+        {
             if (Data == null)
                 host.Add(new Label("Não foi possível carregar os clubes (Data/friendly.json)."));
             else if (Touring || Settings.ShowIntro)
@@ -346,7 +368,7 @@ namespace UaiFoot.Game
         // Music in the menus, the crowd in the match, silence under the films.
         private void Soundscape()
         {
-            Loop(music, Current != null && !Current.InMatch && !(Current is IntroView));
+            Loop(music, Current != null && !Current.InMatch && !(Current is IntroView) && !(Current is LoadingView));
             Loop(crowd, Current != null && Current.InMatch);
         }
 
@@ -415,6 +437,8 @@ namespace UaiFoot.Game
             host = Ui.Element("host");
             host.pickingMode = PickingMode.Ignore;
             root.Add(host);
+            tips = new TipsLayer(this);
+            root.Add(tips);
             ring = new FocusRing();
             root.Add(ring);
             curtain = new Curtain();
@@ -439,6 +463,13 @@ namespace UaiFoot.Game
         public void Push(ScreenView over) => Change(() => Cover(over), over);
 
         public void Pop() => Change(Uncover, null);
+
+        /// <summary>Takes the screen on top away and puts another in its place, in one change.</summary>
+        public void PopThen(ScreenView over) => Change(() =>
+        {
+            Uncover();
+            Cover(over);
+        }, over);
 
         private void Change(Action swap, ScreenView view)
         {
@@ -586,6 +617,8 @@ namespace UaiFoot.Game
             // the screen that is leaving stands still
             if (pending == null)
                 Current?.Update(dt);
+            if (!Touring || TipsInTour)
+                tips.Tick(dt);
         }
 
         // after the animations have moved things

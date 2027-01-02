@@ -8,14 +8,14 @@ using UnityEngine.UIElements;
 namespace UaiFoot.Game
 {
     /// <summary>
-    /// The pieces of Resources/UI16/season and UI16/extra, by their names in season16.json and extra16.json. A piece
+    /// The pieces of Resources/UI16/season and UI16/extra, by their names in season16.json, extra16.json and stage2.json. A piece
     /// that is missing comes back null and the screen draws without it.
     /// </summary>
     public static class SeasonArt
     {
         private static readonly (string Folder, string Manifest)[] Sets =
         {
-            ("UI16/season/", "season16"), ("UI16/extra/", "extra16"),
+            ("UI16/season/", "season16"), ("UI16/extra/", "extra16"), ("UI16/stage2/", "stage2"),
         };
 
         public sealed class Info

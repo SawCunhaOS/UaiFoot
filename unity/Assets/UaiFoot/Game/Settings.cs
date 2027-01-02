@@ -11,7 +11,7 @@ namespace UaiFoot.Game
         private static readonly string[] Keys =
         {
             "fullscreen", "width", "height", "vsync", "volumeMaster", "volumeMusic", "volumeEffects",
-            "volumeCrowd", "mute", "matchSpeed", "showIntro", "reducedMotion", "newspaper",
+            "volumeCrowd", "mute", "matchSpeed", "showIntro", "reducedMotion", "newspaper", "tips",
         };
 
         public static bool Fullscreen

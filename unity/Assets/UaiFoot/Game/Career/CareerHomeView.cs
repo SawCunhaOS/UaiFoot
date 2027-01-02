@@ -11,7 +11,7 @@ namespace UaiFoot.Game
     /// <summary>The week: next match, the players who want a word, decisions, table, last round and confidence.</summary>
     public sealed class CareerHomeView : CareerScreen
     {
-        private const int Players = 6, Bubbles = 4, Decisions = 3;
+        private const int Players = 6, Bubbles = 4, Decisions = 3, Answered = 2;
         private const float RowHeight = 36f, ScoreHeight = 36f;
         // those with nothing to say do not all do the same thing
         private static readonly string[] Idle = { "juggle", "breathe", "idle", "breathe", "clap", "breathe" };
@@ -166,6 +166,7 @@ namespace UaiFoot.Game
             ground.pickingMode = PickingMode.Ignore;
             scene.Add(ground);
             var row = Ui.Element("scene-players");
+            row.pickingMode = PickingMode.Ignore;
             ground.Add(row);
 
             IReadOnlyList<HomeLine> lines = Career.HomeLines();
@@ -191,6 +192,7 @@ namespace UaiFoot.Game
                 Player player = app.Data.GetPlayer(shown[i].Id);
                 HomeLine line = shown[i].Line;
                 var spot = Ui.Element("scene-spot");
+                spot.pickingMode = PickingMode.Ignore;
                 bool speaks = line != null && !string.IsNullOrEmpty(line.Text) && bubbles < Bubbles;
                 if (speaks)
                 {
@@ -199,6 +201,7 @@ namespace UaiFoot.Game
                     bubbles++;
                 }
                 var stand = Ui.Element("scene-stand");
+                stand.pickingMode = PickingMode.Ignore;
                 KitColors colors = player.NaturalPosition == Position.Gol
                     ? ActorStage.KeeperColors(0, kit, club.Kits[club.Kits.Count - 1], player.Id)
                     : ActorStage.Colors(kit, player.Id);
@@ -219,8 +222,9 @@ namespace UaiFoot.Game
                 row.Add(spot);
             }
             mascot = Mascot.Create();
+            // first, so it walks behind the players and their names
             if (mascot != null)
-                ground.Add(mascot);
+                ground.Insert(0, mascot);
         }
 
         // the home stand behind the training pitch, its crowd in the club's colour
@@ -263,17 +267,23 @@ namespace UaiFoot.Game
             decisions.Clear();
             IReadOnlyList<InboxItem> open = Career.OpenDecisions;
             VisualElement body = CareerUi.Card(decisions, "Decisões pendentes", open.Count > 0 ? open.Count.ToString() : "", "fill-card");
+            // what was answered last, in the room the open ones leave
+            var answered = new List<InboxItem>();
+            for (int i = Career.State.Inbox.Count - 1; i >= 0 && answered.Count < Mathf.Min(Answered, Decisions - open.Count); i--)
+            {
+                if (Career.State.Inbox[i].Chosen >= 0)
+                    answered.Add(Career.State.Inbox[i]);
+            }
             if (open.Count == 0)
             {
                 var talk = Ui.Element("home-talk");
-                SeasonStrip tiao = SeasonArt.Picture("portrait/tiao-happy", 3);
+                SeasonStrip tiao = SeasonArt.Picture("portrait/tiao-happy", answered.Count > 0 ? 2 : 3);
                 if (tiao != null)
                     talk.Add(tiao);
                 talk.Add(Ui.Element("bubble",
                     Ui.Text("Tião", "bold t24"),
                     Ui.Text("Ninguém esperando resposta, chefe. Vou passar um café.", "t24")));
                 body.Add(talk);
-                return;
             }
             for (int i = 0; i < Mathf.Min(Decisions, open.Count); i++)
             {
@@ -286,6 +296,18 @@ namespace UaiFoot.Game
                         Ui.Text(text.Title, "bold one-line"),
                         Ui.Text(text.Sender + " · até " + CareerUi.ShortDate(item.Deadline), "one-line")));
                 line.name = "decision-" + id;
+                body.Add(line);
+            }
+            foreach (InboxItem item in answered)
+            {
+                InboxText text = Career.Describe(item);
+                int id = item.Id;
+                Button line = CareerUi.Holder(app, () => app.Show(new InboxView(app, id)), "btn decision",
+                    Art.Icon("check", Ui.Ink),
+                    Ui.Element("decision-words",
+                        Ui.Text(string.IsNullOrEmpty(text.Title) ? text.Sender : text.Title, "bold one-line"),
+                        Ui.Text(text.Reply ?? text.Sender, "one-line")));
+                line.name = "answered-" + id;
                 body.Add(line);
             }
         }

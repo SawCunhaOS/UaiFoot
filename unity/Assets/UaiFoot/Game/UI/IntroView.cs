@@ -27,6 +27,8 @@ namespace UaiFoot.Game
         private string film;
         private float elapsed;
         private bool waiting, frameSeen, failed, ended;
+        // a film was seen or passed by hand: otherwise a replay says why nothing showed
+        private bool played;
 
         public override VisualElement FirstFocus => waiting ? tap : null;
 
@@ -80,8 +82,10 @@ namespace UaiFoot.Game
         /// <summary>On to the next film, or out of the opening.</summary>
         public void SkipFilm()
         {
-            if (!ended && !waiting)
-                Next();
+            if (ended || waiting)
+                return;
+            played = true;
+            Next();
         }
 
         private void Begin()
@@ -163,6 +167,7 @@ namespace UaiFoot.Game
         private void OnFrame(VideoPlayer source, long frame)
         {
             frameSeen = true;
+            played = true;
             screen.image = picture;
             screen.MarkDirtyRepaint();
             // only needed to know that it started
@@ -209,7 +214,10 @@ namespace UaiFoot.Game
             {
                 if (replay)
                 {
-                    app.Pop();
+                    if (played)
+                        app.Pop();
+                    else
+                        app.PopThen(ErrorView.FilmMissing(app));
                     return;
                 }
                 RenderTexture last = keepPicture ? picture : null;
