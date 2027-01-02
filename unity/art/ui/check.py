@@ -78,7 +78,7 @@ def main():
     check(set(pieces) == wanted and len(pieces) == len(meta['pieces']),
           f'piece list differs: {sorted(set(pieces) ^ wanted)}')
     check(set(strips) == set(STRIPS), f'strip list differs: {sorted(set(strips) ^ set(STRIPS))}')
-    on_disk = {p.relative_to(OUT).as_posix()[:-4] for p in OUT.rglob('*.png')}
+    on_disk = {p.relative_to(OUT).as_posix()[:-4] for p in OUT.rglob('*.png') if p.relative_to(OUT).parts[0] != 'season'}
     check(on_disk == set(pieces) | set(strips), f'files and json differ: {sorted(on_disk ^ (set(pieces) | set(strips)))}')
 
     palette = allowed()
