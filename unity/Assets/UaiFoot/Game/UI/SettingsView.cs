@@ -16,7 +16,7 @@ namespace UaiFoot.Game
         {
             ("Espaço", "Pausar ou continuar a partida"),
             ("1, 2 e 3", "Velocidade da partida: 1x, 2x e 4x"),
-            ("Esc", "Voltar; na partida pausa, e de novo abandona"),
+            ("Esc", "Voltar; na partida pausa, e de novo pergunta se abandona"),
             ("Tab e setas", "Mover o foco"),
             ("Enter", "Acionar o botão em foco"),
             ("Alt + Enter", "Tela cheia ou janela"),
@@ -33,11 +33,18 @@ namespace UaiFoot.Game
         private (bool Fullscreen, int Width, int Height) before;
 
         public override VisualElement FirstFocus => tabs[tab];
+        /// <summary>Over a match the match's sound goes on.</summary>
+        public override bool InMatch { get; }
+
+        private Button webFullscreen;
+        private string focusBeforeBox;
 
         private bool BoxOpen => !box.ClassListContains("hidden");
 
         public SettingsView(App app) : base(app, "Settings")
         {
+            // built while the screen it covers is still the current one
+            InMatch = app.Current != null && app.Current.InMatch;
             Get<VisualElement>("ground").Add(Ui.Stripes());
             body = Get<VisualElement>("body");
             box = Get<VisualElement>("box");
@@ -69,6 +76,9 @@ namespace UaiFoot.Game
             tab = index;
             for (int i = 0; i < tabs.Count; i++)
                 tabs[i].EnableInClassList("tab-on", i == index);
+            // a rebuild must not throw the keyboard focus away
+            string focused = Focused();
+            webFullscreen = null;
             body.Clear();
             switch (index)
             {
@@ -78,6 +88,19 @@ namespace UaiFoot.Game
                 case 3: AccessTab(); break;
                 default: ControlsTab(); break;
             }
+            Refocus(focused);
+        }
+
+        private string Focused()
+        {
+            var element = body.panel?.focusController?.focusedElement as VisualElement;
+            return element != null && body.Contains(element) ? element.name : null;
+        }
+
+        private void Refocus(string name)
+        {
+            if (!string.IsNullOrEmpty(name))
+                body.Q<Button>(name)?.Focus();
         }
 
         public override void Resume()
@@ -94,13 +117,14 @@ namespace UaiFoot.Game
             return row;
         }
 
-        private Button Choice(string text, bool chosen, Action pick)
+        private Button Choice(string name, string text, bool chosen, Action pick)
         {
             Button button = Ui.Button(text, () =>
             {
                 app.Play("clique");
                 pick();
             });
+            button.name = name;
             button.EnableInClassList("btn-on", chosen);
             Ui.Markable(button);
             return button;
@@ -125,19 +149,56 @@ namespace UaiFoot.Game
         {
             if (Display.IsWeb)
             {
-                body.Add(Check("Tela cheia", Screen.fullScreen, value => Screen.fullScreen = value));
+                body.Add(Row("Tela cheia", WebFullscreen()));
                 return;
             }
             bool full = Settings.Fullscreen;
             body.Add(Row("Modo de tela",
-                Choice("Tela cheia", full, () => ChangeScreen(true, Display.Chosen(true))),
-                Choice("Janela", !full, () => ChangeScreen(false, Display.Chosen(false)))));
+                Choice("mode-full", "Tela cheia", full, () => ChangeScreen(true, Display.Chosen(true))),
+                Choice("mode-window", "Janela", !full, () => ChangeScreen(false, Display.Chosen(false)))));
             body.Add(Row("Resolução", Resolutions(full)));
             body.Add(Check("VSync", Settings.VSync, value =>
             {
                 Settings.VSync = value;
                 QualitySettings.vSyncCount = value ? 1 : 0;
             }));
+        }
+
+        // Browsers only grant full screen from a press, and Unity asks on the next input event
+        // (Manual, Web input): so on the way down, never on "clicked", which is the way up.
+        private Button WebFullscreen()
+        {
+            Button button = Ui.Button("", null, "check");
+            button.name = "web-fullscreen";
+            Ui.Box(button);
+            void Ask()
+            {
+                Screen.fullScreen = !Screen.fullScreen;
+                app.Play("clique");
+            }
+            button.RegisterCallback<PointerDownEvent>(e => Ask(), TrickleDown.TrickleDown);
+            button.RegisterCallback<KeyDownEvent>(e =>
+            {
+                if (e.keyCode == KeyCode.Return || e.keyCode == KeyCode.KeypadEnter || e.keyCode == KeyCode.Space)
+                    Ask();
+            }, TrickleDown.TrickleDown);
+            webFullscreen = button;
+            ShowFullscreen();
+            return button;
+        }
+
+        // what the browser really did, whatever was asked
+        private void ShowFullscreen()
+        {
+            if (webFullscreen == null)
+                return;
+            bool on = Screen.fullScreen;
+            string text = on ? "Ligado" : "Desligado";
+            if (webFullscreen.text == text)
+                return;
+            webFullscreen.text = text;
+            webFullscreen.EnableInClassList("checked", on);
+            webFullscreen.MarkDirtyRepaint();
         }
 
         // "< 1920 × 1080 >" and "Aplicar": stepping only shows a size, nothing changes until applied
@@ -159,12 +220,16 @@ namespace UaiFoot.Game
                 Show();
             }, "step");
             Show();
+            Button smaller = Step("<", 1), larger = Step(">", -1);
+            smaller.name = "step-smaller";
+            larger.name = "step-larger";
             Button apply = Ui.Button("Aplicar", () =>
             {
                 app.Play("clique");
                 ChangeScreen(full, offered[pick]);
             }, "apply");
-            return new VisualElement[] { Step("<", 1), value, Step(">", -1), apply };
+            apply.name = "apply";
+            return new VisualElement[] { smaller, value, larger, apply };
         }
 
         private void ChangeScreen(bool fullscreen, (int Width, int Height) size)
@@ -217,13 +282,18 @@ namespace UaiFoot.Game
         private void Volume(string name, Func<int> get, Action<int> set)
         {
             VisualElement meter = Ui.Meter(get());
-            Button Step(string text, int step) => Ui.Button(text, () =>
+            Button Step(string text, int step)
             {
-                set(get() + step);
-                Ui.SetMeter(meter, get());
-                app.ApplyVolumes();
-                app.Play("clique");
-            });
+                Button button = Ui.Button(text, () =>
+                {
+                    set(get() + step);
+                    Ui.SetMeter(meter, get());
+                    app.ApplyVolumes();
+                    app.Play("clique");
+                });
+                button.name = name + step;
+                return button;
+            }
             body.Add(Row(name, Step("Menos", -1), meter, Step("Mais", 1)));
         }
 
@@ -231,13 +301,19 @@ namespace UaiFoot.Game
 
         private void GameTab()
         {
-            var speeds = new List<VisualElement>();
-            foreach (int speed in new[] { 1, 2, 4 })
+            var speeds = new List<Button>();
+            int[] values = { 1, 2, 4 };
+            foreach (int speed in values)
             {
-                speeds.Add(Choice(speed + "x", Settings.MatchSpeed == speed, () =>
+                speeds.Add(Choice("speed-" + speed, speed + "x", Settings.MatchSpeed == speed, () =>
                 {
                     Settings.MatchSpeed = speed;
-                    ShowTab(2);
+                    app.PickedSpeed = speed;
+                    for (int i = 0; i < speeds.Count; i++)
+                    {
+                        speeds[i].EnableInClassList("btn-on", values[i] == speed);
+                        speeds[i].MarkDirtyRepaint();
+                    }
                 }));
             }
             body.Add(Row("Velocidade da partida", speeds.ToArray()));
@@ -268,6 +344,7 @@ namespace UaiFoot.Game
             boxText.text = text;
             boxYes.text = yes;
             boxNo.text = no;
+            focusBeforeBox = Focused();
             confirm = onYes;
             cancel = onNo;
             countdown = null;
@@ -286,12 +363,14 @@ namespace UaiFoot.Game
             Get<VisualElement>("page").SetEnabled(true);
             answer?.Invoke();
             ShowTab(tab);
-            tabs[tab].Focus();
+            Button back = string.IsNullOrEmpty(focusBeforeBox) ? null : body.Q<Button>(focusBeforeBox);
+            (back ?? tabs[tab]).Focus();
         }
 
         private void Restore()
         {
             Settings.Restore();
+            app.PickedSpeed = Settings.MatchSpeed;
             app.ApplyMotionSetting();
             app.ApplyVolumes();
             if (!App.Touring)
@@ -302,6 +381,7 @@ namespace UaiFoot.Game
 
         public override void Update(float dt)
         {
+            ShowFullscreen();
             if (countdown == null)
                 return;
             countdown.Tick(dt);

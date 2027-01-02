@@ -9,7 +9,8 @@ namespace UaiFoot.Game
     /// </summary>
     public sealed class FocusRing : VisualElement
     {
-        private const float Gap = 12f;
+        // the art is 12 px thick: 8 keeps the neighbours almost clear
+        private const float Gap = 8f;
 
         private Rect shown;
 
@@ -29,10 +30,21 @@ namespace UaiFoot.Game
             style.display = rect.width > 0f ? DisplayStyle.Flex : DisplayStyle.None;
             if (rect.width <= 0f)
                 return;
-            style.left = rect.x - Gap;
-            style.top = rect.y - Gap;
-            style.width = rect.width + Gap * 2f;
-            style.height = rect.height + Gap * 2f;
+            // rows of a list touch each other: their ring goes inside
+            float gap = focused is VisualElement element && element.ClassListContains("pick") ? 0f : Gap;
+            // and never past the edge of the screen
+            float left = Mathf.Max(0f, rect.x - gap), top = Mathf.Max(0f, rect.y - gap);
+            float right = rect.xMax + gap, bottom = rect.yMax + gap;
+            float width = root.layout.width, height = root.layout.height;
+            if (width > 0f && height > 0f)
+            {
+                right = Mathf.Min(width, right);
+                bottom = Mathf.Min(height, bottom);
+            }
+            style.left = left;
+            style.top = top;
+            style.width = right - left;
+            style.height = bottom - top;
         }
 
         // Empty when there is nothing to ring: no focus, hidden, scrolled out of its list or covered.

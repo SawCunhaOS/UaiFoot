@@ -40,8 +40,8 @@ namespace UaiFoot.Game
             }, delay);
         }
 
-        /// <summary>A number counts up to its value and blinks once.</summary>
-        public static void CountUp(Motion motion, Label label, int to, string suffix = "", float delay = 0f)
+        /// <summary>A number counts up to its value, from the one it shows now, and blinks once.</summary>
+        public static void CountUp(Motion motion, Label label, int to, string suffix = "", float delay = 0f, int from = 0)
         {
             if (motion.Reduced)
             {
@@ -51,12 +51,16 @@ namespace UaiFoot.Game
             int shown = int.MinValue;
             motion.Tween(CountTime, t =>
             {
-                int value = Motion.CountUp(0, to, t);
+                int value = Motion.CountUp(from, to, t);
                 if (value == shown)
                     return;
                 shown = value;
                 label.text = value + suffix;
-            }, delay, () => motion.Tween(0.16f, t => label.style.opacity = t < 1f && t > 0f ? 0.25f : 1f));
+            }, delay, () =>
+            {
+                label.text = to + suffix;
+                motion.Tween(0.16f, t => label.style.opacity = t < 1f && t > 0f ? 0.25f : 1f);
+            });
         }
 
         /// <summary>The score plate turns: the strip covers it while the number changes.</summary>

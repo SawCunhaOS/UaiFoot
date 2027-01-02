@@ -51,6 +51,7 @@ namespace UaiFoot.Game
             if (text.ClassListContains("n"))
                 return jersey10;
             return text.ClassListContains("j") || text.ClassListContains("btn") && !text.ClassListContains("plain")
+                    && !text.ClassListContains("ordinal")
                 ? jersey15
                 : null;
         }

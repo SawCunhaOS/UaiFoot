@@ -1,6 +1,6 @@
 # Arquitetura da versão Unity
 
-summary: camadas, pastas, contratos entre motor e jogo, folha de sprites e regra de paridade com o Rust
+summary: camadas, pastas, contratos entre motor e jogo, folha de sprites e regra de resultado repetível; a temporada está em season.md
 
 Unity 6000.7 LTS (Unity 6.7), C# 9. Alvos: Windows, Linux e navegador (WebGL, uma thread só).
 
@@ -17,11 +17,11 @@ Fora de `Assets/`: `tools/dotnet/` (roda os mesmos testes do motor com `dotnet t
 
 ## Regras do motor
 
-1. **Paridade:** para a mesma entrada e seed, o C# devolve os mesmos eventos, placar e notas do Rust em `crates/`. Gabaritos em `Assets/UaiFoot/Tests/EditMode/Golden/`.
+1. **Resultado repetível:** mesma entrada e seed, mesmos eventos, placar e notas. Os gabaritos em `Assets/UaiFoot/Tests/EditMode/Golden/` vieram do Rust e hoje servem para acusar mudança sem querer. Mudou a regra de propósito: refazer o gabarito a partir do C# e dizer o motivo no commit.
 2. Sem `float`/`double`, relógio, thread, `System.Random` nem ordem de `Dictionary`/`HashSet` que apareça no resultado (usar `SortedDictionary` ou lista ordenada por ID).
-3. Mesmas larguras de inteiro do Rust. Divisão trunca igual; `saturating_*`, `wrapping_*` e `as u8` são escritos à mão.
+3. Nas contas que vieram do Rust, mesmas larguras de inteiro. Divisão trunca igual; `saturating_*`, `wrapping_*` e `as u8` são escritos à mão.
 4. Nomes em inglês no código; textos do jogador em português. Comentário só para o motivo.
-5. Cada arquivo do motor diz no topo de qual arquivo Rust veio.
+5. Arquivo que veio do Rust diz no topo de qual arquivo. O que nasceu aqui não precisa.
 
 ## Contratos do motor (namespace `UaiFoot.Core`)
 
@@ -120,4 +120,3 @@ A 6.7 é a última com o Built-in Render Pipeline, que o projeto usa hoje só pa
 ## Não confirmado
 
 - Nada foi aberto no editor da Unity ainda: aqui só há compilação contra as DLLs e testes do motor fora dela.
-- Saves da versão em Rust: abrir na Unity ou não é decisão em aberto.

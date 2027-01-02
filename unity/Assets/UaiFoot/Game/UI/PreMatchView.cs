@@ -74,7 +74,8 @@ namespace UaiFoot.Game
                 picture.AddToClassList("fill");
                 scene.Add(picture);
             }
-            scene.Add(Ui.Text($"{home.Name} × {away.Name}", "tunnel-sign bold one-line"));
+            // one club to a line: the longest pair does not fit on one
+            scene.Add(Ui.Text($"{home.Name}\n× {away.Name}", "tunnel-sign bold"));
             // leader first in each file, so whoever is nearer is drawn over whoever walks ahead
             lines[0] = Ui.Element("fill");
             lines[1] = Ui.Element("fill");

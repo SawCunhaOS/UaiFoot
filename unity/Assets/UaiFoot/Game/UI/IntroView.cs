@@ -13,6 +13,8 @@ namespace UaiFoot.Game
     public sealed class IntroView : ScreenView
     {
         private const float SkipAfter = 0.5f, FirstFrameTimeout = 4f;
+        // a browser downloads the film first
+        private const float WebFirstFrameTimeout = 12f;
 
         private readonly Queue<string> films = new Queue<string>();
         private readonly Queue<string> formats = new Queue<string>();
@@ -125,7 +127,8 @@ namespace UaiFoot.Game
             }
             if (url == null)
             {
-                Leave(false);
+                // this one cannot play: the next one still may
+                Next();
                 return;
             }
 
@@ -167,7 +170,12 @@ namespace UaiFoot.Game
         }
 
         // the player is not destroyed from inside its own callbacks
-        private void OnEnd(VideoPlayer source) => Root.schedule.Execute(Next);
+        // only if it is still the one playing: a key in the same frame may already have moved on
+        private void OnEnd(VideoPlayer source) => Root.schedule.Execute(() =>
+        {
+            if (player == source)
+                Next();
+        });
 
         private void OnError(VideoPlayer source, string message)
         {
@@ -222,10 +230,14 @@ namespace UaiFoot.Game
                 Stop();
                 Open();
             }
-            else if (!frameSeen && elapsed > FirstFrameTimeout)
+            else if (!frameSeen && player.isPrepared && (player.frame > 0 || player.time > 0d))
             {
-                Stop();
-                Leave(false);
+                // some platforms play without ever reporting a frame
+                OnFrame(player, player.frame);
+            }
+            else if (!frameSeen && elapsed > (Display.IsWeb ? WebFirstFrameTimeout : FirstFrameTimeout))
+            {
+                Next();
             }
             else if (frameSeen)
             {

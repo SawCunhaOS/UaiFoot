@@ -3,11 +3,11 @@
         <ui:VisualElement name="board" class="board">
             <ui:VisualElement class="board-info">
                 <ui:Label text="Amistoso" class="j t36 on-dark" />
-                <ui:Label name="ground-name" class="on-dark one-line" />
+                <ui:Label name="ground-name" class="on-dark" />
             </ui:VisualElement>
             <ui:VisualElement class="board-side board-side-home">
                 <ui:VisualElement class="board-team board-team-home">
-                    <ui:Label name="name-home" class="name-plate j t36 one-line" />
+                    <ui:Label name="name-home" class="name-plate j t36" />
                     <ui:Label name="role-home" class="on-dark one-line" />
                 </ui:VisualElement>
                 <ui:VisualElement name="crest-home" />
@@ -21,7 +21,7 @@
                 <ui:Label name="score-away" text="0" class="score-tile n t72" />
                 <ui:VisualElement name="crest-away" />
                 <ui:VisualElement class="board-team">
-                    <ui:Label name="name-away" class="name-plate j t36 one-line" />
+                    <ui:Label name="name-away" class="name-plate j t36" />
                     <ui:Label name="role-away" class="on-dark one-line" />
                 </ui:VisualElement>
             </ui:VisualElement>
@@ -41,12 +41,20 @@
                     <ui:Button name="resume" text="Voltar para o 2º tempo" class="btn btn-primary ordinal" />
                 </ui:VisualElement>
                 <ui:VisualElement name="pause-box" class="pause-box hidden" picking-mode="Ignore">
-                    <ui:VisualElement class="panel pause-panel">
+                    <ui:VisualElement name="pause-panel" class="panel pause-panel">
                         <ui:Label text="Jogo pausado" class="n t72" />
-                        <ui:Label text="Esc de novo abandona a partida." class="bold" />
+                        <ui:Label text="Esc de novo pergunta se você quer abandonar." class="bold" />
                         <ui:VisualElement class="row">
                             <ui:Button name="continue" text="Continuar" class="btn btn-primary" />
                             <ui:Button name="settings" text="Configurações" class="btn" />
+                        </ui:VisualElement>
+                    </ui:VisualElement>
+                    <ui:VisualElement name="abandon-panel" class="panel pause-panel hidden">
+                        <ui:Label text="Abandonar a partida?" class="n t72" />
+                        <ui:Label text="O placar se perde." class="bold" />
+                        <ui:VisualElement class="row">
+                            <ui:Button name="abandon-no" text="Continuar jogando" class="btn btn-primary" />
+                            <ui:Button name="abandon-yes" text="Abandonar" class="btn" />
                         </ui:VisualElement>
                     </ui:VisualElement>
                 </ui:VisualElement>

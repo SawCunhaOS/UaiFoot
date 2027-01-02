@@ -125,7 +125,7 @@ namespace UaiFoot.Game
         {
             Button tile = Ui.Button("", () => Pick(club.Id), "club");
             tile.Add(Ui.Crest(club, 2));
-            tile.Add(Ui.Text(club.Name, "club-name semi one-line"));
+            tile.Add(Ui.Text(club.Name, "club-name semi"));
             tile.Add(Ui.Text(club.Strength.ToString(), "strength n t48"));
             return tile;
         }

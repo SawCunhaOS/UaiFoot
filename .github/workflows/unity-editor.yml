@@ -75,7 +75,7 @@ jobs:
         run: |
           chmod +x unity/Builds/Linux/UaiFoot.x86_64
           failed=0
-          for size in 1280x720 1920x1080; do
+          for size in 1280x720 1600x900 1920x1080; do
             timeout 900 xvfb-run -a -s "-screen 0 ${size}x24" unity/Builds/Linux/UaiFoot.x86_64 \
               -tour "$PWD/shots/$size" -logFile "$PWD/shots/player-$size.log" -force-glcore \
               -screen-fullscreen 0 -screen-width "${size%x*}" -screen-height "${size#*x}" || failed=1

@@ -54,7 +54,10 @@ namespace UaiFoot.Game
             }
         }
 
-        /// <summary>Only what changed counts up again.</summary>
+        private static void Count(Motion motion, Label label, int to) =>
+            Fx.CountUp(motion, label, to, from: int.TryParse(label.text, out int now) ? now : 0);
+
+        /// <summary>Only what changed counts again, from the number on screen.</summary>
         public void Set(TeamStats home, TeamStats away, Motion motion)
         {
             for (int row = 0; row < Rows.Length; row++)
@@ -62,10 +65,19 @@ namespace UaiFoot.Game
                 int a = Rows[row].Value(home), b = Rows[row].Value(away);
                 if (a == shown[row, 0] && b == shown[row, 1])
                     continue;
-                if (a != shown[row, 0])
-                    Fx.CountUp(motion, values[row, 0], a);
-                if (b != shown[row, 1])
-                    Fx.CountUp(motion, values[row, 1], b);
+                // possession moves by a point or two every minute: counting it would only flicker
+                if (row == 0)
+                {
+                    values[row, 0].text = a.ToString();
+                    values[row, 1].text = b.ToString();
+                }
+                else
+                {
+                    if (a != shown[row, 0])
+                        Count(motion, values[row, 0], a);
+                    if (b != shown[row, 1])
+                        Count(motion, values[row, 1], b);
+                }
                 shown[row, 0] = a;
                 shown[row, 1] = b;
                 int split = a + b == 0 ? -1 : Mathf.RoundToInt(Cells * a / (float)(a + b));

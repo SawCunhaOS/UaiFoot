@@ -40,6 +40,9 @@ namespace UaiFoot.Game
         private VisualElement veil;
         private bool fullScreen;
         private int spaceFrame = -1, swallowFrame = -1;
+        // Esc held down repeats: only the first press counts
+        private bool escapeHeld;
+        private float crowdSwell;
         private Vector2Int size;
 
         public FriendlyData Data { get; private set; }
@@ -48,6 +51,8 @@ namespace UaiFoot.Game
         public Motion Motion { get; } = new Motion();
         public ScreenView Current { get; private set; }
         public bool Still => Motion.Reduced;
+        /// <summary>A match speed just chosen in the settings, for the match that is waiting under them.</summary>
+        public int? PickedSpeed;
 
         private void Awake()
         {
@@ -86,6 +91,11 @@ namespace UaiFoot.Game
             else
                 Debug.LogError("UaiFoot: Resources/UI/UaiFoot.uss is missing.");
             top.RegisterCallback<KeyDownEvent>(OnKey, TrickleDown.TrickleDown);
+            top.RegisterCallback<KeyUpEvent>(e =>
+            {
+                if (e.keyCode == KeyCode.Escape)
+                    escapeHeld = false;
+            }, TrickleDown.TrickleDown);
             top.RegisterCallback<PointerDownEvent>(OnPointer, TrickleDown.TrickleDown);
             // space is also "submit": on screens that use it, it must not press the focused button too
             top.RegisterCallback<NavigationSubmitEvent>(e =>
@@ -114,7 +124,17 @@ namespace UaiFoot.Game
         public void ApplyVolumes()
         {
             music.volume = Settings.Volume(Settings.Music);
-            crowd.volume = Settings.Volume(Settings.Crowd);
+            // the loop leaves headroom for the swell of shots and goals
+            crowd.volume = Settings.Volume(Settings.Crowd) * (CrowdBed + (1f - CrowdBed) * crowdSwell);
+        }
+
+        private const float CrowdBed = 0.55f, CrowdSettle = 3.5f;
+
+        /// <summary>The crowd rises (0..1) and settles back over a few seconds.</summary>
+        public void CrowdSwell(float amount)
+        {
+            crowdSwell = Mathf.Max(crowdSwell, amount);
+            ApplyVolumes();
         }
 
         // Music in the menus, the crowd in the match, silence under the films.
@@ -349,6 +369,11 @@ namespace UaiFoot.Game
                 Current?.Resume();
             }
             float dt = Time.unscaledDeltaTime;
+            if (crowdSwell > 0f)
+            {
+                crowdSwell = Mathf.Max(0f, crowdSwell - dt / CrowdSettle);
+                ApplyVolumes();
+            }
             // a hitch (window drag, first frame) must not swallow a whole animation
             transition.Tick(Mathf.Min(dt, 0.1f));
             Motion.Tick(Mathf.Min(dt, 0.1f));
@@ -359,6 +384,13 @@ namespace UaiFoot.Game
 
         // after the animations have moved things
         private void LateUpdate() => ring.Follow(root, root.focusController?.focusedElement);
+
+        // the key-up of a key released outside the window never arrives
+        private void OnApplicationFocus(bool focused)
+        {
+            if (!focused)
+                escapeHeld = false;
+        }
 
         // While the curtain is up, a key or a click only finishes it: nothing unseen gets pressed.
         private bool FinishTransition()
@@ -382,6 +414,18 @@ namespace UaiFoot.Game
         {
             if (Current == null || e.keyCode == KeyCode.None)
                 return;
+            if (e.keyCode == KeyCode.Escape)
+            {
+                if (escapeHeld)
+                {
+                    e.StopPropagation();
+                    return;
+                }
+                escapeHeld = true;
+                // an open list takes the key and closes itself
+                if (root.panel.visualTree.Q(null, "unity-base-dropdown") != null)
+                    return;
+            }
             // Alt+Enter toggles the window: it must not press the focused button too
             if (e.altKey && (e.keyCode == KeyCode.Return || e.keyCode == KeyCode.KeypadEnter))
             {

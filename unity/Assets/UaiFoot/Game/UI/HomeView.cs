@@ -20,7 +20,7 @@ namespace UaiFoot.Game
         private const float LogoLeft = 40f * Art.Pixel, LogoTop = 14f * Art.Pixel;
         // on a panel shorter than the frame the sky gives way, never the logo
         private const float MinTop = -40f;
-        private const float MenuLeft = 240f;
+        private const float MenuLeft = 240f, TightHeight = 952f;
 
         private readonly Button play;
         private readonly ActorStage stage = new ActorStage();
@@ -34,7 +34,7 @@ namespace UaiFoot.Game
         private readonly Shine shine;
         private readonly VisualElement logo, menu, sky, pitch;
         private readonly bool fromFilm;
-        private Vector2 laidOut;
+        private Vector3 laidOut;
         private int crowdFrame = -1;
 
         public override VisualElement FirstFocus => play;
@@ -104,11 +104,12 @@ namespace UaiFoot.Game
 
         private static string LastName(string name) => name.Substring(name.LastIndexOf(' ') + 1);
 
-        private void LayOut(float width, float height)
+        private void LayOut(float width, float height, float menuHeight)
         {
-            if (width == laidOut.x && height == laidOut.y)
+            var size = new Vector3(width, height, menuHeight);
+            if (size == laidOut)
                 return;
-            laidOut = new Vector2(width, height);
+            laidOut = size;
             float x = Motion.Snap((width - FrameWidth) / 2f);
             float y = Motion.Snap(Mathf.Max(MinTop, (height - FrameHeight) / 2f));
 
@@ -126,7 +127,13 @@ namespace UaiFoot.Game
 
             logo.style.left = x + LogoLeft;
             logo.style.top = y + LogoTop;
-            menu.style.top = y + PitchTop + 8f;
+            bool tight = height < TightHeight;
+            menu.EnableInClassList("tight", tight);
+            float top = y + PitchTop + (tight ? 4f : 8f);
+            // on a panel shorter still, the menu climbs onto the stands rather than being cut
+            if (menuHeight > 0f)
+                top = Mathf.Min(top, height - menuHeight - 4f);
+            menu.style.top = top;
 
             // four on each side of the menu
             float side = width / 2f - MenuLeft;
@@ -166,8 +173,9 @@ namespace UaiFoot.Game
             stage.Tick(time, still);
 
             float width = Root.resolvedStyle.width, height = Root.resolvedStyle.height;
-            if (!float.IsNaN(width) && !float.IsNaN(height))
-                LayOut(width, height);
+            float menuHeight = menu.layout.height;
+            if (!float.IsNaN(width) && !float.IsNaN(height) && !float.IsNaN(menuHeight))
+                LayOut(width, height, menuHeight);
             int frame = still ? 0 : (int)(time * 2.2f) % 2;
             if (crowd != null && frame != crowdFrame)
             {

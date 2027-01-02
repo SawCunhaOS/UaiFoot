@@ -23,7 +23,6 @@ Só as que ainda valem, por assunto, uma linha cada. As substituídas vão para 
 | Data | Decisão | Motivo |
 |---|---|---|
 | 2027-01-01 | Motor reescrito inteiro em C#, sem plugin do Rust | Escolha do Saw |
-| 2027-01-01 | O Rust serve de gabarito: mesma seed, mesmo resultado (sugestão) | Prova a reescrita sem recalibrar o jogo |
 | 2027-01-01 | O motor pode mudar para os jogadores jogarem de verdade na partida ao vivo; melhorias ficam à vontade | Pedido do Saw |
 | 2027-01-01 | Projeto na pasta `unity/` do repositório UaiFoot | Escolha do Saw |
 | 2027-01-01 | Unity 6.7 LTS (6000.7.1f1) | Escolha do Saw |
@@ -42,3 +41,16 @@ Só as que ainda valem, por assunto, uma linha cada. As substituídas vão para 
 - Decisão do responsável: a ordem passa a ser por experiência jogável. Depois do amistoso vem uma temporada curta e completa, do primeiro dia ao campeão, e cada etapa seguinte aprofunda essa temporada.
 - Continuam com o Saw: juntar o PR na main, publicar versão, gastar dinheiro e usar IA generativa em arte ou som.
 
+## Temporada e estrada (01/01/2027)
+
+Decisões do responsável pelo jogo. Detalhe em `design/season.md` e nos marcos.
+
+| Data | Decisão | Motivo |
+|---|---|---|
+| 2027-01-01 | Nove marcos, E01 a E09; o teste aberto no navegador vem logo depois da primeira temporada | Ouvir quem joga antes de aprofundar |
+| 2027-01-01 | Cortados ou para depois do lançamento: editor de packs, importador do Brasfoot, seleções, Mundial, ligas de outros países, cursos e patrimônio do técnico, leilão e lista de paridade com o Rust | Não deixam a temporada mais divertida |
+| 2027-01-01 | Séries A, B e C com 20 clubes, 19 rodadas em turno único, 4 sobem e 4 caem; a Série D é reserva | Uma temporada em cerca de 2 h 40 |
+| 2027-01-01 | Jogo rápido e ao vivo são a mesma partida, e dá para assumir no meio | Ritmo escolhido por quem joga |
+| 2027-01-01 | Demissão só depois de um ultimato de 4 pontos em 3 jogos, ou na avaliação do fim do ano | Perder sem aviso é injusto |
+| 2027-01-01 | Sem dinheiro em E02: prêmio é troféu, reputação e confiança | Dinheiro sem mercado é número solto |
+| 2027-01-01 | Uma carreira por espaço de save, 3 espaços, salva sozinho | Ninguém perde progresso |

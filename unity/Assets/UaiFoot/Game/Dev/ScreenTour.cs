@@ -1,7 +1,9 @@
 #if UNITY_STANDALONE && !UNITY_EDITOR
 using System;
 using System.Collections;
+using System.Collections.Generic;
 using System.IO;
+using UaiFoot.Core;
 using UnityEngine;
 using UnityEngine.UIElements;
 
@@ -81,10 +83,11 @@ namespace UaiFoot.Game
             yield return Shot("play", 3f);
 
             ((MatchScreen)app.Current).PreviewGoal();
-            yield return Shot("goal-banner", 0.9f);
+            // long enough for the word and the balloon to have arrived
+            yield return Shot("goal-banner", 1.8f);
             yield return Shot("play-after-goal", 3f);
             ((MatchScreen)app.Current).PreviewGoal(true);
-            yield return Shot("goal-conceded", 0.9f);
+            yield return Shot("goal-conceded", 1.8f);
             yield return new WaitForSecondsRealtime(3f);
 
             yield return Press("camera");
@@ -111,6 +114,8 @@ namespace UaiFoot.Game
             yield return Shot("full-time-entering", 0.25f);
             yield return Shot("full-time", 2f);
 
+            yield return LongNamesAndBoxes();
+            yield return Shootout();
             yield return ReducedMotion();
 
             Debug.Log($"ScreenTour: {shots} pictures, {problems} problems");
@@ -157,6 +162,79 @@ namespace UaiFoot.Game
             yield return Press("box-yes");
             yield return Press("back");
             yield return WaitForView<HomeView>();
+        }
+
+        // A light club with the longest name there is: dark letters, two-line plates, and every box.
+        private IEnumerator LongNamesAndBoxes()
+        {
+            var longest = new List<Club>(app.Data.Clubs);
+            longest.Sort((a, b) => b.Name.Length != a.Name.Length ? b.Name.Length - a.Name.Length : a.Id - b.Id);
+            Club light = longest.Find(c => Ui.On(Ui.Color(c.PrimaryColor)) == Ui.Ink) ?? longest[0];
+            app.Choice.Home = light.Id;
+            app.Choice.Away = longest.Find(c => c.Id != light.Id).Id;
+            app.Choice.UserSide = 0;
+            app.Choice.Knockout = false;
+            app.Choice.Seed = 2;
+            app.Show(new ClubSelectView(app));
+            yield return Shot("long-names-clubs");
+            app.Show(new PreMatchView(app));
+            yield return Shot("long-names-tunnel", 1f);
+            yield return Shot("long-names-pre-match", 3f);
+            yield return Press("start");
+            yield return Shot("long-names-match", 2f);
+
+            var match = (MatchScreen)app.Current;
+            match.PreviewGoal();
+            yield return Shot("goal-light-club", 1.8f);
+            yield return new WaitForSecondsRealtime(2f);
+            match.PreviewSubstitution();
+            yield return Shot("substitution", 0.8f);
+            yield return new WaitForSecondsRealtime(2f);
+            match.PreviewRedCard();
+            yield return Shot("red-card", 1.2f);
+
+            yield return Press("pause");
+            yield return Press("settings");
+            yield return WaitForView<SettingsView>();
+            yield return Shot("settings-from-pause");
+            yield return Press("back");
+            yield return WaitForView<MatchScreen>();
+            match.Key(KeyCode.Escape);
+            yield return Shot("abandon");
+            yield return Press("abandon-no");
+        }
+
+        // A knockout tie that the engine takes to penalties, watched from the first kick.
+        private IEnumerator Shootout()
+        {
+            int home = app.Data.Clubs[3].Id, away = app.Data.Clubs[4].Id;
+            ulong seed = 0;
+            for (ulong candidate = 1; candidate <= 2000 && seed == 0; candidate++)
+            {
+                var trial = new FriendlyMatch(app.Data, home, away, candidate, -1, true);
+                while (!trial.Finished)
+                    trial.Step();
+                if (trial.ShootoutScore != null)
+                    seed = candidate;
+            }
+            if (seed == 0)
+            {
+                Debug.LogError("ScreenTour: no seed goes to penalties");
+                yield break;
+            }
+            app.Choice.Home = home;
+            app.Choice.Away = away;
+            app.Choice.UserSide = -1;
+            app.Choice.Knockout = true;
+            app.Choice.Seed = seed;
+            var match = new FriendlyMatch(app.Data, home, away, seed, -1, true);
+            while (!match.Finished && match.Phase != MatchPhase.PenaltyShootout)
+                match.Step();
+            app.Show(new MatchScreen(app, match));
+            yield return Shot("shootout", 8f);
+            yield return Press("skip");
+            yield return WaitFor("rematch", StepTimeout);
+            yield return Shot("full-time-shootout", 2f);
         }
 
         private IEnumerator ReducedMotion()

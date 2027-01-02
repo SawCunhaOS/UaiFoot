@@ -43,6 +43,8 @@ namespace UaiFoot.Game
         private readonly List<string> missing = new List<string>();
 
         public bool WholePitch;
+        /// <summary>Reduced motion: the crowd and the flags stand still.</summary>
+        public bool Still;
         /// <summary>Screen area left free by the HUD, as a camera viewport rect.</summary>
         public Rect Viewport = new Rect(0f, 0f, 1f, 1f);
 
@@ -301,7 +303,8 @@ namespace UaiFoot.Game
                 bool visible = actor.Visible;
                 bodies[i].enabled = visible;
                 shadows[i].enabled = visible;
-                rings[i].enabled = visible && actor.Side == ringSide && !actor.Keeper;
+                // the referee's side is -1, which is also "no ring"
+                rings[i].enabled = visible && ringSide >= 0 && actor.Side == ringSide && !actor.Keeper;
                 if (!visible)
                     continue;
                 // The painted sheet only changes when someone else takes the slot.
@@ -335,7 +338,7 @@ namespace UaiFoot.Game
                 card.transform.position = World(actors[MatchDirector.RefereeIndex].Pos, 30f);
             }
 
-            int frame = (int)(time * 2.2f) % 2;
+            int frame = Still ? 0 : (int)(time * 2.2f) % 2;
             for (int i = 0; i < stands.Count; i++)
                 stands[i].sprite = standFrames[frame];
             for (int i = 0; i < flags.Length; i++)

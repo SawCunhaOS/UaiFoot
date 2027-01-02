@@ -89,8 +89,16 @@ namespace UaiFoot.Game
                 button.MarkDirtyRepaint();
                 set(on);
             };
+            Box(button);
+            return button;
+        }
+
+        /// <summary>The box of a yes/no button, ticked while it has the class "checked".</summary>
+        public static void Box(Button button)
+        {
             button.generateVisualContent += context =>
             {
+                bool on = button.ClassListContains("checked");
                 Painter2D painter = context.painter2D;
                 float top = Motion.Snap(button.layout.height / 2f - 20f);
                 painter.fillColor = Ink;
@@ -100,7 +108,6 @@ namespace UaiFoot.Game
                 if (on)
                     Check(painter, 26f, top + 8f, Cream);
             };
-            return button;
         }
 
         public static void Block(Painter2D painter, float x, float y, float width, float height)
@@ -131,7 +138,8 @@ namespace UaiFoot.Game
         /// <summary>The club's name on a plate of its own colour.</summary>
         public static Label NamePlate(Club club, string classes = "j t36")
         {
-            Label plate = Text(club.Name, "name-plate one-line " + classes);
+            // long names take a second line rather than an ellipsis
+            Label plate = Text(club.Name, "name-plate " + classes);
             Plate(plate, club);
             return plate;
         }

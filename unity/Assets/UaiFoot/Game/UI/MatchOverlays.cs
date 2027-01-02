@@ -26,7 +26,8 @@ namespace UaiFoot.Game
         private readonly VisualElement goal, card, substitution, room, bench;
         private readonly KitPainter wallPainter;
         private readonly SpriteActor[] jumpers = new SpriteActor[3];
-        private readonly Label[] letters = new Label[4];
+        private readonly VisualElement[] letters = new VisualElement[4];
+        private readonly Label[] faces = new Label[4], shadows = new Label[4];
         private readonly Strip[] stars = new Strip[2];
         private readonly Strip[] confetti = new Strip[ConfettiCount];
         private readonly Label goalBubbleText, scorer, scoreLine, cardTitle, cardName, outName, inName;
@@ -94,7 +95,13 @@ namespace UaiFoot.Game
             const string cry = "GOL!";
             for (int i = 0; i < letters.Length; i++)
             {
-                letters[i] = Ui.Text(cry[i].ToString(), "goal-letter n t144");
+                // the shadow first, so the letter is drawn over it
+                var shadow = Ui.Text(cry[i].ToString(), "goal-letter-shadow n t144");
+                var face = Ui.Text(cry[i].ToString(), "goal-letter-face n t144");
+                letters[i] = Ui.Element("goal-letter", face);
+                letters[i].Insert(0, shadow);
+                faces[i] = face;
+                shadows[i] = shadow;
                 word.Add(letters[i]);
             }
             stars[1] = new Strip("star-spin");
@@ -149,11 +156,19 @@ namespace UaiFoot.Game
             Ui.Paint(goal, club);
             Color ink = Ui.On(Ui.Color(club.PrimaryColor));
             scorer.style.color = scoreLine.style.color = ink;
+            for (int i = 0; i < faces.Length; i++)
+            {
+                faces[i].style.color = ink;
+                shadows[i].style.color = ink == Ui.Ink ? Ui.Cream : Ui.Ink;
+            }
             scorer.text = scorerLine;
             scoreLine.text = score;
             goalBubbleText.text = cheer;
             goalBubble.EnableInClassList("hidden", cheer.Length == 0);
             bool conceded = ourKit != null;
+            // two jumpers are enough when our own player needs the other end: the words keep their room
+            goalPlayers.EnableInClassList("narrow", conceded);
+            jumpers[jumpers.Length - 1].EnableInClassList("hidden", conceded);
             goalOurs.EnableInClassList("hidden", !conceded);
             (conceded ? goalOurs : goalPlayers).Add(goalBubble);
             if (conceded)
@@ -166,7 +181,7 @@ namespace UaiFoot.Game
             Fx.Slide(motion, goal, 0f, 320f, 0.25f);
             for (int i = 0; i < letters.Length; i++)
             {
-                Label letter = letters[i];
+                VisualElement letter = letters[i];
                 motion.Tween(0.2f, t =>
                 {
                     letter.style.opacity = t > 0f ? 1f : 0f;
