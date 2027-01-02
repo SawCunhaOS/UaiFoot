@@ -53,7 +53,8 @@ namespace UaiFoot.Game
             RegisterCallback<DetachFromPanelEvent>(e =>
             {
                 top?.UnregisterCallback<KeyDownEvent>(OnKey, TrickleDown.TrickleDown);
-                Close();
+                scene?.Release();
+                scene = null;
             });
             RegisterCallback<PointerDownEvent>(e => scene?.Complete());
         }
@@ -91,6 +92,7 @@ namespace UaiFoot.Game
 
         private void Open(PenaltyCall call)
         {
+            Clear();
             scene = new PenaltyScene(app, clubs, kits, id => app.Data.GetPlayer(id).Name, app.Choice.UserSide);
             ulong seed = PenaltyScene.MatchSeed(app, clubs);
             title = Ui.Text(app.Data.GetPlayer(call.TakerId).ShirtNumber + " " + app.Data.GetPlayer(call.TakerId).Name

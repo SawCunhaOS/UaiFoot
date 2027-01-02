@@ -543,7 +543,7 @@ namespace UaiFoot.Game
         public void ShowSmall()
         {
             Root.style.right = Root.style.bottom = StyleKeyword.Auto;
-            Root.style.width = 270 * Art.Pixel * 16 / 9;
+            Root.style.width = 480 * Art.Pixel;
             Root.style.height = StageHeight;
             Root.style.transformOrigin = new TransformOrigin(0f, 0f);
             Root.style.scale = new Scale(new Vector2(0.5f, 0.5f));
@@ -551,6 +551,13 @@ namespace UaiFoot.Game
         }
 
         public void Dispose()
+        {
+            Release();
+            Root.RemoveFromHierarchy();
+        }
+
+        /// <summary>Dispose without touching the tree, for when the tree itself is going away.</summary>
+        public void Release()
         {
             AudioListener.volume = 1f;
             times = null;
@@ -560,7 +567,6 @@ namespace UaiFoot.Game
             foreach (KitPainter painter in painters.Values)
                 painter.Dispose();
             painters.Clear();
-            Root.RemoveFromHierarchy();
         }
     }
 }

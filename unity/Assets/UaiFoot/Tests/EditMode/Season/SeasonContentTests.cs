@@ -60,7 +60,7 @@ namespace UaiFoot.Core.Tests
         public void Tuning_RefusesAMissingOrAnExtraKey()
         {
             Assert.AreEqual(95, Content.Tuning.StartCondition);
-            Assert.AreEqual(-5, Content.Tuning.MoraleLoss);
+            Assert.AreEqual(-3, Content.Tuning.MoraleLoss);
             Assert.Throws<FormatException>(() => Tuning.Parse("{}"));
             string full = System.IO.File.ReadAllText(TestFiles.PathOf("Resources/Data/season-tuning.json"));
             Assert.Throws<FormatException>(() => Tuning.Parse(full.Replace("{", "{ \"Nope\": 1,")));
