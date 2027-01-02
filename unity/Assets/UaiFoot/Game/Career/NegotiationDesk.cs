@@ -251,10 +251,14 @@ namespace UaiFoot.Game
                         step = Step.Wage;
                         Say(Mood.Happy, TableLines.Say(lines, Seed, Player), null);
                     }
-                    else
+                    else if (MarketUi.DoorClosed(Career, deal.PlayerId))
                     {
                         Refused(offer == PriceOffer.Bargain ? TableLines.ClubRefusesBargain : TableLines.ClubRefuses,
                             result.Message);
+                    }
+                    else
+                    {
+                        NotSaid(result.Message);
                     }
                 });
             }
@@ -271,11 +275,22 @@ namespace UaiFoot.Game
                         step = Step.Sign;
                         Say(Mood.Happy, TableLines.Say(lines, Seed, Player), TableLines.Say(TableLines.Signing, Seed));
                     }
-                    else
+                    else if (MarketUi.DoorClosed(Career, deal.PlayerId))
                     {
                         Refused(TableLines.PlayerRefuses, result.Message);
                     }
+                    else
+                    {
+                        NotSaid(result.Message);
+                    }
                 });
+            }
+
+            // no money or no room in the wage bill: nothing was said to them, so the talk goes on
+            private void NotSaid(string reason)
+            {
+                Say(Mood.Thinking, reason, null);
+                app.Play("erro");
             }
 
             private void Refused(string[] lines, string reason)

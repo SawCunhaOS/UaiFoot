@@ -17,8 +17,8 @@ namespace UaiFoot.Game
 
         private const int NewsMost = 3;
 
-        /// <summary>Off while the engine is a stub, so that no dead screen ships: T017 and T018 turn it on.</summary>
-        public static readonly bool Ready = false;
+        /// <summary>One switch for every market entry.</summary>
+        public static readonly bool Ready = true;
 
         /// <summary>"R$ 240 mil", "R$ 1,2 mi", "-R$ 30 mil". The only way money is written.</summary>
         public static string Money(int thousand)
@@ -78,6 +78,10 @@ namespace UaiFoot.Game
             others.Sort((a, b) => career.StrengthOf(b).CompareTo(career.StrengthOf(a)));
             return others;
         }
+
+        /// <summary>A "no" that was heard closes the door for some days; a lack of money does not.</summary>
+        public static bool DoorClosed(Career career, int playerId) =>
+            career.State.Doors != null && career.State.Doors.Exists(d => d.PlayerId == playerId && d.Until > career.State.Date);
 
         public static int ValueOf(SeasonContent content, Career career, int playerId)
         {

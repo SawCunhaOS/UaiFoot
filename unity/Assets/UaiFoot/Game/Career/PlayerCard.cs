@@ -10,7 +10,7 @@ namespace UaiFoot.Game
     /// <summary>The player card (E03-03), a window over any career screen; Esc or "Fechar" closes it.</summary>
     public static class PlayerCard
     {
-        private const int Positions = 4, SpriteScale = 8;
+        private const int Positions = 4, SpriteScale = 10;
         private static readonly string[] Traits = { "Líder", "Esquentado", "Vaidoso", "Caseiro", "Festeiro", "Dedicado", "Calado" };
         private static readonly string[] Effects =
         {
@@ -69,7 +69,8 @@ namespace UaiFoot.Game
             box.RegisterCallback<DetachFromPanelEvent>(_ => stage.Dispose());
 
             var left = Ui.Element("card-left", portrait,
-                Ui.Text("Camisa " + player.ShirtNumber + " · " + Ui.PositionName(player.NaturalPosition), "bold t24"),
+                Ui.Text("Camisa " + player.ShirtNumber + " · " + Ui.PositionName(player.NaturalPosition)
+                    + " · " + career.Age(playerId) + " anos", "bold t24"),
                 Ui.Element("card-trait", ApproachUi.Piece(TraitIcon(trait), 3), Ui.Text(TraitName(trait), "bold t24")),
                 Ui.Text(Effects[(int)trait], "card-text"));
 
@@ -84,14 +85,23 @@ namespace UaiFoot.Game
             }
             right.Add(Number("Condição", state.Condition.ToString()));
             right.Add(Number("Moral", state.Morale.ToString()));
-            if (state.Apps == 0)
-                right.Add(Ui.Text("Ainda não jogou nesta temporada.", "card-text"));
-            else
+            right.Add(Ui.Text("Na temporada", "j t28 card-head"));
+            right.Add(Ui.Element("card-pairs",
+                Number("Jogos", state.Apps.ToString()),
+                Number("Gols", state.Goals.ToString()),
+                Number("Passes p/ gol", state.Assists.ToString()),
+                Number("Nota média", state.RatingCount == 0 ? "s/n"
+                    : Ui.Rating((state.RatingSum + state.RatingCount / 2) / state.RatingCount)),
+                Number("Amarelos", state.Yellows.ToString()),
+                Number("Suspensão", state.Suspended.ToString())));
+            if (state.InjuredUntil > career.State.Date)
+                right.Add(Ui.Text(state.OnLeave ? "De folga." : "Machucado.", "bold card-text"));
+            if (MarketUi.Ready && state.ContractYear > 0)
             {
-                right.Add(Number("Jogos", state.Apps.ToString()));
-                right.Add(Number("Gols", state.Goals.ToString()));
-                right.Add(Number("Nota média", state.RatingCount == 0 ? "s/n"
-                    : Ui.Rating((state.RatingSum + state.RatingCount / 2) / state.RatingCount)));
+                right.Add(Ui.Text("Contrato", "j t28 card-head"));
+                right.Add(Ui.Text((state.OwnerId != state.ClubId ? "Emprestado · " : "") + "Vai até o fim de " + state.ContractYear,
+                    "card-text"));
+                right.Add(Ui.Text("Salário: " + MarketUi.Money(state.Wage) + " por rodada", "card-text"));
             }
 
             var foot = Ui.Element("card-foot");

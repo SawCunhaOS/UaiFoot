@@ -91,9 +91,9 @@ namespace UaiFoot.Core
                 }
                 State.Board = Bar(State.Board - Market.RedBoard);
                 State.RoundsInRed++;
-                if (State.RoundsInRed >= Market.RedRounds)
+                if (State.RoundsInRed % Market.RedRounds == 0)
                 {
-                    RescueBids(Market.RedRounds);
+                    RescueBids(Market.RescueOffers);
                 }
             }
         }
@@ -125,12 +125,49 @@ namespace UaiFoot.Core
             }
         }
 
-        /// <summary>Some rounds of wages in the drawer.</summary>
+        /// <summary>The wages inherited fit the limit, and some rounds of them are in the drawer.</summary>
         private void StartMoney(int clubId)
         {
             if (Market != null)
             {
+                FitWages(clubId);
                 Club(clubId).Cash = checked(Market.StartCashRounds * WageBill(clubId));
+            }
+        }
+
+        // Scales the whole squad, so who earned more still does: the weakest of a division starts close to the
+        // limit and the strongest with room to spare.
+        private void FitWages(int clubId)
+        {
+            int level = LevelOf(clubId), bill = WageBill(clubId);
+            if (level == 0 || bill == 0)
+            {
+                return;
+            }
+            int[] clubs = State.Divisions[level - 1].ClubIds;
+            int stronger = 0;
+            foreach (int other in clubs)
+            {
+                int difference = Strength(other) - Strength(clubId);
+                stronger += difference > 0 || (difference == 0 && other < clubId) ? 1 : 0;
+            }
+            int low = Market.StartWagePercent[0], high = Market.StartWagePercent[1];
+            int percent = low + (high - low) * stronger / Math.Max(1, clubs.Length - 1);
+            int budget = MaxWageBill(clubId) * percent / 100, left = budget;
+            var squad = new List<(PlayerState Player, int Lost)>();
+            foreach (int id in Squad(clubId))
+            {
+                PlayerState p = FindPlayer(id);
+                int scaled = checked(p.Wage * budget);
+                p.Wage = Math.Max(1, scaled / bill);
+                left -= p.Wage;
+                squad.Add((p, scaled % bill));
+            }
+            // what the rounding down left over goes to who lost most by it
+            squad.Sort((a, b) => a.Lost != b.Lost ? b.Lost.CompareTo(a.Lost) : a.Player.Id.CompareTo(b.Player.Id));
+            for (int i = 0; i < squad.Count && left > 0; i++, left--)
+            {
+                squad[i].Player.Wage++;
             }
         }
 

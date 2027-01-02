@@ -10,12 +10,12 @@ namespace UaiFoot.Core.Tests
 
         [TestCase(45, 3, 1)]
         [TestCase(30, 3, 1)]
-        [TestCase(65, 3, 12)]
-        [TestCase(70, 3, 30)]
-        [TestCase(80, 3, 125)]
-        [TestCase(85, 3, 185)]
-        [TestCase(65, 2, 14)]
-        [TestCase(65, 1, 18)]
+        [TestCase(65, 3, 11)]
+        [TestCase(70, 3, 17)]
+        [TestCase(80, 3, 44)]
+        [TestCase(85, 3, 60)]
+        [TestCase(65, 2, 11)]
+        [TestCase(65, 1, 13)]
         public void Wage_FollowsTheTableAndTheDivision(int strength, int level, int wage) =>
             Assert.AreEqual(wage, MarketMath.Wage(Rules, strength, level));
 

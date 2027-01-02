@@ -48,6 +48,34 @@ namespace UaiFoot.Core.Tests
         }
 
         [Test]
+        public void EveryClub_StartsInsideTheLimit_AndNearlyAllCanSignSomebody()
+        {
+            foreach (ulong seed in new ulong[] { 1, 2, 7, 11, 2027 })
+            {
+                Career career = TestFiles.NewCareer(seed, Club);
+                int canSign = 0;
+                foreach (DivisionState division in career.State.Divisions)
+                {
+                    // the man in the middle of the division, in his prime
+                    int[] strengths = division.ClubIds.SelectMany(career.Squad).Select(career.StrengthOf)
+                        .OrderBy(x => x).ToArray();
+                    int typical = strengths[strengths.Length / 2];
+                    int wage = MarketMath.Wage(Rules, typical, division.Level);
+                    int asking = MarketMath.Asking(Rules, MarketMath.Value(Rules, typical, 25, false), false, false);
+                    foreach (int club in division.ClubIds)
+                    {
+                        int bill = career.WageBill(club), limit = career.MaxWageBill(club);
+                        string who = $"seed {seed}, club {club}: {bill} of {limit}";
+                        Assert.GreaterOrEqual(bill, limit * 70 / 100, who);
+                        Assert.LessOrEqual(bill, limit * 95 / 100, who);
+                        canSign += bill + wage <= limit && asking <= CashOf(career, club) ? 1 : 0;
+                    }
+                }
+                Assert.GreaterOrEqual(canSign, 50, "seed " + seed);
+            }
+        }
+
+        [Test]
         public void HomeWinAndAwayDefeat_MoveTheCashByTheTable()
         {
             Career career = NewCareer();

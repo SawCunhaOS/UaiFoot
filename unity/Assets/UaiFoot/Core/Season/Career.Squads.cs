@@ -9,6 +9,7 @@ namespace UaiFoot.Core
         // both rebuilt after a Move; Resume builds a new Career, so nothing stale is ever loaded
         private Dictionary<int, List<int>> _squadIndex;
         private readonly Dictionary<int, int> _strengths = new Dictionary<int, int>();
+        private readonly Dictionary<int, HashSet<int>> _elevens = new Dictionary<int, HashSet<int>>();
 
         private Dictionary<int, List<int>> SquadIndex
         {
@@ -62,19 +63,39 @@ namespace UaiFoot.Core
             {
                 return club.Strength;
             }
-            var players = new List<Player>(squad.Count);
-            foreach (int id in squad)
-            {
-                players.Add(Data.GetPlayer(id));
-            }
-            Formation formation = FindFormation(club.DefaultLineup.Formation) ?? Data.Tactics.Formations[0];
-            LineupChoice best = LineupBuilder.Build(Data, formation, Posture.Equilibrada, players, _ => 100, 0);
+            LineupChoice best = BestLineup(clubId);
             int sum = 0;
             foreach (SlotChoice s in best.Starters)
             {
                 sum += StrengthAt(s.PlayerId, SlotPosition(s.Row, s.Col));
             }
             return best.Starters.Length == 0 ? 0 : sum / best.Starters.Length;
+        }
+
+        private LineupChoice BestLineup(int clubId)
+        {
+            var players = new List<Player>();
+            foreach (int id in Squad(clubId))
+            {
+                players.Add(Data.GetPlayer(id));
+            }
+            Formation formation = FindFormation(Data.GetClub(clubId).DefaultLineup.Formation) ?? Data.Tactics.Formations[0];
+            return LineupBuilder.Build(Data, formation, Posture.Equilibrada, players, _ => 100, 0);
+        }
+
+        /// <summary>The ids of who the club would start with everybody fit.</summary>
+        private HashSet<int> BestEleven(int clubId)
+        {
+            if (!_elevens.TryGetValue(clubId, out HashSet<int> eleven))
+            {
+                eleven = new HashSet<int>();
+                foreach (SlotChoice s in BestLineup(clubId).Starters)
+                {
+                    eleven.Add(s.PlayerId);
+                }
+                _elevens.Add(clubId, eleven);
+            }
+            return eleven;
         }
 
         private bool IsOrigin(int clubId, IReadOnlyList<int> squad)
@@ -200,7 +221,14 @@ namespace UaiFoot.Core
             _squadIndex = null;
             _strengths.Remove(from);
             _strengths.Remove(toClub);
-            State.Deals.Add(new Deal { Date = State.Date, PlayerId = playerId, From = from, To = toClub, Kind = kind });
+            _elevens.Remove(from);
+            _elevens.Remove(toClub);
+            Record(new Deal { Date = State.Date, PlayerId = playerId, From = from, To = toClub, Kind = kind });
+        }
+
+        private void Record(Deal deal)
+        {
+            State.Deals.Add(deal);
             if (State.Deals.Count > MaxDeals)
             {
                 State.Deals.RemoveAt(0);
@@ -214,6 +242,7 @@ namespace UaiFoot.Core
         {
             _squadIndex = null;
             _strengths.Clear();
+            _elevens.Clear();
         }
     }
 

@@ -79,5 +79,7 @@
 {"id":"demissao","sender":"PRESI","senderName":"Astolfo","body":"Agradeço o trabalho, de coração. A cidade vai sentir falta. A minha vaga na garagem, aliás, nunca foi sua.","notice":true},
 {"id":"protesto","sender":"JUCA","senderName":"Juca da Corneta","body":"Viramos a faixa de cabeça para baixo. É amor contrariado. Só não fizemos outra porque o pano é um só.","notice":true},
 {"id":"prazo","sender":"TIAO","senderName":"Tião","body":"Ninguém respondeu, então falei em seu nome: \"{option}\". Fiz até a sua voz.","notice":true},
-{"id":"emergencia","sender":"PACHECO","senderName":"Pacheco","body":"Liberei {p} antes da hora por falta de gente. Condição: 60. Fica registrado que avisei.","notice":true}
+{"id":"emergencia","sender":"PACHECO","senderName":"Pacheco","body":"Liberei {p} antes da hora por falta de gente. Condição: 60. Fica registrado que avisei.","notice":true},
+{"id":"proposta-venceu","sender":"TIAO","senderName":"Tião","body":"A proposta por {p} venceu sem resposta. Quem cala, recusa: foi o que eles entenderam, chefe.","notice":true},
+{"id":"caixa-aperto","sender":"PRESI","senderName":"Astolfo","body":"O caixa está no vermelho há três rodadas. Bati em umas portas e trouxe proposta. Escolha uma. Recusar todas me magoa.","notice":true}
 ]

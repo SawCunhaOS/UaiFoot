@@ -204,8 +204,7 @@ namespace UaiFoot.Game
             yield return Press("market-tab-contracts");
             yield return Arrive<ContractsView>();
             yield return Shot("contracts", 1f);
-            yield return Press("nav-home");
-            yield return Arrive<CareerHomeView>();
+            yield return MarketWindows();
         }
 
         private IEnumerator Tip()

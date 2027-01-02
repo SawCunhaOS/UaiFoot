@@ -122,7 +122,8 @@ namespace UaiFoot.Core
             AdvanceStop inbox = RunInboxDay();
             if (!matchDay)
             {
-                return inbox;
+                // an offer asks for an answer too: OpenBids says which
+                return State.Bids.Exists(b => b.Created == State.Date && !b.Agreed) ? AdvanceStop.Decision : inbox;
             }
             ReleaseEmergency(State.ClubId);
             return AdvanceStop.MatchDay;

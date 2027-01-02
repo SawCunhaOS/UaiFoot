@@ -28,9 +28,12 @@ namespace UaiFoot.Core
     public static class MarketMath
     {
         /// <summary>Per round, by the strength in the natural position: a straight line between the points of the table.</summary>
-        public static int Wage(MarketRules r, int strength, int level)
+        public static int Wage(MarketRules r, int strength, int level) =>
+            Math.Max(1, Rounded(Curve(r.WageStrength, r.WageThousand, strength) * r.WageLevelPercent[level - 1], 100));
+
+        // a straight line between the points of a table by strength
+        private static int Curve(int[] at, int[] worth, int strength)
         {
-            int[] at = r.WageStrength, wage = r.WageThousand;
             // past the top of the table the last slope goes on
             int i = 1;
             while (i < at.Length - 1 && strength > at[i])
@@ -38,12 +41,11 @@ namespace UaiFoot.Core
                 i++;
             }
             int span = at[i] - at[i - 1];
-            int serieC = strength <= at[0] ? wage[0]
-                : Rounded(wage[i - 1] * span + (wage[i] - wage[i - 1]) * (strength - at[i - 1]), span);
-            return Math.Max(1, Rounded(serieC * r.WageLevelPercent[level - 1], 100));
+            return strength <= at[0] ? worth[0]
+                : Rounded(worth[i - 1] * span + (worth[i] - worth[i - 1]) * (strength - at[i - 1]), span);
         }
 
-        /// <summary>From the wage of Série C: 40 rounds of it, by age and contract, to the nearest step.</summary>
+        /// <summary>From the price curve: 40 rounds of it, by age and contract, to the nearest step.</summary>
         public static int Value(MarketRules r, int strength, int age, bool lastYear)
         {
             int factor = r.AgeFactorPercent[r.AgeFactorPercent.Length - 1];
@@ -55,7 +57,7 @@ namespace UaiFoot.Core
                     break;
                 }
             }
-            long value = (long)Wage(r, strength, 3) * r.ValueRounds * factor / 100;
+            long value = (long)Math.Max(1, Curve(r.WageStrength, r.ValueThousand, strength)) * r.ValueRounds * factor / 100;
             if (lastYear)
             {
                 value = value * r.LastYearPercent / 100;
@@ -151,6 +153,19 @@ namespace UaiFoot.Core
             return new PlayerAnswer { Yes = yes, Score = score, Reasons = ordered };
         }
 
+        /// <summary>"R$ 35 mil", "R$ 1,2 mi"; the millions round up, so a shortfall is never understated.</summary>
+        public static string Money(int thousand)
+        {
+            string sign = thousand < 0 ? "-" : "";
+            int value = Math.Abs(thousand);
+            if (value < 1000)
+            {
+                return sign + "R$ " + value + " mil";
+            }
+            int tenths = (value + 99) / 100;
+            return sign + "R$ " + tenths / 10 + (tenths % 10 == 0 ? "" : "," + tenths % 10) + " mi";
+        }
+
         // half up; only for values that are not negative
         private static int Rounded(int value, int by) => (value + by / 2) / by;
     }
@@ -161,7 +176,8 @@ namespace UaiFoot.Core
         public int[] WageStrength, WageThousand, WageLevelPercent, AgeUpTo, AgeFactorPercent, PricePercent, Tv,
             GateLevelPercent, GateCrowdPercent, WinBonus, PrizeLevelPercent, ListedPercent, ListedDays, BidPercent,
             ContractYearsChance, PositionNeeds, GrowthAgeUpTo, GrowthMin, GrowthMax, TalentOver, RetirePercent,
-            NewcomerAge, NewcomerBelow, NewcomerTalent;
+            NewcomerAge, NewcomerBelow, NewcomerTalent, ValueThousand, StartWagePercent;
+        public int BidDays, RescueDays, RescueOffers;
         public int ValueRounds, LastYearPercent, ValueStep, AskingPercent, StarterPercent, BenchedPercent, BenchedGames,
             AcceptBargain, AcceptPerSurplus, AcceptBargainMax, AcceptFair, AcceptIrresistible, PlayerBase, PlayerAbove,
             LevelUpPoints, LevelDownPoints, ReputationDivisor, ClearStarterPoints, BetterAtPosition, BetterPoints,
@@ -199,7 +215,7 @@ namespace UaiFoot.Core
 
             var rules = new MarketRules
             {
-                WageStrength = List("wageStrength"), WageThousand = List("wageThousand"), WageLevelPercent = List("wageLevelPercent"),
+                WageStrength = List("wageStrength"), WageThousand = List("wageThousand"), WageLevelPercent = List("wageLevelPercent"), ValueThousand = List("valueThousand"), StartWagePercent = List("startWagePercent"),
                 ValueRounds = Take("valueRounds"), AgeUpTo = List("ageUpTo"), AgeFactorPercent = List("ageFactorPercent"),
                 LastYearPercent = Take("lastYearPercent"), ValueStep = Take("valueStep"), AskingPercent = Take("askingPercent"),
                 StarterPercent = Take("starterPercent"), BenchedPercent = Take("benchedPercent"), BenchedGames = Take("benchedGames"),
@@ -238,6 +254,7 @@ namespace UaiFoot.Core
                 TalentOver = List("talentOver"), RetireFromAge = Take("retireFromAge"), RetirePercent = List("retirePercent"),
                 KeeperRetireShift = Take("keeperRetireShift"), NewcomerAge = List("newcomerAge"),
                 NewcomerBelow = List("newcomerBelow"), NewcomerTalent = List("newcomerTalent"),
+                BidDays = Take("bidDays"), RescueDays = Take("rescueDays"), RescueOffers = Take("rescueOffers"),
             };
             if (root.Count != 0)
             {

@@ -1,5 +1,7 @@
 {"version":1,
- "wageStrength":[45,50,55,60,65,70,75,80], "wageThousand":[1,2,3,6,12,30,65,125], "wageLevelPercent":[150,120,100],
+ "wageStrength":[45,50,55,60,65,70,75,80], "wageThousand":[1,2,4,7,11,17,28,44], "wageLevelPercent":[120,100,100],
+ "valueThousand":[1,2,3,6,12,30,65,125],
+ "startWagePercent":[70,95],
  "valueRounds":40, "ageUpTo":[21,27,30,32,99], "ageFactorPercent":[140,120,100,60,30], "lastYearPercent":50, "valueStep":10,
  "askingPercent":115, "starterPercent":150, "benchedPercent":80, "benchedGames":3,
  "pricePercent":[75,100,125], "acceptBargain":30, "acceptPerSurplus":5, "acceptBargainMax":55, "acceptFair":85, "acceptIrresistible":100,
@@ -14,10 +16,11 @@
  "listedPercent":[80,110], "listedDays":[1,4], "bidEveryDays":8, "bidPercent":[95,130], "askMorePercent":15, "askMoreChance":50,
  "refuseUpMorale":6, "refuseUpQuietMorale":2, "sellStarterCrowd":3, "sellIdolCrowd":6, "releasePercent":50, "releaseMinSquad":19,
  "contractYearsChance":[30,45,25], "renewRaisePercent":20, "renewMorale":40, "renewNeverBelow":25,
- "positionNeeds":[2,6,6,4], "aiBuyBelow":20, "aiSearchPercent":4, "aiStrengthSpread":2, "aiCashRounds":3, "aiWagePercent":100, "aiSellAbove":28,
+ "positionNeeds":[2,6,6,4], "aiBuyBelow":20, "aiSearchPercent":7, "aiStrengthSpread":2, "aiCashRounds":3, "aiWagePercent":100, "aiSellAbove":28,
  "squadMin":18, "squadMax":30, "keeperMin":2,
  "growthAgeUpTo":[19,21,23,29,31,99], "growthMin":[1,0,0,-1,-2,-4], "growthMax":[4,3,2,1,0,-1], "keeperAgeShift":2,
  "gamesForBonus":10, "ratingForBonus":7, "youngUpTo":23, "youngFewGames":4, "talentOver":[2,12],
  "retireFromAge":34, "retirePercent":[15,35,60,100], "keeperRetireShift":2,
- "newcomerAge":[17,18], "newcomerBelow":[6,12], "newcomerTalent":[10,20]
+ "newcomerAge":[17,18], "newcomerBelow":[6,12], "newcomerTalent":[10,20],
+ "bidDays":3, "rescueDays":7, "rescueOffers":3
 }

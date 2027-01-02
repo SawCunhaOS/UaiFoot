@@ -18,13 +18,12 @@ namespace UaiFoot.Game
         };
         private static readonly string[] Drills = { "physical", "setpiece", "rest" };
         private static readonly string[] Props = { "locker/prop-dumbbells", "locker/prop-board", "locker/prop-radio" };
-        // where the eight stand, from the middle of the room: a back row on the bench, a front row on the floor
-        private static readonly Vector2[] Places =
-        {
-            new Vector2(-304, 276), new Vector2(-124, 276), new Vector2(56, 276), new Vector2(236, 276),
-            new Vector2(-214, 354), new Vector2(-34, 354), new Vector2(146, 354), new Vector2(326, 354),
-        };
-        private const int ManWidth = 124, ManHeight = 178, NameHeight = 28;
+        // three rows from the back to the front, by where the feet are; whoever has something going on sits in front
+        private static readonly int[] Rows = { 356, 246, 136 };
+        private const int Marked = 8, PerRow = 8, RowWidth = 768;
+        private const int ManWidth = 100, ManScale = 3, SpriteHeight = 84;
+        private static readonly string[] Tags = { "líder", "animado", "pra baixo", "promessa" };
+        private static readonly string[] Marks = { "leader", "up", "down", "promise" };
         private const int DrillWidth = 240, DrillHeight = 135;
 
         private readonly VisualElement room, training, focus, promises, group;
@@ -59,14 +58,14 @@ namespace UaiFoot.Game
             return line;
         }
 
-        /// <summary>Who shows up: who was promised something, the most down, the most up and the leaders; up to eight.</summary>
+        /// <summary>Who has a mark: who was promised something, the most down, the most up and the leaders; up to eight.</summary>
         public static IReadOnlyList<(int Id, string Tag)> Cast(Career career, IReadOnlyList<int> squad)
         {
             var cast = new List<(int, string)>();
             var taken = new HashSet<int>();
             void Take(int id, string tag)
             {
-                if (cast.Count < Places.Length && taken.Add(id))
+                if (cast.Count < Marked && taken.Add(id))
                     cast.Add((id, tag));
             }
             foreach (Promise promise in career.OpenPromises)
@@ -152,9 +151,28 @@ namespace UaiFoot.Game
             room.Add(prop);
 
             bool beaten = LostLast();
-            IReadOnlyList<(int Id, string Tag)> cast = Cast(Career, Career.Squad(Career.State.ClubId));
-            for (int i = 0; i < cast.Count; i++)
-                room.Add(Man(cast[i].Id, cast[i].Tag, Places[i], beaten, i));
+            IReadOnlyList<int> squad = Career.Squad(Career.State.ClubId);
+            var people = new List<(int Id, string Tag)>(Cast(Career, squad));
+            var marked = new HashSet<int>();
+            foreach ((int id, string _) in people)
+                marked.Add(id);
+            foreach (int id in squad)
+            {
+                if (!marked.Contains(id))
+                    people.Add((id, ""));
+            }
+            int perRow = Mathf.Max(PerRow, (people.Count + Rows.Length - 1) / Rows.Length);
+            // the back rows first, so that the front is drawn over them
+            for (int i = people.Count - 1; i >= 0; i--)
+            {
+                float x = RowWidth / (float)perRow * (i % perRow + 0.5f) - RowWidth / 2f;
+                room.Add(Man(people[i].Id, people[i].Tag, new Vector2(x, Rows[i / perRow]), beaten, i));
+            }
+
+            var legend = Ui.Element("locker-legend");
+            for (int i = 0; i < Tags.Length; i++)
+                legend.Add(Ui.Text(Tags[i], "bold one-line locker-name locker-mark-" + Marks[i]));
+            room.Add(legend);
         }
 
         private VisualElement Man(int id, string tag, Vector2 feet, bool beaten, int index)
@@ -164,17 +182,18 @@ namespace UaiFoot.Game
             var holder = Ui.Element("locker-man-sprite");
             SpriteActor actor = stage.Add(holder, player.NaturalPosition == Position.Gol
                 ? ActorStage.KeeperColors(0, club.Kits[0], club.Kits[club.Kits.Count - 1], id)
-                : ActorStage.Colors(club.Kits[0], id));
+                : ActorStage.Colors(club.Kits[0], id), ManScale);
             actor.Offset = index * 0.37f;
             actor.Play(beaten || tag == "pra baixo" ? "sit" : tag == "animado" ? "clap" : tag == "promessa" ? "talk" : "breathe");
-            Button man = CareerUi.Holder(app, () => PlayerCard.Open(app, Root, id), "btn locker-man",
-                Ui.Text(tag, "locker-tag bold one-line"),
-                holder,
-                Ui.Text(CareerUi.LastName(player.Name), "locker-name semi one-line"));
+            Label name = Ui.Text(CareerUi.LastName(player.Name), "locker-name semi one-line");
+            int mark = Array.IndexOf(Tags, tag);
+            if (mark >= 0)
+                name.AddToClassList("locker-mark-" + Marks[mark]);
+            Button man = CareerUi.Holder(app, () => PlayerCard.Open(app, Root, id), "btn locker-man", holder, name);
             man.name = "room-" + id;
             man.style.marginLeft = feet.x - ManWidth / 2;
             // the feet stand right over the name
-            man.style.top = feet.y - (ManHeight - NameHeight);
+            man.style.top = feet.y - SpriteHeight;
             return man;
         }
 
@@ -241,7 +260,7 @@ namespace UaiFoot.Game
                     ApproachUi.Piece("locker/focus-" + FocusIds[(int)value], 3),
                     Ui.Element("locker-words",
                         Ui.Text(FocusNames[(int)value], "j t28 one-line"),
-                        Ui.Text(FocusEffects[(int)value], "one-line locker-effect")));
+                        Ui.Text(FocusEffects[(int)value], "semi locker-effect")));
                 button.name = "focus-" + (int)value;
                 focus.Add(button);
             }
@@ -269,7 +288,11 @@ namespace UaiFoot.Game
             promises.Add(Ui.Text("Promessas", "j t28 locker-title"));
             IReadOnlyList<Promise> open = Career.OpenPromises;
             if (open.Count == 0)
-                promises.Add(Ui.Text("Nenhuma palavra empenhada.", "locker-line"));
+            {
+                promises.Add(Ui.Element("locker-empty",
+                    SeasonArt.Portrait("tiao", "Tião", "happy", 3),
+                    Ui.Text("Tião: nenhuma promessa na praça, chefe. Cabeça leve!", "semi locker-said")));
+            }
             foreach (Promise promise in open)
             {
                 Player player = app.Data.GetPlayer(promise.PlayerId);

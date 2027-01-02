@@ -74,7 +74,7 @@ namespace UaiFoot.Core.Tests
             EventDef[] notices = Content.Events.Where(e => e.Notice).ToArray();
             List<string[]> rows = TableRows("Avisos");
 
-            Assert.AreEqual(11, rows.Count);
+            Assert.AreEqual(13, rows.Count);
             CollectionAssert.AreEqual(rows.Select(r => $"{r[0]} | {r[2]} | {r[3]}"), notices.Select(e => $"{e.Id} | {e.Sender} | {e.Body}"));
         }
 

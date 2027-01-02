@@ -47,7 +47,7 @@
 .col-name > Label { max-width: 100%; }
 .col-name > Label { font-size: 22px; white-space: nowrap; }
 .col-role-line { flex-direction: row; align-items: center; max-width: 100%; overflow: hidden; }
-.col-role-line > Image { margin-right: 4px; }
+.col-role-line > .unity-image { margin-right: 8px; }
 .col-role-line > Label { font-size: 24px; flex-shrink: 1; min-width: 0; }
 .col-role { color: rgb(50, 75, 89); }
 .col-pos { width: 64px; flex-shrink: 0; white-space: nowrap; }

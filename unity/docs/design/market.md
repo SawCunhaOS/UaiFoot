@@ -21,13 +21,15 @@ Com um caixa só e duas janelas curtas, quem joga decide em quem apostar e de qu
 Unidade: **mil reais** (`R$ 240 mil`, `R$ 1,2 mi`). Uma moeda, e a pergunta é sempre a mesma: gasto agora ou fico com folga?
 
 ### Salário por rodada
-Pela força na posição natural, com reta entre os pontos, na Série C. Série B x 1,2 e Série A x 1,5, na hora de assinar.
+Pela força na posição natural, com reta entre os pontos, na Série C. Série B x 1,0 e Série A x 1,2, na hora de assinar.
 
 | Força | 45 | 50 | 55 | 60 | 65 | 70 | 75 | 80 |
 |---|---|---|---|---|---|---|---|---|
-| Mil por rodada | 1 | 2 | 3 | 6 | 12 | 30 | 65 | 125 |
+| Mil por rodada | 1 | 2 | 4 | 7 | 11 | 17 | 28 | 44 |
 
-Vem da tabela do Rust, dividida por dois. O ano tem 19 rodadas pagas. Copas (E05) não cobram folha.
+A tabela foi achatada em 02/01/2027: com a anterior, 59 dos 60 clubes começavam acima da folha máxima (até 3 vezes) e ninguém contratava.
+
+**No começo da carreira** o salário de cada elenco é ajustado na mesma proporção para a folha caber: o clube mais fraco de cada divisão começa com 95% da folha máxima e o mais forte com 70% (`startWagePercent`). Quem ganhava mais continua ganhando mais. Clube que sobe da reserva entra do mesmo jeito. O ano tem 19 rodadas pagas. Copas (E05) não cobram folha.
 
 ### Por rodada
 | Linha | Série C | Série B | Série A |
@@ -40,15 +42,7 @@ Vem da tabela do Rust, dividida por dois. O ano tem 19 rodadas pagas. Copas (E05
 
 Torcida move a bilheteria de 80% (torcida 0) a 120% (torcida 100). Força é a média dos 11 titulares, sem condição.
 
-**Conta com os elencos de hoje**, torcida 50, antes de comprar ou vender:
-
-| | Folha por rodada, do menor ao maior | Sobra do ano, clube do meio |
-|---|---|---|
-| Série C | 147 a 323 | perto de zero; metade dos clubes fecha no vermelho |
-| Série B | 185 a 336 | perto de +400 mil |
-| Série A | 242 a 416 | perto de +700 mil |
-
-É de propósito: na Série C, o elenco herdado custa um pouco mais do que o clube ganha. A primeira janela já traz uma pergunta. T018 confirma em 10 temporadas.
+**Conta com os elencos de hoje**, torcida 50: a folha começa entre 70% e 95% da máxima em todos os 60 clubes, e pelo menos 50 deles podem pagar, no primeiro dia, um jogador do meio da sua divisão (teste automático com 5 seeds). Depois, renovação e contratação usam a tabela cheia, então a folha sobe sozinha e a pergunta do que cortar aparece nos anos seguintes.
 
 - **Caixa inicial:** 6 rodadas de folha, para todo clube.
 - **Folha máxima:** a diretoria aceita até 115% da entrada média por rodada. Acima disso a contratação é recusada com o número na tela.
@@ -61,11 +55,13 @@ Torcida move a bilheteria de 80% (torcida 0) a 120% (torcida 100). Força é a m
 Nunca há fim de jogo por dinheiro, e a televisão entra sempre: não existe estado sem saída.
 
 ## Valor
-`valor = salário da Série C por rodada x 40 x idade x contrato`, arredondado a 10 mil (mínimo 10).
+`valor = preço por força x 40 x idade x contrato`, arredondado a 10 mil (mínimo 10).
 
 | Idade | até 21 | 22 a 27 | 28 a 30 | 31 e 32 | 33 ou mais |
 |---|---|---|---|---|---|
 | Fator | 1,4 | 1,2 | 1,0 | 0,6 | 0,3 |
+
+O preço por força (`valueThousand`) é a tabela antiga: 1, 2, 3, 6, 12, 30, 65, 125 nos mesmos pontos.
 
 Último ano de contrato: x 0,5. Exemplos: força 65 aos 25 anos, R$ 580 mil; força 70 aos 20, R$ 1,7 mi; força 70 aos 33, R$ 360 mil.
 
@@ -121,8 +117,8 @@ Duração em anos, de 1 a 4, e o ano vira com a temporada. No começo, sorteio p
 ## Outros clubes
 Nos 60 clubes, um passo por dia de janela, na ordem do id:
 1. Falta gente na posição (menos de 2 goleiros, 6 defensores, 6 meias, 4 atacantes) ou elenco abaixo de 20: compra.
-2. Senão, 4% de chance de buscar reforço: força entre a média dos titulares menos 2 e mais 2.
-3. Só com o caixa acima de 3 folhas depois da compra, e folha até 100% da entrada.
+2. Senão, 7% de chance por dia de buscar reforço (era 4%: com 4%, metade das janelas tinha menos de 25 negócios): força entre a média dos titulares menos 2 e mais 2.
+3. Só com o caixa acima de 3 folhas depois da compra. Reforço só com a folha até 100% da entrada; para tapar buraco, até o limite da diretoria. Livre tapa buraco sem olhar o caixa.
 4. Elenco acima de 28: vende ou dispensa o mais fraco que não abre buraco na posição.
 
 Limites para todos: **18 a 30 jogadores, pelo menos 2 goleiros**. Nenhum negócio que quebre isso é oferecido nem aceito. Notícias do mercado saem no jornal, no máximo 3 por edição.

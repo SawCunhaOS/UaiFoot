@@ -224,7 +224,7 @@ namespace UaiFoot.Core.Tests
                 RoundsInRed = 2,
                 Bids = new List<Bid>
                 {
-                    new Bid { Id = 4, PlayerId = 7, ClubId = 61, Price = 580, Created = 20895, Deadline = 20902, Raised = true, Loan = true },
+                    new Bid { Id = 4, PlayerId = 7, ClubId = 61, Price = 580, Created = 20895, Deadline = 20902, Raised = true, Loan = true, Rescue = true, Agreed = true },
                 },
                 Doors = new List<ClosedDoor> { new ClosedDoor { PlayerId = 8, Until = 20910 } },
                 Listings = new List<Listing> { new Listing { PlayerId = 9, Since = 20899 } },

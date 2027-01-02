@@ -242,6 +242,8 @@ namespace UaiFoot.Core
     {
         public int Id, PlayerId, ClubId, Price, Created, Deadline;
         public bool Raised, Loan;
+        /// <summary>Brought by the president when the money is gone; sold and waiting for the window.</summary>
+        public bool Rescue, Agreed;
     }
 
     public sealed class ClosedDoor

@@ -255,6 +255,8 @@ namespace UaiFoot.Core
                 o.Write(x.Deadline);
                 o.Write(x.Raised);
                 o.Write(x.Loan);
+                o.Write(x.Rescue);
+                o.Write(x.Agreed);
             });
             Many(w, s.Doors, (o, x) =>
             {
@@ -586,6 +588,8 @@ namespace UaiFoot.Core
                 Deadline = o.ReadInt32(),
                 Raised = o.ReadBoolean(),
                 Loan = o.ReadBoolean(),
+                Rescue = o.ReadBoolean(),
+                Agreed = o.ReadBoolean(),
             })),
             Doors = new List<ClosedDoor>(Array(r, o => new ClosedDoor { PlayerId = o.ReadInt32(), Until = o.ReadInt32() })),
             Listings = new List<Listing>(Array(r, o => new Listing { PlayerId = o.ReadInt32(), Since = o.ReadInt32() })),

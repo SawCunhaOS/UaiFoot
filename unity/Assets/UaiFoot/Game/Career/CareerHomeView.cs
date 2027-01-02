@@ -546,7 +546,7 @@ namespace UaiFoot.Game
                 return;
             }
             if (stop == AdvanceStop.Decision)
-                notice = "Chegou um recado que pede resposta.";
+                notice = Career.OpenBids.Count > 0 ? "Chegou proposta por um jogador seu." : "Chegou um recado que pede resposta.";
             else if (stop == AdvanceStop.Notice)
                 notice = "A diretoria tem um aviso na caixa de entrada.";
             else if (stop == AdvanceStop.MatchDay)

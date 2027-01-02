@@ -405,3 +405,5 @@ Sem opção, só para ler. Vão para a caixa de entrada e não contam nas 2 ou 3
 | protesto | Torcida abaixo de 30 no domingo | JUCA | Viramos a faixa de cabeça para baixo. É amor contrariado. Só não fizemos outra porque o pano é um só. |
 | prazo | Decisão vencida | TIAO | Ninguém respondeu, então falei em seu nome: "{option}". Fiz até a sua voz. |
 | emergencia | Menos de 14 disponíveis | PACHECO | Liberei {p} antes da hora por falta de gente. Condição: 60. Fica registrado que avisei. |
+| proposta-venceu | Proposta sem resposta | TIAO | A proposta por {p} venceu sem resposta. Quem cala, recusa: foi o que eles entenderam, chefe. |
+| caixa-aperto | Três rodadas no vermelho | PRESI | O caixa está no vermelho há três rodadas. Bati em umas portas e trouxe proposta. Escolha uma. Recusar todas me magoa. |

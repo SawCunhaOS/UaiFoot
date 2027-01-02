@@ -1,16 +1,19 @@
-/* The player card: 960x640 over the page. */
-.card-window { width: 960px; height: 640px; padding: 8px 24px 16px 24px; }
+/* The player card: 1040x760 over the page. */
+.card-window { width: 1040px; height: 760px; padding: 8px 24px 16px 24px; }
 .card-title { flex-shrink: 0; align-items: center; padding: 2px 16px 6px 16px; }
 .card-columns { flex-direction: row; flex-grow: 1; min-height: 0; margin-top: 8px; }
 .card-left { width: 380px; flex-shrink: 0; align-items: center; }
-.card-portrait { width: 280px; height: 232px; flex-shrink: 0; align-items: center; justify-content: flex-end; overflow: hidden; border-width: 4px; border-color: rgb(8, 34, 47); margin-bottom: 4px; }
+.card-portrait { width: 340px; height: 320px; flex-shrink: 0; align-items: center; justify-content: flex-end; overflow: hidden; border-width: 4px; border-color: rgb(8, 34, 47); margin-bottom: 4px; }
 .card-trait { flex-direction: row; align-items: center; flex-shrink: 0; }
-.card-trait > Image { margin-right: 8px; }
+.card-trait > .unity-image { margin-right: 8px; }
 .card-right-side { flex-grow: 1; min-width: 0; padding-left: 16px; }
 .card-line { flex-direction: row; align-items: center; flex-shrink: 0; height: 30px; }
 .card-position { width: 72px; flex-shrink: 0; font-size: 22px; }
 .card-what { width: 160px; flex-shrink: 0; font-size: 22px; }
 .card-number { margin-left: 12px; font-size: 22px; }
+.card-head { margin-top: 12px; flex-shrink: 0; }
+.card-pairs { flex-direction: row; flex-wrap: wrap; flex-shrink: 0; }
+.card-pairs > .card-line { width: 50%; }
 .card-text { font-size: 20px; white-space: normal; flex-shrink: 0; }
 .card-foot { flex-shrink: 0; height: 84px; overflow: hidden; }
 .card-reply { flex-shrink: 1; }

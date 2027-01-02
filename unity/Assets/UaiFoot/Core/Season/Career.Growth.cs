@@ -88,6 +88,7 @@ namespace UaiFoot.Core
                     before.Add(p.Id, StrengthOf(p.Id));
                 }
             }
+            CompleteAgreedSales();
             State.Bids.Clear();
             State.Doors.Clear();
             State.Listings.Clear();

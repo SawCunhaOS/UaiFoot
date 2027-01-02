@@ -13,13 +13,20 @@ namespace UaiFoot.Game
     public sealed class ApproachView : CareerScreen
     {
         // the star, in panel px
-        private const float StarWidth = 404f, StarHeight = 356f, StarRadius = 150f, Node = 72f;
+        private const float StarWidth = 404f, StarHeight = 370f, StarRadius = 140f, StarMiddle = 184f, Node = 88f, CaptionWidth = 156f;
         private static readonly string[] Postures = { "bus", "defensive", "balanced", "offensive", "allout" };
         private static readonly string[] Strengths =
         {
             "Gostam de tocar a bola.", "Marcam lá em cima.", "Esperam e saem no contra-ataque.",
             "Lançam a bola lá na frente.", "Jogam pelas pontas e cruzam cedo.",
         };
+        private static readonly string[] Plain =
+        {
+            "Passes curtinhos, com a bola sempre no pé.", "Marcar lá na frente e roubar a bola perto do gol deles.",
+            "Esperar atrás e sair correndo quando roubar a bola.", "Lançar direto para o ataque e brigar lá na frente.",
+            "Abrir o jogo pelos lados e cruzar na área.",
+        };
+        private const string ChancesHint = "100% é um jogo parelho.";
         private static readonly string[] Sectors = { "Meio", "Ataque", "Defesa", "Gol" };
         private static readonly Color Sienna = new Color32(184, 91, 0, 255), Dashed = new Color32(143, 14, 36, 255);
 
@@ -102,10 +109,10 @@ namespace UaiFoot.Game
                     on ? "btn approach-pick btn-on" : "btn approach-pick",
                     ApproachUi.Picture(approach, 3, on ? Ui.Cream : Ui.Ink),
                     Ui.Element("approach-words",
-                        Ui.Text(ApproachUi.Name(approach), "j t28 one-line"),
-                        Ui.Element("approach-drill",
-                            Ui.Meter((rehearsal + 5) / 10),
-                            Ui.Text(ApproachUi.FitText(Career.Fit(approach)), "one-line approach-fit"))));
+                        Ui.Element("approach-head",
+                            Ui.Text(ApproachUi.Name(approach), "j t28 one-line approach-pick-name"),
+                            Ui.Text(ApproachUi.FitText(Career.Fit(approach)), "one-line approach-fit")),
+                        Ui.Element("approach-drill", Ui.Meter((rehearsal + 5) / 10))));
                 button.name = "approach-" + (int)approach;
                 mine.Add(button);
             }
@@ -116,7 +123,7 @@ namespace UaiFoot.Game
         private static Vector2 Point(int index)
         {
             float angle = (-90f + index * 72f) * Mathf.Deg2Rad;
-            return new Vector2(StarWidth / 2f + Mathf.Cos(angle) * StarRadius, 190f + Mathf.Sin(angle) * StarRadius);
+            return new Vector2(StarWidth / 2f + Mathf.Cos(angle) * StarRadius, StarMiddle + Mathf.Sin(angle) * StarRadius);
         }
 
         // the sentence, the duel and the five points, with the four arrows of the chosen one
@@ -125,25 +132,8 @@ namespace UaiFoot.Game
             star.Clear();
             star.Add(Ui.Text("Quem ganha de quem", "j t28 approach-title"));
             Approach chosen = editor.Approach;
-            DuelResult duel = report == null ? DuelResult.Even : Approaches.Duel(chosen, report.Main);
             star.Add(Ui.Text(report == null ? ApproachUi.Name(chosen) : ApproachUi.DuelText(chosen, report.Main),
-                "j t28 approach-sentence"));
-            if (report != null)
-            {
-                // the arrow points at who loses
-                var arrow = (SeasonStrip)SeasonArt.Picture(duel == DuelResult.Even ? "locker/duel-arrow-off" : "locker/duel-arrow-on", 3);
-                var line = Ui.Element("approach-duel", ApproachUi.Picture(chosen, 2, Ui.Ink));
-                if (arrow != null)
-                {
-                    if (duel == DuelResult.Lost)
-                        arrow.style.scale = new Scale(new Vector3(-1f, 1f, 1f));
-                    if (duel != DuelResult.Even && !app.Still)
-                        arrow.schedule.Execute(() => arrow.Loop(Time.unscaledTime)).Every(60);
-                    line.Add(arrow);
-                }
-                line.Add(ApproachUi.Picture(report.Main, 2, Ui.Ink));
-                star.Add(line);
-            }
+                "bold approach-sentence"));
 
             var area = Ui.Element("approach-area");
             area.style.width = StarWidth;
@@ -152,7 +142,7 @@ namespace UaiFoot.Game
             for (int i = 0; i < 5; i++)
             {
                 var approach = (Approach)i;
-                var node = Ui.Element("approach-node", ApproachUi.Picture(approach, 4, Ui.Cream));
+                var node = Ui.Element("approach-node", ApproachUi.Picture(approach, 5, Ui.Cream));
                 node.EnableInClassList("approach-node-mine", approach == chosen);
                 if (report != null && approach == report.Main)
                 {
@@ -165,8 +155,14 @@ namespace UaiFoot.Game
                 node.style.left = at.x - Node / 2f;
                 node.style.top = at.y - Node / 2f;
                 area.Add(node);
+                var caption = Ui.Text(ApproachUi.Name(approach), "one-line bold approach-node-name");
+                caption.EnableInClassList("approach-node-name-mine", approach == chosen);
+                caption.style.left = at.x - CaptionWidth / 2f;
+                caption.style.top = at.y + Node / 2f;
+                area.Add(caption);
             }
             star.Add(area);
+            star.Add(Ui.Text(Plain[(int)chosen], "approach-plain"));
         }
 
         // solid from the chosen one to the two it beats; dashed from the two that beat it
@@ -252,23 +248,35 @@ namespace UaiFoot.Game
             if (report == null)
                 return;
             (int ours, int theirs) = Career.PreviewChances(opponent.Id, editor.Approach, editor.Posture);
-            posture.Add(Chances("Nossas chances", ours, ref oursShown));
-            posture.Add(Chances("Chances deles", theirs, ref theirsShown));
+            var hint = Ui.Text(ChancesHint, "one-line approach-hint");
+            posture.Add(Chances("Nossas chances", "chances-ours", MyClub, ours, ref oursShown, hint,
+                "Quanto o nosso time deve criar. 100% é o normal, mais é melhor."));
+            posture.Add(Chances("Chances deles", "chances-theirs", opponent, theirs, ref theirsShown, hint,
+                "Quanto eles devem criar contra nós. 100% é o normal, menos é melhor."));
+            posture.Add(hint);
         }
 
         // 100 is Equilibrada against Equilibrada with no duel: half of the bar
-        private VisualElement Chances(string what, int percent, ref int shown)
+        private VisualElement Chances(string what, string name, Club club, int percent, ref int shown, Label hint, string meaning)
         {
             var fill = Ui.Element("approach-bar-fill");
             fill.style.width = Length.Percent(Mathf.Clamp(percent / 2f, 0f, 100f));
+            fill.style.backgroundColor = Ui.Color(club.PrimaryColor);
             Label number = Ui.Text(percent + "%", "bold approach-percent");
             if (shown >= 0 && shown != percent)
                 Fx.CountUp(Motion, number, percent, "%", 0f, shown);
             shown = percent;
-            return Ui.Element("approach-chances",
+            // a button, so that the gamepad reaches the meaning too
+            Button row = CareerUi.Holder(app, () => hint.text = meaning, "btn approach-chances",
                 Ui.Text(what, "approach-chances-name one-line"),
                 Ui.Element("approach-bar", fill, Ui.Element("approach-bar-middle")),
                 number);
+            row.name = name;
+            row.RegisterCallback<FocusInEvent>(_ => hint.text = meaning);
+            row.RegisterCallback<PointerEnterEvent>(_ => hint.text = meaning);
+            row.RegisterCallback<FocusOutEvent>(_ => hint.text = ChancesHint);
+            row.RegisterCallback<PointerLeaveEvent>(_ => hint.text = ChancesHint);
+            return row;
         }
 
         private void BuildNext()

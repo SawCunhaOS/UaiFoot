@@ -8,19 +8,22 @@
 .root .btn.approach-pick { flex-direction: row; align-items: center; justify-content: flex-start; height: 80px; flex-shrink: 1; margin: 2px 0; padding: 0 12px 4px 12px; }
 .approach-words { flex-grow: 1; flex-shrink: 1; min-width: 0; margin-left: 12px; }
 .approach-words > Label { -unity-text-align: middle-left; }
+.approach-head { flex-direction: row; align-items: center; justify-content: space-between; }
+.approach-pick-name { flex-shrink: 1; min-width: 0; }
 .approach-drill { flex-direction: row; align-items: center; }
-.approach-fit { font-size: 20px; margin-left: 12px; }
-.root .btn-on .approach-words > Label, .root .btn-on .approach-fit { color: rgb(251, 244, 216); }
+.approach-fit { font-size: 20px; flex-shrink: 0; margin-left: 8px; }
+.root .btn-on .approach-head > Label { color: rgb(251, 244, 216); }
 .approach-message { font-size: 20px; white-space: normal; }
 
 .approach-star { flex-grow: 1; flex-shrink: 1; min-width: 420px; margin: 0 8px; padding: 8px; align-items: center; overflow: hidden; }
-.approach-sentence { height: 64px; flex-shrink: 0; align-self: stretch; -unity-text-align: middle-center; white-space: normal; }
-.approach-duel { flex-direction: row; align-items: center; justify-content: center; flex-shrink: 0; height: 40px; }
-.approach-duel > Image { margin: 0 8px; }
+.approach-sentence { font-size: 22px; flex-shrink: 0; align-self: stretch; -unity-text-align: middle-center; white-space: normal; margin-bottom: 4px; }
 .approach-area { flex-shrink: 0; }
-.approach-node { position: absolute; width: 72px; height: 72px; align-items: center; justify-content: center; background-color: rgb(27, 54, 68); border-width: 4px; border-color: rgb(8, 34, 47); }
+.approach-node { position: absolute; width: 88px; height: 88px; align-items: center; justify-content: center; background-color: rgb(27, 54, 68); border-width: 4px; border-color: rgb(8, 34, 47); }
 .approach-node-mine { background-color: rgb(184, 91, 0); }
 .approach-node-theirs { border-width: 8px; }
+.approach-node-name { position: absolute; width: 156px; font-size: 20px; -unity-text-align: middle-center; }
+.approach-node-name-mine { color: rgb(143, 69, 0); }
+.approach-plain { font-size: 20px; white-space: normal; flex-shrink: 0; align-self: stretch; -unity-text-align: middle-center; margin-top: 4px; }
 
 .approach-rival { width: 424px; flex-shrink: 0; padding: 12px 16px; overflow: hidden; }
 .approach-club { flex-direction: row; align-items: center; flex-shrink: 0; margin-bottom: 8px; }
@@ -28,15 +31,18 @@
 .approach-fact { flex-shrink: 0; margin-bottom: 4px; }
 .approach-line { font-size: 22px; white-space: normal; flex-shrink: 0; }
 
-.approach-posture { flex-grow: 1; min-width: 0; padding: 12px 16px; justify-content: center; }
+.approach-posture { flex-grow: 1; min-width: 0; padding: 4px 16px; justify-content: center; }
 .approach-postures { flex-direction: row; justify-content: space-between; flex-shrink: 0; }
-.root .btn.approach-posture-pick { flex-grow: 1; flex-basis: 0; height: 92px; margin: 0 2px; padding: 4px 2px 8px 2px; align-items: center; justify-content: center; }
+.root .btn.approach-posture-pick { flex-grow: 1; flex-basis: 0; height: 84px; margin: 0 2px; padding: 4px 2px 8px 2px; align-items: center; justify-content: center; }
 .approach-posture-name { font-size: 20px; max-width: 100%; }
 .root .btn-on > .approach-posture-name { color: rgb(251, 244, 216); }
-.approach-chances { flex-direction: row; align-items: center; flex-shrink: 0; height: 32px; margin-top: 4px; }
+.root .btn.approach-chances { flex-direction: row; align-items: center; flex-shrink: 0; height: 30px; min-height: 0; margin: 1px 0; padding: 0 4px; background-image: none; background-color: transparent; border-width: 2px; border-color: transparent; }
+.root .btn.approach-chances:focus, .root .btn.approach-chances:hover { border-color: rgb(184, 91, 0); }
+.root .btn.approach-chances > Label { color: rgb(8, 34, 47); }
+.approach-hint { font-size: 20px; flex-shrink: 0; -unity-text-align: middle-center; }
 .approach-chances-name { width: 180px; flex-shrink: 0; font-size: 20px; }
-.approach-bar { flex-grow: 1; height: 20px; background-color: rgb(27, 54, 68); border-width: 2px; border-color: rgb(8, 34, 47); }
-.approach-bar-fill { height: 100%; background-color: rgb(184, 91, 0); }
+.approach-bar { flex-grow: 1; height: 20px; background-color: rgb(138, 150, 150); border-width: 2px; border-color: rgb(8, 34, 47); }
+.approach-bar-fill { height: 100%; border-right-width: 3px; border-color: rgb(8, 34, 47); }
 .approach-bar-middle { position: absolute; left: 50%; top: -4px; bottom: -4px; width: 4px; background-color: rgb(8, 34, 47); }
 .approach-percent { width: 88px; flex-shrink: 0; font-size: 20px; -unity-text-align: middle-right; }
 
