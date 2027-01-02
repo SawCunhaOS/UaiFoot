@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>UaiFoot</title>
+<meta name="claude:search" content="UaiFoot, jogo de técnico de futebol em pixel art 16 bits. Escolha um clube, jogue amistosos ou uma carreira, decida a escalação, leia o jornal e veja a partida ao vivo com sprites. Football manager game that runs in the browser.">
+<meta name="theme-color" content="#1b3644">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<style>
+:root{color-scheme:dark;--slate:#1b3644;--deep:#0c1f28;--ivory:#ebd999;--sienna:#b85e00}
+*{box-sizing:border-box;margin:0}
+html,body{height:100%;overflow:hidden;background:var(--deep);color:var(--ivory);font:600 17px/1.5 "IBM Plex Sans",system-ui,sans-serif;touch-action:none}
+canvas{position:fixed;inset:0;width:100%;height:100%;display:block;outline:0;image-rendering:pixelated}
+#load{position:fixed;inset:0;display:grid;place-content:center;justify-items:center;gap:28px;padding:24px;text-align:center;
+ background:linear-gradient(#3f8ecb 0 46%,#7fb08a 46% 58%,#46963f 58% 100%)}
+#load img{width:min(82vw,720px);image-rendering:pixelated}
+#bar{width:min(76vw,560px);height:28px;border:4px solid var(--deep);background:var(--slate);box-shadow:0 6px 0 rgba(0,0,0,.25)}
+#fill{height:100%;width:0;background:var(--sienna);border-top:4px solid #e08a2c}
+#say{background:var(--deep);padding:8px 16px;min-height:42px}
+#turn{position:fixed;inset:auto 0 0 0;display:none;background:var(--deep);border-top:4px solid var(--sienna);padding:14px 20px;text-align:center;z-index:3}
+@media (orientation:portrait) and (max-width:900px){#turn{display:block}}
+</style>
+</head>
+<body>
+<canvas id="game" tabindex="0"></canvas>
+<div id="load">
+  <img src="logo.png" alt="UaiFoot">
+  <div id="bar" role="progressbar" aria-valuemin="0" aria-valuemax="100"><div id="fill"></div></div>
+  <p id="say">O Ventania foi buscar o jogo. Ele vem vindo.</p>
+</div>
+<p id="turn">Vire o celular de lado para jogar.</p>
+<script src="offline.js"></script>
+<script src="Build/Web.loader.js"></script>
+<script>
+{
+const say = document.getElementById('say'), fill = document.getElementById('fill'), bar = document.getElementById('bar');
+const canvas = document.getElementById('game');
+let player = null;
+// the game takes every key of the page before anyone else: letters meant for a text box of the page stay in it
+for (const type of ['keydown', 'keyup', 'keypress'])
+  window.addEventListener(type, e => { if (e.target instanceof Element && e.target.matches('input, textarea')) e.stopImmediatePropagation(); }, true);
+// The player stops on a raw touch ("trying to suspend without WebAssembly.promising"), so a finger speaks mouse:
+// a tap clicks, a drag scrolls the list under it.
+{
+  let start = null, last = null, moved = false;
+  // the browser only lets sound start inside a real touch
+  // (the player keeps its audio to itself: it is caught as it is made)
+  const sounds = window.uaifootSounds = [];
+  for (const name of ['AudioContext', 'webkitAudioContext']) {
+    const Made = window[name];
+    if (Made) window[name] = class extends Made { constructor(...made) { super(...made); sounds.push(this); } };
+  }
+  const wake = () => { for (const sound of sounds) if (sound.state !== 'running' && sound.state !== 'closed') sound.resume().catch(() => {}); };
+  // any touch (first in line: the game's handlers below stop the event), the text box included, and coming back to the page: the sound may go on
+  window.addEventListener('touchend', wake, true);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) wake(); });
+  const mouse = (type, t, buttons) => canvas.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true, view: window,
+    clientX: t.clientX, clientY: t.clientY, screenX: t.screenX, screenY: t.screenY, button: 0, buttons }));
+  const on = (type, act) => window.addEventListener(type, e => {
+    if (e.target !== canvas) return;
+    e.preventDefault(); e.stopImmediatePropagation(); act(e.changedTouches[0], e.touches, e.timeStamp);
+  }, { capture: true, passive: false });
+  // two fingers enlarge the picture; the game follows, since it reads the canvas where it is on screen
+  let zoom = 1, left = 0, top = 0, pinch = null, tapped = null;
+  const place = (z, x, y) => {
+    zoom = Math.min(2.5, Math.max(1, z));
+    left = Math.min(0, Math.max(innerWidth * (1 - zoom), x));
+    top = Math.min(0, Math.max(innerHeight * (1 - zoom), y));
+    canvas.style.transformOrigin = '0 0';
+    canvas.style.transform = zoom > 1 ? `translate(${left}px, ${top}px) scale(${zoom})` : '';
+  };
+  const between = ([a, b]) => ({ x: (a.clientX + b.clientX) / 2, y: (a.clientY + b.clientY) / 2,
+    gap: Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY) || 1 });
+  addEventListener('resize', () => place(1, 0, 0));
+  on('touchstart', (t, fingers) => {
+    if (fingers.length > 1) { pinch = between(fingers); start = null; return; }
+    pinch = null; start = last = t; moved = false; mouse('mousemove', t, 0);
+  });
+  on('touchmove', (t, fingers) => {
+    if (pinch && fingers.length > 1) {
+      // the point of the picture between the fingers stays between them
+      const now = between(fingers), z = Math.min(2.5, Math.max(1, zoom * now.gap / pinch.gap));
+      place(z, now.x - (pinch.x - left) * z / zoom, now.y - (pinch.y - top) * z / zoom);
+      pinch = now;
+      return;
+    }
+    if (!start) return;
+    if (!moved && Math.hypot(t.clientX - start.clientX, t.clientY - start.clientY) < 10) return;
+    moved = true;
+    // zoomed in, one finger moves the picture instead of scrolling the list
+    if (zoom > 1) { place(zoom, left + t.clientX - last.clientX, top + t.clientY - last.clientY); last = t; return; }
+    canvas.dispatchEvent(new WheelEvent('wheel', { bubbles: true, cancelable: true, view: window, clientX: start.clientX, clientY: start.clientY,
+      deltaX: last.clientX - t.clientX, deltaY: (last.clientY - t.clientY) * 2 }));
+    last = t;
+  });
+  on('touchend', (t, fingers, time) => {
+    if (start && !moved) {
+      const twice = tapped && time - tapped.at < 300 && Math.hypot(t.clientX - tapped.x, t.clientY - tapped.y) < 30;
+      tapped = { at: time, x: t.clientX, y: t.clientY };
+      if (twice && zoom > 1) { place(1, 0, 0); tapped = null; }
+      else { mouse('mousedown', t, 1); setTimeout(() => mouse("mouseup", t, 0), 90); }
+    }
+    start = null;
+  });
+  on('touchcancel', () => { start = pinch = null; });
+  for (const type of ['pointerdown', 'pointermove', 'pointerup', 'pointercancel'])
+    window.addEventListener(type, e => { if (e.pointerType === 'touch') e.stopImmediatePropagation(); }, true);
+}
+const fail = text => { say.textContent = 'Não deu para abrir o jogo: ' + text; };
+const show = n => { fill.style.width = n + '%'; bar.setAttribute('aria-valuenow', n); };
+
+// the big files travel as base64 text: bytes received drive the bar, then each becomes a local address
+// the local addresses of the two big files, to free them once the player is up
+const local = [];
+const PACKED = { data: 1, wasm: 1 }, got = { data: 0, wasm: 0 };
+async function bring(name) {
+  const answer = await fetch('Build/Web.' + name + '.txt');
+  if (!answer.ok) throw new Error('o arquivo ' + name + ' não veio (' + answer.status + ')');
+  const reader = answer.body.getReader(), decode = new TextDecoder(), parts = [];
+  let rest = '';
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    got[name] += value.length;
+    show(Math.round(80 * (got.data + got.wasm) / (PACKED.data + PACKED.wasm)));
+    const text = rest + decode.decode(value, { stream: true }), whole = text.length - text.length % 4;
+    rest = text.slice(whole);
+    const bytes = atob(text.slice(0, whole)), chunk = new Uint8Array(bytes.length);
+    for (let i = 0; i < bytes.length; i++) chunk[i] = bytes.charCodeAt(i);
+    parts.push(chunk);
+  }
+  return URL.createObjectURL(new Blob(parts));
+}
+
+if (typeof createUnityInstance !== 'function') fail('o carregador não chegou. Recarregue a página.');
+else Promise.all([bring('data'), bring('wasm')]).then(([data, wasm]) => createUnityInstance(canvas, {
+  dataUrl: local[0] = data, frameworkUrl: 'Build/Web.framework.js', codeUrl: local[1] = wasm,
+  streamingAssetsUrl: 'StreamingAssets', companyName: 'SawCunhaOS', productName: 'UaiFoot', productVersion: '0.1',
+  // the smallest interface is 1600x900: a phone needs all its real pixels, up to four million of them
+  devicePixelRatio: Math.min(matchMedia('(pointer: coarse)').matches ? Math.sqrt(4e6 / (innerWidth * innerHeight)) : Infinity,
+    Math.max(window.devicePixelRatio || 1, Math.min(3, 1600 / Math.max(innerWidth, innerHeight)))),
+  cacheControl: () => 'no-store',
+  showBanner: (text, type) => { if (type === 'error') fail(text); else console.warn(text); },
+}, p => {
+  show(80 + Math.round(p * 20));
+  if (p > .5) say.textContent = 'Chegou. Está limpando os pés.';
+})).then(made => {
+  player = window.uaifootPlayer = made; document.getElementById('load').remove(); canvas.focus();
+  // the player has its copies: the downloaded ones can be freed
+  local.forEach(address => URL.revokeObjectURL(address));
+  // offline.js starts keeping the game only now
+  dispatchEvent(new Event('uaifoot:open'));
+}, e => fail(e && e.message || e));
+}
+</script>
+</body>
+</html>

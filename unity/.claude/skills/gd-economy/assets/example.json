@@ -1,0 +1,9 @@
+{
+  "resources": {"scrap": {"start": 200, "cap": 1000}},
+  "flows": [
+    {"name": "wave enemies", "resource": "scrap", "value": 60, "growth_per_step": 0.10, "variation": 0.15},
+    {"name": "repair", "resource": "scrap", "value": -25, "growth_per_step": 0.08},
+    {"name": "new tower", "resource": "scrap", "value": -120, "min_balance": 150},
+    {"name": "bonus every 5 waves", "resource": "scrap", "value": 100, "every": 5}
+  ]
+}

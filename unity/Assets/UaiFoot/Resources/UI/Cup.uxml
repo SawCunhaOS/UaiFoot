@@ -1,0 +1,4 @@
+<ui:UXML xmlns:ui="UnityEngine.UIElements">
+    <ui:VisualElement name="cup-header" class="panel cup-header" />
+    <ui:VisualElement name="cup-body" class="panel cup-body" />
+</ui:UXML>

@@ -1,0 +1,15 @@
+{
+  "mcpServers": {
+    "meshmind": {
+      "command": "uvx",
+      "args": [
+        "--python",
+        ">=3.11",
+        "--from",
+        "meshmind[qa] @ git+https://github.com/mateus-fraga/MeshMind@5d91ce52f876dee2cdcc28c4dfa10c6a3b81206e",
+        "meshmind",
+        "serve"
+      ]
+    }
+  }
+}

@@ -1,0 +1,10 @@
+{
+    "name": "SawCunha.PlaytestNotes",
+    "rootNamespace": "SawCunha.PlaytestNotes",
+    "references": ["Unity.InputSystem"],
+    "defineConstraints": ["UNITY_EDITOR || DEVELOPMENT_BUILD"],
+    "versionDefines": [
+        { "name": "com.unity.inputsystem", "expression": "1.0.0", "define": "PLAYTEST_NOTES_INPUT_SYSTEM" }
+    ],
+    "autoReferenced": false
+}

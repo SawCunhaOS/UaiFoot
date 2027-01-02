@@ -1,0 +1,6 @@
+{"version":1, "startDaysBefore":17, "weekDecisions":1, "stepBps":1700, "countYellows":false, "injuryPercent":92,
+ "state":{"clubs":8, "daysBefore":[11,7,4], "board":[0,0,6], "crowd":[2,4,10], "outCrowd":[-3,-1,0], "reputation":4,
+          "prize":[20,40,120]},
+ "national":{"clubs":64, "afterSunday":[2,4,6,9,12,15], "board":[1,1,3,3,5,12], "crowd":[3,3,5,5,8,20],
+             "outCrowd":[-2,-2,-1,-1,0,0], "outBoardToLower":-2, "giantCrowdPercent":200, "reputation":12,
+             "prize":[60,90,150,250,400,900]}}

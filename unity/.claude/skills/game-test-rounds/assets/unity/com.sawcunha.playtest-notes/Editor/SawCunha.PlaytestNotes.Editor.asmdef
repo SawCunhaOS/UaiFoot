@@ -1,0 +1,7 @@
+{
+    "name": "SawCunha.PlaytestNotes.Editor",
+    "rootNamespace": "SawCunha.PlaytestNotes",
+    "references": ["SawCunha.PlaytestNotes"],
+    "includePlatforms": ["Editor"],
+    "autoReferenced": false
+}

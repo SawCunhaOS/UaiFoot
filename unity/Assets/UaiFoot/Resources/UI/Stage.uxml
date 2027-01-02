@@ -1,0 +1,6 @@
+<ui:UXML xmlns:ui="UnityEngine.UIElements">
+    <ui:VisualElement class="screen stage-screen">
+        <ui:VisualElement name="ground" class="fill" picking-mode="Ignore" />
+        <ui:VisualElement name="body" class="stage-body" />
+    </ui:VisualElement>
+</ui:UXML>

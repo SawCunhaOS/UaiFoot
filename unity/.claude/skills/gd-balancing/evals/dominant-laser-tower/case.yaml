@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: dominant-laser-tower
+expected_outcome: |
+  An answer in Portuguese (the user's language) that follows the skill's output format, with correct math and assumptions marked.
+context:
+  scaffold_script: place-files.sh

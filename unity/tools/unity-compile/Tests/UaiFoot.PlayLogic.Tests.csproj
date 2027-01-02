@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="$(Assets)/Tests/PlayLogic/**/*.cs" />
+    <ProjectReference Include="../Game/UaiFoot.Game.csproj" />
+    <!-- only the managed math (Vector2, Rect, Mathf) runs outside the editor -->
+    <Reference Include="$(UNITY_DATA)/Managed/UnityEngine/UnityEngine.CoreModule.dll" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
+    <PackageReference Include="NUnit" Version="3.14.0" />
+    <PackageReference Include="NUnit3TestAdapter" Version="4.6.0" />
+  </ItemGroup>
+</Project>

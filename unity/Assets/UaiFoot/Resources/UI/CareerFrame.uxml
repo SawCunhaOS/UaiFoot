@@ -1,0 +1,10 @@
+<ui:UXML xmlns:ui="UnityEngine.UIElements">
+    <ui:VisualElement class="screen career">
+        <ui:VisualElement name="ground" class="fill" picking-mode="Ignore" />
+        <ui:VisualElement name="side" class="side-menu" />
+        <ui:VisualElement class="career-main">
+            <ui:VisualElement name="top" class="career-top" />
+            <ui:VisualElement name="content" class="career-content" />
+        </ui:VisualElement>
+    </ui:VisualElement>
+</ui:UXML>

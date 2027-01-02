@@ -1,0 +1,8 @@
+<ui:UXML xmlns:ui="UnityEngine.UIElements">
+    <ui:VisualElement class="inbox-page">
+        <ui:VisualElement name="list-panel" class="panel inbox-list">
+            <ui:ScrollView name="list" class="grow" />
+        </ui:VisualElement>
+        <ui:VisualElement name="message" class="panel message" />
+    </ui:VisualElement>
+</ui:UXML>

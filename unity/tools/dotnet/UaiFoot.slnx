@@ -1,0 +1,11 @@
+<Solution>
+  <Folder Name="/Core/">
+    <Project Path="Core/UaiFoot.Core.csproj" />
+  </Folder>
+  <Folder Name="/Tests/">
+    <Project Path="Tests/UaiFoot.Core.Tests.csproj" />
+  </Folder>
+  <Folder Name="/Tools/">
+    <Project Path="Balance/Balance.csproj" />
+  </Folder>
+</Solution>

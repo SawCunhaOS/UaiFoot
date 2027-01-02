@@ -1,0 +1,11 @@
+/* The album of the year and the book of a career, over drawings of 480x270 at 4. */
+.album-turn { position: absolute; left: 50%; top: 50%; margin-left: -800px; margin-top: -448px; }
+.root .btn.album-next { position: absolute; left: 50%; bottom: 16px; width: 400px; margin: 0 0 0 -200px; min-height: 52px; }
+.root .btn.album-skip { position: absolute; right: 24px; bottom: 16px; width: 176px; min-height: 48px; margin: 0; }
+.album-title { margin: 0; padding: 0; -unity-text-align: middle-center; color: rgb(8, 34, 47); }
+.album-caption { justify-content: flex-start; align-items: center; overflow: hidden; }
+.album-words { margin: 0; white-space: normal; -unity-text-align: upper-center; color: rgb(8, 34, 47); }
+.book-room { align-items: center; justify-content: center; background-color: rgb(27, 54, 68); }
+.book-photo { overflow: hidden; }
+.book-name { margin: 0; padding: 0; -unity-text-align: middle-center; color: rgb(8, 34, 47); }
+.retired-info { position: absolute; margin: 0; padding: 0; font-size: 20px; white-space: normal; -unity-text-align: middle-center; color: rgb(8, 34, 47); }

@@ -10,7 +10,7 @@ REPO_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
 # Extrai versoes pinadas do repositorio para evitar deriva.
 EXPECTED_RUST="$(sed -n 's/^channel *= *"\([^"]*\)"/\1/p' "${REPO_ROOT}/rust-toolchain.toml" | head -n1)"
 EXPECTED_WASM_BINDGEN="$(sed -n 's/^wasm-bindgen *= *"=\([^"]*\)"/\1/p' "${REPO_ROOT}/game/Cargo.toml" | head -n1)"
-EXPECTED_CARGO_DENY="$(sed -n 's/.*cargo-deny@\([0-9.]*\).*/\1/p' "${REPO_ROOT}/.github/workflows/ci.yml" | head -n1)"
+EXPECTED_CARGO_DENY="0.22.2"
 
 EXPECTED_RUST="${EXPECTED_RUST:-1.100.1}"
 EXPECTED_WASM_BINDGEN="${EXPECTED_WASM_BINDGEN:-0.2.130}"

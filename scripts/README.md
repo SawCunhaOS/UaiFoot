@@ -2,7 +2,7 @@
 
 Scripts para preparar máquinas novas (Linux e Windows) com todas as ferramentas usadas pelo workspace Rust, pelo WebAssembly e pelo host Bevy (`game/`).
 
-As versões pinadas (`rust-toolchain.toml`, `wasm-bindgen` em `game/Cargo.toml` e `cargo-deny` em `.github/workflows/ci.yml`) são lidas automaticamente do repositório pelos próprios scripts.
+As versões pinadas (`rust-toolchain.toml` e `wasm-bindgen` em `game/Cargo.toml`) são lidas automaticamente do repositório pelos próprios scripts.
 
 ## Arquivos
 

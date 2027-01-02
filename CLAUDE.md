@@ -10,7 +10,7 @@ UaiFoot is a Cargo workspace (Rust `1.100.1`, edition 2024, pinned in `rust-tool
 
 Run the gates locally with `./scripts/gates.sh` (summary per gate; errors only on failure). It runs fmt, clippy and tests for the workspace and `game/`; the browser determinism test (`game/tests/determinismo_wasm.rs`) is left to the CI `wasm` job. It runs with `CARGO_INCREMENTAL=0`, and wipes `target/` and `game/target/` first when together they exceed `UAIFOOT_TARGET_MAX_GB` (default 25). `--clean` cleans before running, `--clean-only` only cleans. Prefer it over calling cargo by hand: Cargo never deletes stale artifacts, and the build folders reached 60+ GB.
 
-CI (`.github/workflows/ci.yml`, Linux and Windows) runs these four gates; all must pass locally too:
+CI no longer runs the Rust gates (the game moved to Unity, `unity/`): run these four locally when touching the Rust reference:
 
 ```bash
 cargo fmt --all -- --check

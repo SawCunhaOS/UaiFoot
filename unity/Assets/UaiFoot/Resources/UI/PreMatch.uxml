@@ -1,0 +1,24 @@
+<ui:UXML xmlns:ui="UnityEngine.UIElements">
+    <ui:VisualElement class="screen">
+        <ui:VisualElement name="ground" class="fill" picking-mode="Ignore" />
+        <ui:VisualElement class="topbar versus">
+            <ui:VisualElement name="head-home" class="head" />
+            <ui:Label text="×" class="versus-x badge bold" />
+            <ui:VisualElement name="head-away" class="head head-away" />
+        </ui:VisualElement>
+        <ui:VisualElement class="board-body">
+            <ui:VisualElement name="squad-home-panel" class="panel squad">
+                <ui:ScrollView name="squad-home" class="grow" />
+            </ui:VisualElement>
+            <ui:VisualElement name="pitch" class="mini-pitch" />
+            <ui:VisualElement name="squad-away-panel" class="panel squad">
+                <ui:ScrollView name="squad-away" class="grow" />
+            </ui:VisualElement>
+        </ui:VisualElement>
+        <ui:VisualElement class="bottombar">
+            <ui:Button name="back" text="Voltar (Esc)" class="btn" />
+            <ui:VisualElement name="rules" class="row" />
+            <ui:Button name="start" text="Apitar o jogo" class="btn btn-primary t36" />
+        </ui:VisualElement>
+    </ui:VisualElement>
+</ui:UXML>

@@ -1,0 +1,13 @@
+<ui:UXML xmlns:ui="UnityEngine.UIElements">
+    <ui:VisualElement class="approach-page">
+        <ui:VisualElement class="approach-top">
+            <ui:VisualElement name="mine" class="panel approach-mine" />
+            <ui:VisualElement name="star" class="panel approach-star" />
+            <ui:VisualElement name="rival" class="panel approach-rival" />
+        </ui:VisualElement>
+        <ui:VisualElement class="approach-bottom">
+            <ui:VisualElement name="posture" class="panel approach-posture" />
+            <ui:VisualElement name="next" class="panel approach-next" />
+        </ui:VisualElement>
+    </ui:VisualElement>
+</ui:UXML>

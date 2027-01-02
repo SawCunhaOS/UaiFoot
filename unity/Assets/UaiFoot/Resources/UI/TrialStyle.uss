@@ -1,0 +1,16 @@
+/* the trial and the debut (docs/design/club.md, E06-04 and E06-05) */
+.trial-scenery { position: absolute; left: 0; right: 0; bottom: 0; }
+.trial { justify-content: flex-start; padding: 12px 24px; }
+.trial-field { align-self: stretch; height: 240px; flex-shrink: 0; }
+.trial-kid { position: absolute; bottom: 24px; }
+.trial-bubble { width: 640px; margin-left: 12px; }
+.trial-words { white-space: normal; }
+.trial-cards { flex-direction: row; flex-wrap: wrap; justify-content: center; flex-shrink: 0; }
+.trial-card { width: 248px; align-items: center; margin: 4px; padding: 8px; flex-shrink: 0; }
+.trial-hint { white-space: normal; -unity-text-align: middle-center; min-height: 56px; }
+.trial-leaving { flex-direction: row; flex-wrap: wrap; justify-content: center; align-items: center; flex-shrink: 0; }
+.trial-foot { flex-direction: row; align-items: center; justify-content: center; margin-top: 8px; flex-shrink: 0; }
+
+.debut-banner { position: absolute; left: 53px; right: 53px; top: 350px; height: 200px; flex-direction: row; align-items: center; justify-content: center; }
+.debut-face { width: 192px; height: 184px; align-items: center; justify-content: flex-end; }
+.debut-words { margin: 0 48px; align-items: center; }

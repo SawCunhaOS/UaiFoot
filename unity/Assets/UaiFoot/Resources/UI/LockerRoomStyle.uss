@@ -1,0 +1,56 @@
+/* The locker room: 1304x728 under the tabs at the smallest panel, 1600x900. */
+.locker-page { flex-grow: 1; min-height: 0; margin-top: 8px; }
+.locker-top { flex-direction: row; flex-shrink: 0; height: 384px; }
+.locker-scene { flex-grow: 1; min-width: 0; overflow: hidden; background-color: rgb(229, 206, 158); border-width: 0; }
+/* the drawing is 480x120: its middle, with the floor kept */
+.locker-wall { position: absolute; left: 50%; bottom: 0; width: 1920px; height: 480px; margin-left: -960px; }
+.locker-prop { position: absolute; right: 8px; top: 0; scale: 0.5; transform-origin: top right; }
+.root .btn.locker-man { position: absolute; left: 50%; width: 100px; height: 112px; min-height: 0; margin-top: 0; margin-right: 0; margin-bottom: 0; padding: 0; align-items: center; justify-content: flex-end; background-image: none; background-color: transparent; border-width: 0; }
+.root .btn.locker-man:focus, .root .btn.locker-man:hover { background-color: rgba(247, 238, 200, 0.45); }
+.locker-man-sprite { flex-shrink: 0; height: 84px; overflow: visible; }
+.locker-name { font-size: 20px; flex-shrink: 0; height: 28px; max-width: 96px; padding: 0 4px; background-color: rgb(27, 54, 68); color: rgb(247, 238, 200); }
+.root .btn.locker-man > .locker-name { color: rgb(247, 238, 200); }
+.locker-legend { position: absolute; left: 8px; top: 8px; flex-direction: row; }
+.locker-legend > Label { max-width: 200px; margin-right: 8px; padding: 0 8px; }
+.root .locker-mark-leader { background-color: rgb(184, 91, 0); }
+.root .locker-mark-up { background-color: rgb(46, 110, 44); }
+.root .locker-mark-down { background-color: rgb(143, 14, 36); }
+.root .locker-mark-promise { background-color: rgb(88, 62, 140); }
+
+.locker-training { width: 512px; flex-shrink: 0; margin-left: 8px; padding: 12px 16px; align-items: center; overflow: hidden; }
+.locker-drill { width: 480px; height: 270px; flex-shrink: 0; }
+.locker-title { flex-shrink: 0; }
+.locker-line { font-size: 20px; white-space: normal; flex-shrink: 0; }
+
+.locker-empty { flex-grow: 1; align-items: center; justify-content: center; }
+.locker-said { font-size: 24px; white-space: normal; -unity-text-align: middle-center; margin-top: 12px; }
+
+.locker-panels { flex-direction: row; flex-grow: 1; min-height: 0; margin-top: 8px; }
+.locker-focus { width: 512px; flex-shrink: 0; padding: 12px 16px; align-items: stretch; overflow: hidden; }
+.root .btn.locker-focus-pick { flex-direction: row; align-items: center; justify-content: flex-start; height: 76px; flex-shrink: 1; min-height: 0; margin: 1px 0; padding: 0 8px 4px 8px; }
+.locker-words { flex-grow: 1; flex-shrink: 1; min-width: 0; margin-left: 12px; }
+.locker-words > Label { -unity-text-align: middle-left; }
+.locker-effect { font-size: 22px; white-space: normal; }
+.root .btn-on .locker-words > Label { color: rgb(251, 244, 216); }
+.locker-styles { flex-direction: row; flex-shrink: 0; justify-content: center; margin-top: 4px; }
+.root .btn.locker-style { width: 72px; height: 40px; min-height: 0; margin: 0 4px; padding: 0 0 4px 0; align-items: center; justify-content: center; }
+
+.locker-promises { flex-grow: 1; flex-shrink: 1; min-width: 360px; margin: 0 8px; padding: 12px 16px; overflow: hidden; }
+.root .btn.locker-promise { flex-direction: row; align-items: center; justify-content: flex-start; height: 84px; flex-shrink: 1; margin: 2px 0; padding: 0 8px 4px 8px; }
+.locker-face { width: 64px; height: 72px; flex-shrink: 0; overflow: hidden; align-items: center; }
+.locker-boxes { flex-direction: row; align-items: center; flex-shrink: 0; }
+.locker-boxes > .unity-image { margin-right: 8px; }
+.locker-box { width: 20px; height: 20px; margin-right: 4px; border-width: 3px; border-color: rgb(8, 34, 47); background-color: rgb(247, 238, 200); }
+.locker-box-done { background-color: rgb(62, 138, 60); }
+.locker-left { font-size: 20px; margin-left: 8px; }
+
+.locker-group { width: 392px; flex-shrink: 0; padding: 12px 16px; overflow: hidden; }
+.locker-stat { flex-direction: row; align-items: center; flex-shrink: 0; }
+.locker-stat > .unity-image { margin-right: 8px; }
+.locker-columns { flex-direction: row; flex-shrink: 1; margin-top: 4px; }
+.locker-column { flex-grow: 1; flex-basis: 0; min-width: 0; margin: 0 4px; }
+.root .btn.locker-pick { min-height: 40px; margin: 2px 0; padding: 0 4px 4px 4px; font-size: 20px; }
+
+/* the line of the home screen */
+.root .btn.home-focus { flex-direction: row; align-items: center; justify-content: flex-start; min-height: 48px; padding: 0 12px 4px 12px; }
+.home-focus-text { font-size: 20px; margin-left: 12px; flex-shrink: 1; min-width: 0; }

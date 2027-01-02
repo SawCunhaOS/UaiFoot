@@ -1,0 +1,58 @@
+/* The story screens: the paper, the arrival, the farewell and the gallery. Sizes fit a panel of 1600x900. */
+
+.stage-body { flex-grow: 1; align-items: center; justify-content: center; overflow: hidden; }
+
+/* ---- the paper ---- */
+.paper-sheet { overflow: hidden; }
+.paper-words { color: rgb(8, 34, 47); white-space: normal; margin: 0; padding: 0; overflow: hidden; }
+.paper-centre { -unity-text-align: middle-center; }
+.paper-right { -unity-text-align: middle-right; }
+.paper-headline { -unity-text-align: upper-center; }
+.paper-column { overflow: hidden; }
+.paper-heading { font-size: 24px; margin-bottom: 4px; }
+.paper-line { flex-direction: row; flex-shrink: 0; align-items: center; }
+.paper-line > .paper-words { font-size: 24px; }
+.paper-team { flex-grow: 1; flex-basis: 0; min-width: 0; }
+.paper-place { width: 44px; flex-shrink: 0; }
+.paper-note { font-size: 24px; margin-top: 12px; padding-top: 8px; border-top-width: 2px; border-color: rgb(8, 34, 47); }
+.root .btn.paper-go { position: absolute; right: 24px; bottom: 24px; max-width: 240px; white-space: normal; }
+.paper-boy { position: absolute; left: 24px; bottom: 24px; }
+
+/* ---- scenes with a talk under them ---- */
+.story-heading { position: absolute; top: 16px; padding: 2px 24px; color: rgb(235, 217, 153); background-color: rgb(27, 54, 68); }
+/* a scene over the whole screen, and the talk over its lower third like a visual novel */
+.cover { position: absolute; left: 0; top: 0; right: 0; bottom: 0; overflow: hidden; }
+.shade { background-color: rgba(8, 34, 47, 0.6); }
+.dim-room { align-items: center; padding-top: 88px; background-color: rgb(27, 54, 68); }
+.stage-screen .stage-body.told { justify-content: flex-end; padding-bottom: 16px; }
+.story-corner { position: absolute; right: 24px; bottom: 24px; }
+.story-said { white-space: normal; max-width: 1200px; }
+.story-talk { flex-direction: row; align-items: center; flex-shrink: 0; width: 1200px; margin-top: 8px; }
+.story-words { flex-grow: 1; flex-shrink: 1; min-width: 0; white-space: normal; }
+.story-actions { flex-direction: row; justify-content: center; flex-shrink: 0; margin-top: 8px; }
+.story-choice { width: 392px; }
+.shirt-words { color: rgb(8, 34, 47); -unity-text-align: middle-center; margin: 0; padding: 0; overflow: hidden; }
+.letter-words { color: rgb(8, 34, 47); white-space: nowrap; margin: 0; padding: 0; font-size: 32px; }
+.letter-line { -unity-text-align: lower-left; }
+.summary-panel { width: 900px; }
+.summary-line { flex-direction: row; flex-shrink: 0; }
+.summary-line > .summary-name { flex-grow: 1; }
+
+/* ---- gallery ---- */
+.gallery-top { flex-direction: row; flex-shrink: 0; align-items: center; justify-content: flex-end; align-self: stretch; padding: 8px 16px; }
+/* the room is the whole screen: the bar and the panels lie over it */
+.stage-screen .stage-body.gallery { align-items: stretch; justify-content: flex-start; }
+.gallery-body { flex-grow: 1; min-height: 0; align-self: stretch; }
+.gallery-side { flex-grow: 1; min-width: 0; min-height: 0; margin: 96px 8px 8px 8px; }
+.gallery-detail { position: absolute; right: 8px; top: 8px; bottom: 8px; width: 464px; background-color: rgba(8, 34, 47, 0.85); }
+.gallery-detail.gallery-club { width: 640px; }
+.gallery-detail .panel.card { flex-grow: 0; flex-shrink: 0; }
+.detail-line { color: rgb(251, 244, 216); margin: 4px 12px; white-space: normal; flex-shrink: 0; }
+.gallery-head { position: absolute; left: 0; right: 0; top: 8px; align-items: center; }
+.gallery-count { align-items: center; }
+.medal-big { height: 192px; flex-shrink: 0; align-items: center; justify-content: center; }
+.root .medal, .root .medal:hover, .root .medal:active { margin: 0; padding: 0; min-height: 0; min-width: 0; border-width: 0; background-image: none; background-color: transparent; align-items: center; justify-content: center; }
+.gallery-note { white-space: normal; flex-shrink: 0; margin-bottom: 4px; }
+.cuttings { flex-direction: row; flex-wrap: wrap; justify-content: center; }
+.root .btn.cutting { width: 380px; height: 120px; margin: 4px; align-items: flex-start; justify-content: flex-start; padding: 8px 12px; }
+.cutting-title { white-space: normal; }

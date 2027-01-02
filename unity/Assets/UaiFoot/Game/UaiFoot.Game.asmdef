@@ -1,0 +1,6 @@
+{
+    "name": "UaiFoot.Game",
+    "rootNamespace": "UaiFoot.Game",
+    "references": ["UaiFoot.Core"],
+    "autoReferenced": true
+}

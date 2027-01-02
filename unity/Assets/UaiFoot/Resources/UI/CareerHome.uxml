@@ -1,0 +1,16 @@
+<ui:UXML xmlns:ui="UnityEngine.UIElements">
+    <ui:VisualElement class="home-grid">
+        <ui:VisualElement class="home-upper">
+            <ui:VisualElement name="scene" class="home-scene" />
+            <ui:VisualElement name="next" class="home-next" />
+        </ui:VisualElement>
+        <ui:VisualElement class="home-lower">
+            <ui:VisualElement name="decisions" class="home-decisions" />
+            <ui:VisualElement name="table" class="home-table" />
+            <ui:VisualElement class="home-last">
+                <ui:VisualElement name="round" class="home-round" />
+                <ui:VisualElement name="confidence" class="home-confidence" />
+            </ui:VisualElement>
+        </ui:VisualElement>
+    </ui:VisualElement>
+</ui:UXML>

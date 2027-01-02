@@ -1,0 +1,21 @@
+<ui:UXML xmlns:ui="UnityEngine.UIElements">
+    <ui:VisualElement class="screen home">
+        <ui:VisualElement name="scene" class="fill" picking-mode="Ignore" />
+        <ui:VisualElement name="logo" class="home-logo" picking-mode="Ignore" />
+        <ui:VisualElement name="menu" class="panel home-menu">
+            <ui:Button name="continue" class="btn continue" />
+            <ui:VisualElement class="home-pair">
+                <ui:Button name="new-career" text="Nova carreira" class="btn" />
+                <ui:Button name="play" text="Amistoso" class="btn" />
+            </ui:VisualElement>
+            <ui:VisualElement class="home-pair">
+                <ui:Button name="settings" text="Configurações" class="btn" />
+                <ui:Button name="intro" text="Ver abertura" class="btn" />
+            </ui:VisualElement>
+            <ui:VisualElement class="home-pair">
+                <ui:Button name="credits" text="Créditos" class="btn" />
+                <ui:Button name="quit" text="Sair" class="btn" />
+            </ui:VisualElement>
+        </ui:VisualElement>
+    </ui:VisualElement>
+</ui:UXML>

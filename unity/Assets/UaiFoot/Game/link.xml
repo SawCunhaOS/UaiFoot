@@ -1,0 +1,4 @@
+<linker>
+    <!-- FriendlyData is read by reflection: IL2CPP stripping must keep the engine types. -->
+    <assembly fullname="UaiFoot.Core" preserve="all" />
+</linker>

@@ -1,0 +1,653 @@
+/*
+ * 16-bit interface of docs/design/art.md. Sizes are panel px at 1600x900 or more; one art px is 4.
+ * Button, tab and field rules start with .root so that they beat the default theme on hover.
+ */
+
+.root {
+    flex-grow: 1;
+    color: rgb(8, 34, 47);
+    font-size: 20px;
+    -unity-font-definition: resource("UI/Fonts/IBMPlexSans-Regular");
+}
+.host { flex-grow: 1; }
+.screen { flex-grow: 1; }
+.fill { position: absolute; left: 0; top: 0; right: 0; bottom: 0; }
+.stripes { position: absolute; left: 0; top: 0; right: 0; bottom: 0; }
+.hidden { display: none; }
+.row { flex-direction: row; align-items: center; justify-content: center; flex-shrink: 0; }
+.grow { flex-grow: 1; flex-shrink: 1; min-height: 0; min-width: 0; }
+.center-column { position: absolute; left: 0; top: 0; right: 0; bottom: 0; align-items: center; justify-content: center; }
+
+/* ---- letters ---- */
+Label { color: rgb(8, 34, 47); margin: 0; padding: 0; white-space: normal; }
+.n { -unity-font-definition: resource("UI/Fonts/Jersey10-Regular"); }
+.j { -unity-font-definition: resource("UI/Fonts/Jersey15-Regular"); }
+.bold { -unity-font-definition: resource("UI/Fonts/IBMPlexSans-Bold"); }
+.semi { -unity-font-definition: resource("UI/Fonts/IBMPlexSans-SemiBold"); }
+.t24 { font-size: 24px; }
+.t28 { font-size: 28px; }
+.t36 { font-size: 36px; }
+.t48 { font-size: 48px; }
+.t72 { font-size: 72px; }
+.t144 { font-size: 144px; }
+.on-dark { color: rgb(235, 217, 153); }
+.one-line { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex-shrink: 1; min-width: 0; }
+
+/* ---- frames ---- */
+.panel {
+    background-image: resource("UI16/panel");
+    -unity-slice-left: 4; -unity-slice-top: 4; -unity-slice-right: 4; -unity-slice-bottom: 4;
+    -unity-slice-scale: 4px;
+    padding: 20px;
+}
+.panel-bar {
+    background-image: resource("UI16/panel-title");
+    -unity-slice-left: 4; -unity-slice-top: 4; -unity-slice-right: 4; -unity-slice-bottom: 4;
+    -unity-slice-scale: 4px;
+    padding: 8px 20px;
+    flex-shrink: 0;
+}
+.name-plate {
+    background-image: resource("UI16/panel-club");
+    -unity-slice-left: 4; -unity-slice-top: 4; -unity-slice-right: 4; -unity-slice-bottom: 4;
+    -unity-slice-scale: 4px;
+    padding: 4px 20px 8px 20px;
+    max-width: 100%;
+}
+.badge {
+    background-image: resource("UI16/badge");
+    -unity-slice-left: 3; -unity-slice-top: 3; -unity-slice-right: 3; -unity-slice-bottom: 3;
+    -unity-slice-scale: 4px;
+    padding: 2px 16px 4px 16px;
+    flex-shrink: 0;
+}
+.bubble {
+    background-image: resource("UI16/bubble");
+    -unity-slice-left: 4; -unity-slice-top: 4; -unity-slice-right: 4; -unity-slice-bottom: 4;
+    -unity-slice-scale: 4px;
+    padding: 16px 24px;
+    align-items: center;
+}
+/* the tail covers two art px of the bubble's lower frame */
+.bubble-tail { position: absolute; left: 40px; bottom: -12px; }
+.bubble-text { -unity-text-align: middle-center; white-space: pre-wrap; }
+
+.crest { flex-shrink: 0; align-items: center; justify-content: center; }
+.crest > .layer { position: absolute; left: 0; top: 0; right: 0; bottom: 0; }
+.crest > Label { margin-bottom: 8px; }
+
+.meter { flex-direction: row; flex-shrink: 0; }
+/* unlit cells are faint, lit ones solid sienna: both on ivory */
+.meter-cell {
+    opacity: 0.3;
+    width: 20px;
+    height: 28px;
+    margin: 0 2px;
+    background-image: resource("UI16/cell-off");
+    -unity-slice-left: 2; -unity-slice-top: 2; -unity-slice-right: 2; -unity-slice-bottom: 2;
+    -unity-slice-scale: 4px;
+}
+.meter-on { opacity: 1; background-image: resource("UI16/cell-on"); -unity-background-image-tint-color: rgb(184, 94, 0); }
+
+.focus-ring {
+    position: absolute;
+    background-image: resource("UI16/focus-ring");
+    -unity-slice-left: 4; -unity-slice-top: 4; -unity-slice-right: 4; -unity-slice-bottom: 4;
+    -unity-slice-scale: 4px;
+}
+
+/* ---- buttons ---- */
+.root .btn {
+    background-color: transparent;
+    background-image: resource("UI16/btn-light");
+    -unity-slice-left: 4; -unity-slice-top: 4; -unity-slice-right: 4; -unity-slice-bottom: 4;
+    -unity-slice-scale: 4px;
+    border-width: 0;
+    border-radius: 0;
+    margin: 4px 6px;
+    padding: 8px 24px 12px 24px;
+    min-height: 64px;
+    flex-shrink: 0;
+    color: rgb(8, 34, 47);
+    font-size: 28px;
+    -unity-font-definition: resource("UI/Fonts/Jersey15-Regular");
+    -unity-text-align: middle-center;
+    white-space: nowrap;
+}
+.root .btn:hover { background-image: resource("UI16/btn-light-hover"); }
+.root .btn:active { background-image: resource("UI16/btn-light-pressed"); translate: 0 4px; }
+.root .btn:disabled { background-image: resource("UI16/btn-light-disabled"); color: rgb(50, 75, 89); }
+.root .btn.btn-primary, .root .btn.btn-on { background-image: resource("UI16/btn-primary"); color: rgb(251, 244, 216); }
+.root .btn.btn-primary:hover, .root .btn.btn-on:hover { background-image: resource("UI16/btn-primary-hover"); }
+.root .btn.btn-primary:active, .root .btn.btn-on:active { background-image: resource("UI16/btn-primary-pressed"); }
+.root .btn.btn-primary:disabled { background-image: resource("UI16/btn-primary-disabled"); color: rgb(50, 75, 89); }
+.root .btn.t36 { font-size: 36px; min-height: 80px; }
+.root .btn.t48 { font-size: 48px; min-height: 96px; }
+/* Jersey draws º like o: ordinals are written in Plex */
+.root .btn.ordinal { -unity-font-definition: resource("UI/Fonts/IBMPlexSans-Bold"); font-size: 32px; min-height: 80px; }
+.root .btn.plain { -unity-font-definition: resource("UI/Fonts/IBMPlexSans-Regular"); font-size: 20px; }
+.root .btn.check { padding-left: 80px; -unity-text-align: middle-left; }
+
+.tabs { flex-direction: row; flex-shrink: 0; }
+.root .btn.tab {
+    background-image: resource("UI16/tab-off");
+    min-height: 56px;
+    margin: 0 2px;
+    padding: 8px 20px 12px 20px;
+}
+.root .btn.tab.tab-on { background-image: resource("UI16/tab-on"); color: rgb(235, 217, 153); }
+
+/* ---- fields ---- */
+.root .unity-base-text-field, .root .unity-base-popup-field { margin: 4px 6px; min-height: 64px; font-size: 24px; }
+.root .unity-base-text-field__input, .root .unity-base-popup-field__input {
+    background-color: transparent;
+    background-image: resource("UI16/field");
+    -unity-slice-left: 4; -unity-slice-top: 4; -unity-slice-right: 4; -unity-slice-bottom: 4;
+    -unity-slice-scale: 4px;
+    border-width: 0;
+    border-radius: 0;
+    padding: 8px 20px;
+    color: rgb(8, 34, 47);
+    --unity-cursor-color: rgb(8, 34, 47);
+    --unity-selection-color: rgba(184, 94, 0, 0.45);
+}
+.root .unity-base-text-field:focus .unity-base-text-field__input,
+.root .unity-base-popup-field:focus .unity-base-popup-field__input { background-image: resource("UI16/field-focus"); }
+.root .unity-text-element--inner-input-field-component, .root .unity-base-popup-field__text { color: rgb(8, 34, 47); }
+.root .unity-base-popup-field__arrow {
+    background-image: resource("UI16/arrow-down");
+    -unity-background-image-tint-color: rgb(8, 34, 47);
+    width: 32px;
+    height: 32px;
+}
+
+.root .unity-scroller--vertical { width: 24px; margin-left: 8px; border-width: 0; background-color: transparent; }
+.root .unity-scroller__low-button, .root .unity-scroller__high-button { display: none; }
+.root .unity-scroller--vertical .unity-scroller__slider { margin: 0; }
+.root .unity-base-slider--vertical .unity-base-slider__tracker {
+    width: 24px;
+    left: 0;
+    background-color: transparent;
+    background-image: resource("UI16/scroll-track");
+    -unity-slice-left: 2; -unity-slice-top: 2; -unity-slice-right: 2; -unity-slice-bottom: 2;
+    -unity-slice-scale: 4px;
+    border-width: 0;
+}
+.root .unity-base-slider--vertical .unity-base-slider__dragger {
+    width: 24px;
+    left: 0;
+    margin-left: 0;
+    background-color: transparent;
+    background-image: resource("UI16/scroll-thumb");
+    -unity-slice-left: 2; -unity-slice-top: 2; -unity-slice-right: 2; -unity-slice-bottom: 2;
+    -unity-slice-scale: 4px;
+    border-width: 0;
+    border-radius: 0;
+}
+.root .unity-base-slider__dragger-border { display: none; }
+
+/* the dropdown list opens outside the document, so without .root */
+.unity-base-dropdown { -unity-font-definition: resource("UI/Fonts/IBMPlexSans-Regular"); }
+.unity-base-dropdown__container-outer {
+    background-color: rgb(247, 238, 200);
+    border-color: rgb(8, 34, 47);
+    border-width: 4px;
+    border-radius: 0;
+}
+.unity-base-dropdown__item { min-height: 40px; font-size: 24px; }
+.unity-base-dropdown__label { color: rgb(8, 34, 47); }
+
+/* ---- screen change and films ---- */
+.curtain { position: absolute; left: 0; top: 0; right: 0; bottom: 0; overflow: hidden; }
+.curtain-sheet { position: absolute; left: 0; top: 0; right: 0; bottom: 0; background-color: rgb(27, 54, 68); }
+.curtain-column {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    width: 64px;
+    background-size: 64px 64px;
+    background-repeat: repeat repeat;
+}
+.curtain-ball { position: absolute; right: -224px; top: 50%; margin-top: -64px; }
+.veil { position: absolute; left: 0; top: 0; right: 0; bottom: 0; background-color: black; }
+.intro { background-color: black; }
+.intro-hint {
+    position: absolute;
+    right: 24px;
+    bottom: 16px;
+    padding: 4px 12px;
+    color: rgb(251, 244, 216);
+    background-color: rgba(8, 34, 47, 0.75);
+}
+
+/* ---- title screen: the last frame of the opening film, 1920x1080 panel px; HomeView places it ---- */
+.home { background-color: rgb(61, 116, 64); overflow: hidden; }
+.home-sky { position: absolute; left: 0; right: 0; height: 480px; }
+.home-crowd { position: absolute; width: 3840px; height: 224px; }
+.home-pitch { position: absolute; bottom: -480px; }
+.home-turf { position: absolute; left: 0; right: 0; top: 280px; }
+.home-spot { position: absolute; bottom: 8px; width: 148px; margin-left: -74px; align-items: center; }
+.home-name {
+    max-width: 148px;
+    margin-top: -16px;
+    padding: 0 8px 2px 8px;
+    color: rgb(251, 244, 216);
+    background-color: rgb(8, 34, 47);
+}
+.home-logo { position: absolute; width: 1600px; height: 448px; }
+.home-logo-shine { position: absolute; left: 0; top: 0; }
+/* tight: on a 960 px tall panel it still fits on the grass under the stands */
+.home-menu { position: absolute; left: 50%; width: 568px; margin-left: -284px; padding: 12px; align-items: stretch; }
+.home-pair { flex-direction: row; flex-shrink: 0; }
+.home-pair > .btn { flex-grow: 1; flex-basis: 0; }
+.root .btn.continue { flex-direction: row; align-items: center; justify-content: center; min-height: 80px; padding-top: 4px; padding-bottom: 8px; }
+.root .btn.continue.hidden { display: none; }
+.continue-words { align-items: flex-start; margin-left: 16px; flex-shrink: 1; min-width: 0; }
+.root .btn-primary .continue-words > Label { color: rgb(251, 244, 216); }
+.root .home-menu .btn { margin: 2px 6px; }
+/* under 952 panel px of height (1600x900) there is less grass under the stands */
+.home-menu.tight { padding: 8px; }
+.root .home-menu.tight .btn { margin: 0 6px; min-height: 56px; padding-top: 4px; padding-bottom: 8px; }
+.root .home-menu.tight .btn.t36 { min-height: 64px; }
+
+/* ---- top bar of the menus ---- */
+.topbar {
+    flex-direction: row;
+    align-items: center;
+    flex-shrink: 0;
+    min-height: 112px;
+    padding: 0 24px;
+    background-color: rgb(27, 54, 68);
+    border-bottom-width: 4px;
+    border-color: rgb(8, 34, 47);
+}
+.screen-title { flex-grow: 1; color: rgb(235, 217, 153); }
+.bottombar {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    flex-shrink: 0;
+    min-height: 104px;
+    padding: 0 24px;
+    background-color: rgb(27, 54, 68);
+    border-top-width: 4px;
+    border-color: rgb(8, 34, 47);
+}
+
+/* ---- club selection ---- */
+.select-body { flex-grow: 1; min-height: 0; padding: 16px 24px; }
+.slots { flex-direction: row; flex-shrink: 0; }
+.root .btn.slot {
+    flex-grow: 1;
+    flex-basis: 0;
+    min-width: 0;
+    height: 216px;
+    margin: 0 8px;
+    padding: 12px 16px 16px 16px;
+    flex-direction: row;
+    align-items: center;
+    justify-content: flex-start;
+}
+.root .btn.slot.slot-active { background-image: resource("UI16/row-selected"); }
+.slot-info { flex-grow: 1; flex-shrink: 1; min-width: 0; flex-direction: row; align-items: center; }
+.slot-text { flex-grow: 1; flex-shrink: 1; min-width: 0; align-items: flex-start; margin-left: 16px; }
+.slot-grass { width: 320px; height: 184px; flex-shrink: 0; overflow: hidden; }
+.slot-turf { position: absolute; left: 0; right: 0; bottom: 0; }
+.filters { flex-direction: row; align-items: center; flex-shrink: 0; margin: 12px 8px; padding: 8px 16px; }
+.search { flex-grow: 1; }
+.state { width: 340px; }
+.list-panel { flex-grow: 1; min-height: 0; margin: 0 8px; }
+.grid { flex-direction: row; flex-wrap: wrap; flex-shrink: 0; }
+.state-title { margin: 12px 4px 4px 4px; flex-shrink: 0; }
+/* four to a row, filling the panel */
+.root .btn.club {
+    width: 24.4%;
+    height: 84px;
+    margin: 4px;
+    padding: 4px 16px 8px 12px;
+    flex-direction: row;
+    align-items: center;
+    justify-content: flex-start;
+}
+.club-name { flex-grow: 1; flex-shrink: 1; min-width: 0; margin: 0 12px; font-size: 20px; -unity-text-align: middle-left; }
+.strength { flex-shrink: 0; }
+
+/* ---- before the match ---- */
+/* numbers, initials and tags never break in two, whatever the raster size rounds to */
+.n, .crest > Label, .num, .pos, .squad-value, .rating, .feed-tag, .feed-min, .badge, .scene-tag, .mini-number, .stat-name, .badges { white-space: nowrap; }
+
+.versus { min-height: 184px; }
+.head { flex-grow: 1; flex-basis: 0; min-width: 0; flex-direction: row; align-items: center; justify-content: flex-start; }
+.head-away { justify-content: flex-end; }
+.head-text { flex-shrink: 1; min-width: 0; align-items: flex-start; margin: 0 20px; }
+.head-text-away { align-items: flex-end; }
+.head-text > Label { color: rgb(235, 217, 153); }
+.head-text > .badge { color: rgb(8, 34, 47); }
+.versus-x { font-size: 72px; width: 96px; margin: 0 24px; -unity-text-align: middle-center; color: rgb(8, 34, 47); }
+.board-body { flex-direction: row; flex-grow: 1; min-height: 0; padding: 16px; }
+.squad { width: 420px; flex-shrink: 0; padding: 16px 12px; }
+.squad-line { flex-direction: row; align-items: center; height: 40px; flex-shrink: 0; padding: 0 8px; }
+.zebra { background-color: rgb(247, 238, 200); }
+.num { width: 40px; flex-shrink: 0; }
+.pos { width: 56px; flex-shrink: 0; color: rgb(127, 65, 0); }
+.squad-name { flex-grow: 1; -unity-text-align: middle-left; }
+.squad-value { width: 40px; flex-shrink: 0; -unity-text-align: middle-right; }
+.mini-pitch {
+    flex-grow: 1;
+    min-width: 0;
+    margin: 0 16px;
+    overflow: hidden;
+    background-color: rgb(62, 138, 60);
+    border-width: 4px;
+    border-color: rgb(8, 34, 47);
+}
+.mini-line { position: absolute; left: 50%; top: 0; bottom: 0; width: 4px; margin-left: -2px; background-color: rgb(231, 238, 220); }
+.mini-box { position: absolute; top: 22%; bottom: 22%; width: 14%; border-width: 4px; border-color: rgb(231, 238, 220); }
+.mini-box-left { left: -4px; }
+.mini-box-right { right: -4px; }
+.mini-spot { position: absolute; left: 50%; top: 50%; width: 16px; height: 16px; margin-left: -8px; margin-top: -8px; background-color: rgb(231, 238, 220); }
+.mini-player { position: absolute; width: 0; height: 0; }
+.mini-ring {
+    position: absolute;
+    left: -36px;
+    top: -12px;
+    width: 72px;
+    height: 24px;
+    border-width: 4px;
+    border-radius: 12px;
+    border-color: rgb(247, 238, 200);
+}
+.mini-number {
+    position: absolute;
+    left: -20px;
+    top: 4px;
+    width: 40px;
+    -unity-text-align: middle-center;
+    color: rgb(251, 244, 216);
+    background-color: rgb(8, 34, 47);
+}
+.tunnel { position: absolute; left: 0; top: 0; right: 0; bottom: 0; overflow: hidden; background-color: rgb(74, 72, 85); }
+.tunnel-stage { position: absolute; left: 50%; bottom: 0; width: 1920px; height: 1080px; margin-left: -960px; }
+.tunnel-sign {
+    position: absolute;
+    left: 760px;
+    top: 182px;
+    width: 400px;
+    height: 60px;
+    font-size: 20px;
+    white-space: pre-wrap;
+    -unity-text-align: middle-center;
+}
+
+/* ---- match ---- */
+.match { flex-grow: 1; }
+.board {
+    flex-direction: row;
+    align-items: center;
+    flex-shrink: 0;
+    height: 128px;
+    padding: 0 16px;
+    background-color: rgb(27, 54, 68);
+    border-bottom-width: 4px;
+    border-color: rgb(8, 34, 47);
+}
+.board-info { width: 220px; flex-shrink: 0; }
+.board-info > Label { color: rgb(235, 217, 153); }
+.board-side { flex-grow: 1; flex-basis: 0; min-width: 0; flex-direction: row; align-items: center; }
+.board-side-home { justify-content: flex-end; }
+.board-side .crest { margin: 0 8px; }
+.board-team { flex-shrink: 1; min-width: 0; align-items: flex-start; }
+.board-team-home { align-items: flex-end; }
+.board-team > .on-dark { color: rgb(235, 217, 153); }
+.score-tile {
+    width: 80px;
+    height: 96px;
+    flex-shrink: 0;
+    background-image: resource("UI16/score-tile");
+    -unity-text-align: middle-center;
+    color: rgb(8, 34, 47);
+}
+.score-cover { position: absolute; left: 0; top: 0; }
+.board-mid { width: 260px; flex-shrink: 0; align-items: center; }
+.board-mid > Label { white-space: nowrap; }
+.board-info > Label { white-space: normal; }
+/* a long club name takes two lines */
+.board-team > .name-plate { -unity-text-align: middle-center; padding-left: 16px; padding-right: 16px; }
+.clock { color: rgb(255, 210, 31); }
+.match-body { flex-direction: row; flex-grow: 1; min-height: 0; }
+.pitch-area { flex-grow: 1; min-width: 0; }
+.side { width: 456px; flex-shrink: 0; padding: 8px; background-color: rgb(12, 31, 41); }
+.side-panel { flex-grow: 1; min-height: 0; padding: 16px 12px; }
+.feed-line {
+    flex-direction: row;
+    flex-shrink: 0;
+    padding: 8px 4px;
+    border-bottom-width: 4px;
+    border-color: rgb(195, 170, 85);
+}
+.feed-goal { background-color: rgb(247, 238, 200); }
+.feed-min { width: 72px; flex-shrink: 0; }
+.feed-body { flex-grow: 1; flex-shrink: 1; min-width: 0; }
+.feed-tags { flex-direction: row; }
+.feed-tag { padding: 0 8px; margin: 0 8px 4px 0; }
+.tag-goal { background-color: rgb(7, 90, 73); color: white; }
+.tag-yellow { background-color: rgb(255, 210, 31); }
+.tag-red { background-color: rgb(143, 14, 36); color: white; }
+.tag-plain { background-color: rgb(50, 75, 89); color: rgb(235, 217, 153); }
+.bench-info { flex-shrink: 0; margin-bottom: 8px; }
+.list-head { flex-shrink: 0; margin: 8px 0 4px 0; padding: 2px 12px; color: rgb(235, 217, 153); background-color: rgb(27, 54, 68); }
+.root .btn.pick {
+    background-image: none;
+    min-height: 52px;
+    margin: 0;
+    padding: 0 16px;
+    flex-direction: row;
+    align-items: center;
+    justify-content: flex-start;
+}
+.root .btn.pick:hover { background-color: rgb(247, 238, 200); }
+.root .btn.pick:active { translate: 0 0; }
+.root .btn.pick.pick-on { background-color: rgb(184, 94, 0); }
+.pick-on > Label { color: rgb(251, 244, 216); }
+.stats { flex-shrink: 0; }
+.stat { margin: 4px 0; flex-shrink: 0; }
+.stat-values { flex-direction: row; align-items: center; }
+.stat-value { width: 64px; flex-shrink: 0; }
+.stat-value-away { -unity-text-align: middle-right; }
+.stat-name { flex-grow: 1; -unity-text-align: middle-center; }
+.stat-track { flex-direction: row; height: 12px; }
+.stat-cell { flex-grow: 1; margin: 0 2px; }
+.controls {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    flex-shrink: 0;
+    min-height: 104px;
+    padding: 4px 8px;
+    background-color: rgb(235, 217, 153);
+    border-top-width: 4px;
+    border-color: rgb(8, 34, 47);
+}
+.control-row { flex-direction: row; align-items: center; flex-shrink: 0; }
+.root .controls .btn { margin: 4px 3px; padding: 6px 14px 10px 14px; }
+
+.toast { position: absolute; left: 0; right: 0; top: 16px; align-items: center; }
+.toast > Label { max-width: 90%; padding: 8px 24px; color: rgb(235, 217, 153); background-color: rgb(8, 34, 47); }
+.toast-var > Label { background-color: rgb(26, 81, 137); }
+.pause-box {
+    position: absolute;
+    left: 0;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    align-items: center;
+    justify-content: center;
+    background-color: rgba(12, 31, 41, 0.6);
+}
+.pause-panel { align-items: center; padding: 24px 40px; }
+
+/* ---- over the pitch ---- */
+.sub-box { position: absolute; right: 16px; bottom: 16px; width: 560px; padding: 16px; }
+.sub-lane { height: 144px; overflow: hidden; }
+.sub-names { flex-direction: row; align-items: center; justify-content: space-between; }
+.sub-out { color: rgb(143, 14, 36); }
+.sub-in { color: rgb(7, 90, 73); }
+.card-box { position: absolute; left: 16px; top: 16px; flex-direction: row; align-items: center; padding: 16px 32px 16px 24px; }
+.card-text { margin-left: 24px; max-width: 360px; }
+
+.goal-banner {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: 288px;
+    overflow: hidden;
+    flex-direction: row;
+    align-items: center;
+}
+.goal-edge-top { position: absolute; left: 0; right: 0; top: 0; }
+.goal-edge-bottom { position: absolute; left: 0; right: 0; bottom: 0; }
+.goal-players { flex-direction: row; align-items: center; width: 420px; height: 128px; margin-left: 16px; flex-shrink: 0; }
+.goal-bubble { position: absolute; left: 240px; top: -72px; }
+/* conceded: our own player answers from the other end of the banner */
+.goal-ours { width: 220px; height: 128px; flex-shrink: 0; align-items: center; justify-content: center; margin-right: 16px; }
+.goal-ours .goal-bubble { left: auto; right: 0; top: -72px; }
+.goal-text { flex-grow: 1; min-width: 0; align-items: center; }
+.goal-word { flex-direction: row; align-items: center; }
+/* text-shadow never drew: the shadow is a second label behind the letter */
+.goal-letter { margin: 0 4px; }
+.goal-letter-shadow { position: absolute; left: 8px; top: 8px; right: -8px; bottom: -8px; }
+.goal-word .unity-image { margin: 0 16px; }
+.goal-scorer { max-width: 100%; }
+.goal-score { max-width: 100%; white-space: normal; -unity-text-align: middle-center; }
+.goal-players.narrow { width: 300px; }
+.confetti { position: absolute; left: 0; top: 0; }
+
+.locker-room { position: absolute; left: 0; top: 0; right: 0; bottom: 0; overflow: hidden; background-color: rgb(12, 31, 41); }
+.locker-wall {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: 480px;
+    background-size: 1920px 480px;
+    background-repeat: repeat no-repeat;
+}
+.locker-bench { position: absolute; left: 0; right: 0; bottom: 0; height: 320px; }
+.talk-box { position: absolute; left: 0; top: 0; right: 0; bottom: 0; align-items: center; padding-top: 4px; }
+.locker-title { color: rgb(235, 217, 153); }
+.talk-answer { max-width: 760px; margin-bottom: 20px; }
+.talks { flex-direction: row; flex-shrink: 0; margin-bottom: 8px; }
+.root .btn.talk { background-image: resource("UI16/bubble"); min-width: 220px; margin: 0 12px; }
+.root .btn.talk:hover { background-image: resource("UI16/row-selected"); }
+
+/* ---- settings ---- */
+.page { flex-grow: 1; min-height: 0; }
+/* the panel takes the width and hugs its rows, in the middle of what is left under the bar */
+.settings { flex-grow: 1; min-height: 0; width: 92%; max-width: 1680px; align-self: center; justify-content: center; margin: 24px 0; }
+.settings-panel { flex-shrink: 1; min-height: 0; padding: 24px 40px; }
+.settings-body { padding: 4px 0; }
+.option-row { flex-direction: row; align-items: center; min-height: 120px; flex-shrink: 0; border-bottom-width: 4px; border-color: rgb(195, 170, 85); }
+.option-label { width: 440px; flex-shrink: 0; font-size: 36px; }
+.option-controls { flex-direction: row; flex-wrap: wrap; flex-grow: 1; flex-shrink: 1; min-width: 0; align-items: center; }
+.root .option-controls .btn { font-size: 36px; min-height: 80px; min-width: 220px; }
+.root .option-controls .btn.step { min-width: 96px; }
+.root .option-controls .btn.check { width: 360px; }
+.step-value { width: 440px; font-size: 32px; -unity-text-align: middle-center; }
+.control-line { flex-direction: row; align-items: center; min-height: 88px; flex-shrink: 0; }
+.key-cap {
+    width: 240px;
+    flex-shrink: 0;
+    margin-right: 24px;
+    padding: 4px 16px 8px 16px;
+    background-image: resource("UI16/plate");
+    -unity-slice-left: 4; -unity-slice-top: 4; -unity-slice-right: 4; -unity-slice-bottom: 4;
+    -unity-slice-scale: 4px;
+}
+.control-does { flex-shrink: 1; }
+.confirm {
+    position: absolute;
+    left: 0;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    align-items: center;
+    justify-content: center;
+    background-color: rgba(12, 31, 41, 0.75);
+}
+.confirm-box { width: 840px; align-items: center; padding: 32px; }
+/* clear of the focus ring, which stands out of its button */
+.confirm-box .row { margin-top: 40px; margin-bottom: 8px; }
+
+/* ---- full time ---- */
+.result { flex-shrink: 0; align-items: center; margin: 12px 16px 0 16px; padding: 12px; }
+.result-row { flex-direction: row; align-items: center; align-self: stretch; justify-content: center; }
+.result-head { flex-grow: 1; flex-basis: 0; min-width: 0; flex-direction: row; align-items: center; justify-content: flex-start; }
+.result-head-home { justify-content: flex-end; }
+.result-head .crest { margin: 0 20px; }
+.versus-x-dark { margin: 0 16px; }
+.scene { height: 208px; flex-shrink: 0; flex-direction: row; justify-content: center; margin: 8px 16px; overflow: hidden; }
+.scene-grass { position: absolute; left: 0; right: 0; bottom: 0; }
+.scene-side { flex-grow: 1; flex-basis: 0; flex-direction: row; align-items: flex-end; justify-content: flex-end; margin: 0 24px; }
+.scene-side-away { justify-content: flex-start; }
+.scene-spot { width: 140px; height: 208px; flex-shrink: 0; align-items: center; justify-content: flex-end; padding-bottom: 16px; }
+.scene-star { position: absolute; left: 38px; top: 4px; }
+.scene-tag { position: absolute; bottom: 0; padding: 0 10px; color: rgb(251, 244, 216); background-color: rgb(8, 34, 47); }
+.columns { flex-direction: row; flex-grow: 1; min-height: 0; padding: 0 16px 12px 16px; }
+.column { flex-grow: 1; flex-basis: 0; min-width: 0; min-height: 0; margin: 0 6px; padding: 16px 12px; }
+.mom { flex-direction: row; align-items: center; flex-shrink: 0; padding: 8px; background-color: rgb(247, 238, 200); }
+.mom-text { margin-left: 12px; flex-shrink: 1; }
+.rating-line { flex-direction: row; align-items: center; min-height: 36px; flex-shrink: 0; padding: 0 8px; }
+.rating-best { background-color: rgb(255, 210, 31); }
+.badges { flex-shrink: 0; margin: 0 8px; color: rgb(7, 90, 73); }
+.rating { width: 48px; flex-shrink: 0; -unity-text-align: middle-right; }
+.shootout { -unity-text-align: middle-center; }
+
+/* the round's arrows and lines, on the full time screen of the career */
+.root .btn.hidden { display: none; }
+.arrows { flex-direction: row; flex-wrap: wrap; flex-shrink: 0; }
+.arrows > Label { margin: 4px 8px; }
+.badge.arrow-up { background-image: none; background-color: rgb(7, 90, 73); color: white; }
+.badge.arrow-down { background-image: none; background-color: rgb(143, 14, 36); color: white; }
+.score-line { flex-direction: row; align-items: center; height: 36px; flex-shrink: 0; }
+.score-home { flex-grow: 1; flex-basis: 0; min-width: 0; -unity-text-align: middle-right; }
+.score-away { flex-grow: 1; flex-basis: 0; min-width: 0; -unity-text-align: middle-left; }
+.score-mid { width: 72px; margin: 0 8px; -unity-text-align: middle-center; }
+.score-mine { background-color: rgb(247, 238, 200); -unity-font-definition: resource("UI/Fonts/IBMPlexSans-Bold"); }
+
+/* ---- the approach in the match ---- */
+.side .tabs .btn.tab { padding-left: 10px; padding-right: 10px; }
+.approach-picker { align-items: center; flex-shrink: 0; }
+.approach-row { flex-direction: row; flex-wrap: wrap; justify-content: center; width: 384px; }
+.root .btn.approach-quick { width: 88px; height: 88px; min-height: 88px; margin: 4px; padding: 0; flex-direction: column; align-items: center; justify-content: center; }
+.approach-caption { white-space: nowrap; }
+.approach-line-up > .approach-row, .pause-panel .approach-row { width: 480px; }
+/* beside the speech, two to a line so that it stays clear of the three talk buttons */
+.approach-room { position: absolute; right: 0; top: 4px; }
+.approach-room > .approach-row { width: 192px; }
+.approach-room > .approach-caption { color: rgb(235, 217, 153); }
+.way-note { white-space: normal; -unity-text-align: upper-center; margin-top: 12px; }
+.approach-strip { flex-direction: row; align-items: center; justify-content: center; flex-shrink: 0; height: 128px; margin: 0 32px; padding: 0 16px; }
+.approach-strip > * { margin-left: 12px; margin-right: 12px; }
+.approach-side { align-items: center; }
+
+.backdrop-wing { position: absolute; left: 50%; bottom: 0; scale: -1 1; }
+.slot-locker { align-self: center; flex-shrink: 0; margin-top: 8px; }
+.root .btn.room-leave { position: absolute; left: 0; top: 4px; }
+
+/* ---- a phone (App adds "small"): nothing under 24 panel px. Each rule outweighs the one it raises. ---- */
+.root.small { font-size: 24px; }
+.root.small .btn.plain, .root.small .club-name, .root.small .tunnel-sign,
+.root.small .approach-fit, .root.small .approach-message, .root.small .approach-line, .root.small .approach-posture-name,
+.root.small .approach-chances-name, .root.small .approach-percent, .root.small .approach-next-name, .root.small .approach-next-way,
+.root.small .credits-licence, .root.small .parade-name,
+.root.small .locker-line, .root.small .locker-effect, .root.small .locker-left, .root.small .btn.locker-pick, .root.small .home-focus-text,
+.root.small .row-who > Label, .root.small .chip-reason,
+.root.small .card-position, .root.small .card-what, .root.small .card-number, .root.small .card-text, .root.small .btn.card-name,
+.root.small .tool-row .btn.tool, .root.small .btn.pitch-card, .root.small .pitch-card > Label,
+.root.small .col-name > Label, .root.small .player-head > Label { font-size: 24px; }
+.root.small .locker-tag, .root.small .locker-name { font-size: 24px; height: 32px; }
+
+/* a phone on a shrunk panel: the buttons of the bars reach a finger's size */
+.root.phone-scale .topbar .btn, .root.phone-scale .bottombar .btn, .root.phone-scale .controls .btn { min-height: 84px; }

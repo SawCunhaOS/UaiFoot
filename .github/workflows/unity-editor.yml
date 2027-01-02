@@ -1,0 +1,155 @@
+# Abre o projeto na Unity de verdade: testes, build e fotos das telas.
+# Precisa dos segredos UNITY_EMAIL e UNITY_PASSWORD; sem eles, so avisa e passa.
+name: unity-editor
+
+on:
+  pull_request:
+    paths: ["unity/**", ".github/workflows/unity-editor.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: unity-editor-${{ github.ref }}
+  # parar no meio pode deixar a licenca Personal presa
+  cancel-in-progress: false
+
+jobs:
+  linux:
+    # um fork nunca chega perto da conta da Unity
+    if: github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    outputs:
+      ready: ${{ steps.account.outputs.ready }}
+    steps:
+      - id: account
+        env:
+          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+        run: |
+          if [ -n "$UNITY_EMAIL" ] && [ -n "$UNITY_PASSWORD" ]; then
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::Sem UNITY_EMAIL e UNITY_PASSWORD nos segredos: a Unity nao foi aberta"
+          fi
+      - if: steps.account.outputs.ready
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - if: steps.account.outputs.ready
+        name: free disk space
+        run: sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup
+      - if: steps.account.outputs.ready
+        name: install Unity
+        run: unity/tools/ci/unity.sh install
+      - if: steps.account.outputs.ready
+        name: activate the license
+        env:
+          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+        run: unity/tools/ci/unity.sh activate
+      - if: steps.account.outputs.ready
+        name: first import and project setup
+        run: unity/tools/ci/unity.sh run setup -quit -executeMethod UaiFoot.EditorTools.ProjectSetup.ApplyFromMenu
+      - if: steps.account.outputs.ready
+        name: collect what the editor created
+        run: |
+          git -c core.quotepath=off ls-files -z --others --modified --exclude-standard unity > /tmp/created
+          tar --null -czf generated.tgz -T /tmp/created
+          tr '\0' '\n' < /tmp/created | head -200
+      - if: steps.account.outputs.ready
+        uses: actions/upload-artifact@v4
+        with:
+          name: unity-generated
+          path: generated.tgz
+      - if: steps.account.outputs.ready
+        name: EditMode tests
+        run: unity/tools/ci/unity.sh run tests -runTests -testPlatform EditMode -testResults "$PWD/test-results.xml"
+      - if: steps.account.outputs.ready && !cancelled()
+        name: Linux build
+        run: unity/tools/ci/unity.sh run build-linux -quit -buildTarget StandaloneLinux64 -executeMethod UaiFoot.EditorTools.Builds.Linux
+      - if: steps.account.outputs.ready && !cancelled()
+        uses: actions/upload-artifact@v4
+        with:
+          name: unity-evidence
+          path: |
+            test-results.xml
+            unity/Builds/Logs
+      - if: steps.account.outputs.ready && !cancelled()
+        uses: actions/upload-artifact@v4
+        with:
+          name: UaiFoot-Linux
+          path: unity/Builds/Linux
+
+  # joga e fotografa cada tela no jogo pronto: sem Unity nem licenca, uma maquina por tamanho e metade
+  pictures:
+    needs: linux
+    if: ${{ !cancelled() && needs.linux.outputs.ready }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        size: [1280x720, 1600x900, 1920x1080]
+        part: [friendly, career]
+    env:
+      SIZE: ${{ matrix.size }}
+      PART: ${{ matrix.part }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: UaiFoot-Linux
+          path: game
+      - name: install the virtual screen
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends xvfb xauth libgl1 libgl1-mesa-dri libglx-mesa0 libglu1-mesa libasound2t64 libgtk-3-0t64
+      - name: play and photograph
+        run: |
+          chmod +x game/UaiFoot.x86_64
+          mkdir -p shots
+          timeout 1080 xvfb-run -a -s "-screen 0 ${SIZE}x24" game/UaiFoot.x86_64 \
+            -tour "$PWD/shots/$SIZE" -tour-part "$PART" -logFile "$PWD/shots/player-$SIZE-$PART.log" -force-glcore \
+            -screen-fullscreen 0 -screen-width "${SIZE%x*}" -screen-height "${SIZE#*x}"
+      - if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: shots-${{ matrix.size }}-${{ matrix.part }}
+          path: shots
+
+  builds:
+    needs: linux
+    # Windows e Web demoram: so com a etiqueta "builds" no PR, para a fila andar
+    if: ${{ !cancelled() && needs.linux.outputs.ready && (github.event_name == 'workflow_dispatch' || contains(github.event.pull_request.labels.*.name, 'builds')) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: Web, module: webgl, target: WebGL }
+          - { name: Windows, module: windows, target: StandaloneWindows64 }
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup
+      - run: unity/tools/ci/unity.sh install ${{ matrix.module }}
+      # a Web build turns every sound into AAC with it; without it the game has no audio
+      - if: matrix.name == 'Web'
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends ffmpeg
+      - name: activate the license
+        env:
+          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+        run: unity/tools/ci/unity.sh activate
+      - run: unity/tools/ci/unity.sh run build-${{ matrix.name }} -quit -buildTarget ${{ matrix.target }} -executeMethod UaiFoot.EditorTools.Builds.${{ matrix.name }}
+      - if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: UaiFoot-${{ matrix.name }}
+          path: |
+            unity/Builds/${{ matrix.name }}
+            unity/Builds/Logs
