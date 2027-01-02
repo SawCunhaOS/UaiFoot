@@ -124,6 +124,8 @@ namespace UaiFoot.Game
             yield return Shot("bench");
             yield return Press("tab-stats");
             yield return Shot("stats");
+            yield return Press("tab-way");
+            yield return Shot("friendly-approach");
             yield return Press("tab-feed");
             yield return Press("pause");
             yield return Shot("paused");

@@ -26,7 +26,12 @@ namespace UaiFoot.Game
         private readonly ScrollView feed, benchList;
         private readonly Button pause, camera, resume, talkFirst, abandonNo;
         private readonly Button[] speeds = new Button[3];
-        private readonly Button[] tabs = new Button[3];
+        private readonly Button[] tabs = new Button[4];
+        private readonly VisualElement way;
+        private readonly Label wayNote;
+        private ApproachPicker wayPicker, roomPicker;
+        // asked for and not yet on the pitch
+        private Approach? asked;
         private readonly List<Button> postures = new List<Button>();
 
         private readonly Func<int, string> playerName, clubName;
@@ -126,6 +131,9 @@ namespace UaiFoot.Game
             tabs[0] = Bind("tab-feed", () => ShowTab(0));
             tabs[1] = Bind("tab-bench", () => ShowTab(1));
             tabs[2] = Bind("tab-stats", () => ShowTab(2));
+            tabs[3] = Bind("tab-way", () => ShowTab(3));
+            way = Get<VisualElement>("way");
+            wayNote = Get<Label>("way-note");
             Bind("continue", () =>
             {
                 TogglePause();
@@ -133,6 +141,12 @@ namespace UaiFoot.Game
             });
             Bind("settings", () => app.Push(new SettingsView(app)));
             abandonNo = Bind("abandon-no", CloseAbandon);
+            // touch has no Esc
+            Bind("give-up", () =>
+            {
+                ShowAbandon(true);
+                abandonNo.Focus();
+            });
             if (choice.CareerMatch != null)
                 abandonPanel.Q<Label>(className: "bold").text = "A partida recomeça do apito.";
             Bind("abandon-yes", () =>
@@ -160,6 +174,7 @@ namespace UaiFoot.Game
 
             BuildPostures();
             talkFirst = BuildTalks();
+            BuildApproach();
             SetSpeed(Settings.MatchSpeed);
             ShowTab(0);
             app.PickedSpeed = null;
@@ -181,6 +196,60 @@ namespace UaiFoot.Game
                 row.Add(button);
             }
             MarkPosture();
+        }
+
+        // on the bench tab and beside the half-time talk
+        private void BuildApproach()
+        {
+            if (session.UserSide < 0 || session.Match.KnownApproach(session.UserSide) == null)
+            {
+                tabs[3].AddToClassList("hidden");
+                return;
+            }
+            Func<Approach, int> rehearsal = app.Choice.CareerMatch == null ? (Func<Approach, int>)null : app.Career.Rehearsal;
+            wayPicker = new ApproachPicker(rehearsal, ChangeApproach);
+            way.Insert(0, wayPicker);
+            roomPicker = new ApproachPicker(rehearsal, ChangeApproach);
+            roomPicker.AddToClassList("approach-room");
+            talkBox.Add(roomPicker);
+            MarkApproach();
+        }
+
+        private void ChangeApproach(Approach approach)
+        {
+            CommandResult result = session.Match.ChangeApproach(approach);
+            if (!result.Ok)
+            {
+                Toast(result.Reason, false, 2.5f);
+                app.Play("erro");
+                return;
+            }
+            asked = approach;
+            string name = ApproachUi.Name(approach).ToLowerInvariant();
+            AddLine(ClockText(), session.AtHalfTime ? $"Combinado para a volta: {name}." : $"Combinado: {name}. Entra já já.",
+                null, null);
+            MarkApproach();
+        }
+
+        private void MarkApproach()
+        {
+            if (wayPicker == null)
+                return;
+            Approach shown = asked ?? session.Match.KnownApproach(session.UserSide).Value;
+            wayPicker.Mark(shown);
+            roomPicker.Mark(shown);
+            RefreshWayNote();
+        }
+
+        private void RefreshWayNote()
+        {
+            if (wayPicker == null)
+                return;
+            Approach? theirs = session.Match.KnownApproach(1 - session.UserSide);
+            string duel = theirs == null ? ""
+                : "\n" + ApproachUi.DuelText(asked ?? session.Match.KnownApproach(session.UserSide).Value, theirs.Value);
+            wayNote.text = (session.AtHalfTime ? "No intervalo a troca é livre."
+                : session.Match.ApproachChangesLeft > 0 ? "Uma troca por tempo." : "A troca deste tempo já foi.") + duel;
         }
 
         private Button BuildTalks()
@@ -446,12 +515,15 @@ namespace UaiFoot.Game
             feed.EnableInClassList("hidden", index != 0);
             bench.EnableInClassList("hidden", index != 1);
             stats.EnableInClassList("hidden", index != 2);
+            way.EnableInClassList("hidden", index != 3);
             for (int i = 0; i < tabs.Length; i++)
                 tabs[i].EnableInClassList("tab-on", i == index);
             if (index == 1)
                 RefreshBench();
             if (index == 2)
                 RefreshStats();
+            if (index == 3)
+                RefreshWayNote();
         }
 
         private string ClockText() =>
@@ -483,6 +555,8 @@ namespace UaiFoot.Game
                 RefreshBench();
             if (tab == 2)
                 RefreshStats();
+            if (tab == 3)
+                RefreshWayNote();
         }
 
         private void OpenRoom()
@@ -492,6 +566,7 @@ namespace UaiFoot.Game
                 eleven.Add(player.PlayerId);
             talkResult.text = "O que você fala no vestiário?";
             overlays.OpenRoom(talkBox, kits[session.UserSide], eleven, Motion);
+            MarkApproach();
             talkFirst?.Focus();
         }
 
@@ -508,6 +583,13 @@ namespace UaiFoot.Game
                 Flip(scoreHome, 0, e.HomeScore);
             if (e.AwayScore != score[1])
                 Flip(scoreAway, 1, e.AwayScore);
+
+            bool ours = side == session.UserSide;
+            if (e.Kind == MatchEventKind.ApproachChanged && ours)
+            {
+                asked = null;
+                MarkApproach();
+            }
 
             if (catchingUp)
             {
@@ -557,6 +639,9 @@ namespace UaiFoot.Game
                     app.Play("apito");
                     Toast(text, false, 2.5f);
                     break;
+                case MatchEventKind.ApproachChanged:
+                    Toast(Narration.Assistant((Approach)e.Detail, ours), false, 2f);
+                    break;
                 case MatchEventKind.DecisionReviewed:
                     Toast(text, true, 2.5f);
                     break;
@@ -605,6 +690,7 @@ namespace UaiFoot.Game
                 case MatchEventKind.RedCard: return "Vermelho";
                 case MatchEventKind.Injury: return "Lesão";
                 case MatchEventKind.Substitution: return "Troca";
+                case MatchEventKind.ApproachChanged: return "Jeito";
                 case MatchEventKind.DifficultSave: return "Defesa";
                 default: return null;
             }

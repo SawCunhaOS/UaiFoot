@@ -81,6 +81,19 @@ namespace UaiFoot.Core
         public int NextPromiseId;
         /// <summary>Focus + 1 that wore the squad out and was not rested from yet; 0 = none.</summary>
         public int WornFocus;
+        /// <summary>The user's money of the last round.</summary>
+        public MoneyLine LastRound = new MoneyLine();
+        public int RoundsInRed;
+        /// <summary>Open ones, for the user's players.</summary>
+        public List<Bid> Bids = new List<Bid>();
+        /// <summary>Who does not talk until a date.</summary>
+        public List<ClosedDoor> Doors = new List<ClosedDoor>();
+        /// <summary>The user's players for sale.</summary>
+        public List<Listing> Listings = new List<Listing>();
+        /// <summary>Of this season, newest last, at most 200.</summary>
+        public List<Deal> Deals = new List<Deal>();
+        public int NextBidId = 1;
+        public bool MarketOn;
     }
 
     /// <summary>One stay at a club.</summary>
@@ -93,6 +106,7 @@ namespace UaiFoot.Core
         public MatchMark BestWin = new MatchMark(), WorstLoss = new MatchMark();
         /// <summary>Who scored most for the club in one season of the spell; -1 = nobody yet.</summary>
         public int ScorerId = -1, ScorerGoals, ScorerYear;
+        public string ScorerName;
     }
 
     public sealed class MatchMark
@@ -146,6 +160,8 @@ namespace UaiFoot.Core
         public bool Home, Derby;
         public int GoalsFor, GoalsAgainst, PositionBefore, Position, Streak;
         public int PlayerId, PlayerGoals;
+        /// <summary>Of PlayerId on the day it was printed; null with no player.</summary>
+        public string PlayerName;
         /// <summary>Only in Presentation.</summary>
         public int Speech;
         public int TableFrom;
@@ -177,6 +193,8 @@ namespace UaiFoot.Core
         public int Cohesion;
         /// <summary>Empty before the first match.</summary>
         public int[] LastEleven;
+        /// <summary>Thousands of reais; TvPlus is for later.</summary>
+        public int Cash, TvPlus, NextSearch;
     }
 
     public sealed class PlayerState
@@ -197,6 +215,52 @@ namespace UaiFoot.Core
         public int LastGoals, LastRating;
         /// <summary>Out on leave given by an answer, not injured.</summary>
         public bool OnLeave;
+        /// <summary>Where he plays; -1 free.</summary>
+        public int ClubId = -1;
+        /// <summary>Who owns him: ClubId unless on loan.</summary>
+        public int OwnerId = -1;
+        /// <summary>Thousands per round; a loan is split in two.</summary>
+        public int Wage;
+        /// <summary>Last season of the contract.</summary>
+        public int ContractYear;
+        /// <summary>Added to every attribute; Talent is the most it can reach.</summary>
+        public int Growth, Talent;
+        /// <summary>0 and 0 for who is in the data.</summary>
+        public int Generation, BornYear;
+        /// <summary>Null unless Generation is above 0.</summary>
+        public string Name;
+        /// <summary>Date of the last move and what the club paid; 0 at the start.</summary>
+        public int Joined, PaidPrice;
+    }
+
+    public sealed class MoneyLine
+    {
+        public int Tv, Gate, WinBonus, Wages, Other;
+    }
+
+    public sealed class Bid
+    {
+        public int Id, PlayerId, ClubId, Price, Created, Deadline;
+        public bool Raised, Loan;
+    }
+
+    public sealed class ClosedDoor
+    {
+        public int PlayerId, Until;
+    }
+
+    public sealed class Listing
+    {
+        public int PlayerId, Since;
+    }
+
+    // saved: new ones go at the end
+    public enum DealKind { Transfer, Loan, LoanEnd, Free, Release, Renewal, ContractEnd, Retired, Newcomer }
+
+    public sealed class Deal
+    {
+        public int Date, PlayerId, From, To, Price;
+        public DealKind Kind;
     }
 
     public sealed class LineupChoice
@@ -257,6 +321,7 @@ namespace UaiFoot.Core
         public int Year, Level, ClubId, Position, Points, Goal;
         public bool Champion, Promoted, Relegated, Sacked;
         public int ScorerId, ScorerGoals;
+        public string ScorerName;
         /// <summary>For the trophy shelf.</summary>
         public bool CoachOfYear;
     }

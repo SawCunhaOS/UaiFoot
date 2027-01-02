@@ -80,7 +80,10 @@ namespace UaiFoot.Game
             }
             Career.StartNextSeason();
             app.SaveCareer();
-            app.ShowCareer();
+            if (Career.YearChanges.Count > 0)
+                app.Show(new YearChangesView(app, app.ShowCareer));
+            else
+                app.ShowCareer();
         }
 
         private void Show()
@@ -127,9 +130,14 @@ namespace UaiFoot.Game
             string phrase = club.Name + " terminou a " + CareerUi.DivisionName(app.Content, record.Level) + " em " +
                 record.Position + "º, com " + record.Points + " pontos.";
             body.AddToClassList("ceremony");
+            if (record.Champion)
+            {
+                Champion(club, phrase);
+                return;
+            }
             var back = Ui.Element("cover ceremony-back");
             back.pickingMode = PickingMode.Ignore;
-            scenery = SeasonArt.Scene(record.Champion ? "champions" : record.Promoted ? "town" : "training", club.Kits[0], Art.Pixel);
+            scenery = SeasonArt.Scene(record.Promoted ? "town" : "training", club.Kits[0], Art.Pixel);
             if (scenery != null)
                 back.Add(scenery);
             back.Add(Ui.Bands("ceremony-turf", "#46963f", "#3e8a3c", 40 * Art.Pixel));
@@ -137,17 +145,15 @@ namespace UaiFoot.Game
             body.Add(Ui.Text(phrase, "story-plate bold t24 arrive"));
 
             var front = Ui.Element("row end-front");
-            if (record.Champion)
-                front.Add(Trophy(record.Level, 6, true));
             SeasonStrip sign = record.Promoted ? SeasonArt.Picture("sign/promotion", 6)
                 : record.Relegated ? SeasonArt.Picture("sign/relegation", 6) : null;
             if (sign != null)
                 front.Add(sign);
-            AddCoach(front, record.Champion || record.Promoted ? "arms-up" : record.Relegated ? "head-in-hands" : "clap", club);
+            AddCoach(front, record.Promoted ? "arms-up" : record.Relegated ? "head-in-hands" : "clap", club);
             body.Add(front);
             var row = Ui.Element("row end-party");
             body.Add(row);
-            string clip = record.Champion || record.Promoted ? "jump" : record.Relegated ? "sit" : "clap";
+            string clip = record.Promoted ? "jump" : record.Relegated ? "sit" : "clap";
             IReadOnlyList<SlotChoice> starters = Career.State.Lineup.Starters;
             for (int i = 1; i < starters.Count && row.childCount < Party; i++)
             {
@@ -159,32 +165,50 @@ namespace UaiFoot.Game
                 spot.Add(Ui.Text(CareerUi.LastName(player.Name), "home-name one-line semi"));
                 row.Add(spot);
             }
-            if (record.Champion || record.Promoted)
+            if (record.Promoted)
+                Confetti(club);
+        }
+
+        // the captain lifts the cup on the drawn stage, the squad around and the coach behind
+        private void Champion(Club club, string phrase)
+        {
+            var room = new CoverStage("ceremony/stage-cup", 0.5f, 0.78f);
+            body.Add(room);
+            ArtStage stage = room.Stage;
+            void Stand(string name, int x, int y)
             {
-                // the drawing is white: the club's two colours and the gold of the cup
-                Color[] paper = { Ui.Color(club.PrimaryColor), Ui.Color(club.SecondaryColor), Ui.Color("#ffd21f") };
-                for (int i = 0; i < ConfettiCount; i++)
-                {
-                    var bit = new Strip("confetti", 2 * Art.Pixel);
-                    bit.tintColor = paper[i % paper.Length];
-                    bit.AddToClassList("confetti-bit");
-                    bit.style.left = Length.Percent((i * 37 + 5) % 100);
-                    confetti.Add(bit);
-                    body.Add(bit);
-                }
+                SeasonStrip strip = stage.Stand(name, new Vector2Int(x, y));
+                if (strip != null)
+                    strips.Add(strip);
+            }
+            Stand("coach/coach-" + CoachFace.Of(Career.State) + "-arms-up", 320, 226);
+            Stand("ceremony/squad", 100, 240);
+            Stand("ceremony/squad", 380, 240);
+            Stand("ceremony/lift-cup", 240, 240);
+            body.Add(Ui.Text(phrase, "story-plate champion-plate bold t24 arrive"));
+            Confetti(club);
+        }
+
+        private void Confetti(Club club)
+        {
+            // the drawing is white: the club's two colours and the gold of the cup
+            Color[] paper = { Ui.Color(club.PrimaryColor), Ui.Color(club.SecondaryColor), Ui.Color("#ffd21f") };
+            for (int i = 0; i < ConfettiCount; i++)
+            {
+                var bit = new Strip("confetti", 2 * Art.Pixel);
+                bit.tintColor = paper[i % paper.Length];
+                bit.AddToClassList("confetti-bit");
+                bit.style.left = Length.Percent((i * 37 + 5) % 100);
+                confetti.Add(bit);
+                body.Add(bit);
             }
         }
 
-        // the division's own cup; "shine" is the strip with the light running over it
-        private VisualElement Trophy(int level, int scale, bool shining)
+        // the division's own cup
+        private static VisualElement Trophy(int level)
         {
-            string name = "trophy/serie-" + (level == 1 ? "a" : level == 2 ? "b" : "c");
-            SeasonStrip cup = SeasonArt.Picture(shining ? name + "-shine" : name, scale);
-            if (cup == null)
-                return Art.Icon("trophy", Ui.Color("#ffd21f"), scale);
-            if (shining)
-                strips.Add(cup);
-            return cup;
+            SeasonStrip cup = SeasonArt.Picture("trophy/serie-" + (level == 1 ? "a" : level == 2 ? "b" : "c"), 1);
+            return cup ?? (VisualElement)Art.Icon("trophy", Ui.Color("#ffd21f"), 1);
         }
 
         // the coach's own sprite, in the face picked when the career began
@@ -252,16 +276,16 @@ namespace UaiFoot.Game
             SeasonRecord record = summary.Record;
             int level = record.Level;
             if (summary.Champions.Length >= level)
-                Prize(list, Trophy(level, 1, false), "Campeão", app.Data.GetClub(summary.Champions[level - 1]).Name);
+                Prize(list, Trophy(level), "Campeão", app.Data.GetClub(summary.Champions[level - 1]).Name);
             IReadOnlyList<ScorerRow> scorers = Career.Scorers(level, 1);
             if (scorers.Count > 0)
-                Prize(list, Trophy(level, 1, false), "Artilheiro", app.Data.GetPlayer(scorers[0].PlayerId).Name + " · " + scorers[0].Goals + " gols");
+                Prize(list, Trophy(level), "Artilheiro", app.Data.GetPlayer(scorers[0].PlayerId).Name + " · " + scorers[0].Goals + " gols");
             if (summary.BestPlayerId > 0)
-                Prize(list, Trophy(level, 1, false), "Craque", app.Data.GetPlayer(summary.BestPlayerId).Name);
+                Prize(list, Trophy(level), "Craque", app.Data.GetPlayer(summary.BestPlayerId).Name);
             if (summary.CoachOfYearClubId > 0)
             {
                 Club club = app.Data.GetClub(summary.CoachOfYearClubId);
-                Prize(list, Trophy(level, 1, false), "Técnico do ano", summary.CoachOfYearClubId == record.ClubId ? "Você!" : club.CoachName + " · " + club.Name);
+                Prize(list, Trophy(level), "Técnico do ano", summary.CoachOfYearClubId == record.ClubId ? "Você!" : club.CoachName + " · " + club.Name);
             }
             body.Add(list);
         }

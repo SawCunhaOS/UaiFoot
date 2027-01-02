@@ -19,14 +19,14 @@
 
 .pk-top { position: absolute; left: 0; top: 8px; right: 0; align-items: center; }
 /* in the corner: over no place where the ball can end */
-.pk-board { flex-shrink: 0; align-self: flex-start; align-items: center; margin-left: 8px; padding: 8px 20px; }
+.pk-board { position: absolute; left: 8px; top: 0; align-items: center; padding: 8px 12px; }
 .pk-row { flex-direction: row; align-items: center; flex-shrink: 0; }
-.pk-name { width: 300px; margin-right: 16px; }
-.pk-mark { margin: 0 4px; }
-.pk-score { width: 80px; -unity-text-align: middle-right; }
-.pk-caption { align-items: center; margin-top: 8px; }
+.pk-name { width: 220px; margin-right: 8px; }
+.pk-mark { margin: 0 2px; }
+.pk-score { width: 56px; -unity-text-align: middle-right; }
+.pk-caption { align-items: center; }
 .pk-caption > Label { color: rgb(235, 217, 153); background-color: rgb(27, 54, 68); }
-.pk-word { padding: 0 40px; }
+.pk-caption > .pk-word { padding: 0 40px; font-size: 96px; }
 .pk-who { padding: 4px 24px; }
 .pk-hint {
     position: absolute;

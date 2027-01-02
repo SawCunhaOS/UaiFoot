@@ -1,6 +1,7 @@
 using System.IO;
 using System.Linq;
 using NUnit.Framework;
+using UaiFoot.Core;
 using UaiFoot.Game;
 
 namespace UaiFoot.Tests
@@ -15,6 +16,29 @@ namespace UaiFoot.Tests
         [TestCase(200, 100, 0.25f)]
         public void ScaleSnapsDownToQuarters(int width, int height, float expected) =>
             Assert.AreEqual(expected, UiScale.For(width, height), 1e-5f);
+
+        [Test]
+        public void EveryApproachHasItsOwnSentence()
+        {
+            var all = (Approach[])System.Enum.GetValues(typeof(Approach));
+            Assert.AreEqual(all.Length, all.Select(a => Narration.Change(a, "Uai")).Distinct().Count());
+            foreach (Approach approach in all)
+            {
+                StringAssert.Contains("Uai", Narration.Change(approach, "Uai"));
+                StringAssert.Contains(ApproachUi.Name(approach).ToLowerInvariant(), Narration.Assistant(approach, true));
+                Assert.AreNotEqual(Narration.Assistant(approach, true), Narration.Assistant(approach, false));
+            }
+        }
+
+        [Test]
+        public void TheDuelLineSaysHowItWentAndTheRehearsal()
+        {
+            var report = new RoundReport
+            {
+                Approach = Approach.Wings, Duel = DuelResult.Lost, RehearsalBefore = 60, RehearsalAfter = 66,
+            };
+            Assert.AreEqual("Duelo de jeitos perdido. Ensaio de pelas pontas: 60 → 66.", Narration.Duel(report));
+        }
 
         [Test]
         public void PanelIsNeverSmallerThanTheDesignSize()

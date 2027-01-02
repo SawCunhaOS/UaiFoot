@@ -36,6 +36,7 @@ namespace UaiFoot.Game
                 case MatchEventKind.StaffCard:
                     return $"Cartão {(e.Detail == 0 ? "amarelo" : "vermelho")} para a comissão técnica do {team}.";
                 case MatchEventKind.AssistantInCharge: return $"O auxiliar assume o comando do {team}.";
+                case MatchEventKind.ApproachChanged: return Change((Approach)e.Detail, team);
                 case MatchEventKind.Walkover: return $"Jogo encerrado: {team} vence por W.O.";
                 case MatchEventKind.DecisionReviewed: return "VAR: " + Decision((VarDecision)e.Detail, who);
                 case MatchEventKind.ExtraTimeStarted: return "Empate! Vem aí a prorrogação.";
@@ -56,6 +57,33 @@ namespace UaiFoot.Game
                     }
                 default: return e.Kind.ToString();
             }
+        }
+
+        /// <summary>What the crowd sees when a side changes how it plays.</summary>
+        public static string Change(Approach approach, string team)
+        {
+            switch (approach)
+            {
+                case Approach.ShortPassing: return $"O {team} passa a tocar a bola de pé em pé.";
+                case Approach.HighPress: return $"O {team} adianta as linhas e aperta a saída de bola.";
+                case Approach.CounterAttack: return $"O {team} recua e espera o contra-ataque.";
+                case Approach.LongBall: return $"O {team} começa a lançar bola longa.";
+                default: return $"O {team} abre o jogo pelas pontas.";
+            }
+        }
+
+        /// <summary>The assistant's banner for the same change.</summary>
+        public static string Assistant(Approach approach, bool ours) => ours
+            ? $"Tião: combinado, chefe. Agora é {ApproachUi.Name(approach).ToLowerInvariant()}."
+            : $"Tião: chefe, eles mudaram para {ApproachUi.Name(approach).ToLowerInvariant()}!";
+
+        /// <summary>After a career match: how the duel went and what the approach gained in rehearsal.</summary>
+        public static string Duel(RoundReport report)
+        {
+            string duel = report.Duel == DuelResult.Won ? "Duelo de jeitos ganho"
+                : report.Duel == DuelResult.Lost ? "Duelo de jeitos perdido" : "Duelo de jeitos empatado";
+            return $"{duel}. Ensaio de {ApproachUi.Name(report.Approach).ToLowerInvariant()}: "
+                + $"{report.RehearsalBefore} → {report.RehearsalAfter}.";
         }
 
         private static string Decision(VarDecision decision, string who)

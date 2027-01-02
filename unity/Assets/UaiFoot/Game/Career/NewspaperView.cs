@@ -38,7 +38,7 @@ namespace UaiFoot.Game
             Get<VisualElement>("ground").Add(Ui.Stripes());
             body = Get<VisualElement>("body");
             Print();
-            go = CareerUi.Button(app, "Qualquer tecla continua", Leave, "btn-primary paper-go", "paper-next");
+            go = CareerUi.Button(app, Ui.Words("Qualquer tecla continua", "Toque para continuar"), Leave, "btn-primary paper-go", "paper-next");
             body.Add(go);
             Root.RegisterCallback<ClickEvent>(e => Leave());
         }
@@ -135,6 +135,12 @@ namespace UaiFoot.Game
                 Note(first, notes[0]);
             if (notes.Count > 1)
                 Note(second, notes[1]);
+            if (page.Kind == PageKind.Round && notes.Count < 2)
+            {
+                List<string> deals = MarketUi.NewsLines(career);
+                if (deals.Count > 0)
+                    Note(second, string.Join("\n", deals));
+            }
 
             if (!app.Still)
             {

@@ -23,6 +23,33 @@ namespace UaiFoot.Game
             return element;
         }
 
+        /// <summary>A phone or a tablet, their browsers included: there are no keys to name.</summary>
+        public static bool Touch => Application.isMobilePlatform;
+
+        public static string Words(string keys, string touch) => Touch ? touch : keys;
+
+        private static readonly Dictionary<string, string> touchWords = new Dictionary<string, string>
+        {
+            { "Voltar (Esc)", "Voltar" },
+            { "Pular cobranças (Esc)", "Pular cobranças" },
+            { "Qualquer tecla avança", "Toque para avançar" },
+            { "Pular: qualquer tecla", "Pular: toque na tela" },
+            { "Esc volta", "" },
+            { "Esc de novo pergunta se você quer abandonar.", "A partida espera por você." },
+        };
+
+        /// <summary>Rewrites what a layout says about keys.</summary>
+        public static void AdaptToTouch(VisualElement root)
+        {
+            if (!Touch)
+                return;
+            root.Query<TextElement>().ForEach(element =>
+            {
+                if (touchWords.TryGetValue(element.text ?? "", out string touch))
+                    element.text = touch;
+            });
+        }
+
         public static Label Text(string text, string classes = null)
         {
             var label = new Label(text) { enableRichText = false };

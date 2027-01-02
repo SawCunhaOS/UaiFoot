@@ -28,7 +28,7 @@ namespace UaiFoot.Game
         public SquadView(App app, int playerId = -1) : base(app, CareerPage.Squad, "Squad")
         {
             Root.styleSheets.Add(Resources.Load<StyleSheet>("UI/SquadStyle"));
-            squad = app.Content.Squad(Career.State.ClubId);
+            squad = Career.Squad(Career.State.ClubId);
             editor = new SquadEditor(new CareerSquadRules(Career), squad, Career.State.Lineup);
             picked = playerId;
             tools = Get<VisualElement>("tools");

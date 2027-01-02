@@ -53,6 +53,18 @@ namespace UaiFoot.Game
         private void Build()
         {
             list.Clear();
+            foreach (Bid bid in Career.OpenBids)
+            {
+                Bid offer = bid;
+                Button button = CareerUi.Button(app,
+                    $"Proposta por {CareerUi.LastName(Career.NameOf(offer.PlayerId))}: {MarketUi.Money(offer.Price)}",
+                    () => BidWindow.Open(app, Root, offer, () =>
+                    {
+                        RefreshFrame();
+                        KeepFocus(Build);
+                    }), "inbox-row", "bid-" + offer.Id);
+                list.Add(button);
+            }
             int index = 0;
             foreach (InboxItem item in Ordered())
             {

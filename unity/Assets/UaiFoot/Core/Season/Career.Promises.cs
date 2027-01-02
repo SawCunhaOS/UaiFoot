@@ -96,7 +96,7 @@ namespace UaiFoot.Core
                 return target;
             }
             bool high = false, low = false;
-            foreach (int id in Content.Squad(clubId))
+            foreach (int id in Squad(clubId))
             {
                 if (TraitOf(id) == Trait.Leader)
                 {
@@ -122,7 +122,7 @@ namespace UaiFoot.Core
             {
                 return;
             }
-            foreach (int id in Content.Squad(State.ClubId))
+            foreach (int id in Squad(State.ClubId))
             {
                 if (TraitOf(id) == Trait.Partygoer)
                 {
@@ -142,7 +142,7 @@ namespace UaiFoot.Core
         /// <summary>A free slot, and no open word to this player that the new one repeats or contradicts.</summary>
         internal bool CanPromise(int playerId, PromiseKind kind) =>
             Data.Plan != null && kind != PromiseKind.Renew && LevelOf(State.ClubId) != 0
-            && State.Promises.Count < Data.Plan.PromiseMax && Contains(Content.Squad(State.ClubId), playerId)
+            && State.Promises.Count < Data.Plan.PromiseMax && Contains(Squad(State.ClubId), playerId)
             && !State.Promises.Exists(p => p.PlayerId == playerId
                 && (p.Kind == kind || p.Kind == PromiseKind.Rest || kind == PromiseKind.Rest));
 
@@ -220,7 +220,7 @@ namespace UaiFoot.Core
 
         private void KeepWord(Promise promise)
         {
-            foreach (int id in Content.Squad(State.ClubId))
+            foreach (int id in Squad(State.ClubId))
             {
                 bool him = id == promise.PlayerId;
                 PlayerState p = Player(id);
@@ -233,7 +233,7 @@ namespace UaiFoot.Core
         private void BreakWord(Promise promise)
         {
             bool leader = TraitOf(promise.PlayerId) == Trait.Leader;
-            foreach (int id in Content.Squad(State.ClubId))
+            foreach (int id in Squad(State.ClubId))
             {
                 PlayerState p = Player(id);
                 if (id == promise.PlayerId)

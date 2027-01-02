@@ -57,6 +57,8 @@ namespace UaiFoot.Game
             body.Add(Ui.Text("Carregando", "n t72 on-dark"));
             body.Add(road);
             string tip = DayTips[DateTime.Now.DayOfYear % DayTips.Length];
+            if (Ui.Touch && tip.StartsWith("Espaço", StringComparison.Ordinal))
+                tip = "A pausa segura a partida. Dá tempo de pensar, e de pegar um pão de queijo.";
             body.Add(Ui.Element("panel loading-tip",
                 Ui.Text("Dica do dia", "j t36"),
                 Ui.Text(tip, "semi t24 loading-words")));

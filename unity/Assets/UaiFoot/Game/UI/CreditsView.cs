@@ -89,7 +89,7 @@ namespace UaiFoot.Game
             roll.RegisterCallback<PointerDownEvent>(_ => reading = true, TrickleDown.TrickleDown);
 
             licences = Ui.Button("Ler as licenças", ToggleLicences);
-            back = Ui.Button("Voltar (Esc)", () =>
+            back = Ui.Button(Ui.Words("Voltar (Esc)", "Voltar"), () =>
             {
                 app.Play("clique");
                 app.Pop();

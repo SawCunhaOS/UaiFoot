@@ -57,7 +57,7 @@ let player = null;
   });
   on('touchend', t => {
     wake();
-    if (start && !moved) { mouse('mousedown', t, 1); setTimeout(() => mouse('mouseup', t, 0), 60); }
+    if (start && !moved) { mouse('mousedown', t, 1); setTimeout(() => mouse("mouseup", t, 0), 90); }
     start = null;
   });
   on('touchcancel', () => { start = null; });
@@ -65,18 +65,41 @@ let player = null;
     window.addEventListener(type, e => { if (e.pointerType === 'touch') e.stopImmediatePropagation(); }, true);
 }
 const fail = text => { say.textContent = 'Não deu para abrir o jogo: ' + text; };
+const show = n => { fill.style.width = n + '%'; bar.setAttribute('aria-valuenow', n); };
+
+// the big files travel as base64 text: bytes received drive the bar, then each becomes a local address
+const PACKED = { data: 1, wasm: 1 }, got = { data: 0, wasm: 0 };
+async function bring(name) {
+  const answer = await fetch('Build/Web.' + name + '.txt');
+  if (!answer.ok) throw new Error('o arquivo ' + name + ' não veio (' + answer.status + ')');
+  const reader = answer.body.getReader(), decode = new TextDecoder(), parts = [];
+  let rest = '';
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    got[name] += value.length;
+    show(Math.round(80 * (got.data + got.wasm) / (PACKED.data + PACKED.wasm)));
+    const text = rest + decode.decode(value, { stream: true }), whole = text.length - text.length % 4;
+    rest = text.slice(whole);
+    const bytes = atob(text.slice(0, whole)), chunk = new Uint8Array(bytes.length);
+    for (let i = 0; i < bytes.length; i++) chunk[i] = bytes.charCodeAt(i);
+    parts.push(chunk);
+  }
+  return URL.createObjectURL(new Blob(parts));
+}
+
 if (typeof createUnityInstance !== 'function') fail('o carregador não chegou. Recarregue a página.');
-else createUnityInstance(canvas, {
-  dataUrl: 'Build/Web.data.bin', frameworkUrl: 'Build/Web.framework.bin', codeUrl: 'Build/Web.wasm.bin',
+else Promise.all([bring('data'), bring('wasm')]).then(([data, wasm]) => createUnityInstance(canvas, {
+  dataUrl: data, frameworkUrl: 'Build/Web.framework.js', codeUrl: wasm,
   streamingAssetsUrl: 'StreamingAssets', companyName: 'SawCunhaOS', productName: 'UaiFoot', productVersion: '0.1',
   // the smallest interface is 1600x900: a phone needs all its real pixels
   devicePixelRatio: Math.max(window.devicePixelRatio || 1, Math.min(3, 1600 / Math.max(innerWidth, innerHeight))),
+  cacheControl: () => 'no-store',
   showBanner: (text, type) => { if (type === 'error') fail(text); else console.warn(text); },
 }, p => {
-  const n = Math.round(p * 100);
-  fill.style.width = n + '%'; bar.setAttribute('aria-valuenow', n);
-  if (n > 88) say.textContent = 'Chegou. Está limpando os pés.';
-}).then(made => { player = made; document.getElementById('load').remove(); canvas.focus(); }, e => fail(e && e.message || e));
+  show(80 + Math.round(p * 20));
+  if (p > .5) say.textContent = 'Chegou. Está limpando os pés.';
+})).then(made => { player = made; document.getElementById('load').remove(); canvas.focus(); }, e => fail(e && e.message || e));
 }
 </script>
 </body>

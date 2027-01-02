@@ -242,6 +242,7 @@ namespace UaiFoot.Core
             }
             IReadOnlyList<ScorerRow> scorers = Scorers(level, 1);
             record.ScorerId = scorers.Count > 0 ? scorers[0].PlayerId : -1;
+            record.ScorerName = record.ScorerId < 0 ? null : NameOf(record.ScorerId);
             record.ScorerGoals = scorers.Count > 0 ? scorers[0].Goals : 0;
             return record;
         }
@@ -278,7 +279,7 @@ namespace UaiFoot.Core
                 offers.Add(candidates[i]);
                 candidates.RemoveAt(i);
             }
-            return ByStrength(Content, offers).ToArray();
+            return ByStrengthToday(offers).ToArray();
         }
 
         private sealed class Next
@@ -318,7 +319,7 @@ namespace UaiFoot.Core
                     }
                 }
             }
-            List<int> strongest = ByStrength(Content, State.Pool);
+            List<int> strongest = ByStrengthToday(State.Pool);
             strongest.RemoveRange(Tuning.PoolTop, strongest.Count - Tuning.PoolTop);
             ChaCha8Rng rng = SeedTree.Stream(State.Seed, SeasonTag, PoolDraw, Schedule.Day(State.Year, 1, 1), 0, null);
             var pool = new List<int>(State.Pool);
@@ -349,7 +350,7 @@ namespace UaiFoot.Core
             long sum = 0, count = 1;
             foreach (int club in State.Divisions[level - 1].ClubIds)
             {
-                foreach (int id in Content.Squad(club))
+                foreach (int id in Squad(club))
                 {
                     PlayerState p = Player(id);
                     // means compared without division
@@ -384,10 +385,22 @@ namespace UaiFoot.Core
         private int StrengthRank(DivisionState[] divisions, int clubId)
         {
             int level = LevelIn(divisions, clubId);
-            return level == 0 ? 0 : ByStrength(Content, divisions[level - 1].ClubIds).IndexOf(clubId) + 1;
+            return level == 0 ? 0 : ByStrengthToday(divisions[level - 1].ClubIds).IndexOf(clubId) + 1;
         }
 
-        /// <summary>Strongest first; the lowest id on a tie.</summary>
+        /// <summary>As <see cref="ByStrength"/>, by the squads of today.</summary>
+        private List<int> ByStrengthToday(IEnumerable<int> clubs)
+        {
+            var list = new List<int>(clubs);
+            list.Sort((a, b) =>
+            {
+                int difference = Strength(b).CompareTo(Strength(a));
+                return difference != 0 ? difference : a.CompareTo(b);
+            });
+            return list;
+        }
+
+        /// <summary>Strongest first in the data; the lowest id on a tie.</summary>
         private static List<int> ByStrength(SeasonContent content, IEnumerable<int> clubs)
         {
             var list = new List<int>(clubs);

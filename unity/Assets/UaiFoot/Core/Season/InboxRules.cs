@@ -32,7 +32,7 @@ namespace UaiFoot.Core
             int monday = today - (today + 3) % 7;
             DrawWeek(monday, matchDays);
             // the chase of a broken promise has a term: it comes even with the box full
-            bool full = State.Inbox.Count(i => i.Chosen == Open) >= Content.Tuning.MaxOpenDecisions;
+            bool full = State.Inbox.Count(i => i.Chosen == Unanswered) >= Content.Tuning.MaxOpenDecisions;
             Scheduled follow = State.Scheduled.Find(s => s.EventId == PromiseChaseEvent && s.Date <= today);
             if (full && follow == null)
             {
@@ -46,7 +46,7 @@ namespace UaiFoot.Core
                 State.Scheduled.Remove(follow);
                 EventDef def = Content.FindEvent(follow.EventId);
                 // gone if the event left the file, or the player left the squad
-                if (def != null && (follow.PlayerId < 0 || Content.Squad(State.ClubId).Contains(follow.PlayerId)))
+                if (def != null && (follow.PlayerId < 0 || Squad(State.ClubId).Contains(follow.PlayerId)))
                 {
                     // a follow-up takes the place of a drawn one, so the week keeps its two or three
                     Scheduled next = State.Scheduled.Find(s => s.EventId.Length == 0 && s.PlayerId == SlotWaiting && s.Date >= today);
@@ -110,7 +110,7 @@ namespace UaiFoot.Core
             foreach (EventDef def in Content.Events)
             {
                 if (def.Notice || def.Weight <= 0 || (def.NeedsTactics && Data.Plan == null) || !Triggered(def.When)
-                    || State.Inbox.Any(i => i.Chosen == Open && i.EventId == def.Id))
+                    || State.Inbox.Any(i => i.Chosen == Unanswered && i.EventId == def.Id))
                 {
                     continue;
                 }
@@ -169,7 +169,7 @@ namespace UaiFoot.Core
                 PlayerId = playerId,
                 OpponentId = NextOpponent(),
                 Deadline = deadline,
-                Chosen = Open,
+                Chosen = Unanswered,
             });
             Seen seen = State.Seen.Find(s => s.EventId == def.Id);
             if (seen == null)
@@ -236,7 +236,7 @@ namespace UaiFoot.Core
 
         /// <summary>The user's starters, goalkeeper first; empty before there is a lineup.</summary>
         private List<int> StarterIds() =>
-            State.Lineup?.Starters?.Select(s => s.PlayerId).Where(id => Content.Squad(State.ClubId).Contains(id)).ToList()
+            State.Lineup?.Starters?.Select(s => s.PlayerId).Where(id => Squad(State.ClubId).Contains(id)).ToList()
             ?? new List<int>();
 
         private List<int> Subjects(string subject)
@@ -245,10 +245,10 @@ namespace UaiFoot.Core
             // only "Injured" talks about someone who cannot play
             if (subject == "Injured")
             {
-                return Content.Squad(State.ClubId).Where(id => Injured(Player(id))).ToList();
+                return Squad(State.ClubId).Where(id => Injured(Player(id))).ToList();
             }
-            IEnumerable<int> fit = Content.Squad(State.ClubId).Where(id => !Injured(Player(id)));
-            int age(int id) => State.Year - Content.BirthYear(id);
+            IEnumerable<int> fit = Squad(State.ClubId).Where(id => !Injured(Player(id)));
+            int age(int id) => Age(id);
             switch (subject)
             {
                 case "Any": return fit.ToList();

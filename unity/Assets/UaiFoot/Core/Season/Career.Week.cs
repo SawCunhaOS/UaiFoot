@@ -124,7 +124,7 @@ namespace UaiFoot.Core
             bool Every(int days) => State.FocusDays % (tired ? days * 2 : days) == 0;
 
             var squad = new List<PlayerState>();
-            foreach (int id in Content.Squad(State.ClubId))
+            foreach (int id in Squad(State.ClubId))
             {
                 PlayerState p = Player(id);
                 if (p.InjuredUntil == 0)
@@ -290,7 +290,7 @@ namespace UaiFoot.Core
             State.PhysicalDays = 0;
 
             int other = side == 0 ? fixture.Away : fixture.Home;
-            if (side == 0 && Data.GetClub(State.ClubId).Strength - Data.GetClub(other).Strength >= Data.Plan.ParkedBusGap
+            if (side == 0 && Strength(State.ClubId) - Strength(other) >= Data.Plan.ParkedBusGap
                 && match.Posture(side) == Posture.Retranca)
             {
                 State.Crowd = Bar(State.Crowd + Data.Plan.ParkedBusCrowd);

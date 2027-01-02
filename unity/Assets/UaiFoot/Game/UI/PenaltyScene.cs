@@ -88,6 +88,7 @@ namespace UaiFoot.Game
             if (sheet != null)
                 Root.styleSheets.Add(sheet);
             PixelType.WatchAll(Root);
+            Ui.AdaptToTouch(Root);
 
             stageBox = Root.Q<VisualElement>("stage") ?? Root;
             goal = new PenaltySprite(stageBox);

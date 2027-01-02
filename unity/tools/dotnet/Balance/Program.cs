@@ -166,7 +166,7 @@ static SeasonContent Load(bool plan)
             {
                 string Read(string name) => File.ReadAllText(Path.Combine(data, name));
                 return SeasonContent.Parse(Read("friendly.json"), Read("season.json"), Read("events.json"), Read("season-tuning.json"),
-                    plan ? Read("tactics.json") : null);
+                    plan ? Read("tactics.json") : null, Read("market.json"));
             }
         }
     }
@@ -215,7 +215,7 @@ static Result Play(SeasonContent content, ulong seed, int level, int clubId, boo
         foreach (int club in division)
         {
             result.ClubDays++;
-            if (content.Squad(club).Count(career.IsAvailable) < content.Tuning.MinAvailable)
+            if (career.Squad(club).Count(career.IsAvailable) < content.Tuning.MinAvailable)
             {
                 result.ShortDays++;
             }
@@ -274,7 +274,7 @@ static Result Play(SeasonContent content, ulong seed, int level, int clubId, boo
         int mine = wasFirst ? clubId : -1;
         foreach (int club in division)
         {
-            foreach (int id in content.Squad(club))
+            foreach (int id in career.Squad(club))
             {
                 PlayerState p = career.Player(id);
                 bool hurt = p.InjuredUntil > before[id].InjuredUntil;
@@ -353,7 +353,7 @@ static Posture PostureFor(Career career, Approach mine)
 }
 
 static double Morale(Career career, SeasonContent content, int club) =>
-    content.Squad(club).Average(id => career.Player(id).Morale);
+    career.Squad(club).Average(id => career.Player(id).Morale);
 
 // the careful pilot: the biggest expected Board + Crowd + 3 x Squad + Player / 2 + FitAll + Team
 static int Best(EventDef def)

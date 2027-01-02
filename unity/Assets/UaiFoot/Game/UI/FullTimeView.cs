@@ -257,6 +257,9 @@ namespace UaiFoot.Game
                 Change("Diretoria", report.BoardBefore, report.BoardAfter),
                 Change("Torcida", report.CrowdBefore, report.CrowdAfter));
             content.Add(arrows);
+            // nothing to tell without the tactics data
+            if (report.RehearsalAfter > 0)
+                content.Add(Ui.Text(Narration.Duel(report), "bold"));
             foreach (int id in report.NewlyInjured)
                 content.Add(Ui.Element("row", Art.Icon("injury", Ui.Ink), Ui.Text(app.Data.GetPlayer(id).Name + " se machucou")));
             foreach (int id in report.NewlySuspended)

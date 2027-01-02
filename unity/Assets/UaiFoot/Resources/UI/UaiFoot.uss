@@ -615,3 +615,19 @@ Label { color: rgb(8, 34, 47); margin: 0; padding: 0; white-space: normal; }
 .score-away { flex-grow: 1; flex-basis: 0; min-width: 0; -unity-text-align: middle-left; }
 .score-mid { width: 72px; margin: 0 8px; -unity-text-align: middle-center; }
 .score-mine { background-color: rgb(247, 238, 200); -unity-font-definition: resource("UI/Fonts/IBMPlexSans-Bold"); }
+
+/* ---- the approach in the match ---- */
+.side .tabs .btn.tab { padding-left: 10px; padding-right: 10px; }
+.approach-picker { align-items: center; flex-shrink: 0; }
+.approach-row { flex-direction: row; flex-wrap: wrap; justify-content: center; width: 384px; }
+.root .btn.approach-quick { width: 88px; height: 88px; min-height: 88px; margin: 4px; padding: 0; flex-direction: column; align-items: center; justify-content: center; }
+.approach-caption { white-space: nowrap; }
+.approach-line-up > .approach-row, .pause-panel .approach-row { width: 480px; }
+/* beside the speech, two to a line so that it stays clear of the three talk buttons */
+.approach-room { position: absolute; right: 0; top: 4px; }
+.approach-room > .approach-row { width: 192px; }
+.approach-room > .approach-caption { color: rgb(235, 217, 153); }
+.way-note { white-space: normal; -unity-text-align: upper-center; margin-top: 12px; }
+.approach-strip { flex-direction: row; align-items: center; justify-content: center; flex-shrink: 0; height: 128px; margin: 0 32px; padding: 0 16px; }
+.approach-strip > * { margin-left: 12px; margin-right: 12px; }
+.approach-side { align-items: center; }

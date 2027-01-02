@@ -152,7 +152,7 @@ namespace UaiFoot.Game
             room.Add(prop);
 
             bool beaten = LostLast();
-            IReadOnlyList<(int Id, string Tag)> cast = Cast(Career, app.Content.Squad(Career.State.ClubId));
+            IReadOnlyList<(int Id, string Tag)> cast = Cast(Career, Career.Squad(Career.State.ClubId));
             for (int i = 0; i < cast.Count; i++)
                 room.Add(Man(cast[i].Id, cast[i].Tag, Places[i], beaten, i));
         }
@@ -295,7 +295,7 @@ namespace UaiFoot.Game
         {
             group.Clear();
             group.Add(Ui.Text("O grupo", "j t28 locker-title"));
-            IReadOnlyList<int> squad = app.Content.Squad(Career.State.ClubId);
+            IReadOnlyList<int> squad = Career.Squad(Career.State.ClubId);
             int total = 0;
             var leaders = new List<string>();
             foreach (int id in squad)

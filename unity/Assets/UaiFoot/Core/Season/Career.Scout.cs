@@ -75,7 +75,7 @@ namespace UaiFoot.Core
 
         /// <summary>The kick-off posture of an AI club, by the strength and who plays at home.</summary>
         private Posture KickOffPosture(int clubId, int opponentId, bool home) =>
-            Data.Plan.AiPosture(Data.GetClub(clubId).Strength - Data.GetClub(opponentId).Strength
+            Data.Plan.AiPosture(Strength(clubId) - Strength(opponentId)
                 + (home ? Data.Plan.AiHomeGap : -Data.Plan.AiHomeGap));
 
         /// <summary>Their strength less the user's, with home and away of the next meeting when there is one.</summary>
@@ -85,7 +85,7 @@ namespace UaiFoot.Core
             {
                 return 0;
             }
-            int gap = Data.GetClub(clubId).Strength - Data.GetClub(State.ClubId).Strength;
+            int gap = Strength(clubId) - Strength(State.ClubId);
             foreach (Fixture f in NextFixtures(int.MaxValue))
             {
                 if (f.Home == clubId || f.Away == clubId)

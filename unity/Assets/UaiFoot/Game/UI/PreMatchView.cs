@@ -26,6 +26,7 @@ namespace UaiFoot.Game
             new List<(SpriteActor, VisualElement, float, float)>();
         private readonly List<(SpriteActor Actor, int Order, int Row)> walkers = new List<(SpriteActor, int, int)>();
         private FriendlyMatch match;
+        private VisualElement strip;
 
         private MatchChoice Choice => app.Choice;
 
@@ -61,6 +62,7 @@ namespace UaiFoot.Game
                 pitch.Add(Ui.Element(part));
             tunnel = BuildTunnel();
             Draw();
+            BuildStrip();
             Root.Add(tunnel);
         }
 
@@ -94,6 +96,80 @@ namespace UaiFoot.Game
 
         private void Create() =>
             match = Choice.CareerMatch ?? new FriendlyMatch(app.Data, Choice.Home, Choice.Away, Choice.Seed, Choice.UserSide, Choice.Knockout);
+
+        // mine against theirs; in the career it can be changed without leaving the page
+        private void BuildStrip()
+        {
+            int side = Mathf.Max(0, Choice.UserSide);
+            if (match.KnownApproach(side) == null)
+                return;
+            VisualElement bar = start.parent;
+            strip = Ui.Element("panel approach-strip");
+            bar.parent.Insert(bar.parent.IndexOf(bar), strip);
+            DrawStrip(side);
+        }
+
+        private void DrawStrip(int side)
+        {
+            strip.Clear();
+            Approach mine = match.KnownApproach(side).Value, theirs = match.KnownApproach(1 - side).Value;
+            bool career = Choice.CareerMatch != null;
+            VisualElement icon = ApproachUi.Picture(mine, 4, Ui.Ink), other = ApproachUi.Picture(theirs, 4, Ui.Ink);
+            VisualElement arrow = ApproachUi.Arrow(Approaches.Duel(mine, theirs), app.Still);
+            if (!career)
+            {
+                strip.Add(icon);
+                strip.Add(arrow);
+                strip.Add(other);
+                return;
+            }
+            strip.Add(icon);
+            strip.Add(Ui.Element("approach-side", Ui.Text("Seu jeito", "bold"), Ui.Text(ApproachUi.Name(mine), "j t36")));
+            strip.Add(arrow);
+            strip.Add(Ui.Element("approach-side", Ui.Text("O deles", "bold"), Ui.Text(ApproachUi.Name(theirs), "j t36")));
+            strip.Add(other);
+            Button change = Ui.Button("Mudar o jeito", () => PickApproach(side));
+            change.name = "change-approach";
+            strip.Add(change);
+        }
+
+        private void PickApproach(int side)
+        {
+            app.Play("clique");
+            strip.Clear();
+            var picker = new ApproachPicker(app.Career.Rehearsal, approach =>
+            {
+                app.Play("clique");
+                ChangeCareerApproach(approach);
+                DrawStrip(side);
+                strip.Q<Button>("change-approach").Focus();
+            });
+            picker.AddToClassList("approach-line-up");
+            picker.Mark(match.KnownApproach(side).Value);
+            strip.Add(picker);
+            picker.schedule.Execute(() => picker.Current.Focus());
+        }
+
+        // the match has not begun: it is made again with the saved choice, at no cost of the half's change
+        private void ChangeCareerApproach(Approach approach)
+        {
+            LineupChoice now = app.Career.State.Lineup;
+            if (now.Approach == approach)
+                return;
+            LineupCheck check = app.Career.SetLineup(new LineupChoice
+            {
+                Formation = now.Formation,
+                Posture = now.Posture,
+                Starters = now.Starters,
+                Bench = now.Bench,
+                Approach = approach,
+            });
+            if (!check.Ok)
+                return;
+            app.SaveCareer();
+            match = app.Career.CreateUserMatch();
+            Choice.CareerMatch = match;
+        }
 
         private void Draw()
         {

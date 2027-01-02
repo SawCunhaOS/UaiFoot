@@ -229,10 +229,44 @@ namespace UaiFoot.Game
             Backdrop();
             var letter = new ArtStage("farewell/letter", Art.Pixel);
             body.Add(letter);
-            Label text = Ui.Text((string)words?["letter"] ?? "", "letter-words");
-            letter.Fit(text, letter.Box("text", 22, 26, 196, 150));
+            WriteOnRules(letter, (string)words?["letter"] ?? "");
             Label signature = Ui.Text("Bia, 9 anos", "letter-words bold");
             letter.Fit(signature, letter.Box("signature", 110, 180, 108, 18));
+        }
+
+        // the words are measured and set line by line, so they sit on the drawing's rules at any scale
+        private static void WriteOnRules(ArtStage letter, string text)
+        {
+            // art pixels of the drawing: the first rule, the space between two, the sides of the writing and the sun
+            const int FirstRule = 38, Pitch = 14, Left = 22, Right = 218, SunLeft = 196, SunBottom = 34;
+            // panel px under the baseline in a line of this size
+            const int Descent = 8;
+            Label probe = Ui.Text("", "letter-words letter-line");
+            probe.style.visibility = Visibility.Hidden;
+            letter.Add(probe);
+            bool written = false;
+            probe.RegisterCallback<GeometryChangedEvent>(_ =>
+            {
+                if (written)
+                    return;
+                written = true;
+                string[] parts = text.Split(new[] { ' ', '\n' }, StringSplitOptions.RemoveEmptyEntries);
+                int next = 0;
+                for (int rule = FirstRule; next < parts.Length; rule += Pitch)
+                {
+                    int width = ((rule - Pitch < SunBottom ? SunLeft : Right) - Left) * letter.Scale;
+                    string line = parts[next++];
+                    while (next < parts.Length && probe.MeasureTextSize(line + " " + parts[next], 0f,
+                        VisualElement.MeasureMode.Undefined, 0f, VisualElement.MeasureMode.Undefined).x <= width)
+                        line += " " + parts[next++];
+                    Label row = Ui.Text(line, "letter-words letter-line");
+                    row.style.position = UnityEngine.UIElements.Position.Absolute;
+                    row.style.left = Left * letter.Scale;
+                    row.style.top = (rule - Pitch) * letter.Scale + Descent;
+                    row.style.height = Pitch * letter.Scale;
+                    letter.Add(row);
+                }
+            });
         }
 
         private void Finish()

@@ -9,14 +9,14 @@ namespace UaiFoot.Core
 {
     public sealed partial class Career
     {
-        private const int Open = -1;
+        private const int Unanswered = -1;
         private const int NoticeMark = -2;
         private const int InboxSize = 60;
         private const int HomeSize = 6;
 
         /// <summary>By deadline, then id.</summary>
         public IReadOnlyList<InboxItem> OpenDecisions =>
-            State.Inbox.Where(i => i.Chosen == Open).OrderBy(i => i.Deadline).ThenBy(i => i.Id).ToList();
+            State.Inbox.Where(i => i.Chosen == Unanswered).OrderBy(i => i.Deadline).ThenBy(i => i.Id).ToList();
 
         public InboxText Describe(InboxItem item)
         {
@@ -37,7 +37,7 @@ namespace UaiFoot.Core
         public DecisionResult Decide(int itemId, int option)
         {
             InboxItem item = Item(itemId);
-            if (item.Chosen != Open)
+            if (item.Chosen != Unanswered)
             {
                 throw new InvalidOperationException("Decision already closed: " + itemId);
             }
@@ -64,7 +64,7 @@ namespace UaiFoot.Core
             var used = new HashSet<int>();
             // starters first: they are the ones the player knows
             List<int> starters = StarterIds();
-            List<PlayerState> squad = starters.Concat(Content.Squad(State.ClubId).Except(starters)).Select(Player).ToList();
+            List<PlayerState> squad = starters.Concat(Squad(State.ClubId).Except(starters)).Select(Player).ToList();
 
             HomeLine Add(int playerId, string text, string action, string clip, HomeTarget target)
             {
@@ -135,7 +135,7 @@ namespace UaiFoot.Core
         /// <summary>Closes the open ones without effect.</summary>
         internal void DropDecisions()
         {
-            State.Inbox.RemoveAll(i => i.Chosen == Open);
+            State.Inbox.RemoveAll(i => i.Chosen == Unanswered);
             // the follow-ups talk about players of the club being left
             State.Scheduled.RemoveAll(s => s.EventId.Length > 0);
         }
@@ -147,7 +147,7 @@ namespace UaiFoot.Core
             State.Inbox.Add(item);
             while (State.Inbox.Count > InboxSize)
             {
-                InboxItem old = State.Inbox.First(i => i.Chosen != Open);
+                InboxItem old = State.Inbox.First(i => i.Chosen != Unanswered);
                 State.Inbox.Remove(old);
                 // a "prazo" notice points at the decision it closed (OpponentId) and cannot be read without it
                 State.Inbox.RemoveAll(i => i.EventId == "prazo" && i.OpponentId == old.Id);
@@ -158,7 +158,7 @@ namespace UaiFoot.Core
         {
             // an event dropped from events.json by an update must not lock an old save
             State.Inbox.RemoveAll(i => Content.FindEvent(i.EventId) == null);
-            foreach (InboxItem item in State.Inbox.Where(i => i.Chosen == Open && i.Deadline < State.Date).ToList())
+            foreach (InboxItem item in State.Inbox.Where(i => i.Chosen == Unanswered && i.Deadline < State.Date).ToList())
             {
                 int option = Array.FindIndex(Definition(item).Options, o => o.IsDefault);
                 Apply(item, option);
@@ -186,7 +186,7 @@ namespace UaiFoot.Core
             var result = new DecisionResult { Reply = Fill(outcomes[outcome].Reply, item) };
             Tuning t = Content.Tuning;
             // after a change of club the subject is not ours any more and nothing of theirs moves
-            List<PlayerState> squad = Content.Squad(State.ClubId).Select(Player).ToList();
+            List<PlayerState> squad = Squad(State.ClubId).Select(Player).ToList();
             List<PlayerState> subject = squad.Where(p => p.Id == item.PlayerId).ToList();
             // who was out before this answer: condition does nothing for them, but "Out:2, Fit+6" is a rest that pays
             var wasOut = new HashSet<int>(squad.Where(Injured).Select(p => p.Id));

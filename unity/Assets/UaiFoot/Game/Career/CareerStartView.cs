@@ -11,6 +11,11 @@ namespace UaiFoot.Game
     {
         public const string DefaultName = "Téc. Uai";
         private const int NameMax = 24;
+        private static readonly string[] ReadyNames =
+        {
+            "Tonico Quitanda", "Dirce do Apito", "Bené Pamonha", "Cida Prancheta", "Nilo Cafezal",
+            "Zuleica do Trem", "Juraci Broa", "Toninho Sossego", "Marlene Quiabo", "Gegê Torresmo",
+        };
 
         private readonly VisualElement body;
         private readonly Label title;
@@ -200,7 +205,7 @@ namespace UaiFoot.Game
             field.AddToClassList("coach-field");
             var panel = Ui.Element("panel name-panel arrive",
                 Ui.Text("Como a torcida vai te chamar?", "bold t24"),
-                field,
+                Ui.Element("row", field, CareerUi.Button(app, "Sortear nome", () => field.value = Another(field.value), null, "name-random")),
                 Ui.Text("De 2 a 24 letras. Em branco, fica " + DefaultName + ".", null));
             var faces = Ui.Element("row faces");
             var choices = new List<Button>();
@@ -231,6 +236,14 @@ namespace UaiFoot.Game
             });
             first = field;
             Arrive();
+        }
+
+        // never the one already there
+        private static string Another(string current)
+        {
+            int at = Array.IndexOf(ReadyNames, current);
+            int pick = UnityEngine.Random.Range(0, at < 0 ? ReadyNames.Length : ReadyNames.Length - 1);
+            return ReadyNames[at >= 0 && pick >= at ? pick + 1 : pick];
         }
 
         private void Named(string typed)

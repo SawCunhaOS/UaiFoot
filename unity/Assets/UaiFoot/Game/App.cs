@@ -132,12 +132,13 @@ namespace UaiFoot.Game
             TextAsset season = Resources.Load<TextAsset>("Data/season"),
                 events = Resources.Load<TextAsset>("Data/events"),
                 tuning = Resources.Load<TextAsset>("Data/season-tuning"),
-                tactics = Resources.Load<TextAsset>("Data/tactics");
+                tactics = Resources.Load<TextAsset>("Data/tactics"),
+                market = Resources.Load<TextAsset>("Data/market");
             if (season != null && events != null && tuning != null)
             {
                 try
                 {
-                    Content = SeasonContent.Parse(json.text, season.text, events.text, tuning.text, tactics?.text);
+                    Content = SeasonContent.Parse(json.text, season.text, events.text, tuning.text, tactics?.text, market?.text);
                 }
                 catch (Exception e)
                 {

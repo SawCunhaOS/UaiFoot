@@ -175,7 +175,7 @@ namespace UaiFoot.Core
             var rows = new List<ScorerRow>();
             foreach (int club in State.Divisions[level - 1].ClubIds)
             {
-                foreach (int id in Content.Squad(club))
+                foreach (int id in Squad(club))
                 {
                     int goals = Player(id).Goals;
                     if (goals > 0)

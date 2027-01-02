@@ -108,7 +108,7 @@ namespace UaiFoot.Core.Tests
             byte[] end = SaveCodec.Write(straight.State, Summary());
             CollectionAssert.AreEqual(end, SaveCodec.Write(reopened.State, Summary()));
             TestContext.WriteLine("Save at the end of a season: " + end.Length + " bytes");
-            Assert.LessOrEqual(end.Length, 100000);
+            Assert.LessOrEqual(end.Length, 150000);
         }
 
         /// <summary>Puts the checksum back after a change made on purpose.</summary>
@@ -135,7 +135,8 @@ namespace UaiFoot.Core.Tests
             {
                 Id = id, Condition = 80, Morale = 55, InjuredUntil = 20910, Suspended = 1, Yellows = 2, Streak = 3,
                 LastPlayed = 20899, Apps = 12, Goals = 5, Assists = 4, RatingSum = 90, RatingCount = 12, UnusedInRow = 1,
-                LastGoals = 2, LastRating = 7, OnLeave = true,
+                LastGoals = 2, LastRating = 7, OnLeave = true, ClubId = 52, OwnerId = 61, Wage = 12, ContractYear = 2028,
+                Growth = -3, Talent = 9, Generation = 1, BornYear = 2010, Name = "Garoto Novo", Joined = 20880, PaidPrice = 580,
             };
             return new CareerState
             {
@@ -152,7 +153,7 @@ namespace UaiFoot.Core.Tests
                 },
                 Divisions = new[] { new DivisionState { Level = 3, ClubIds = new[] { 52, 61 }, Fixtures = new[] { Game(1), Game(2) } } },
                 Pool = new[] { 3, 4 },
-                Clubs = new[] { new ClubState { Id = 52, Cohesion = 55, LastEleven = new[] { 7, 8 } } },
+                Clubs = new[] { new ClubState { Id = 52, Cohesion = 55, LastEleven = new[] { 7, 8 }, Cash = -40, TvPlus = 5, NextSearch = 20905 } },
                 Players = Enumerable.Range(1, 40).Select(Man).ToArray(),
                 Inbox = new List<InboxItem>
                 {
@@ -169,7 +170,7 @@ namespace UaiFoot.Core.Tests
                     new SeasonRecord
                     {
                         Year = 2027, Level = 3, ClubId = 52, Position = 2, Points = 41, Goal = 16, Champion = true,
-                        Promoted = true, Relegated = true, Sacked = true, ScorerId = 7, ScorerGoals = 13,
+                        Promoted = true, Relegated = true, Sacked = true, ScorerId = 7, ScorerGoals = 13, ScorerName = "Ronto",
                         CoachOfYear = true,
                     },
                 },
@@ -185,7 +186,7 @@ namespace UaiFoot.Core.Tests
                         ClubId = 52, FromYear = 2027, ToYear = 2028, Ended = true, Games = 20, Wins = 9, Draws = 5,
                         Losses = 6, GoalsFor = 30, GoalsAgainst = 22, CleanSheets = 4, WinRun = 1,
                         UnbeatenRun = 3, BestWinRun = 4, BestUnbeaten = 7, ScorerId = 7, ScorerGoals = 11,
-                        ScorerYear = 2027,
+                        ScorerYear = 2027, ScorerName = "Ronto",
                         BestWin = new MatchMark { OpponentId = 61, Year = 2027, GoalsFor = 5, GoalsAgainst = 1 },
                         WorstLoss = new MatchMark { OpponentId = 62, Year = 2028, GoalsFor = 1, GoalsAgainst = 4 },
                     },
@@ -197,7 +198,7 @@ namespace UaiFoot.Core.Tests
                     {
                         Kind = PageKind.SeasonEnd, Front = Front.Title, Variant = 3, Minute = 90, Stoppage = 2, Points = 41, Date = 20899, Year = 2027, Round = 19, Level = 3, ClubId = 52,
                         OpponentId = 61, Home = true, Derby = true, GoalsFor = 2, GoalsAgainst = 1, PositionBefore = 3,
-                        Position = 1, Streak = -2, PlayerId = 7, PlayerGoals = 2, Speech = 2, TableFrom = 1,
+                        Position = 1, Streak = -2, PlayerId = 7, PlayerName = "Ronto", PlayerGoals = 2, Speech = 2, TableFrom = 1,
                         Table = new[] { 52, 41 }, Scores = new[] { 61, 62, 0, 1 },
                     },
                 },
@@ -219,6 +220,20 @@ namespace UaiFoot.Core.Tests
                 },
                 NextPromiseId = 4,
                 WornFocus = 2,
+                LastRound = new MoneyLine { Tv = 125, Gate = 196, WinBonus = 30, Wages = 249, Other = -5 },
+                RoundsInRed = 2,
+                Bids = new List<Bid>
+                {
+                    new Bid { Id = 4, PlayerId = 7, ClubId = 61, Price = 580, Created = 20895, Deadline = 20902, Raised = true, Loan = true },
+                },
+                Doors = new List<ClosedDoor> { new ClosedDoor { PlayerId = 8, Until = 20910 } },
+                Listings = new List<Listing> { new Listing { PlayerId = 9, Since = 20899 } },
+                Deals = new List<Deal>
+                {
+                    new Deal { Date = 20890, PlayerId = 10, From = 61, To = 52, Price = 435, Kind = DealKind.Loan },
+                },
+                NextBidId = 5,
+                MarketOn = true,
             };
         }
 

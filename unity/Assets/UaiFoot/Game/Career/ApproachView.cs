@@ -36,7 +36,7 @@ namespace UaiFoot.Game
         public ApproachView(App app) : base(app, CareerPage.Squad, "Approach")
         {
             Root.styleSheets.Add(Resources.Load<StyleSheet>("UI/ApproachStyle"));
-            editor = new SquadEditor(new CareerSquadRules(Career), app.Content.Squad(Career.State.ClubId), Career.State.Lineup);
+            editor = new SquadEditor(new CareerSquadRules(Career), Career.Squad(Career.State.ClubId), Career.State.Lineup);
             IReadOnlyList<Fixture> fixtures = Career.NextFixtures(1);
             if (fixtures.Count > 0)
             {

@@ -112,7 +112,9 @@ namespace UaiFoot.Game
             Seen |= 1 << tip;
             clock = 0f;
             var words = Ui.Element("bubble tip-bubble",
-                Ui.Text(TipBook.Tips[tip].Text, "semi t24 tip-words"),
+                Ui.Text(Ui.Touch && TipBook.Tips[tip].Screen == "MatchScreen"
+                    ? "O botão de pausa segura o jogo. 1x, 2x e 4x mudam a pressa."
+                    : TipBook.Tips[tip].Text, "semi t24 tip-words"),
                 Ui.Element("row",
                     Answer("Entendi", () => { }),
                     Answer("Não mostrar mais", () => Enabled = false)));

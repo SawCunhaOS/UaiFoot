@@ -152,6 +152,11 @@ namespace UaiFoot.Game
                 if (e.Kind == MatchEventKind.Injury && e.ClubId == clubs[side].Id)
                     hurt = e.PlayerId;
             }
+            foreach (MatchEvent e in events)
+            {
+                if (e.Kind == MatchEventKind.ApproachChanged)
+                    Banner(Narration.Assistant((Approach)e.Detail, e.ClubId == clubs[side].Id));
+            }
             Refresh();
             if (match.Finished)
             {
@@ -203,9 +208,41 @@ namespace UaiFoot.Game
                 }, null, "talk-" + i));
             }
             panel.Add(row);
+            AddApproach(panel);
             Button resume = CareerUi.Button(app, "Começar o 2º tempo", Go, "btn-primary ordinal", "resume");
             panel.Add(resume);
             resume.schedule.Execute(() => resume.Focus());
+        }
+
+        // one change for the second half, free in the break
+        private void AddApproach(VisualElement panel)
+        {
+            if (side < 0 || match.KnownApproach(side) == null)
+                return;
+            ApproachPicker picker = null;
+            picker = new ApproachPicker(app.Choice.CareerMatch == null ? (Func<Approach, int>)null : app.Career.Rehearsal, approach =>
+            {
+                CommandResult result = match.ChangeApproach(approach);
+                if (!result.Ok)
+                {
+                    app.Play("erro");
+                    return;
+                }
+                app.Play("clique");
+                picker.Mark(approach);
+                Line(Clock(), $"Combinado para a volta: {ApproachUi.Name(approach).ToLowerInvariant()}.", false);
+            });
+            picker.Mark(match.KnownApproach(side).Value);
+            panel.Add(picker);
+        }
+
+        // over the top bar: the score stays in sight and the game goes on
+        private void Banner(string text)
+        {
+            var banner = Ui.Element("toast", Ui.Text(text, "j t36"));
+            banner.pickingMode = PickingMode.Ignore;
+            Root.Add(banner);
+            banner.schedule.Execute(banner.RemoveFromHierarchy).StartingIn(2000);
         }
 
         private void Injury(int playerId)

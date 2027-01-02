@@ -59,6 +59,7 @@ namespace UaiFoot.Game
                 pieces[(string)item["name"]] = new Info
                 {
                     Width = (int)item["w"], Height = (int)item["h"], Folder = folder, Layout = item["layout"] as JObject,
+                    On = Places(item["on"]),
                 };
             }
             foreach (JToken item in (JArray)root["strips"])
@@ -74,14 +75,19 @@ namespace UaiFoot.Game
                     Hair = (int?)item["hair"] ?? 0,
                     Pivot = item["pivot"] is JArray pivot ? new Vector2Int((int)pivot[0], (int)pivot[1]) : (Vector2Int?)null,
                 };
-                if (item["on"] is JArray on)
-                {
-                    info.On = new List<(string, int, int)>();
-                    foreach (JToken at in on)
-                        info.On.Add(((string)at["scene"], (int)at["x"], (int)at["y"]));
-                }
+                info.On = Places(item["on"]);
                 pieces[(string)item["name"]] = info;
             }
+        }
+
+        private static List<(string, int, int)> Places(JToken token)
+        {
+            if (!(token is JArray on))
+                return null;
+            var places = new List<(string, int, int)>();
+            foreach (JToken at in on)
+                places.Add(((string)at["scene"], (int)at["x"], (int)at["y"]));
+            return places;
         }
 
         public static Info Find(string name) => Pieces.TryGetValue(name, out Info info) ? info : null;
@@ -328,14 +334,15 @@ namespace UaiFoot.Game
         }
 
         /// <summary>A drawing standing with its pivot (or the middle of its foot) on the point; null while it is not drawn.</summary>
-        public SeasonStrip Stand(string name, Vector2Int feet)
+        /// <param name="size">How many times bigger than the background's own pixels.</param>
+        public SeasonStrip Stand(string name, Vector2Int feet, int size = 1)
         {
-            SeasonStrip strip = SeasonArt.Picture(name, Scale);
+            SeasonStrip strip = SeasonArt.Picture(name, Scale * size);
             if (strip == null)
                 return null;
             SeasonArt.Info piece = SeasonArt.Find(name);
             Vector2Int pivot = piece.Pivot ?? new Vector2Int(piece.Width / 2, piece.Height);
-            return Put(strip, feet.x - pivot.x, feet.y - pivot.y);
+            return Put(strip, feet.x - pivot.x * size, feet.y - pivot.y * size);
         }
     }
 }

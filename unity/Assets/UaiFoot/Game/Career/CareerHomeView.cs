@@ -143,6 +143,8 @@ namespace UaiFoot.Game
             body.Add(Ui.Element("row",
                 CareerUi.Button(app, "Ajustar tática", () => app.Show(new SquadView(app)), null, "adjust")));
             body.Add(LockerRoomView.FocusLine(app));
+            if (MarketUi.LastDayClock(app) is VisualElement clock)
+                body.Add(clock);
         }
 
         private static VisualElement Side(Club club, string where) =>
@@ -267,6 +269,17 @@ namespace UaiFoot.Game
             decisions.Clear();
             IReadOnlyList<InboxItem> open = Career.OpenDecisions;
             VisualElement body = CareerUi.Card(decisions, "Decisões pendentes", open.Count > 0 ? open.Count.ToString() : "", "fill-card");
+            foreach (Bid bid in Career.OpenBids)
+            {
+                Bid offer = bid;
+                body.Add(CareerUi.Button(app,
+                    $"Proposta por {CareerUi.LastName(Career.NameOf(offer.PlayerId))}: {MarketUi.Money(offer.Price)}",
+                    () => BidWindow.Open(app, Root, offer, () =>
+                    {
+                        RefreshFrame();
+                        KeepFocus(Build);
+                    }), "decision", "bid-" + offer.Id));
+            }
             // what was answered last, in the room the open ones leave
             var answered = new List<InboxItem>();
             for (int i = Career.State.Inbox.Count - 1; i >= 0 && answered.Count < Mathf.Min(Answered, Decisions - open.Count); i--)
@@ -274,7 +287,7 @@ namespace UaiFoot.Game
                 if (Career.State.Inbox[i].Chosen >= 0)
                     answered.Add(Career.State.Inbox[i]);
             }
-            if (open.Count == 0)
+            if (open.Count == 0 && Career.OpenBids.Count == 0)
             {
                 var talk = Ui.Element("home-talk");
                 SeasonStrip tiao = SeasonArt.Picture("portrait/tiao-happy", answered.Count > 0 ? 2 : 3);

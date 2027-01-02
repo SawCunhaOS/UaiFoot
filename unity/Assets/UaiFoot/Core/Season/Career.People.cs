@@ -123,7 +123,7 @@ namespace UaiFoot.Core
             }
             ids.AddRange(choice.Bench);
             var seen = new HashSet<int>();
-            IReadOnlyList<int> squad = Content.Squad(State.ClubId);
+            IReadOnlyList<int> squad = Squad(State.ClubId);
             foreach (int id in ids)
             {
                 if (!Data.TryPlayer(id, out Player p))
@@ -184,22 +184,41 @@ namespace UaiFoot.Core
             }
             clubIds.Sort();
             var clubs = new ClubState[clubIds.Count];
-            var playerIds = new List<int>();
+            var players = new SortedDictionary<int, PlayerState>();
+            // who stays: the free agents and who plays for a club that was and still is in the divisions
+            foreach (PlayerState p in State.Players ?? Array.Empty<PlayerState>())
+            {
+                if (p.ClubId < 0 || clubIds.Contains(p.ClubId))
+                {
+                    players.Add(p.Id, p);
+                }
+            }
+            var arrivals = new List<int>();
             for (int i = 0; i < clubs.Length; i++)
             {
                 int id = clubIds[i];
-                clubs[i] = (State.Clubs == null ? null : Array.Find(State.Clubs, c => c.Id == id))
-                    ?? new ClubState { Id = id, Cohesion = Tuning.CohesionStart, LastEleven = Array.Empty<int>() };
-                playerIds.AddRange(Content.Squad(id));
+                clubs[i] = State.Clubs == null ? null : Array.Find(State.Clubs, c => c.Id == id);
+                if (clubs[i] == null)
+                {
+                    clubs[i] = new ClubState { Id = id, Cohesion = Tuning.CohesionStart, LastEleven = Array.Empty<int>() };
+                    arrivals.Add(id);
+                }
             }
-            playerIds.Sort();
-            var players = new PlayerState[playerIds.Count];
-            for (int i = 0; i < players.Length; i++)
+            // who comes up brings the squad of the data, less who already plays elsewhere
+            foreach (int club in arrivals)
             {
-                players[i] = FindPlayer(playerIds[i]) ?? new PlayerState { Id = playerIds[i] };
+                foreach (int id in Content.Squad(club))
+                {
+                    if (!players.ContainsKey(id))
+                    {
+                        players.Add(id, new PlayerState { Id = id, ClubId = club, OwnerId = club });
+                    }
+                }
             }
             State.Clubs = clubs;
-            State.Players = players;
+            State.Players = new PlayerState[players.Count];
+            players.Values.CopyTo(State.Players, 0);
+            ForgetSquads();
         }
 
         /// <summary>Start and StartNextSeason: condition, morale, cards, cohesion, first lineup, goal.</summary>
@@ -241,7 +260,7 @@ namespace UaiFoot.Core
             // nobody gets condition back on a round day: all clubs play
             bool rest = TodayFixtures().Count == 0;
             bool monday = Schedule.DayOfWeek(State.Date) == DayOfWeek.Monday;
-            IReadOnlyList<int> mine = LevelOf(State.ClubId) == 0 ? Array.Empty<int>() : Content.Squad(State.ClubId);
+            IReadOnlyList<int> mine = LevelOf(State.ClubId) == 0 ? Array.Empty<int>() : Squad(State.ClubId);
             int myTarget = mine.Count == 0 ? Tuning.MoraleTarget : MoraleTargetFor(State.ClubId);
             foreach (PlayerState p in State.Players)
             {
@@ -260,7 +279,7 @@ namespace UaiFoot.Core
                 if (rest && !hurt)
                 {
                     int gain = Tuning.RecoveryBase + Stamina(p.Id) / Tuning.RecoveryStaminaDivisor;
-                    if (State.Year - Content.BirthYear(p.Id) >= Tuning.VeteranAge)
+                    if (Age(p.Id) >= Tuning.VeteranAge)
                     {
                         gain -= Tuning.VeteranRecoveryPenalty;
                     }
@@ -309,7 +328,7 @@ namespace UaiFoot.Core
             bool mine = clubId == State.ClubId;
             var eleven = new List<int>();
             // ascending ids
-            foreach (int id in Content.Squad(clubId))
+            foreach (int id in Squad(clubId))
             {
                 PlayerState p = Player(id);
                 match.Live.State.Performances.TryGetValue(id, out Performance perf);
@@ -438,7 +457,7 @@ namespace UaiFoot.Core
             int goalsFor = home ? userFixture.HomeGoals : userFixture.AwayGoals;
             int goalsAgainst = home ? userFixture.AwayGoals : userFixture.HomeGoals;
             int other = home ? userFixture.Away : userFixture.Home;
-            int favour = Confidence.Favour(Tuning, Data.GetClub(State.ClubId).Strength, Data.GetClub(other).Strength, home);
+            int favour = Confidence.Favour(Tuning, Strength(State.ClubId), Strength(other), home);
             bool derby = Content.IsDerby(State.ClubId, other);
             State.ResultStreak = Confidence.Streak(State.ResultStreak, goalsFor, goalsAgainst);
             State.Board = Bar(State.Board
@@ -541,7 +560,7 @@ namespace UaiFoot.Core
             int available = 0;
             bool keeper = false;
             var injured = new List<PlayerState>();
-            foreach (int id in Content.Squad(clubId))
+            foreach (int id in Squad(clubId))
             {
                 PlayerState p = Player(id);
                 if (IsAvailable(p))
@@ -588,7 +607,7 @@ namespace UaiFoot.Core
         {
             Formation found = FindFormation(formation) ?? throw new ArgumentException("Unknown formation: " + formation);
             var available = new List<Player>();
-            foreach (int id in Content.Squad(clubId))
+            foreach (int id in Squad(clubId))
             {
                 if (IsAvailable(Player(id)))
                 {

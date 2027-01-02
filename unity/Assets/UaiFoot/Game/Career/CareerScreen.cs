@@ -58,6 +58,9 @@ namespace UaiFoot.Game
             Item("nav-inbox", "Caixa de entrada", "inbox", page == CareerPage.Inbox, () => app.Show(new InboxView(app)),
                 open > 0 ? open.ToString() : null);
             Item("nav-squad", "Elenco e tática", "squad", page == CareerPage.Squad, () => app.Show(new SquadView(app)));
+            if (MarketUi.Ready)
+                Item("nav-market", "Mercado", "transfers", page == MarketUi.Page, () => app.Show(new MarketView(app)),
+                    Career.OpenBids?.Count > 0 ? Career.OpenBids.Count.ToString() : null);
             Item("nav-league", "Campeonato", "trophy", page == CareerPage.League, () => app.Show(new LeagueView(app)));
             Item("nav-gallery", "Galeria", "camera", false,
                 () => app.Show(new GalleryView(app, app.Career, () => app.ShowCareer())));
@@ -80,6 +83,8 @@ namespace UaiFoot.Game
             top.Add(Ui.Element("top-date",
                 Ui.Text(CareerUi.Date(Career.State.Date), "bold t24 on-dark one-line"),
                 Ui.Text("Téc. " + Career.State.CoachName.Replace("Téc. ", ""), "on-dark one-line")));
+            if (MarketUi.Ready)
+                top.Add(MarketUi.CashBadge(app));
             top.Add(actions);
         }
 

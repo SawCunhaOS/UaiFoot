@@ -164,6 +164,7 @@
 .end-spot { width: 140px; align-items: center; }
 .trophy { flex-shrink: 0; }
 .confetti-bit { position: absolute; top: 0; }
+.champion-plate { position: absolute; left: 16px; top: 16px; max-width: 420px; white-space: normal; }
 .end-division { width: 440px; margin: 0 12px; align-items: stretch; }
 .end-heading { margin-top: 12px; }
 .end-club { padding: 0 8px; }

@@ -16,7 +16,7 @@ namespace UaiFoot.Game
     {
         private readonly Career career;
         private readonly Action back;
-        private readonly VisualElement body, screen;
+        private readonly VisualElement body, screen, head;
         private CoverStage room;
         private VisualElement detail;
         private readonly List<Button> tabs = new List<Button>();
@@ -33,7 +33,7 @@ namespace UaiFoot.Game
             Root.styleSheets.Add(Resources.Load<StyleSheet>("UI/Story"));
             screen = Get<VisualElement>("body");
             screen.AddToClassList("gallery");
-            var top = Ui.Element("gallery-top", Ui.Text("Galeria", "screen-title j t72"));
+            var top = Ui.Element("gallery-top");
             string[] names = { "Técnico", "Clube", "Recortes" };
             for (int i = 0; i < names.Length; i++)
             {
@@ -48,6 +48,10 @@ namespace UaiFoot.Game
             body.pickingMode = PickingMode.Ignore;
             screen.Add(body);
             screen.Add(top);
+            // over the cabinet, the one place of the room with nothing of the player's on it
+            head = Ui.Element("gallery-head");
+            head.pickingMode = PickingMode.Ignore;
+            screen.Add(head);
             Show(open);
         }
 
@@ -78,6 +82,8 @@ namespace UaiFoot.Game
             }
             body.Clear();
             shining.Clear();
+            head.Clear();
+            head.Add(Ui.Text("Galeria", "story-plate j t48"));
             room?.RemoveFromHierarchy();
             // the board of medals is low and to the left: that corner of the drawing is the one kept
             room = new CoverStage("gallery/room", 0.33f, 1f);
@@ -108,7 +114,9 @@ namespace UaiFoot.Game
             List<SeasonRecord> history = career.State.History;
             ArtStage stage = room.Stage;
             Shelves(stage, history);
-            var coach = stage.Stand("coach/coach-" + CoachFace.Of(career.State) + "-arms-up", stage.Point("spotlight", 400, 214));
+            // down on the carpet, in front of the spotlight
+            var coach = stage.Stand("coach/coach-" + CoachFace.Of(career.State) + "-arms-up",
+                stage.Point("spotlight", 400, 214) + new Vector2Int(0, 18), 3);
             if (coach != null)
                 shining.Add(coach);
             detail = Detail("gallery-detail");
@@ -119,7 +127,7 @@ namespace UaiFoot.Game
             if (career.State.Medals.Count == 0)
                 count.Add(Ui.Text(Paper.EmptyShelf("coach-medals", history.Count), "story-plate"));
             count.Add(CareerUi.Button(app, "Números", Numbers, null, "gallery-numbers"));
-            body.Add(count);
+            head.Add(count);
             body.Add(detail);
         }
 

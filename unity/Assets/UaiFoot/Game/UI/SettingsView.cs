@@ -23,6 +23,15 @@ namespace UaiFoot.Game
             ("Qualquer tecla", "Concluir uma animação ou pular um vídeo"),
         };
 
+        private static readonly (string Key, string Does)[] TouchControls =
+        {
+            ("Toque", "Acionar botões e escolher jogadores"),
+            ("Arrastar", "Rolar as listas"),
+            ("Botão de pausa", "Pausar ou continuar a partida"),
+            ("1x, 2x e 4x", "Velocidade da partida"),
+            ("Toque na tela", "Concluir uma animação ou pular um vídeo"),
+        };
+
         private readonly List<Button> tabs = new List<Button>();
         private readonly VisualElement body, box;
         private readonly Label boxTitle, boxText;
@@ -349,7 +358,7 @@ namespace UaiFoot.Game
 
         private void ControlsTab()
         {
-            foreach ((string key, string does) in Controls)
+            foreach ((string key, string does) in Ui.Touch ? TouchControls : Controls)
                 body.Add(Ui.Element("control-line", Ui.Text(key, "key-cap bold"), Ui.Text(does, "control-does t24")));
         }
 

@@ -1,0 +1,3 @@
+<ui:UXML xmlns:ui="UnityEngine.UIElements">
+    <ui:VisualElement name="market" class="market-page" picking-mode="Ignore" />
+</ui:UXML>

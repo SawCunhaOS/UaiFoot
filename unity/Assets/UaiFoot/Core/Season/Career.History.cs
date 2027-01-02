@@ -66,7 +66,7 @@ namespace UaiFoot.Core
             {
                 Board = Move(ref State.Board, board, 0, 100),
                 Crowd = Move(ref State.Crowd, crowd, 0, 100),
-                Squad = MoveAll(new List<int>(Content.Squad(State.ClubId)).ConvertAll(Player),
+                Squad = MoveAll(new List<int>(Squad(State.ClubId)).ConvertAll(Player),
                     p => Move(ref p.Morale, squad, Tuning.MoraleMin, Tuning.MoraleMax)),
             };
             SyncData();
@@ -137,7 +137,7 @@ namespace UaiFoot.Core
             }
 
             int hero = -1, heroGoals = 0;
-            foreach (int id in Content.Squad(State.ClubId))
+            foreach (int id in Squad(State.ClubId))
             {
                 PlayerState p = Player(id);
                 if (p.LastGoals > heroGoals)
@@ -148,6 +148,7 @@ namespace UaiFoot.Core
                 if (p.Goals > spell.ScorerGoals)
                 {
                     spell.ScorerId = id;
+                    spell.ScorerName = NameOf(id);
                     spell.ScorerGoals = p.Goals;
                     spell.ScorerYear = State.Year;
                 }
@@ -242,7 +243,7 @@ namespace UaiFoot.Core
         private MatchStory Tell(FriendlyMatch match, bool home)
         {
             var story = new MatchStory { SentOff = -1, Keeper = -1, LateScorer = -1 };
-            var squad = new HashSet<int>(Content.Squad(State.ClubId));
+            var squad = new HashSet<int>(Squad(State.ClubId));
             var saves = new SortedDictionary<int, int>();
             foreach (MatchEvent e in match.Events)
             {
@@ -304,7 +305,7 @@ namespace UaiFoot.Core
             bool sackedBefore = State.History.Exists(r => r != record && r.Sacked);
             Award(Medal.GoalMet, !record.Sacked && record.Position <= record.Goal);
             Award(Medal.FairPlay, SeasonReds(record) <= 2);
-            Award(Medal.TopScorer, Array.IndexOf(new List<int>(Content.Squad(record.ClubId)).ToArray(), record.ScorerId) >= 0);
+            Award(Medal.TopScorer, Array.IndexOf(new List<int>(Squad(record.ClubId)).ToArray(), record.ScorerId) >= 0);
             Award(Medal.CoachOfYear, !record.Sacked && record.CoachOfYear);
             Award(Medal.Promoted, record.Promoted);
             Award(Medal.Champion, record.Champion);
@@ -447,6 +448,8 @@ namespace UaiFoot.Core
 
         private void Print(Clipping page)
         {
+            // kept as text: the file may go to a youngster later
+            page.PlayerName = page.PlayerId < 0 ? null : NameOf(page.PlayerId);
             _newPages.Add(page);
             if (!IsImportant(page))
             {

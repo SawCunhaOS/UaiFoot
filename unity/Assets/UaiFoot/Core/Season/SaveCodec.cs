@@ -10,7 +10,7 @@ namespace UaiFoot.Core
 {
     public static class SaveCodec
     {
-        public const int Format = 3;
+        public const int Format = 4;
 
         // a newer game must keep the magic, the format at byte 4 and the CRC at the end, so this one can say TooNew
         private static readonly byte[] Magic = { (byte)'U', (byte)'A', (byte)'I', (byte)'S' };
@@ -239,6 +239,44 @@ namespace UaiFoot.Core
             });
             w.Write(s.NextPromiseId);
             U8(w, s.WornFocus);
+            w.Write(s.LastRound.Tv);
+            w.Write(s.LastRound.Gate);
+            w.Write(s.LastRound.WinBonus);
+            w.Write(s.LastRound.Wages);
+            w.Write(s.LastRound.Other);
+            U16(w, s.RoundsInRed);
+            Many(w, s.Bids, (o, x) =>
+            {
+                o.Write(x.Id);
+                o.Write(x.PlayerId);
+                o.Write(x.ClubId);
+                o.Write(x.Price);
+                o.Write(x.Created);
+                o.Write(x.Deadline);
+                o.Write(x.Raised);
+                o.Write(x.Loan);
+            });
+            Many(w, s.Doors, (o, x) =>
+            {
+                o.Write(x.PlayerId);
+                o.Write(x.Until);
+            });
+            Many(w, s.Listings, (o, x) =>
+            {
+                o.Write(x.PlayerId);
+                o.Write(x.Since);
+            });
+            Many(w, s.Deals, (o, x) =>
+            {
+                o.Write(x.Date);
+                o.Write(x.PlayerId);
+                o.Write(x.From);
+                o.Write(x.To);
+                o.Write(x.Price);
+                U8(o, (int)x.Kind);
+            });
+            w.Write(s.NextBidId);
+            w.Write(s.MarketOn);
         }
 
         private static void WriteSpell(BinaryWriter w, Spell s)
@@ -263,6 +301,7 @@ namespace UaiFoot.Core
             w.Write(s.ScorerId);
             U16(w, s.ScorerGoals);
             w.Write(s.ScorerYear);
+            Text(w, s.ScorerName);
         }
 
         private static void WriteMark(BinaryWriter w, MatchMark m)
@@ -296,6 +335,7 @@ namespace UaiFoot.Core
             w.Write(c.Streak);
             w.Write(c.PlayerId);
             U8(w, c.PlayerGoals);
+            Text(w, c.PlayerName);
             U8(w, c.Speech);
             U8(w, c.TableFrom);
             Ints(w, c.Table);
@@ -342,6 +382,9 @@ namespace UaiFoot.Core
             w.Write(c.Id);
             U8(w, c.Cohesion);
             Ints(w, c.LastEleven);
+            w.Write(c.Cash);
+            w.Write(c.TvPlus);
+            w.Write(c.NextSearch);
         }
 
         private static void WritePlayer(BinaryWriter w, PlayerState p)
@@ -363,6 +406,17 @@ namespace UaiFoot.Core
             U8(w, p.LastGoals);
             U8(w, p.LastRating);
             w.Write(p.OnLeave);
+            w.Write(p.ClubId);
+            w.Write(p.OwnerId);
+            U16(w, p.Wage);
+            w.Write(p.ContractYear);
+            S8(w, p.Growth);
+            S8(w, p.Talent);
+            U8(w, p.Generation);
+            w.Write(p.BornYear);
+            Text(w, p.Name);
+            w.Write(p.Joined);
+            w.Write(p.PaidPrice);
         }
 
         private static void WriteItem(BinaryWriter w, InboxItem i)
@@ -392,6 +446,7 @@ namespace UaiFoot.Core
             w.Write(r.Sacked);
             w.Write(r.ScorerId);
             U16(w, r.ScorerGoals);
+            Text(w, r.ScorerName);
             w.Write(r.CoachOfYear);
         }
 
@@ -418,6 +473,13 @@ namespace UaiFoot.Core
         }
 
         private static int[] Ints(BinaryReader r) => Array(r, o => o.ReadInt32());
+
+        // an empty text was a null one
+        private static string Maybe(BinaryReader r)
+        {
+            string text = r.ReadString();
+            return text.Length == 0 ? null : text;
+        }
 
         private static SaveSummary ReadHead(BinaryReader r) => new SaveSummary
         {
@@ -451,7 +513,15 @@ namespace UaiFoot.Core
             Lineup = r.ReadBoolean() ? ReadLineup(r) : null,
             Divisions = Array(r, ReadDivision),
             Pool = Ints(r),
-            Clubs = Array(r, o => new ClubState { Id = o.ReadInt32(), Cohesion = o.ReadByte(), LastEleven = Ints(o) }),
+            Clubs = Array(r, o => new ClubState
+            {
+                Id = o.ReadInt32(),
+                Cohesion = o.ReadByte(),
+                LastEleven = Ints(o),
+                Cash = o.ReadInt32(),
+                TvPlus = o.ReadInt32(),
+                NextSearch = o.ReadInt32(),
+            }),
             Players = Array(r, ReadPlayer),
             Inbox = new List<InboxItem>(Array(r, ReadItem)),
             Scheduled = new List<Scheduled>(Array(r, o => new Scheduled
@@ -497,6 +567,39 @@ namespace UaiFoot.Core
             })),
             NextPromiseId = r.ReadInt32(),
             WornFocus = r.ReadByte(),
+            LastRound = new MoneyLine
+            {
+                Tv = r.ReadInt32(),
+                Gate = r.ReadInt32(),
+                WinBonus = r.ReadInt32(),
+                Wages = r.ReadInt32(),
+                Other = r.ReadInt32(),
+            },
+            RoundsInRed = r.ReadUInt16(),
+            Bids = new List<Bid>(Array(r, o => new Bid
+            {
+                Id = o.ReadInt32(),
+                PlayerId = o.ReadInt32(),
+                ClubId = o.ReadInt32(),
+                Price = o.ReadInt32(),
+                Created = o.ReadInt32(),
+                Deadline = o.ReadInt32(),
+                Raised = o.ReadBoolean(),
+                Loan = o.ReadBoolean(),
+            })),
+            Doors = new List<ClosedDoor>(Array(r, o => new ClosedDoor { PlayerId = o.ReadInt32(), Until = o.ReadInt32() })),
+            Listings = new List<Listing>(Array(r, o => new Listing { PlayerId = o.ReadInt32(), Since = o.ReadInt32() })),
+            Deals = new List<Deal>(Array(r, o => new Deal
+            {
+                Date = o.ReadInt32(),
+                PlayerId = o.ReadInt32(),
+                From = o.ReadInt32(),
+                To = o.ReadInt32(),
+                Price = o.ReadInt32(),
+                Kind = (DealKind)o.ReadByte(),
+            })),
+            NextBidId = r.ReadInt32(),
+            MarketOn = r.ReadBoolean(),
         };
 
         private static Spell ReadSpell(BinaryReader r) => new Spell
@@ -521,6 +624,7 @@ namespace UaiFoot.Core
             ScorerId = r.ReadInt32(),
             ScorerGoals = r.ReadUInt16(),
             ScorerYear = r.ReadInt32(),
+            ScorerName = Maybe(r),
         };
 
         private static MatchMark ReadMark(BinaryReader r) => new MatchMark
@@ -554,6 +658,7 @@ namespace UaiFoot.Core
             Streak = r.ReadInt32(),
             PlayerId = r.ReadInt32(),
             PlayerGoals = r.ReadByte(),
+            PlayerName = Maybe(r),
             Speech = r.ReadByte(),
             TableFrom = r.ReadByte(),
             Table = Ints(r),
@@ -609,6 +714,17 @@ namespace UaiFoot.Core
             LastGoals = r.ReadByte(),
             LastRating = r.ReadByte(),
             OnLeave = r.ReadBoolean(),
+            ClubId = r.ReadInt32(),
+            OwnerId = r.ReadInt32(),
+            Wage = r.ReadUInt16(),
+            ContractYear = r.ReadInt32(),
+            Growth = r.ReadSByte(),
+            Talent = r.ReadSByte(),
+            Generation = r.ReadByte(),
+            BornYear = r.ReadInt32(),
+            Name = Maybe(r),
+            Joined = r.ReadInt32(),
+            PaidPrice = r.ReadInt32(),
         };
 
         private static InboxItem ReadItem(BinaryReader r) => new InboxItem
@@ -638,6 +754,7 @@ namespace UaiFoot.Core
             Sacked = r.ReadBoolean(),
             ScorerId = r.ReadInt32(),
             ScorerGoals = r.ReadUInt16(),
+            ScorerName = Maybe(r),
             CoachOfYear = r.ReadBoolean(),
         };
     }

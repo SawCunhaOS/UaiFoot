@@ -148,7 +148,14 @@ namespace UaiFoot.Game
             yield return Press("tab-approach");
             yield return Arrive<ApproachView>();
             yield return Shot("approach");
+            // one way that beats their main one and one that loses to it
+            Approach theirs = app.Career.Scout(NextOpponent()).Main;
+            yield return Press("approach-" + (int)Approaches.LosesTo(theirs)[0]);
+            yield return Shot("approach-won", 0.5f);
+            yield return Press("approach-" + (int)Approaches.Beats(theirs)[0]);
+            yield return Shot("approach-lost", 0.5f);
             yield return Press("tab-locker");
+            yield return Press("confirm-yes");
             yield return Arrive<LockerRoomView>();
             yield return Shot("locker-room", 1.5f);
             yield return PressFirst("locker-man");
@@ -176,6 +183,29 @@ namespace UaiFoot.Game
             yield return Shot("day-strip", 0.1f);
             yield return DaysDone();
             yield return Tip();
+            if (MarketUi.Ready)
+                yield return Market();
+        }
+
+        private int NextOpponent()
+        {
+            Fixture next = app.Career.NextFixtures(1)[0];
+            return next.Home == app.Career.State.ClubId ? next.Away : next.Home;
+        }
+
+        private IEnumerator Market()
+        {
+            yield return Press("nav-market");
+            yield return Arrive<MarketView>();
+            yield return Shot(app.Career.Search(new MarketFilter()).Count > 0 ? "market" : "market-empty", 1f);
+            yield return Press("market-tab-deals");
+            yield return Arrive<MarketView>();
+            yield return Shot("market-deals", 1f);
+            yield return Press("market-tab-contracts");
+            yield return Arrive<ContractsView>();
+            yield return Shot("contracts", 1f);
+            yield return Press("nav-home");
+            yield return Arrive<CareerHomeView>();
         }
 
         private IEnumerator Tip()
@@ -284,9 +314,14 @@ namespace UaiFoot.Game
                 yield return Arrive<PreMatchView>();
                 yield return Shot("career-tunnel", 1f);
                 yield return Shot("career-pre-match", 3f);
+                yield return Press("change-approach");
+                yield return Shot("prematch-approach", 0.5f);
+                yield return Press("quick-approach-" + (int)app.Career.State.Lineup.Approach);
                 yield return Press("start");
                 yield return Arrive<MatchScreen>();
                 yield return Shot("career-match", 3f);
+                yield return Press("tab-way");
+                yield return Shot("match-approach", 0.5f);
                 yield return Press("skip");
             }
             else
@@ -303,6 +338,7 @@ namespace UaiFoot.Game
                             yield return Press("resume");
                         yield return null;
                     }
+                    yield return Press("quick-approach-" + (int)Approach.LongBall);
                     yield return Shot("quick-half-time", 0.5f);
                     yield return Press("resume");
                     yield return Press("take-over");
@@ -353,6 +389,11 @@ namespace UaiFoot.Game
             yield return Press("nav-inbox");
             yield return Arrive<InboxView>();
             yield return Shot("inbox-full", 0.5f);
+            yield return Press("nav-squad");
+            yield return Arrive<SquadView>();
+            yield return Press("tab-locker");
+            yield return Arrive<LockerRoomView>();
+            yield return Shot("locker-promises", 1.5f);
             yield return Press("nav-home");
             yield return Arrive<CareerHomeView>();
         }
