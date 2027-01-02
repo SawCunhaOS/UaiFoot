@@ -31,6 +31,9 @@ namespace UaiFoot.Game
         /// <summary>The film on screen; null before the first and after the last.</summary>
         public string Film => ended ? null : film;
 
+        /// <summary>The film has put a picture on screen.</summary>
+        public bool Playing => frameSeen && !ended;
+
         /// <param name="askTap">Browsers only play sound after a gesture.</param>
         /// <param name="replay">Opened from a menu: return there at the end, not to a new Home.</param>
         public IntroView(App app, bool askTap, bool replay) : base(app, "Intro")

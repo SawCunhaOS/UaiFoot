@@ -54,6 +54,22 @@ namespace UaiFoot.Game
             return sheet;
         }
 
+        /// <summary>Where a frame sits on the sheet, in pixels from its top left corner.</summary>
+        public Rect Area(Clip clip, int frame) => new Rect(frame * Cell, clip.Row * Cell, Cell, Cell);
+
+        /// <summary>Every clip the sheet has, by name and facing.</summary>
+        public IEnumerable<(string Name, Facing Facing, Clip Clip)> All()
+        {
+            foreach (KeyValuePair<string, Clip[]> entry in clips)
+            {
+                for (int i = 0; i < entry.Value.Length; i++)
+                {
+                    if (entry.Value[i].Count > 0)
+                        yield return (entry.Key, (Facing)i, entry.Value[i]);
+                }
+            }
+        }
+
         public bool Has(string name, Facing facing) =>
             clips.TryGetValue(name, out Clip[] byFacing) && byFacing[(int)facing].Count > 0;
 

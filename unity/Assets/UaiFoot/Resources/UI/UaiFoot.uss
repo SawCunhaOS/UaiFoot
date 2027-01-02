@@ -121,9 +121,10 @@ Label { color: rgb(8, 34, 47); margin: 0; padding: 0; white-space: normal; }
 .root .btn.btn-primary:disabled { background-image: resource("UI16/btn-primary-disabled"); color: rgb(50, 75, 89); }
 .root .btn.t36 { font-size: 36px; min-height: 80px; }
 .root .btn.t48 { font-size: 48px; min-height: 96px; }
+/* Jersey draws º like o: ordinals are written in Plex */
+.root .btn.ordinal { -unity-font-definition: resource("UI/Fonts/IBMPlexSans-Bold"); font-size: 32px; min-height: 80px; }
 .root .btn.plain { -unity-font-definition: resource("UI/Fonts/IBMPlexSans-Regular"); font-size: 20px; }
-/* room for the check drawn on the chosen one, kept when not chosen so nothing moves */
-.root .btn.markable { padding-left: 48px; }
+.root .btn.check { padding-left: 80px; -unity-text-align: middle-left; }
 
 .tabs { flex-direction: row; flex-shrink: 0; }
 .root .btn.tab {
@@ -157,20 +158,6 @@ Label { color: rgb(8, 34, 47); margin: 0; padding: 0; white-space: normal; }
     width: 32px;
     height: 32px;
 }
-
-.root .unity-toggle { margin: 4px 12px; align-items: center; min-height: 56px; }
-.root .unity-toggle__label { font-size: 24px; min-width: 320px; -unity-font-definition: resource("UI/Fonts/IBMPlexSans-Bold"); }
-.root .unity-toggle__input { flex-grow: 0; width: 40px; height: 40px; margin: 0 0 0 12px; }
-.root .unity-toggle__checkmark {
-    width: 40px;
-    height: 40px;
-    border-width: 0;
-    border-radius: 0;
-    background-color: transparent;
-    background-image: resource("UI16/check-off");
-    -unity-background-image-tint-color: white;
-}
-.root .unity-toggle:checked .unity-toggle__checkmark { background-image: resource("UI16/check-on"); }
 
 .root .unity-scroller--vertical { width: 24px; margin-left: 8px; border-width: 0; background-color: transparent; }
 .root .unity-scroller__low-button, .root .unity-scroller__high-button { display: none; }
@@ -231,33 +218,25 @@ Label { color: rgb(8, 34, 47); margin: 0; padding: 0; white-space: normal; }
     background-color: rgba(8, 34, 47, 0.75);
 }
 
-/* ---- title screen: the sky, crowd and logo sit where the last frame of the film has them ---- */
+/* ---- title screen: the last frame of the opening film, 1920x1080 panel px; HomeView places it ---- */
 .home { background-color: rgb(61, 116, 64); overflow: hidden; }
-.home-sky { position: absolute; left: 0; right: 0; top: 0; height: 480px; }
-.home-lights-left { position: absolute; left: 24px; bottom: 37%; }
-.home-lights-right { position: absolute; right: 24px; bottom: 37%; }
-.home-crowd { position: absolute; left: 0; bottom: 37.78%; width: 3840px; height: 224px; }
-.home-pitch { position: absolute; left: 0; right: 0; top: 62.22%; bottom: 0; }
-.home-turf { position: absolute; left: 0; right: 0; bottom: 0; }
-.home-spot { position: absolute; bottom: 12px; width: 200px; margin-left: -100px; align-items: center; }
+.home-sky { position: absolute; left: 0; right: 0; height: 480px; }
+.home-crowd { position: absolute; width: 3840px; height: 224px; }
+.home-pitch { position: absolute; bottom: -480px; }
+.home-turf { position: absolute; left: 0; right: 0; top: 280px; }
+.home-spot { position: absolute; bottom: 8px; width: 148px; margin-left: -74px; align-items: center; }
 .home-name {
-    max-width: 172px;
-    margin-top: -8px;
-    padding: 0 10px 2px 10px;
+    max-width: 148px;
+    margin-top: -16px;
+    padding: 0 8px 2px 8px;
     color: rgb(251, 244, 216);
     background-color: rgb(8, 34, 47);
 }
-.home-logo { position: absolute; left: 50%; top: 22.96%; width: 800px; height: 224px; margin-left: -400px; margin-top: -112px; }
+.home-logo { position: absolute; width: 1600px; height: 448px; }
 .home-logo-shine { position: absolute; left: 0; top: 0; }
-.home-menu { position: absolute; left: 50%; top: 38%; width: 440px; margin-left: -220px; align-items: stretch; }
-.home-foot {
-    position: absolute;
-    right: 16px;
-    top: 12px;
-    max-width: 380px;
-    padding: 4px 12px;
-    background-color: rgba(247, 238, 200, 0.92);
-}
+/* tight: on a 960 px tall panel it still fits on the grass under the stands */
+.home-menu { position: absolute; left: 50%; width: 440px; margin-left: -220px; padding: 12px; align-items: stretch; }
+.root .home-menu .btn { margin: 2px 6px; }
 
 /* ---- top bar of the menus ---- */
 .topbar {
@@ -282,7 +261,6 @@ Label { color: rgb(8, 34, 47); margin: 0; padding: 0; white-space: normal; }
     border-top-width: 4px;
     border-color: rgb(8, 34, 47);
 }
-.root .bottombar .unity-toggle__label { color: rgb(235, 217, 153); min-width: 0; }
 
 /* ---- club selection ---- */
 .select-body { flex-grow: 1; min-height: 0; padding: 16px 24px; }
@@ -309,8 +287,9 @@ Label { color: rgb(8, 34, 47); margin: 0; padding: 0; white-space: normal; }
 .list-panel { flex-grow: 1; min-height: 0; margin: 0 8px; }
 .grid { flex-direction: row; flex-wrap: wrap; flex-shrink: 0; }
 .state-title { margin: 12px 4px 4px 4px; flex-shrink: 0; }
+/* four to a row, filling the panel */
 .root .btn.club {
-    width: 360px;
+    width: 24.4%;
     height: 84px;
     margin: 4px;
     padding: 4px 16px 8px 12px;
@@ -329,7 +308,7 @@ Label { color: rgb(8, 34, 47); margin: 0; padding: 0; white-space: normal; }
 .head-text-away { align-items: flex-end; }
 .head-text > Label { color: rgb(235, 217, 153); }
 .head-text > .badge { color: rgb(8, 34, 47); }
-.versus-x { color: rgb(235, 217, 153); margin: 0 24px; }
+.versus-x { font-size: 72px; width: 96px; margin: 0 24px; -unity-text-align: middle-center; color: rgb(8, 34, 47); }
 .board-body { flex-direction: row; flex-grow: 1; min-height: 0; padding: 16px; }
 .squad { width: 420px; flex-shrink: 0; padding: 16px 12px; }
 .squad-line { flex-direction: row; align-items: center; height: 40px; flex-shrink: 0; padding: 0 8px; }
@@ -472,7 +451,6 @@ Label { color: rgb(8, 34, 47); margin: 0; padding: 0; white-space: normal; }
 }
 .control-row { flex-direction: row; align-items: center; flex-shrink: 0; }
 .root .controls .btn { margin: 4px 3px; padding: 6px 14px 10px 14px; }
-.root .controls .btn.markable { padding: 6px 12px 10px 44px; font-size: 24px; }
 
 .toast { position: absolute; left: 0; right: 0; top: 16px; align-items: center; }
 .toast > Label { max-width: 90%; padding: 8px 24px; color: rgb(235, 217, 153); background-color: rgb(8, 34, 47); }
@@ -512,6 +490,9 @@ Label { color: rgb(8, 34, 47); margin: 0; padding: 0; white-space: normal; }
 .goal-edge-bottom { position: absolute; left: 0; right: 0; bottom: 0; }
 .goal-players { flex-direction: row; align-items: center; width: 420px; height: 128px; margin-left: 16px; flex-shrink: 0; }
 .goal-bubble { position: absolute; left: 240px; top: -72px; }
+/* conceded: our own player answers from the other end of the banner */
+.goal-ours { width: 280px; height: 128px; flex-shrink: 0; align-items: center; justify-content: center; margin-right: 16px; }
+.goal-ours .goal-bubble { left: auto; right: 0; top: -72px; }
 .goal-text { flex-grow: 1; min-width: 0; align-items: center; }
 .goal-word { flex-direction: row; align-items: center; }
 .goal-letter { color: rgb(251, 244, 216); margin: 0 4px; text-shadow: 8px 8px 0 rgb(8, 34, 47); }
@@ -539,13 +520,18 @@ Label { color: rgb(8, 34, 47); margin: 0; padding: 0; white-space: normal; }
 
 /* ---- settings ---- */
 .page { flex-grow: 1; min-height: 0; }
-.settings { flex-grow: 1; min-height: 0; width: 1200px; align-self: center; margin: 24px 0; }
-.settings-panel { flex-grow: 1; min-height: 0; }
-.settings-body { padding: 4px 12px; }
-.option-row { flex-direction: row; align-items: center; min-height: 80px; flex-shrink: 0; }
-.option-label { width: 320px; flex-shrink: 0; }
+/* the panel takes the width and hugs its rows, in the middle of what is left under the bar */
+.settings { flex-grow: 1; min-height: 0; width: 92%; max-width: 1680px; align-self: center; justify-content: center; margin: 24px 0; }
+.settings-panel { flex-shrink: 1; min-height: 0; padding: 24px 40px; }
+.settings-body { padding: 4px 0; }
+.option-row { flex-direction: row; align-items: center; min-height: 128px; flex-shrink: 0; border-bottom-width: 4px; border-color: rgb(195, 170, 85); }
+.option-label { width: 440px; flex-shrink: 0; font-size: 36px; }
 .option-controls { flex-direction: row; flex-wrap: wrap; flex-grow: 1; flex-shrink: 1; min-width: 0; align-items: center; }
-.control-line { flex-direction: row; align-items: center; min-height: 56px; flex-shrink: 0; }
+.root .option-controls .btn { font-size: 36px; min-height: 80px; min-width: 220px; }
+.root .option-controls .btn.step { min-width: 96px; }
+.root .option-controls .btn.check { width: 360px; }
+.step-value { width: 440px; font-size: 32px; -unity-text-align: middle-center; }
+.control-line { flex-direction: row; align-items: center; min-height: 88px; flex-shrink: 0; }
 .key-cap {
     width: 240px;
     flex-shrink: 0;
@@ -566,7 +552,9 @@ Label { color: rgb(8, 34, 47); margin: 0; padding: 0; white-space: normal; }
     justify-content: center;
     background-color: rgba(12, 31, 41, 0.75);
 }
-.confirm-box { width: 760px; align-items: center; padding: 32px; }
+.confirm-box { width: 840px; align-items: center; padding: 32px; }
+/* clear of the focus ring, which stands out of its button */
+.confirm-box .row { margin-top: 40px; margin-bottom: 8px; }
 
 /* ---- full time ---- */
 .result { flex-shrink: 0; align-items: center; margin: 12px 16px 0 16px; padding: 12px; }

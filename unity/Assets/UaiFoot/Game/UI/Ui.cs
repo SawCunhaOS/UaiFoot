@@ -44,9 +44,17 @@ namespace UaiFoot.Game
         // a check drawn in 4 px blocks: x, y pairs
         private static readonly int[] CheckBlocks = { 0, 2, 1, 3, 2, 4, 3, 3, 4, 2, 5, 1, 6, 0 };
 
+        private static void Check(Painter2D painter, float x, float y, Color colour)
+        {
+            painter.fillColor = colour;
+            for (int i = 0; i < CheckBlocks.Length; i += 2)
+                Block(painter, x + CheckBlocks[i] * 4f, y + CheckBlocks[i + 1] * 4f, 4f, 8f);
+        }
+
         /// <summary>
-        /// A chosen button (class "btn-on") carries a check besides its colour. Drawn, not added: a
-        /// text element with a child stops measuring its own text.
+        /// A chosen button (class "btn-on") carries a check besides its colour, on a badge over its top
+        /// right corner, clear of the centred text. Drawn, not added: a text element with a child stops
+        /// measuring its own text.
         /// </summary>
         public static void Markable(Button button)
         {
@@ -56,11 +64,43 @@ namespace UaiFoot.Game
                 if (!button.ClassListContains("btn-on"))
                     return;
                 Painter2D painter = context.painter2D;
+                float left = Motion.Snap(button.layout.width - 32f);
+                painter.fillColor = Ink;
+                Block(painter, left, -16f, 36f, 32f);
                 painter.fillColor = Cream;
-                float top = Motion.Snap(button.layout.height / 2f - 16f);
-                for (int i = 0; i < CheckBlocks.Length; i += 2)
-                    Block(painter, 16f + CheckBlocks[i] * 4f, top + CheckBlocks[i + 1] * 4f, 4f, 8f);
+                Block(painter, left + 4f, -12f, 28f, 24f);
+                Check(painter, left + 4f, -12f, Ink);
             };
+        }
+
+        /// <summary>
+        /// A yes/no option: a button with a box that is empty or ticked. The default theme's toggle
+        /// showed neither in the built game, so it is not used.
+        /// </summary>
+        public static Button Checkbox(string text, bool value, Action<bool> set)
+        {
+            bool on = value;
+            var button = Button(text, null, "check");
+            button.EnableInClassList("checked", on);
+            button.clicked += () =>
+            {
+                on = !on;
+                button.EnableInClassList("checked", on);
+                button.MarkDirtyRepaint();
+                set(on);
+            };
+            button.generateVisualContent += context =>
+            {
+                Painter2D painter = context.painter2D;
+                float top = Motion.Snap(button.layout.height / 2f - 20f);
+                painter.fillColor = Ink;
+                Block(painter, 20f, top, 40f, 40f);
+                painter.fillColor = on ? Color("#b85e00") : Cream;
+                Block(painter, 24f, top + 4f, 32f, 32f);
+                if (on)
+                    Check(painter, 26f, top + 8f, Cream);
+            };
+            return button;
         }
 
         public static void Block(Painter2D painter, float x, float y, float width, float height)

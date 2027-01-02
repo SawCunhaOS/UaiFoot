@@ -288,7 +288,9 @@ namespace UaiFoot.Game
             string text = Narration.Text(e, playerName, clubName);
             string minute = e.Stoppage > 0 ? $"{e.Minute}+{e.Stoppage}'" : $"{e.Minute}'";
             int side = e.ClubId == clubs[0].Id ? 0 : e.ClubId == clubs[1].Id ? 1 : -1;
-            AddLine(minute, text, Tag(e.Kind), side < 0 ? null : clubs[side]);
+            // an own goal carries the club of whoever put it in, but it counts for the other one
+            int tagged = e.Kind == MatchEventKind.OwnGoal && side >= 0 ? 1 - side : side;
+            AddLine(minute, text, Tag(e.Kind), tagged < 0 ? null : clubs[tagged]);
 
             if (e.HomeScore != score[0])
                 Flip(scoreHome, 0, e.HomeScore);
@@ -408,15 +410,26 @@ namespace UaiFoot.Game
                 : "Levanta a cabeça,\ntime!";
             string line = app.Data.GetPlayer(playerId).ShirtNumber + " " + playerName(playerId)
                 + (own ? " (contra) · " : " · ") + minute;
+            Kit ourKit = null;
+            int ourId = -1;
+            if (session.UserSide >= 0 && session.UserSide != side)
+            {
+                IReadOnlyList<PitchPlayer> mine = session.Match.OnPitch(session.UserSide);
+                ourKit = kits[session.UserSide];
+                ourId = mine[mine.Count - 1].PlayerId;
+            }
             overlays.Goal(kits[side], clubs[side], mates, line, $"{clubs[0].Name} {home} × {away} {clubs[1].Name}",
-                cheer, session.Speed);
+                cheer, session.Speed, ourKit, ourId);
         }
 
         /// <summary>The banner without a goal, so the screen tour always has it to photograph.</summary>
-        public void PreviewGoal()
+        public void PreviewGoal(bool conceded = false)
         {
-            IReadOnlyList<PitchPlayer> on = session.Match.OnPitch(0);
-            ShowGoal(0, on[on.Count - 1].PlayerId, ClockText(), false, score[0] + 1, score[1]);
+            int ours = Mathf.Max(0, session.UserSide);
+            int side = conceded ? 1 - ours : ours;
+            IReadOnlyList<PitchPlayer> on = session.Match.OnPitch(side);
+            ShowGoal(side, on[on.Count - 1].PlayerId, ClockText(), false,
+                score[0] + (side == 0 ? 1 : 0), score[1] + (side == 1 ? 1 : 0));
         }
 
         private void AddLine(string minute, string text, string tag, Club club)

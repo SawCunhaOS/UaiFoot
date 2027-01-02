@@ -33,7 +33,9 @@ namespace UaiFoot.Game
         private readonly Dictionary<Texture2D, Sprite[]> sprites = new Dictionary<Texture2D, Sprite[]>();
         private readonly List<Sprite> owned = new List<Sprite>();
 
-        private SpriteRenderer ball, ballShadow, card, stands;
+        private SpriteRenderer ball, ballShadow, card;
+        // the stands along the top and the ground around the pitch, all on the same two frames
+        private readonly List<SpriteRenderer> stands = new List<SpriteRenderer>();
         private SpriteRenderer[] flags;
         private Sprite[] ballFrames, cardFrames, flagFrames, standFrames;
         private Vector2 focus = new Vector2(PitchSpec.MidX, PitchSpec.MidY);
@@ -206,8 +208,44 @@ namespace UaiFoot.Game
             standFrames = new Sprite[2];
             for (int i = 0; i < 2; i++)
                 standFrames[i] = Own(Sprite.Create(texture, new Rect(0, texture.height - (i + 1) * half, texture.width, half), new Vector2(0f, 1f), PixelsPerUnit, 0, SpriteMeshType.FullRect));
-            stands = Renderer("stands", standFrames[0], -150);
-            Place(stands, 0f, 0f);
+            AddStand(0f, 0f, -150);
+            BuildSurroundings();
+        }
+
+        private void AddStand(float x, float y, int order)
+        {
+            SpriteRenderer stand = Renderer("stands", standFrames[0], order);
+            Place(stand, x, y);
+            stands.Add(stand);
+        }
+
+        // What the whole-pitch view shows around the field: a grass apron, the running track and
+        // tiers of the crowd on every side. The follow camera never leaves the pitch art.
+        private void BuildSurroundings()
+        {
+            const float Row = 56f, Tile = PitchSpec.Width;
+            const float Apron = 40f, Track = 32f;
+            for (int row = -4; row <= 16; row++)
+            {
+                for (int column = -1; column <= 1; column++)
+                    AddStand(column * Tile, row * Row, -320);
+            }
+            // rectangles in pitch px; each one sits on the one before it
+            var white = Own(Sprite.Create(Texture2D.whiteTexture, new Rect(0, 0, 1, 1), new Vector2(0f, 1f), 1f));
+            void Fill(float x, float y, float width, float height, Color32 color, int order)
+            {
+                SpriteRenderer area = Renderer("surround", white, order);
+                area.color = color;
+                Place(area, x, y);
+                area.transform.localScale = new Vector3(width / PixelsPerUnit, height / PixelsPerUnit, 1f);
+            }
+            float edge = Apron + Track;
+            Fill(-edge, Row, PitchSpec.Width + 2f * edge, PitchSpec.Height - Row + edge, new Color32(156, 88, 62, 255), -300);
+            // the lane line of the track
+            Fill(-Apron - 18f, Row, PitchSpec.Width + 2f * (Apron + 18f), PitchSpec.Height - Row + Apron + 18f, new Color32(235, 217, 153, 255), -290);
+            Fill(-Apron - 16f, Row, PitchSpec.Width + 2f * (Apron + 16f), PitchSpec.Height - Row + Apron + 16f, new Color32(156, 88, 62, 255), -280);
+            // the green of the pitch art's own margin
+            Fill(-Apron, Row, PitchSpec.Width + 2f * Apron, PitchSpec.Height - Row + Apron, new Color32(45, 106, 56, 255), -270);
         }
 
         private static int Order(float y) => (int)(y * 2f);
@@ -298,7 +336,8 @@ namespace UaiFoot.Game
             }
 
             int frame = (int)(time * 2.2f) % 2;
-            stands.sprite = standFrames[frame];
+            for (int i = 0; i < stands.Count; i++)
+                stands[i].sprite = standFrames[frame];
             for (int i = 0; i < flags.Length; i++)
                 flags[i].sprite = flagFrames[frame];
 

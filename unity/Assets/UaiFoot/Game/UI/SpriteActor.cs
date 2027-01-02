@@ -15,6 +15,7 @@ namespace UaiFoot.Game
         private float start;
         private int shown = -1;
         private bool restart;
+        private Facing? asked;
 
         public string Clip { get; private set; }
         public int Scale { get; }
@@ -39,22 +40,34 @@ namespace UaiFoot.Game
             style.top = y - PivotY * Scale;
         }
 
-        /// <summary>Names of art.md; a clip the sheet does not have yet falls back to one it has.</summary>
-        public void Play(string name, bool flip = false)
+        /// <summary>Feet at that point, drawn at that many panel px per art pixel.</summary>
+        public void Stand(float x, float y, float art)
+        {
+            style.position = Position.Absolute;
+            style.width = sheet.Cell * art;
+            style.height = sheet.Cell * art;
+            style.left = x - PivotX * art;
+            style.top = y - PivotY * art;
+        }
+
+        /// <summary>
+        /// Names of art.md; a clip the sheet does not have yet falls back to one it has. Without a
+        /// facing, walking and running are side views and the rest faces down.
+        /// </summary>
+        public void Play(string name, bool flip = false, Facing? facing = null)
         {
             style.scale = new Scale(new Vector3(flip ? -1f : 1f, 1f, 1f));
-            if (name == Clip)
+            if (name == Clip && facing == asked)
                 return;
             Clip = name;
-            if (!Resolve(name, out clip))
+            asked = facing;
+            if (!Resolve(name, facing ?? (name == "walk" || name == "run" ? Facing.Side : Facing.Down), out clip))
                 clip = sheet.Find("idle", Facing.Down);
             restart = true;
         }
 
-        private bool Resolve(string name, out SpriteSheet.Clip found)
+        private bool Resolve(string name, Facing first, out SpriteSheet.Clip found)
         {
-            // the new menu clips face down; walking is a side view
-            Facing first = name == "walk" || name == "run" ? Facing.Side : Facing.Down;
             for (string next = name; next != null; next = Fallback(next))
             {
                 if (sheet.Has(next, first))
@@ -102,13 +115,15 @@ namespace UaiFoot.Game
             if (key == shown || image == null)
                 return;
             shown = key;
-            sourceRect = new Rect(frame * sheet.Cell, clip.Row * sheet.Cell, sheet.Cell, sheet.Cell);
+            Art.Crop(this, sheet.Area(clip, frame));
         }
 
         public void Dress(Texture2D texture)
         {
             image = texture;
             shown = -1;
+            // cropped from the first paint on, even before the screen's first Update
+            Art.Crop(this, sheet.Area(clip, 0));
         }
     }
 
@@ -132,6 +147,9 @@ namespace UaiFoot.Game
             sheet = SpriteSheet.Parse(json.text);
             painter = new KitPainter(texture);
         }
+
+        public SpriteSheet Sheet => sheet;
+        public KitPainter Painter => painter;
 
         public SpriteActor Add(VisualElement parent, KitColors colors, int scale = Art.Pixel)
         {

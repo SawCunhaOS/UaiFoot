@@ -49,6 +49,8 @@ namespace UaiFoot.Game
             coach[0] = Bind("coach-home", () => Coach(0));
             coach[1] = Bind("coach-away", () => Coach(1));
             coach[2] = Bind("coach-none", () => Coach(-1));
+            foreach (Button choice in coach)
+                Ui.Markable(choice);
             Bind("back", () => app.Show(new HomeView(app)));
             Bind("random", Randomize);
             next = Bind("next", () => app.Show(new PreMatchView(app)));

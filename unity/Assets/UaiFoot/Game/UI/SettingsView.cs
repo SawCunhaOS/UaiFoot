@@ -106,15 +106,17 @@ namespace UaiFoot.Game
             return button;
         }
 
-        private Toggle Check(string name, bool value, Action<bool> set)
+        private VisualElement Check(string name, bool value, Action<bool> set)
         {
-            var toggle = new Toggle(name) { value = value };
-            toggle.RegisterValueChangedCallback(e =>
+            Button box = null;
+            box = Ui.Checkbox(value ? "Ligado" : "Desligado", value, on =>
             {
-                set(e.newValue);
+                box.text = on ? "Ligado" : "Desligado";
+                set(on);
                 app.Play("clique");
             });
-            return toggle;
+            box.name = name;
+            return Row(name, box);
         }
 
         // ---- Tela ----
@@ -130,22 +132,39 @@ namespace UaiFoot.Game
             body.Add(Row("Modo de tela",
                 Choice("Tela cheia", full, () => ChangeScreen(true, Display.Chosen(true))),
                 Choice("Janela", !full, () => ChangeScreen(false, Display.Chosen(false)))));
-
-            (int width, int height) = Display.Chosen(full);
-            var sizes = new List<VisualElement>();
-            foreach ((int w, int h) in Display.Offered(full))
-            {
-                string text = w + " × " + h;
-                if ((w, h) == Display.Desktop)
-                    text += " (recomendada)";
-                sizes.Add(Choice(text, (w, h) == (width, height), () => ChangeScreen(full, (w, h))));
-            }
-            body.Add(Row("Resolução", sizes.ToArray()));
+            body.Add(Row("Resolução", Resolutions(full)));
             body.Add(Check("VSync", Settings.VSync, value =>
             {
                 Settings.VSync = value;
                 QualitySettings.vSyncCount = value ? 1 : 0;
             }));
+        }
+
+        // "< 1920 × 1080 >" and "Aplicar": stepping only shows a size, nothing changes until applied
+        private VisualElement[] Resolutions(bool full)
+        {
+            var offered = new List<(int Width, int Height)>(Display.Offered(full));
+            int pick = Mathf.Max(0, offered.IndexOf(Display.Chosen(full)));
+            Label value = Ui.Text("", "step-value bold");
+            void Show()
+            {
+                (int w, int h) = offered[pick];
+                value.text = w + " × " + h + ((w, h) == Display.Desktop ? " (recomendada)" : "");
+            }
+            // the list is largest first: "<" is smaller and ">" is larger
+            Button Step(string text, int step) => Ui.Button(text, () =>
+            {
+                app.Play("clique");
+                pick = Mathf.Clamp(pick + step, 0, offered.Count - 1);
+                Show();
+            }, "step");
+            Show();
+            Button apply = Ui.Button("Aplicar", () =>
+            {
+                app.Play("clique");
+                ChangeScreen(full, offered[pick]);
+            }, "apply");
+            return new VisualElement[] { Step("<", 1), value, Step(">", -1), apply };
         }
 
         private void ChangeScreen(bool fullscreen, (int Width, int Height) size)

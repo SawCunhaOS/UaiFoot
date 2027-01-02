@@ -38,7 +38,7 @@
                         <ui:Label name="talk-result" class="bubble-text bold t24" />
                     </ui:VisualElement>
                     <ui:VisualElement name="talks" class="talks" />
-                    <ui:Button name="resume" text="Voltar para o 2º tempo" class="btn btn-primary t36" />
+                    <ui:Button name="resume" text="Voltar para o 2º tempo" class="btn btn-primary ordinal" />
                 </ui:VisualElement>
                 <ui:VisualElement name="pause-box" class="pause-box hidden" picking-mode="Ignore">
                     <ui:VisualElement class="panel pause-panel">

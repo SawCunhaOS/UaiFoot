@@ -59,6 +59,7 @@ namespace UaiFoot.Game
             document = FindAnyObjectByType<UIDocument>();
 
             yield return Films();
+            yield return SpriteProof.Run(document.rootVisualElement, app.Data.Clubs[3].Kits[0], name => Shot(name, 0f));
             yield return OptionScreens();
 
             app.Show(new ClubSelectView(app));
@@ -82,6 +83,9 @@ namespace UaiFoot.Game
             ((MatchScreen)app.Current).PreviewGoal();
             yield return Shot("goal-banner", 0.9f);
             yield return Shot("play-after-goal", 3f);
+            ((MatchScreen)app.Current).PreviewGoal(true);
+            yield return Shot("goal-conceded", 0.9f);
+            yield return new WaitForSecondsRealtime(3f);
 
             yield return Press("camera");
             yield return Shot("whole-pitch");
@@ -120,10 +124,11 @@ namespace UaiFoot.Game
                 Debug.LogError("ScreenTour: the game did not start with the opening films");
             foreach (string name in new[] { "vinheta", "abertura" })
             {
-                if (!(app.Current is IntroView intro) || intro.Film != name)
+                for (float t = 0f; t < StepTimeout && app.Current is IntroView waiting && !(waiting.Film == name && waiting.Playing); t += Time.unscaledDeltaTime)
+                    yield return null;
+                if (!(app.Current is IntroView intro) || intro.Film != name || !intro.Playing)
                 {
-                    // no file or no decoder leads to Home by design: not a failure
-                    Debug.LogWarning("ScreenTour: film not shown: " + name);
+                    Debug.LogError("ScreenTour: film not playing: " + name);
                     break;
                 }
                 yield return Shot("boot-" + name, 2f);
@@ -143,6 +148,7 @@ namespace UaiFoot.Game
             for (int i = 0; i < SettingsView.Tabs.Length; i++)
             {
                 view.ShowTab(i);
+                view.FirstFocus.Focus();
                 yield return Shot("settings-" + SettingsView.Tabs[i].ToLowerInvariant());
             }
             view.ShowTab(0);

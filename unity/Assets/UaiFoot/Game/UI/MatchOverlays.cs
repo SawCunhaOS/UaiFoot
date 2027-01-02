@@ -30,7 +30,8 @@ namespace UaiFoot.Game
         private readonly Strip[] stars = new Strip[2];
         private readonly Strip[] confetti = new Strip[ConfettiCount];
         private readonly Label goalBubbleText, scorer, scoreLine, cardTitle, cardName, outName, inName;
-        private readonly VisualElement goalBubble;
+        private readonly VisualElement goalBubble, goalPlayers, goalOurs;
+        private readonly SpriteActor ourPlayer;
         private readonly Strip yellow, red;
         private readonly SpriteActor walkOut, walkIn;
         private readonly List<SpriteActor> sitting = new List<SpriteActor>();
@@ -71,13 +72,21 @@ namespace UaiFoot.Game
             top.style.unityBackgroundImageTintColor = bottom.style.unityBackgroundImageTintColor = Ui.Ivory;
             goal.Add(top);
             goal.Add(bottom);
-            var players = Ui.Element("goal-players");
+            // first of all, so nothing it falls past is covered: not the bubble, not the text
+            for (int i = 0; i < confetti.Length; i++)
+            {
+                confetti[i] = new Strip("confetti");
+                confetti[i].AddToClassList("confetti");
+                confetti[i].tintColor = Ui.Color(ConfettiColors[i % ConfettiColors.Length]);
+                goal.Add(confetti[i]);
+            }
+            goalPlayers = Ui.Element("goal-players");
             for (int i = 0; i < jumpers.Length; i++)
-                jumpers[i] = stage.Add(players, new KitColors());
+                jumpers[i] = stage.Add(goalPlayers, new KitColors());
             goalBubbleText = Ui.Text("", "bubble-text bold");
             goalBubble = Ui.Element("bubble goal-bubble", goalBubbleText, Tail());
-            players.Add(goalBubble);
-            goal.Add(players);
+            goalPlayers.Add(goalBubble);
+            goal.Add(goalPlayers);
 
             var word = Ui.Element("goal-word");
             stars[0] = new Strip("star-spin");
@@ -93,13 +102,9 @@ namespace UaiFoot.Game
             scorer = Ui.Text("", "goal-scorer j t36 one-line");
             scoreLine = Ui.Text("", "goal-score semi one-line");
             goal.Add(Ui.Element("goal-text", word, scorer, scoreLine));
-            for (int i = 0; i < confetti.Length; i++)
-            {
-                confetti[i] = new Strip("confetti");
-                confetti[i].AddToClassList("confetti");
-                confetti[i].tintColor = Ui.Color(ConfettiColors[i % ConfettiColors.Length]);
-                goal.Add(confetti[i]);
-            }
+            goalOurs = Ui.Element("goal-ours hidden");
+            ourPlayer = stage.Add(goalOurs, new KitColors());
+            goal.Add(goalOurs);
 
             // ---- half time ----
             room = Ui.Element("locker-room hidden");
@@ -131,7 +136,9 @@ namespace UaiFoot.Game
         }
 
         /// <param name="mates">Scorer first, then whoever jumps beside.</param>
-        public void Goal(Kit kit, Club club, IReadOnlyList<int> mates, string scorerLine, string score, string cheer, float speed)
+        /// <param name="ourKit">Only when the user's team conceded: their own player then speaks.</param>
+        public void Goal(Kit kit, Club club, IReadOnlyList<int> mates, string scorerLine, string score, string cheer, float speed,
+            Kit ourKit = null, int ourId = -1)
         {
             int number = ++goalShown;
             for (int i = 0; i < jumpers.Length; i++)
@@ -146,6 +153,14 @@ namespace UaiFoot.Game
             scoreLine.text = score;
             goalBubbleText.text = cheer;
             goalBubble.EnableInClassList("hidden", cheer.Length == 0);
+            bool conceded = ourKit != null;
+            goalOurs.EnableInClassList("hidden", !conceded);
+            (conceded ? goalOurs : goalPlayers).Add(goalBubble);
+            if (conceded)
+            {
+                stage.Dress(ourPlayer, ActorStage.Colors(ourKit, ourId));
+                ourPlayer.Play("talk");
+            }
             goal.RemoveFromClassList("hidden");
 
             Fx.Slide(motion, goal, 0f, 320f, 0.25f);

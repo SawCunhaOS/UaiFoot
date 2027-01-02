@@ -3,7 +3,7 @@
         <ui:VisualElement name="ground" class="fill" picking-mode="Ignore" />
         <ui:VisualElement class="topbar versus">
             <ui:VisualElement name="head-home" class="head" />
-            <ui:Label text="×" class="versus-x n t72" />
+            <ui:Label text="×" class="versus-x badge bold" />
             <ui:VisualElement name="head-away" class="head head-away" />
         </ui:VisualElement>
         <ui:VisualElement class="board-body">
@@ -17,7 +17,7 @@
         </ui:VisualElement>
         <ui:VisualElement class="bottombar">
             <ui:Button name="back" text="Voltar (Esc)" class="btn" />
-            <ui:Toggle name="knockout" label="Mata-mata (empate vai à prorrogação e aos pênaltis)" />
+            <ui:VisualElement name="rules" class="row" />
             <ui:Button name="start" text="Apitar o jogo" class="btn btn-primary t36" />
         </ui:VisualElement>
     </ui:VisualElement>

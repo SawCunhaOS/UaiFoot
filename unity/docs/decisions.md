@@ -32,3 +32,4 @@ Só as que ainda valem, por assunto, uma linha cada. As substituídas vão para 
 
 - **Decidido pelo Saw:** a abertura vem antes de a tela inicial aparecer. Ordem: vinheta, vídeo de abertura, tela inicial, Configurações e demais telas.
 - (sugestão) Os dois vídeos tocam sempre, podem ser pulados e há como desligar em Configurações. Configurações segue o padrão do Tribunal Zureta: modo de tela, resolução com confirmação de 15 segundos e VSync.
+- **Decidido pelo Saw (01/01/2027):** vinheta e vídeo de abertura aprovados no primeiro corte ("Ficou perfeito"). A versão final trouxe três retoques: chute na parede animado, olhar sem o braço na frente e logo maior no fim.

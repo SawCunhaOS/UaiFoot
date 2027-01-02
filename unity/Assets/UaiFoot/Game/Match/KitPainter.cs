@@ -85,6 +85,9 @@ namespace UaiFoot.Game
         private readonly List<byte> pixelKeys = new List<byte>();
         private readonly Dictionary<KitColors, Texture2D> cache = new Dictionary<KitColors, Texture2D>();
 
+        public int Width => width;
+        public int Height => height;
+
         public KitPainter(Texture2D sheet)
         {
             source = sheet.GetPixels32();
@@ -108,20 +111,46 @@ namespace UaiFoot.Game
             if (cache.TryGetValue(colors, out Texture2D texture))
                 return texture;
 
-            Color32[] shades = Shades(colors);
-            var output = (Color32[])source.Clone();
-            for (int i = 0; i < pixels.Count; i++)
-                output[pixels[i]] = shades[pixelKeys[i]];
+            texture = Make(Pixels(colors), width, height);
+            cache[colors] = texture;
+            return texture;
+        }
 
-            texture = new Texture2D(width, height, TextureFormat.RGBA32, false)
+        /// <summary>A copy of a sheet with only the shirt keys replaced, by exactly these colours.</summary>
+        public static Texture2D Ramp(Texture2D sheet, Color32 light, Color32 medium, Color32 dark)
+        {
+            Color32[] output = sheet.GetPixels32();
+            for (int i = 0; i < output.Length; i++)
+            {
+                if (output[i].a != 255)
+                    continue;
+                int key = Array.IndexOf(Keys, (output[i].r << 16) | (output[i].g << 8) | output[i].b);
+                if (key >= 0 && key < 3)
+                    output[i] = key == 0 ? light : key == 1 ? medium : dark;
+            }
+            return Make(output, sheet.width, sheet.height);
+        }
+
+        private static Texture2D Make(Color32[] pixels, int width, int height)
+        {
+            var texture = new Texture2D(width, height, TextureFormat.RGBA32, false)
             {
                 filterMode = FilterMode.Point,
                 wrapMode = TextureWrapMode.Clamp,
             };
-            texture.SetPixels32(output);
+            texture.SetPixels32(pixels);
             texture.Apply(false, true);
-            cache[colors] = texture;
             return texture;
+        }
+
+        /// <summary>The sheet in those colours, as the pixels of its texture (bottom row first).</summary>
+        public Color32[] Pixels(KitColors colors)
+        {
+            Color32[] shades = Shades(colors);
+            var output = (Color32[])source.Clone();
+            for (int i = 0; i < pixels.Count; i++)
+                output[pixels[i]] = shades[pixelKeys[i]];
+            return output;
         }
 
         /// <summary>The 18 colours that replace the keys, in key order.</summary>

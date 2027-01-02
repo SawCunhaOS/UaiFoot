@@ -8,10 +8,13 @@ namespace UaiFoot.Game
     /// <summary>The two elevens walk out of the tunnel and then run to their places on the board.</summary>
     public sealed class PreMatchView : ScreenView
     {
-        private const float WalkTime = 1.3f, TunnelTime = 2.4f, RunTime = 1f;
+        private const float TunnelTime = 2.4f, RunTime = 1f;
         // the tunnel is a room: 1920x1080 art stage, players at 8 panel px per art pixel
         private const int RoomScale = 2 * Art.Pixel;
-        private const float StageWidth = 1920f, Spacing = 130f, FrontFeet = 1040f, BackFeet = 930f;
+        // the mat, from the camera (near) to the door (far), in stage px; the home file on the left
+        private const float NearFeet = 1240f, DoorFeet = 760f, NearHalf = 170f, DoorHalf = 70f, MatCentre = 960f;
+        // how far along the mat the leaders start, how fast they walk and the space between two players
+        private const float Lead = 0.85f, Pace = 0.5f, Gap = 0.17f;
 
         private readonly Button start;
         private readonly Shine shine;
@@ -36,13 +39,13 @@ namespace UaiFoot.Game
             start = Bind("start", () => app.Show(new MatchScreen(app, match)));
             shine = new Shine(start);
 
-            var knockout = Get<Toggle>("knockout");
-            knockout.SetValueWithoutNotify(Choice.Knockout);
-            knockout.RegisterValueChangedCallback(e =>
-            {
-                Choice.Knockout = e.newValue;
-                Create();
-            });
+            Get<VisualElement>("rules").Add(Ui.Checkbox("Mata-mata (empate vai à prorrogação e aos pênaltis)",
+                Choice.Knockout, value =>
+                {
+                    app.Play("clique");
+                    Choice.Knockout = value;
+                    Create();
+                }));
             Create();
 
             pitch = Get<VisualElement>("pitch");
@@ -72,11 +75,11 @@ namespace UaiFoot.Game
                 scene.Add(picture);
             }
             scene.Add(Ui.Text($"{home.Name} × {away.Name}", "tunnel-sign bold one-line"));
-            // the away file first, so the home one walks in front of it
-            lines[1] = Ui.Element("fill");
+            // leader first in each file, so whoever is nearer is drawn over whoever walks ahead
             lines[0] = Ui.Element("fill");
-            scene.Add(lines[1]);
+            lines[1] = Ui.Element("fill");
             scene.Add(lines[0]);
+            scene.Add(lines[1]);
             return room;
         }
 
@@ -141,9 +144,9 @@ namespace UaiFoot.Game
         {
             bool keeper = slot.Row < 0;
             float depth = keeper ? 5f : Mathf.Min(45f, 13f + slot.Row * 6.5f);
-            float lane = keeper ? 50f : 12f + slot.Col * 19f;
             float x = side == 0 ? depth : 100f - depth;
-            float y = side == 0 ? lane : 100f - lane;
+            // a whole player fits above the top file and the shirt number under the bottom one
+            float y = keeper ? 55f : 21f + 17f * (side == 0 ? slot.Col : 4 - slot.Col);
 
             var spot = Ui.Element("mini-player");
             spot.pickingMode = PickingMode.Ignore;
@@ -172,21 +175,29 @@ namespace UaiFoot.Game
                 Motion.After(TunnelTime, RunToPlaces);
         }
 
-        // home comes in from the left and away from the right, and they stop in two lines
+        // both teams walk from the camera out to the pitch in two files, smaller as they go
         private void WalkOut()
+        {
+            float panel = UiScale.For(Screen.width, Screen.height);
+            foreach (var walker in walkers)
+                walker.Actor.Play("run", false, Facing.Up);
+            March(0f, panel);
+            Motion.Tween(TunnelTime, t => March(t * TunnelTime, panel));
+        }
+
+        private void March(float seconds, float panel)
         {
             foreach (var walker in walkers)
             {
-                bool home = walker.Row == 0;
+                float d = Lead + seconds * Pace - walker.Order * Gap;
                 SpriteActor actor = walker.Actor;
-                float target = StageWidth / 2f + (walker.Order - 5) * Spacing + (home ? 0f : Spacing / 2f);
-                float from = target + (home ? -StageWidth : StageWidth);
-                float feet = home ? FrontFeet : BackFeet;
-                actor.Play("walk", !home);
-                actor.Place(from, feet);
-                int wait = home ? 10 - walker.Order : walker.Order;
-                Motion.Tween(WalkTime, t => actor.Place(Motion.Snap(Mathf.Lerp(from, target, t)), feet),
-                    Motion.Stagger(wait, 0.05f), () => actor.Play("breathe"));
+                // through the door, or not in the picture yet
+                actor.style.visibility = d >= 0f && d <= 1f ? Visibility.Visible : Visibility.Hidden;
+                float side = walker.Row == 0 ? -1f : 1f;
+                float x = MatCentre + side * Mathf.Lerp(NearHalf, DoorHalf, d);
+                // whole screen px per art px at every step, so the pixels stay square
+                float art = Mathf.Max(1f, Mathf.Round(Mathf.Lerp(RoomScale, RoomScale * 0.6f, d) * panel)) / panel;
+                actor.Stand(Motion.Snap(x), Motion.Snap(Mathf.Lerp(NearFeet, DoorFeet, d)), art);
             }
         }
 

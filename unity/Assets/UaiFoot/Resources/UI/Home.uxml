@@ -8,6 +8,5 @@
             <ui:Button name="intro" text="Ver abertura" class="btn" />
             <ui:Button name="quit" text="Sair" class="btn" />
         </ui:VisualElement>
-        <ui:Label name="foot" class="home-foot" picking-mode="Ignore" />
     </ui:VisualElement>
 </ui:UXML>

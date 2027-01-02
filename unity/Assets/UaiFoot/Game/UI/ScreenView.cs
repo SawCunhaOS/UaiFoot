@@ -22,6 +22,8 @@ namespace UaiFoot.Game
             Root = asset != null ? asset.Instantiate() : new VisualElement();
             Root.style.flexGrow = 1f;
             PixelType.WatchAll(Root);
+            // lists only scroll up and down; a line sliding in must not bring a sideways bar
+            Root.Query<ScrollView>().ForEach(view => view.horizontalScrollerVisibility = ScrollerVisibility.Hidden);
         }
 
         /// <summary>The screen has just been mounted: its arrival animations start here.</summary>

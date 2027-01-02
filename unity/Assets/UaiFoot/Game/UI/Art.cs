@@ -70,6 +70,16 @@ namespace UaiFoot.Game
             return image;
         }
 
+        /// <summary>
+        /// Shows that part of the image (pixels, from the top left). In 6000.7 Image.sourceRect does not
+        /// ask for a repaint by itself: without this the element keeps the mesh it first drew.
+        /// </summary>
+        public static void Crop(Image image, Rect pixels)
+        {
+            image.sourceRect = pixels;
+            image.MarkDirtyRepaint();
+        }
+
         /// <summary>A white 16x16 icon tinted to the text colour it sits with.</summary>
         public static Image Icon(string name, Color tint, int scale = 2)
         {
@@ -145,7 +155,7 @@ namespace UaiFoot.Game
             if (next == frame)
                 return;
             frame = next;
-            sourceRect = new Rect(next * info.Width, 0, info.Width, info.Height);
+            Art.Crop(this, new Rect(next * info.Width, 0, info.Width, info.Height));
         }
 
         public void Loop(float time) => Frame((int)(time * info.Fps) % Mathf.Max(1, info.Count));
