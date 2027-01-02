@@ -28,11 +28,11 @@ Os pesos de setor das posturas deixam de valer. No lugar, dois multiplicadores:
 
 | Postura | Minhas chances | Chances do outro | Peso do jeito | É a melhor quando |
 |---|---|---|---|---|
-| Retranca | 43% | 43% | 50% | O outro é bem mais forte, o jeito dele ganha do meu, ou estou segurando a vitória |
-| Defensiva | 76% | 74,5% | 85% | O outro é um pouco mais forte |
-| Equilibrada | 100% | 100% | 100% | Times parecidos e o meu jeito ganha do dele |
-| Ofensiva | 122% | 121% | 85% | Sou mais forte |
-| Tudo ao ataque | 145% | 156% | 50% | Estou perdendo e o tempo acaba |
+| Retranca | 43% | 43% | 40% | O outro é bem mais forte, o jeito dele ganha do meu, ou estou segurando a vitória |
+| Defensiva | 77% | 74% | 65% | Times parecidos sem vantagem no jeito, ou o outro é um pouco mais forte |
+| Equilibrada | 100% | 100% | 100% | O meu jeito ganha do dele |
+| Ofensiva | 123% | 121% | 65% | Sou mais forte |
+| Tudo ao ataque | 145% | 156% | 40% | Estou perdendo e o tempo acaba |
 
 ### 2. Cinco jeitos de jogar
 Cada jeito ganha de dois e perde de dois. A tela mostra; ninguém precisa decorar.
@@ -62,23 +62,23 @@ Cada clube tem um **ensaio** de 10 a 100 para cada jeito. É o que cria a escolh
 **Combina:** média de dois atributos dos 10 de linha menos a média geral deles, comparada com a dos 60 clubes. Toque curto: Passe e Decisão. Pressão alta: Resistência e Desarme. Contra-ataque: Velocidade e Posicionamento. Bola longa: Cabeceio e Força. Pelas pontas: Cruzamento e Drible. A tela diz "leva jeito", "dá conta" ou "sofre". Nos 60 clubes de hoje o jeito que mais combina se divide em 8, 15, 13, 13 e 11: nenhum domina.
 
 ### O que muda, medido
-Mesma simulação, com os números acima, meu ensaio em 80 e o do outro em 70, 10.000 partidas por casa (erro de 0,01):
+Mesma simulação, com os números acima, meu ensaio em 80 e o do outro em 70, 16.000 partidas por casa (erro de 0,01):
 
 | Diferença | Jeito | Retranca | Defensiva | Equilibrada | Ofensiva | Tudo ao ataque |
 |---|---|---|---|---|---|---|
-| -4 | ganha | 1,20 | 1,25 | **1,27** | 1,24 | 1,07 |
-| -4 | igual | **1,15** | **1,15** | 1,13 | 1,10 | 0,99 |
-| -4 | perde | **1,12** | 1,06 | 1,00 | 0,99 | 0,91 |
-| 0 | ganha | 1,35 | 1,45 | **1,48** | 1,47 | 1,34 |
-| 0 | igual | 1,31 | **1,34** | 1,32 | 1,33 | 1,24 |
-| 0 | perde | **1,27** | 1,25 | 1,19 | 1,21 | 1,16 |
-| +4 | ganha | 1,49 | 1,65 | 1,72 | **1,74** | 1,64 |
-| +4 | igual | 1,45 | 1,54 | 1,56 | **1,60** | 1,54 |
-| +4 | perde | 1,41 | 1,43 | 1,42 | **1,48** | 1,46 |
+| -4 | ganha | 1,18 | 1,23 | **1,25** | 1,20 | 1,05 |
+| -4 | igual | 1,15 | **1,16** | 1,12 | 1,10 | 0,98 |
+| -4 | perde | **1,12** | 1,09 | 0,99 | 1,02 | 0,93 |
+| 0 | ganha | 1,34 | 1,44 | **1,48** | 1,45 | 1,32 |
+| 0 | igual | 1,30 | **1,36** | 1,32 | 1,34 | 1,24 |
+| 0 | perde | 1,27 | **1,29** | 1,20 | 1,25 | 1,18 |
+| +4 | ganha | 1,47 | 1,63 | **1,71** | **1,71** | 1,60 |
+| +4 | igual | 1,44 | 1,55 | 1,56 | **1,60** | 1,53 |
+| +4 | perde | 1,41 | 1,47 | 1,43 | **1,52** | 1,47 |
 
-Com 8.000 partidas, a partir do placar: perdendo por 1 aos 70, de Retranca a Tudo ao ataque, 0,14, 0,20, 0,24, 0,28 e **0,30**. Ganhando por 1 aos 70: **2,64**, 2,50, 2,39, 2,33 e 2,22.
+Com 8.000 partidas, a partir do placar, de Retranca a Tudo ao ataque: perdendo por 1 aos 70, 0,14, 0,20, 0,24, 0,28 e **0,30**. Ganhando por 1 aos 70, **2,64**, 2,49, 2,38, 2,33 e 2,21.
 
-**Lê-se assim:** jeito certo contra jeito errado vale 0,29 ponto por jogo entre iguais (o marco pede de 0,2 a 0,4), e cada postura é a melhor em alguma linha. Errou o jeito? Fechar o time salva parte do estrago.
+**Lê-se assim:** na Equilibrada, entre iguais, jeito certo contra jeito errado vale 0,28 ponto por jogo (o marco pede de 0,2 a 0,4), e cada postura é a melhor em alguma situação. Errou o jeito? Mudar a postura salva parte do estrago. Acertou? Ficar na Equilibrada é o que mais aproveita.
 
 ### O que impede uma resposta sempre certa
 | Abuso | Freio |
@@ -244,150 +244,150 @@ Mesmo formato de `inbox-events.md`, lido pelo mesmo script. Textos **(sugestão)
 
 ### prancheta · A prancheta sumiu
 quando: FocusTactical | sujeito: None | peso: 8
-TIAO: Sumiu a prancheta com as jogadas. Achei uma folha dela na horta. Mastigada, mas só até a parte do escanteio.
-- A O Ventania é espião => 60: O elenco riu e decorou tudo para não depender de papel. [Squad+2, Drill+6] / 40: Ele comeu também a cópia. Treinamos de memória, cada um com a sua. [Squad+2, Drill-4]
-- B* Desenha outra, Tião => 100: Ele desenhou bonito. Ninguém sabe qual bolinha é quem. [Drill+2]
-- C Joga sem prancheta mesmo => 100: Saiu um treino solto e alegre. A tática ficou para amanhã. [Squad+3, Drill-3]
+TIAO: Sumiu a prancheta com todas as nossas jogadas. Segui o rastro de papel picado e fui parar na horta. O Ventania está de boca cheia, chefe.
+- A Cada um decora a sua => 60: Decoraram tudo, com medo de ele comer o resto. Nunca o time se achou tão fácil. [Squad+2, Drill+6] / 40: Cada um decorou a do vizinho. Bateram o mesmo escanteio nos dois cantos. [Squad+2, Drill-4]
+- B* Desenha outra, Tião => 100: Ele desenhou caprichado. O lateral ficou parecidíssimo. As setas, nem tanto. [Drill+2]
+- C Hoje é só rachão => 100: Foi alegre até de longe. O Ventania assistiu, digerindo a nossa bola parada. [Squad+3, Drill-3]
 
 ### cone · O décimo segundo cone
 quando: FocusTactical | sujeito: Starter | peso: 8
-TIAO: {p} driblou onze cones e abraçou o décimo segundo. Diz que aquele ali marcou com respeito.
-- A O cone fica no time => 100: Ganhou colete e nome. Ninguém conta qual, com medo de ofender. [Squad+3, Drill-2]
-- B* De novo, sem abraço => 100: Fez certinho, olhando de lado para o cone. [Player-2, Drill+4]
+TIAO: {p} driblou onze cones e parou no décimo segundo. Diz que aquele marca bem, não reclama e chega cedo. Quer o cone no time, com colete.
+- A Dá um colete para ele => 100: O cone fez dupla de zaga o treino inteiro. Ninguém passou. Ninguém nem tentou. [Squad+3, Drill-2]
+- B* Volta e dribla esse => 100: Driblou dez vezes seguidas, limpo. O cone não guardou mágoa. Ele guardou. [Player-2, Drill+4]
 
 ### treino-aberto · Treino com plateia
 quando: FocusTactical | sujeito: None | peso: 9
-JUCA: A torcida quer ver o treino tático. Prometo silêncio. Trouxe só metade da bateria.
-- A Podem entrar => 50: Aplaudiram até passe de dois metros. O time se soltou. [Crowd+5, Squad+2] / 50: Gritaram a jogada ensaiada antes de ela acontecer. [Crowd+5, Drill-6]
-- B* Domingo vocês veem => 100: Ficaram no portão, adivinhando pelo barulho. [Crowd-2, Drill+4]
+JUCA: A torcida quer ver o treino tático. Juro silêncio! A bateria fica em casa. Só vem a metade que não consegue ficar em casa.
+- A Pode abrir o portão => 50: Aplaudiram até passe de dois metros. O lateral gostou e repetiu o passe. [Crowd+5, Squad+2] / 50: Gritavam a jogada antes de ela sair. O goleiro adorou. Os atacantes, não. [Crowd+5, Drill-6]
+- B* Este é segredo, Juca => 100: Ficaram na calçada, narrando pelo barulho. Lá fora, o treino acabou em quatro a dois. [Crowd-2, Drill+4]
 
 ### nome-jogada · A jogada precisa de nome
 quando: FocusTactical | sujeito: Hardworker | peso: 8
-TIAO: {p} passou a noite criando uma jogada. Chamou de "Pão de Queijo": junta todo mundo e sai um quentinho de trás.
-- A Entra no repertório => 60: Funcionou no treino. O Zé pediu a receita com recheio. [Player+6, Drill+5] / 40: Juntou todo mundo e ninguém saiu. [Player+4, Drill-2]
-- B* Treina no fim do dia => 100: Ele treinou sozinho, fazendo os onze papéis. [Player+2, Fit-4]
-- C Uma coisa por vez => 100: Guardou no caderno, junto com outras quarenta. [Player-4, Drill+2]
+TIAO: {p} inventou uma jogada e batizou de Pão de Queijo: junta todo mundo na área e sai um quentinho lá de trás. Ele quer ensaiar hoje.
+- A Pode pôr no forno => 60: Cresceu bonito. O quentinho saiu na hora, e a zaga ainda esperava esfriar. [Player+6, Drill+5] / 40: Juntou todo mundo, e não saiu ninguém. Dona Cida diz que faltou polvilho. [Player+4, Drill-2]
+- B* Mostra no fim do treino => 100: Ensaiou sozinho, fazendo os onze papéis. Ficou duas vezes impedido dele mesmo. [Player+2, Fit-4]
+- C Antes, arroz com feijão => 100: O básico saiu bem temperado. Ele guardou a receita para quando tiver visita. [Player-4, Drill+2]
 
 ### manjado · Todo mundo já sabe
 quando: SameStyle | sujeito: None | peso: 12
-KATIA: Até a minha tia sabe como o seu time joga, e ela acompanha vôlei. Vai continuar tudo igual?
-- A Saibam, e nos parem => 100: A frase virou cartaz. O outro lado também leu. [Squad+3, Crowd+2, Drill+2]
-- B* Você vai ver domingo => 100: Ela anotou "mistério" e sublinhou duas vezes. [Crowd+1]
-- C Sua tia quer vaga aqui? => 70: A tia ligou no ar e acertou três escalações. [Crowd+4, Board-2] / 30: A tia aceitou. Precisamos explicar que era brincadeira. [Board-3, Squad+2]
+KATIA: Minha tia só acompanha novela e já sabe como o seu time joga. Avisou antes do intervalo. Você vai mudar ou ela vai continuar acertando?
+- A Que saibam, e que corram => 100: Virou grito de vestiário. Fazem a mesma coisa de sempre, só que com mais gosto. [Squad+3, Crowd+2, Drill+2]
+- B* Ela que aguarde => 100: A Kátia pôs no ar, com trovão. A tia gravou a novela para poder conferir. [Crowd+1]
+- C Põe essa tia na linha => 70: Ela acertou a escalação ao vivo e corrigiu o Astolfo. A cidade quer um programa só dela. [Crowd+4, Board-2] / 30: Ela falou doze minutos sobre a vaga do Astolfo. O elenco ouviu de pé e pediu silêncio. [Board-3, Squad+2]
 
-### receita · O adversário quer a receita
+### receita · Querem a receita
 quando: StyleWon | sujeito: None | peso: 10
-TIAO: O treinador deles me parou no corredor e perguntou como a gente fez aquilo. Falei que é segredo de família.
-- A Conta errado para ele => 50: Ele anotou tudo. Coitado do próximo time dele. [Squad+3, Drill+2] / 50: Ele riu, trocou e ainda contou uma melhor. [Squad+2]
-- B* Segredo bem guardado => 100: Você guardou tão bem que o Tião também não lembra. [Drill+2]
+TIAO: O pessoal de lá me parou no corredor para saber como a gente fez aquilo. Falei que foi sem querer. Não acreditaram e estão te esperando, de caneta.
+- A Ensino tudo trocado => 50: Levaram três páginas do contrário. Para não se enganar, o elenco repassou a certa. [Squad+3, Drill+2] / 50: Eles ensinaram a deles também, toda trocada. Foi a conversa mais educada do ano. [Squad+2]
+- B* Insiste no sem querer => 100: O Tião insistiu, sério. Depois trancou a porta, e repetiram o sem querer oito vezes. [Drill+2]
 
 ### padaria · A conversa da padaria
 quando: StyleLost | sujeito: None | peso: 11
-JUCA: A padaria montou o seu time com sachê de açúcar e ganhou do que a gente viu domingo. O sachê correu mais.
-- A Quero ver esse esquema => 60: O desenho era bom. Faltava só avisar que são onze. [Crowd+4, Drill+3] / 40: O vento levou o meio de campo inteiro. [Crowd+3]
-- B* Sachê não cansa, Juca => 100: Ele concordou e pediu um café para pensar. [Crowd+1]
-- C Padaria faz pão => 100: O padeiro tirou a foto do time da parede. Com prego e tudo. [Crowd-4, Board+1]
+JUCA: A padaria montou o nosso time com sachê de açúcar e achou o erro em dois minutos! O sachê da ponta estava livre, chefe. Livre!
+- A Me guarda uma cadeira => 60: O balcão tinha razão. Você voltou com a ideia pronta e a conta de nove cafés. [Crowd+4, Drill+3] / 40: Discutiram até o padeiro precisar do açúcar. O meio-campo acabou num pingado. [Crowd+3]
+- B* Amanhã você me conta => 100: Contou hoje mesmo. Depois mandou o sachê pelo carteiro, para você ver a posição. [Crowd+1]
+- C Padeiro cuida do pão => 100: A foto do time saiu da parede da padaria. Astolfo concordou: ele nem aparecia nela. [Crowd-4, Board+1]
 
 ### musculacao · Peso novo na academia
 quando: FocusPhysical | sujeito: None | peso: 9
-PACHECO: Chegou um halter de 40 quilos. Três atletas tentaram mover ao mesmo tempo. Moveram 11 centímetros.
-- A Hoje ninguém força => 100: Registrei a decisão em duas vias. [FitAll+2]
-- B* Com você junto, pode => 100: Contagem correta, postura correta, nenhuma foto no espelho. [FitAll+1, Squad+1]
-- C Quem mover leva o almoço => 50: Moveram 3 metros. Dona Cida dobrou o feijão. [Squad+4, FitAll-4] / 50: O halter venceu. O almoço foi coletivo mesmo assim. [Squad+2, FitAll-2]
+PACHECO: Chegou 1 halter de 40 quilos. Em 1 hora, 6 atletas pararam diante dele para opinar. Nenhum encostou. Ele segue com 40 quilos.
+- A Cada um com a sua ficha => 100: Cargas certas, 23 fichas assinadas. Pacheco sorriu por 1 segundo. Há testemunhas. [FitAll+2]
+- B* Dá uma aula, Pacheco => 100: Foram 50 minutos sobre postura. Ninguém mais se senta torto na frente dele. [FitAll+1, Squad+1]
+- C Quem erguer, almoça já => 50: Ergueram em oito, gritando. Almoçaram primeiro, e o garfo também pareceu pesado. [Squad+4, FitAll-4] / 50: Ele não saiu do chão. Almoçaram todos depois, na maior união, falando mal do halter. [Squad+2, FitAll-2]
 
-### corrida-morro · O morro da igreja
+### corrida-morro · A corrida do morro
 quando: FocusPhysical | sujeito: None | peso: 9
-TIAO: Marquei corrida até a igreja do morro. Metade do time subiu, e a outra metade quis ficar para a missa.
-- A Busca com o sino => 100: Desceram em tempo recorde. O padre pediu o nome do método. [FitAll+2, Squad-2]
-- B* Deixa assistirem => 100: Voltaram leves. O joelho de ninguém reclamou. [Squad+4]
+TIAO: Marquei corrida até o alto do morro. Só que na metade tem uma barraca de pamonha. Metade do time me garante que a corrida era até ali.
+- A Vou atrás, com o apito => 100: Subiram até o fim. Lá de cima dá para ver a barraca inteira. Foi a pior parte. [FitAll+2, Squad-2]
+- B* Pede uma para mim => 100: Voltaram cantando. A sua pamonha chegou fria e com uma mordida. O Tião nega. [Squad+4]
 
 ### soneca · A soneca do elenco
 quando: FocusRest | sujeito: None | peso: 9
-CIDA: Dei folga de panela e achei sete jogadores dormindo na despensa. Cobri todos. Um pediu história.
-- A Conta a história, Cida => 100: Era a da galinha teimosa. Três acordaram para ouvir o fim. [Squad+4, FitAll+1]
-- B* Deixa dormir => 100: Acordaram às quatro, com marca de saco de arroz no rosto. [FitAll+2]
-- C Despensa não é quarto => 100: Saíram pedindo desculpa ao arroz. [Squad-3, Drill+2]
+CIDA: Na folga, achei sete jogadores dormindo na minha despensa. Cobri todos com toalha de mesa. Um acordou e pediu história. Vem cá e decide.
+- A Conta uma, Dona Cida => 100: Era a da galinha teimosa. Seis dormiram de novo. Um quis saber se ela botou o ovo. [Squad+4, FitAll+1]
+- B* Apaga a luz e deixa => 100: Acordaram às quatro, novinhos, com o desenho do saco de arroz no rosto. [FitAll+2]
+- C Já que acordou, treina => 100: Treinaram de cara amassada e acertaram tudo. Ninguém agradeceu, só bocejou. [Squad-3, Drill+2]
 
 ### pescaria · Folga no açude
 quando: FocusRest | sujeito: Quiet | peso: 9
-TIAO: {p}, que nunca fala nada, convidou o elenco para pescar. Foi a frase mais comprida dele no ano.
-- A Vai todo mundo => 70: Voltaram sem peixe e com assunto para um mês. [Squad+5, Player+6] / 30: Ele contou 40 histórias de uma vez. Estão todos cansados de ouvir. [Squad+2, Player+8]
-- B* Vai quem quiser => 100: Foram quatro. Em silêncio, como ele gosta. [Player+5, Squad+1]
-- C Folga é em casa => 100: Ele fez que sim com a cabeça. Foi o fim da conversa. [Player-5, FitAll+1]
+TIAO: {p}, que só fala bom-dia, chamou o elenco para pescar na folga. Foram oito palavras seguidas, chefe. O Zé anotou a data.
+- A Vamos todos => 70: Não veio peixe nenhum. Voltaram falando baixinho, com assunto para um mês. [Squad+5, Player+6] / 30: Ele tinha dois anos de conversa guardados e soltou tudo. Os peixes saíram no começo. [Squad+2, Player+8]
+- B* Vai quem gosta de calma => 100: Foram quatro, e ninguém abriu a boca. Marcaram outra, só com a cabeça. [Player+5, Squad+1]
+- C Folga é em casa => 100: O grupo descansou. Ele voltou ao bom-dia de sempre, e hoje veio só o bom. [Player-5, FitAll+1]
 
 ### capitao-fala · O discurso do líder
 quando: AfterLoss | sujeito: Leader | peso: 11
-TIAO: {p} quer falar com o grupo antes de você. Escreveu três folhas. A primeira é só para pedir silêncio.
-- A A palavra é sua => 70: Na segunda folha já tinha gente de pé. [Squad+5, Player+4] / 30: Na terceira folha já tinha gente sentada de novo. [Squad+1, Player+2]
-- B* Falamos nós dois => 100: Você abriu, ele fechou, e o Zé chorou no meio. [Squad+3, Team+1]
-- C Hoje falo eu => 100: Ele dobrou as folhas em aviãozinho. Voava bem. [Player-5, Squad-1]
+TIAO: {p} quer falar com o grupo antes de você. Escreveu três folhas. A primeira é só para pedir silêncio, e o vestiário já está mudo.
+- A A palavra é sua => 70: Largou as folhas e falou olhando para cada um. Ninguém quis ser o primeiro a sair. [Squad+5, Player+4] / 30: Na terceira folha, leu junto a lista do mercado. O sabão em pó foi muito aplaudido. [Squad+1, Player+2]
+- B* Cada um fala metade => 100: Você abriu, ele fechou. Deu menos tempo que o silêncio da primeira folha. [Squad+3, Team+1]
+- C Hoje quem fala sou eu => 100: Ele dobrou o discurso em três aviões. Nenhum voou, e o grupo ficou olhando. [Player-5, Squad-1]
 
 ### esquentado · A porta do vestiário
 quando: AfterLoss | sujeito: Hothead | peso: 11
-ZE: {p} discutiu com a porta do vestiário, e a porta não respondeu. Foi o que deixou ele mais bravo.
-- A Ele conserta, com calma => 100: Trocou a dobradiça e pediu desculpa a ela. A porta range menos. [Player+4, Board+1]
-- B* Uma volta no campo => 70: Voltou rindo de si mesmo. [Player+3, Fit-3] / 30: Deu quatro voltas. Brigou com a trave na terceira. [Player-2, Fit-6]
-- C Banco para esfriar => 100: Esfriou. A porta assistiu de longe. [Player-8, Squad+2]
+ZE: {p} discutiu com a porta do vestiário depois do jogo. Ela não respondeu, e foi aí que ele ficou bravo. Está fora do lugar, chefe. Os dois estão.
+- A Ele conserta, com calma => 100: Trocou a dobradiça, passou óleo e ficou testando. Astolfo economizou um marceneiro. [Player+4, Board+1]
+- B* Uma volta no campo => 70: Voltou sem raiva nenhuma e segurou a porta para todo mundo passar. [Player+3, Fit-3] / 30: Foram seis voltas. Na quarta, puxou conversa com a trave. Ela também não respondeu. [Player-2, Fit-6]
+- C Banco, até esfriar => 100: Ele esfriou sentado, e não gostou. O grupo agora fecha a porta com dois dedos. [Player-8, Squad+2]
 
 ### espelho · O dono do espelho
 quando: AfterWin | sujeito: Vain | peso: 10
-ZE: {p} mandou fazer um espelho para ver o próprio número nas costas. Virou de lado e perguntou se engorda.
-- A Ficou ótimo em você => 100: Foi treinar penteado. Cabeceou duas vezes, por cima do penteado. [Player+7, Squad-2]
-- B* Espelho é de todos => 100: Agora tem fila e senha. [Squad+2, Player-1]
-- C Olha o jogo, não o vidro => 100: Ele olhou o jogo no reflexo. [Player-5, Squad+3]
+ZE: {p} trouxe de casa um espelho de corpo inteiro e pôs em cima do meu banquinho. É para ensaiar a comemoração do próximo gol.
+- A Capricha nesse ensaio => 100: Já tem nove comemorações prontas. O grupo pediu que ele ensaie também o gol. [Player+7, Squad-2]
+- B* O espelho é de todos => 100: Agora tem fila e senha. O Zé usa para mostrar às chuteiras como ficam de costas. [Squad+2, Player-1]
+- C Aqui não, leva embora => 100: Foi para a cozinha. Dona Cida se achou ótima nele, e ninguém se arrisca a discordar. [Player-5, Squad+3]
 
-### saudade · A mala do fim de semana
+### saudade · Saudade de casa
 quando: Any | sujeito: Homebody | peso: 11
-LOURDES: {p} está com saudade de casa. A mãe mandou doce, retrato e uma cadeira. Ele quer dois dias lá.
-- A Pode ir, leva a cadeira => 100: Voltou de rosto novo e com doce para trinta pessoas. [Out:2, Player+10, Squad+1]
-- B* A mãe vem para cá => 70: Ela chegou, arrumou o alojamento e ficou amiga da Dona Cida. [Player+7, Squad+2] / 30: Ela e a Dona Cida discordaram do feijão. Estamos em trégua. [Player+5, Squad-2]
-- C Depois do jogo ele vai => 100: Ele contou os dias no quadro tático. [Player-5]
+LOURDES: {p} está com saudade de casa e disfarça mal: pôs o retrato do cachorro na mesa do café. As mães acham que ele merece dois dias lá. Por unanimidade.
+- A Vai, e abraça o cachorro => 100: Voltou leve e com pelo na camisa. Trouxe doce para todos. Veio lambido de um lado. [Out:2, Player+10, Squad+1]
+- B* Traz a família para cá => 70: Veio até o cachorro. Dormiu encostado no Ventania, que só percebeu no dia seguinte. [Player+7, Squad+2] / 30: A mãe dele pôs a mão no tempero da Dona Cida. Estamos em trégua até o jantar. [Player+5, Squad-2]
+- C Agora não dá para ir => 100: Ele entendeu. O retrato do cachorro continua na mesa, só que virado para você. [Player-5]
 
 ### festa-surpresa · A festa era surpresa
 quando: AfterWin | sujeito: Partygoer | peso: 10
-CIDA: {p} marcou festa surpresa para o elenco. Avisou todo mundo, menos o aniversariante, que não existe.
-- A Eu levo o bolo => 60: Cantaram parabéns para o Ventania. Ele apagou a vela em seis minutos. [Squad+6, FitAll-5] / 40: Foram embora cedo, com prato de bolo na mão. [Squad+5, FitAll-2]
-- B* Só até as dez => 100: Às dez e um começou a festa de despedida da festa. [Squad+3, FitAll-3]
-- C Hoje não tem festa => 100: Ele foi perguntar quem faz anos amanhã. [Player-4, Squad-1]
+CIDA: {p} marcou uma festa surpresa e avisou o elenco todo. Só esqueceu de arrumar um aniversariante. O bolo está pronto. Me dá um nome para pôr nele.
+- A Escreve Ventania => 60: O jabuti foi apagar a vela. Chegou nela à uma e meia, e todo mundo esperou. [Squad+6, FitAll-5] / 40: Ele dormiu antes do parabéns. Saíram todos cedo, na ponta do pé, para não acordar. [Squad+5, FitAll-2]
+- B* Festa até as dez, hein => 100: Para caber até as dez, começaram às três da tarde. Nunca foram tão pontuais. [Squad+3, FitAll-3]
+- C Guarda esse bolo, Cida => 100: Está na geladeira, com o lugar do nome em branco. Ele abre a porta, olha e suspira. [Player-4, Squad-1]
 
 ### marcador · Sombra
 quando: Any | sujeito: Hardworker | peso: 9
-TIAO: {p} treinou marcação a semana toda e não parou mais. Seguiu o carteiro por dois quarteirões.
-- A Marca o melhor deles => 70: No treino ninguém recebeu uma bola limpa. Nem o carteiro. [Player+6, Drill+4] / 30: Marcou tão de perto que trocaram de chuteira. [Player+4, Squad+2]
-- B* Descansa essa sombra => 100: Ele foi para casa. O cachorro dele não teve sossego. [Player-1, Fit+4]
+TIAO: {p} treinou marcação a semana toda e não desligou mais. Ontem seguiu o carteiro por dois quarteirões. A nossa carta foi parar na outra rua.
+- A Então marca no treino => 70: Ninguém recebeu uma bola limpa. O time teve de aprender a se mexer. Até o Tião. [Player+6, Drill+4] / 30: Grudou tanto no colega que almoçaram juntos. Viraram compadres na sobremesa. [Player+4, Squad+2]
+- B* Deixa o carteiro em paz => 100: Foi para casa e dormiu dez horas, de lado, fechando a passagem do corredor. [Player-1, Fit+4]
 
 ### titular-cobra · Uma conversa sobre lugar
 quando: Any | sujeito: Benched | peso: 12
-TIAO: {p} trouxe um caderno com os minutos que jogou. É um caderno fino.
-- A Você joga. Dou a palavra => 100: Ele datou, assinou e guardou a sua cópia com o Zé. [Player+10, Promise:starter]
-- B* Mostra no treino => 100: Saiu sem prometer nada. Você também não prometeu. [Player-3, Fit-2]
-- C O lugar tem dono => 100: Resposta clara. O caderno virou bloco de recado. [Player-8, Squad+1]
+TIAO: {p} anota num caderno todos os minutos que joga. É um caderno fino, chefe. Ele deixou aberto na sua mesa, com a caneta do lado.
+- A Você vai jogar. Palavra => 100: Ele pediu por escrito. O Zé guardou a cópia dentro de uma chuteira de confiança. [Player+10, Promise:starter]
+- B* Preenche no treino => 100: Treinou até apagarem a luz. Anotou esses minutos também, com letra menor. [Player-3, Fit-2]
+- C O lugar hoje tem dono => 100: Ele fechou o caderno bem devagar. O dono do lugar passou a chegar mais cedo. [Player-8, Squad+1]
 
 ### fora-de-lugar · Cada um no seu lugar
 quando: Any | sujeito: Starter | peso: 10
-TIAO: {p} diz que rende mais na posição de origem. Trouxe o testemunho da avó, do primo e de uma professora.
-- A Volta para a sua posição => 100: A professora mandou um bilhete com estrelinha. [Player+8, Promise:place]
-- B* O time precisa de você => 60: Aceitou, com a condição de reclamar às quintas. [Player-2, Team+1] / 40: Entendeu na hora. A avó ainda não. [Player+1, Team+2]
+TIAO: {p} diz que rende mais na posição de origem. Trouxe a avó de testemunha. Ela garante que ele já engatinhava naquele pedaço do campo.
+- A Volta para o seu pedaço => 100: A avó apertou a sua mão e perguntou a data. Depois apertou de novo, mais forte. [Player+8, Promise:place]
+- B* O time precisa de você => 60: Aceitou, com direito a reclamar toda quinta. A quinta ficou um dia comprido. [Player-2, Team+1] / 40: Topou na hora. Quem quis conferir foi a avó, que ficou até o fim do treino. [Player+1, Team+2]
 
 ### pernas · As pernas pedem licença
 quando: Any | sujeito: Tired | peso: 12
-PACHECO: {p} correu 58 quilômetros em 20 dias. Recomendo um jogo sentado. Banco acolchoado ajuda em 0%.
-- A Descansa no próximo jogo => 100: Anotado, com a sua assinatura. Ele dormiu antes de eu sair. [Player+3, Promise:rest]
-- B* Vemos no dia => 100: Ver no dia não é protocolo. Vou ver também. [Player-1]
-- C Preciso dele inteiro => 100: Levei gelo, maca e uma cópia do relatório. [Player+2, Fit-4]
+PACHECO: {p} percorreu 58 quilômetros em 20 dias. Recomendo 1 jogo fora. Ele me pediu para não contar a ninguém. Contar é o meu trabalho.
+- A No próximo ele descansa => 100: Registrado, com a sua assinatura. Ele reclamou 1 vez e dormiu 11 horas. [Player+3, Promise:rest]
+- B* Decido no dia do jogo => 100: Anotei "no dia". Ele já me perguntou 4 vezes que dia é esse. [Player-1]
+- C Preciso dele em campo => 100: Ele gostou de ouvir. Eu separei gelo, água e 2 cópias do relatório. [Player+2, Fit-4]
 
 ### cobranca-promessa · Palavra é palavra
 quando: Chain | sujeito: Any | peso: 1
-TIAO: {p} veio falar da promessa que você fez. O Zé guardou a cópia assinada, com data e uma mancha de café.
-- A Errei. Domingo eu acerto => 100: Ele apertou a sua mão e levou o Zé de testemunha. [Player+6, Squad+1, Promise:starter]
-- B* As coisas mudaram => 100: Ele disse que entendeu. O armário dele disse outra coisa. [Player-6, Squad-2]
-- C Aqui decido eu => 100: Decidiu. O vestiário inteiro ficou sabendo antes do almoço. [Player-12, Squad-3, Board+1]
+TIAO: {p} veio falar da sua promessa. Trouxe a cópia do Zé, e o prazo já passou. Ele não levantou a voz, chefe. Eu preferia que tivesse levantado.
+- A O erro foi meu. Ele joga => 100: Ele apertou a sua mão. O Zé fez outra cópia, agora com a letra bem maior. [Player+6, Squad+1, Promise:starter]
+- B* As coisas mudaram => 100: Ele disse que entendeu. Saiu, deixou a porta aberta, e ninguém quis ir fechar. [Player-6, Squad-2]
+- C Aqui decido eu => 100: Ficou decidido. No almoço só se ouviu o talher. Astolfo achou que foi firmeza. [Player-12, Squad-3, Board+1]
 
 ### promessa-cumprida · O Zé rasgou o papel
 quando: Chain | sujeito: Any | peso: 1
-ZE: Você cumpriu o que prometeu para {p}. Rasguei o papel. Guardei um pedacinho, que papel assim a gente não acha mais.
-- A* Palavra dada, Zé => 100: Ele contou para o elenco, o porteiro e uma chuteira. [Player+4, Squad+2]
-- B Não precisava espalhar => 100: Ele espalhou que não era para espalhar. [Player+4, Crowd+1]
+ZE: Você cumpriu o que prometeu para {p}. Rasguei o papel, que é a regra. Guardei só um pedacinho. Palavra cumprida eu coleciono, chefe.
+- A* Palavra dada, Zé => 100: O pedacinho foi para a parede do roupeiro. O elenco passa e lê, mesmo sem dar para ler. [Player+4, Squad+2]
+- B Não precisa espalhar => 100: Ele não espalhou. Só contou para o Tião, que contou para o ônibus, que tem janela. [Player+4, Crowd+1]
 
 ## Fora de E03
 Treino por jogador, cursos, auxiliar contratado, instruções individuais, funções, marcação homem a homem, bola parada ensaiada, editor de formação. O motor já lê funções e instruções; só voltam se o teste aberto pedir.

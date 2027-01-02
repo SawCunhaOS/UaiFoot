@@ -147,139 +147,139 @@ Formato de `inbox-events.md`. Textos **(sugestão)**. Efeitos novos: `Works±n` 
 
 ### obra-barulho · A britadeira das sete
 quando: Building | sujeito: None | peso: 12
-TIAO: A britadeira começa às sete, junto com o treino. O apito não se ouve. Estou usando uma bandeira, um espelho e fé.
-- A Obra só depois do almoço => 100: Os operários agora assistem ao treino. Um corrigiu a linha de impedimento. [Works-1, Drill+3, Squad+1]
-- B* Treinamos com barulho => 100: Domingo a torcida deles parecia uma biblioteca. [Squad+2, Drill-1]
-- C Eles começam às cinco => 100: O alojamento inteiro acordou às cinco. O galo também, atrasado. [Works+1, FitAll-4]
+TIAO: A britadeira começa às sete, junto com o treino. Ninguém ouve o apito, chefe. Estou apitando com bandeira, com espelho e com fé.
+- A Obra só depois do almoço => 100: Os pedreiros vêm cedo para ver o treino. Um já corrigiu a linha de impedimento. [Works-1, Drill+3, Squad+1]
+- B* Treinamos no barulho => 100: Falam por mímica. O goleiro pediu a barreira e recebeu um sanduíche. [Squad+2, Drill-1]
+- C Que comecem às cinco => 100: A obra andou. O alojamento também: às cinco, estavam todos de pé, sem querer. [Works+1, FitAll-4]
 
 ### obra-fossil · Acharam um osso na obra
 quando: Building | sujeito: None | peso: 10
-PRESI: Acharam um osso enorme embaixo da arquibancada. Pode ser um dinossauro. Pode ser o churrasco de 1998.
-- A Chama a universidade => 40: É importante. Ganhamos uma plaquinha e três visitas de escola. [Works-1, Crowd+5] / 60: Era o churrasco. Ela pediu a receita. [Works-1, Squad+3]
-- B* Cobre e continua => 100: A Mimosa desviou do lugar. Ninguém perguntou nada. [Board+1]
+PRESI: Acharam um osso enorme embaixo da arquibancada. Ou é dinossauro, ou é o churrasco de 1998. Eu estava no churrasco e não descarto nada.
+- A Chama a universidade => 40: É de bicho muito antigo! Deu fila na rua. O Juca perguntou se ele era canhoto. [Works-1, Crowd+5] / 60: Era o churrasco. A professora assinou o laudo e pediu a receita à Dona Cida. [Works-1, Squad+3]
+- B* Cobre e segue a obra => 100: Cobriram. Astolfo pôs uma placa em cima: "aqui não tem nada". Agora todos perguntam. [Board+1]
 
 ### tijolo-nome · Um tijolo com o seu nome
 quando: Building | sujeito: None | peso: 12
-JUCA: A torcida quer vender tijolo com nome para ajudar a obra. Eu já reservei o meu. É aquele torto.
-- A Vende para todo mundo => 70: Foram trezentos tijolos. A parede ficou uma lista de presença. [Cash+30, Crowd+4] / 30: Cada um quis escolher o lugar do seu. [Cash+30, Crowd+3, Works-1]
-- B* Só uma fileira => 100: Uma fileira bonita, com o torto no meio. [Cash+10, Crowd+2]
-- C Tijolo sem nome => 100: Ele escreveu o dele de giz. Toda noite. [Crowd-3]
+JUCA: A torcida quer comprar tijolo com nome para ajudar a obra! O meu eu já escolhi: é o torto, que combina com as minhas faixas.
+- A Vende a parede inteira => 70: Foram trezentos. Tem gente que leva a família para visitar o próprio tijolo. [Cash+30, Crowd+4] / 30: Foram trezentos, e todos queriam ficar perto da porta. O pedreiro começou de novo. [Cash+30, Crowd+3, Works-1]
+- B* Uma fileira só => 100: Ficou bonita, com o torto no meio. O Juca passa e cumprimenta o tijolo. [Cash+10, Crowd+2]
+- C Parede não é caderno => 100: O Juca escreveu o nome a giz. Choveu. Ele escreveu de novo. [Crowd-3]
 
 ### inauguracao · A tesoura do prefeito
 quando: BuildDone | sujeito: None | peso: 16
-PREFEITO: Vim inaugurar! Trouxe a tesoura, a fita e o discurso. A fita é curta. O discurso, não.
-- A Corta logo, prefeito => 60: Cortou a fita, o microfone e a gravata do Astolfo. [Crowd+4, Board-1] / 40: Cortou em silêncio. Foi o melhor discurso dele. [Crowd+4, Board+2]
-- B* Inaugura no intervalo => 100: Falou por cima do segundo tempo inteiro. [Crowd+2]
-- C Quem corta é a Bia => 100: Ela cortou torto e agradeceu à professora. [Crowd+6, Board-1]
+PREFEITO: Vim inaugurar! Trouxe a tesoura, a fita e o discurso. A fita tem dois metros. O discurso, se desenrolar, dá a volta no campo.
+- A Corta logo, prefeito => 60: Cortou a fita, o fio do microfone e o lenço do Astolfo. A cidade pediu bis. [Crowd+4, Board-1] / 40: Cortou e não disse nada. Foi o melhor discurso dele, e Astolfo ficou com a fita. [Crowd+4, Board+2]
+- B* Só no intervalo => 100: Falou até a metade do segundo tempo. Teve aplauso, mas foi para um escanteio. [Crowd+2]
+- C Quem corta é a Bia => 100: Ela cortou torto e perguntou quanto custou. Astolfo foi ver uma coisa lá fora. [Crowd+6, Board-1]
 
 ### patrocinio-estranho · Uma marca de respeito
 quando: NoSponsor | sujeito: None | peso: 13
-PRESI: A Funerária Boa Viagem quer patrocinar a camisa. O lema é "a gente espera por você". Paga em dia.
-- A Dinheiro é dinheiro => 50: Os adversários entram em campo pensativos. [Cash+40, Squad-2, Crowd-2] / 50: A torcida adotou o lema. Com corneta. [Cash+40, Crowd+3]
-- B* Agradece e recusa => 100: Mandaram flores. Muitas flores. [Board-1]
-- C Só na placa do fundo => 100: Fica atrás do gol deles. Ajuda na concentração. [Cash+15, Squad+1]
+PRESI: A Funerária Boa Viagem quer patrocinar a camisa. O lema é "sem pressa, a gente espera". Pagam em dia e são muito educados. Talvez demais.
+- A Dinheiro é dinheiro => 50: O elenco atravessa a rua olhando seis vezes. A torcida comprou a camisa do ano passado. [Cash+40, Squad-2, Crowd-2] / 50: O Juca adotou o lema: SEM PRESSA, MAS GANHA. O bairro inteiro já canta. [Cash+40, Crowd+3]
+- B* Agradece e recusa => 100: Mandaram flores e um cartão: "até breve". Astolfo não dormiu bem. [Board-1]
+- C Só na placa do fundo => 100: Ficou atrás do gol deles. O batedor do outro time lê e começa a pensar na vida. [Cash+15, Squad+1]
 
 ### patrocinio-foto · A foto do patrocinador
 quando: SponsorOn | sujeito: Vain | peso: 11
-PRESI: O patrocinador quer {p} na propaganda. Ele aceitou antes de saber do quê. É de colchão.
-- A Libera um dia => 60: Ficou ótimo. Ele dormiu no cenário até segunda. [Cash+20, Player+6, Fit+2] / 40: Foram 140 fotos. Em 139 ele está penteando o cabelo. [Cash+20, Player+5, Fit-4]
-- B* Só depois do treino => 100: Saiu de olheira. O colchão vendeu muito. [Cash+10, Player+2]
-- C Vai o Tião => 100: Vendeu o triplo. Ele agora cumprimenta deitado. [Cash+20, Player-5, Squad+3]
+PRESI: O patrocinador quer {p} numa propaganda, deitado numa rede. Ele aceitou antes de ouvir o resto. Já está treinando deitar.
+- A Libera o dia inteiro => 60: Ele dormiu de verdade. Ficou tão natural que ninguém teve coragem de gritar "corta". [Cash+20, Player+6, Fit+2] / 40: Foram 140 fotos. Em 139, ele estava perguntando como tinha saído. [Cash+20, Player+5, Fit-4]
+- B* Só depois do treino => 100: Ele chegou moído e caiu na rede com uma alegria que não se ensaia. [Cash+10, Player+2]
+- C Manda o Tião => 100: Foi um sucesso. O elenco pediu autógrafo, e ele assinou sem levantar da rede. [Cash+20, Player-5, Squad+3]
 
 ### patrocinio-cor · Uma cor mais alegre
 quando: SponsorOn | sujeito: None | peso: 11
-PRESI: O patrocinador sugere trocar a cor da camisa por um roxo com brilho. Ele disse "sugere" três vezes.
-- A Só no treino => 100: Brilha tanto que treinamos sem refletor. [Cash+15, Squad+1]
-- B* A cor é sagrada => 100: O Juca chorou, pintou e cantou, nessa ordem. [Crowd+4, Board-2]
-- C Aceita por um jogo => 100: O roxo foi visto do espaço. A torcida, também, de costas. [Cash+50, Crowd-7]
+PRESI: O patrocinador sugere uma camisa roxa com brilho. Disse "sugere" três vezes, olhando o contrato. Eu experimentei uma e acendi a garagem.
+- A Só para treinar => 100: Brilha tanto que apagaram o refletor. O elenco diz que corre melhor aceso. [Cash+15, Squad+1]
+- B* A nossa cor não muda => 100: O Juca abraçou o pano e saiu com a cor do clube no nariz. Astolfo devolveu a roxa. [Crowd+4, Board-2]
+- C Um jogo, e só um => 100: O dinheiro entrou. A torcida também, e assistiu ao jogo inteiro de costas. [Cash+50, Crowd-7]
 
 ### menino-base · O menino da peneira
 quando: YouthTrial | sujeito: None | peso: 16
-TIAO: Na peneira veio um menino que dribla até a fila. Passou na frente de trinta sem ninguém notar.
-- A Traz para treinar => 70: Já driblou o Tião, o cone e o horário do ônibus. [Youth+2, Squad+1] / 30: Ele dribla bem. Agora falta devolver a bola. [Youth+1]
-- B* Anota o telefone => 100: Ele driblou a caneta. Anotamos na segunda tentativa. [Youth+1]
+TIAO: Na peneira tem um menino que dribla até a fila. Passou na frente de trinta, e os trinta aplaudiram. O que eu faço com ele, chefe?
+- A Hoje treina com a gente => 70: Driblou o Tião, o horário e a salada. A base inteira quer aprender os três. [Youth+2, Squad+1] / 30: Ele dribla todo mundo e volta para driblar de novo. Falta ser apresentado ao gol. [Youth+1]
+- B* Anota o nome dele => 100: Ele driblou a caneta duas vezes. Na terceira, escreveu o nome e prometeu tocar a bola. [Youth+1]
 
 ### base-almoco · Base come o dobro
 quando: Any | sujeito: None | peso: 10
-CIDA: Os meninos da base comem o dobro do profissional. Ontem um repetiu o prato e a panela.
-- A Dobra a compra => 100: Cresceram dois centímetros até sexta. Impressão da Dona Cida. [Cash-10, Youth+2]
-- B* Um prato caprichado => 100: Caprichado virou medida oficial. Cabe um tatu dentro. [Youth+1]
-- C Cada um traz de casa => 100: Trouxeram. A Dona Cida provou de todos e deu nota baixa. [Cash+5, Youth-1, Crowd-2]
+CIDA: Os meninos da base comem o dobro dos profissionais. Ontem um repetiu três vezes e perguntou da janta. Ou compro panela nova, ou você me dá ordem.
+- A Compra a panela grande => 100: É tão grande que tem eco. Os meninos estão crescendo, e a conta também. [Cash-10, Youth+2]
+- B* Um prato, bem feito => 100: Um prato para cada um, sem repetir. O tamanho do prato, ela não comentou. [Youth+1]
+- C Cada um traz de casa => 100: Ela provou uma por uma e devolveu com bilhete para as mães. As mães responderam. [Cash+5, Youth-1, Crowd-2]
 
-### estreia-base · Hoje tem estreia
+### estreia-base · A rua inteira vem
 quando: YouthUp | sujeito: Academy | peso: 18
-LOURDES: {p} vai para o profissional. A mãe comprou ingresso para a rua toda. Ele sabe? Ele não sabe.
-- A Lugar na primeira fila => 100: Trinta e oito pessoas acenando ao mesmo tempo. Ele tropeçou sorrindo. [Player+10, Crowd+4, Promise:starter]
-- B* Conto depois do jogo => 100: Ele ouviu o próprio nome em trinta e oito vozes. Deduziu. [Player+6]
-- C Hoje sem visita => 100: A rua toda ouviu no rádio, bem alto, no portão. [Player-3, Drill+2]
+LOURDES: {p} subiu para o profissional. A mãe dele reservou lugar para a rua toda: 38 pessoas e uma avó que vale por dez. Ele ainda não sabe.
+- A Ele joga, e a rua vê => 100: A rua já ensaiou o apelido dele de criança. Ele ouviu e fingiu que não era com ele. [Player+10, Crowd+4, Promise:starter]
+- B* Conta, mas com jeito => 100: Ele ficou branco, ficou vermelho e pediu mais dois ingressos. [Player+6]
+- C Por ora, sem visita => 100: A rua pôs o rádio na calçada. Ele treinou sério, sem olhar para os lados. [Player-3, Drill+2]
 
 ### irmao-menor · O irmão é melhor
 quando: Any | sujeito: Academy | peso: 11
-TIAO: {p} disse que bom mesmo é o irmão mais novo. O irmão tem sete anos e já pediu para ver o contrato.
-- A Traz o irmão domingo => 100: Entrou de mãos dadas e deu instrução ao lateral. [Player+5, Crowd+3]
-- B* Hoje o craque é você => 100: Ele treinou com o bilhete do irmão no meião. [Player+4]
+TIAO: {p} jura que craque mesmo é o irmão mais novo. O irmão tem sete anos, veio junto hoje e já me perguntou quanto a gente paga.
+- A Ele entra com o time => 100: Entrou de mão dada e arrumou a posição do lateral. A cidade quer saber quem é. [Player+5, Crowd+3]
+- B* Pago em picolé => 100: Fechou em dois por semana, de uva. {p} assinou como testemunha, todo orgulhoso. [Player+4]
 
-### busca-escola · Boletim na mesa
+### busca-escola · O boletim na mesa
 quando: Any | sujeito: Academy | peso: 11
-LOURDES: O boletim de {p} chegou. Nota alta em educação física. Nas outras, ele manteve o esquema defensivo.
-- A Estuda primeiro => 100: Três notas subiram. A de ciências virou o jogo nos acréscimos. [Out:1, Player+3, Youth+1, Crowd+1]
-- B* Aula com Dona Lourdes => 100: Ela ensina tabuada com escalação. Funciona. [Player+2, Youth+1]
-- C Ele joga, escola espera => 100: A escola não esperou. A mãe também não. [Player-4, Crowd-4]
+LOURDES: {p} voltou a estudar à noite, e o boletim veio parar aqui. Dez em educação física. Em matemática, jogou fechado e perdeu de pouco.
+- A Um dia para estudar => 100: Virou a nota no segundo tempo. Os meninos da base pediram para ver a caneta dele. [Out:1, Player+3, Youth+1, Crowd+1]
+- B* A senhora ensina? => 100: Ela ensina fração com broa. A base foi ajudar, e agora sabe dividir por oito. [Player+2, Youth+1]
+- C O futebol vem antes => 100: Ela dobrou o boletim e pôs na bolsa. No domingo, todas as mães já tinham lido. [Player-4, Crowd-4]
 
 ### gramado-tartaruga · Quem aparou a lateral
 quando: Any | sujeito: None | peso: 9
-ZE: Apareceu uma trilha aparada na lateral. Certinha, larga de um palmo. Termina no Ventania, que não quis comentar.
-- A Contrata o Ventania => 100: Entrega em nove meses. O corte é o melhor do estado. [Squad+3, FitAll+1]
-- B* Cerca e planta de novo => 100: Ele agora apara a cerca. [Cash-3]
+ZE: Apareceu uma trilha aparada na lateral, certinha, de um palmo de largura. Fui seguindo. No fim dela estava o Ventania, com cara de expediente.
+- A Contrata, com crachá => 100: Ele entrega a lateral em nove meses. O pedaço pronto já tem fila para pisar. [Squad+3, FitAll+1]
+- B* Cerca e planta de novo => 100: Plantaram e puseram cerca. Ele agora está aparando a cerca, pelo lado de dentro. [Cash-3]
 
 ### refletor · O refletor pisca
 quando: MonthReview | sujeito: None | peso: 11
-PACHECO: Um refletor pisca 42 vezes por minuto. Medi com o relógio. Parece festa, e três zagueiros dançaram.
-- A Troca hoje => 100: Voltou a enxergar o lateral. Ele estava onde sempre esteve. [Cash-20, Crowd+2]
-- B* Troca no fim do mês => 100: Os adversários também dançaram. Empate técnico. [Crowd-1, Squad+1]
-- C Vende ingresso de baile => 60: Encheu. O prefeito abriu a pista. [Cash+15, Crowd+3] / 40: A Dona Cida dançou com o Juca. Ninguém comenta. [Cash+10, Squad+3]
+PACHECO: Um refletor pisca 42 vezes por minuto. Medi com o relógio. No treino da noite, 3 zagueiros entraram no ritmo, e 1 pediu par.
+- A Troca hoje mesmo => 100: Luz firme. A arquibancada descobriu um lateral que nunca tinha visto. [Cash-20, Crowd+2]
+- B* Segura até o fim do mês => 100: O escanteio agora é ensaiado no compasso. A torcida pediu para ele parar de piscar. [Crowd-1, Squad+1]
+- C Vende entrada de baile => 60: Encheu! O prefeito abriu a pista e só devolveu às onze. [Cash+15, Crowd+3] / 40: Veio pouca gente, mas Dona Cida tirou o Juca para dançar. Foi ela que conduziu. [Cash+10, Squad+3]
 
 ### ingresso-chuva · Goteira numerada
 quando: MonthReview | sujeito: None | peso: 11
-JUCA: A cadeira 14 tem goteira própria. O dono da cadeira diz que já se apegou. Chama ela de Rosângela.
-- A Conserta o telhado => 100: Ele guardou a última gota num vidrinho. [Cash-15, Crowd+4]
-- B* Um balde com nome => 100: O balde está na foto oficial da torcida. [Crowd+2]
-- C Cobra a mais pela vista => 100: Ele pagou, para espanto de todos. A Rosângela caiu mais forte. [Cash+3, Crowd-2]
+JUCA: A cadeira 14 tem goteira própria! O dono da cadeira se apegou e deu até nome: Rosângela. Agora quer saber se ela paga meia.
+- A Conserta o telhado => 100: Secou. Ele guardou a última gota num vidro e já pode trazer a família. [Cash-15, Crowd+4]
+- B* Dá um balde para ela => 100: O balde tem nome, número e lugar na foto oficial da torcida. [Crowd+2]
+- C Ela paga inteira => 100: Ele pagou pelos dois. A arquibancada achou feio, e a Rosângela pingou mais forte. [Cash+3, Crowd-2]
 
-### sala-trofeu · O armário vazio demais
+### sala-trofeu · Espaço na prateleira
 quando: MonthReview | sujeito: None | peso: 10
-PRESI: Visitaram a sala de troféus e perguntaram o que vendíamos. Coloquei o meu troféu de bocha. Ficou mais cheio.
-- A Deixa a bocha => 100: Uma criança perguntou se foi no ataque ou na defesa. [Board+3, Crowd+1]
-- B* Espaço é para o futuro => 100: Ele pôs uma etiqueta: "em breve". [Squad+2]
-- C Põe a chuteira do Zé => 100: O Zé montou guarda ao lado dela por dois dias. [Squad+4, Board-2]
+PRESI: Uma visita viu o espaço na sala de troféus e perguntou se era para alugar. Pus ali o meu troféu de bocha. É de vice, mas brilha.
+- A Bocha também é esporte => 100: Virou o mais fotografado. Astolfo passa na frente o dia todo, sempre por acaso. [Board+3, Crowd+1]
+- B* É o lugar da próxima => 100: Ficou só um papel: RESERVADO. O elenco passa para ver se ninguém mexeu. [Squad+2]
+- C Põe a chuteira do Zé => 100: O Zé escolheu o melhor par e ficou de guarda. O elenco levou janta para os três. [Squad+4, Board-2]
 
 ### doacao-bairro · A horta do estádio
 quando: MonthReview | sujeito: None | peso: 10
-CIDA: Plantei couve atrás do gol do fundo. Cresceu tanto que o bandeirinha pediu para podar. Sobra para o bairro.
-- A Distribui no portão => 100: Fila maior que a da bilheteria. E mais educada. [Crowd+5]
-- B* Metade para a cozinha => 100: O elenco está verde, no bom sentido. [FitAll+2, Crowd+1]
-- C Vende na feira => 100: O Astolfo cuidou da barraca e deu troco errado, para mais. [Cash+6, Board+1]
+CIDA: Plantei couve atrás do gol do fundo. Cresceu tanto que o bandeirinha perdeu o escanteio de vista. Tem couve para a cidade. Me diz para onde vai.
+- A Leva para o bairro => 100: A fila passou a da bilheteria. O Juca ganhou um maço e balançou feito bandeira. [Crowd+5]
+- B* Fica na cozinha => 100: Couve no almoço, na janta e no suco. O elenco corre mais, talvez do suco. [FitAll+2, Crowd+1]
+- C Vende na feira => 100: Astolfo cuidou da barraca e não deu desconto nem para a mãe. Voltou radiante. [Cash+6, Board+1]
 
-### obra-atraso · O pedreiro é corneteiro
+### obra-atraso · O pedreiro é do rival
 quando: Building | sujeito: None | peso: 11
-TIAO: O pedreiro torce para o rival. Nunca errou um prumo, mas a parede nova tem um sorriso.
-- A Deixa o sorriso => 100: Virou ponto de foto. Ele ficou sem graça e caprichou no resto. [Crowd+3, Works+1]
-- B* Refaz essa parte => 100: Refez. Agora a parede está séria. [Works-1]
-- C Convida para um jogo => 70: Ele veio, gostou e pintou o portão de graça. [Crowd+2, Works+1] / 30: Ele veio de camisa do rival. Com capacete. [Crowd-1, Squad+2]
+TIAO: O pedreiro torce para o rival. Nunca errou um prumo, mas a parede nova saiu com um tijolo da cor deles. Bem no meio, chefe.
+- A Deixa, e elogia o prumo => 100: Ele ficou sem graça e adiantou serviço. O tijolo virou ponto de foto, com careta. [Crowd+3, Works+1]
+- B* Troca esse tijolo => 100: Ele trocou. Levou um tempão, e foi o enterro mais bonito que um tijolo já teve. [Works-1]
+- C Convida para um jogo => 70: Ele veio, gostou do amendoim e, na segunda, o tijolo apareceu pintado. [Crowd+2, Works+1] / 30: Ele veio com a camisa do rival e de capacete. O elenco elogiou a prudência. [Crowd-1, Squad+2]
 
 ### obra-vaga · A obra chegou na vaga
 quando: Building | sujeito: None | peso: 14
-PRESI: O projeto passa por cima da minha vaga. Só vi agora. Assinei sem ler, porque a foto era linda.
-- A A obra segue => 100: Ele estaciona na rua, com uma foto da vaga no painel. [Works+1, Board-5]
-- B* Desvia um pouquinho => 100: A arquibancada tem uma curva que os arquitetos vêm estudar. [Works-1, Board+4]
-- C Faz a vaga no telhado => 60: Ele subiu. O carro, ainda não. [Cash-20, Board+6] / 40: O Ventania chegou primeiro. Ninguém sabe como. [Cash-20, Board+2, Crowd+3]
+PRESI: O projeto da obra passa por cima da minha vaga. Assinei sem ler, porque a maquete era linda. Na maquete tem até um carrinho guinchado. É o meu.
+- A Obra não faz curva => 100: Ele estaciona na rua, com um retrato da vaga no painel. [Works+1, Board-5]
+- B* Desvia um pouquinho => 100: Ficou uma curva que ninguém explica. Vieram três arquitetos ver, e um tirou o chapéu. [Works-1, Board+4]
+- C Faz a vaga no telhado => 60: Ficou pronta, com vista para a serra. Ele já subiu. O carro, estamos estudando. [Cash-20, Board+6] / 40: Na entrega, o Ventania já estava estacionado lá em cima. Ninguém sabe desde quando. [Cash-20, Board+2, Crowd+3]
 
 ### nome-estadio · O nome do estádio
 quando: BuildDone | sujeito: None | peso: 12
-PREFEITO: Com a obra pronta, o estádio merece novo nome. Trouxe uma lista. São nove nomes, e os nove sou eu.
-- A Votação da torcida => 70: Ganhou o nome antigo, com noventa e nove por cento. O outro voto era do prefeito. [Crowd+6] / 30: Quase ganhou "Mimosão". Foi por dois votos. [Crowd+5, Squad+2]
-- B* O nome não muda => 100: Ele guardou a lista para uma ponte. [Crowd+2]
-- C Seu nome no bebedouro => 100: Inaugurou com lágrima. Água gelada e tudo. [Board+2, Crowd+1]
+PREFEITO: Com a obra pronta, o estádio merece nome novo! Trouxe nove sugestões, para ninguém dizer que eu imponho. Todas começam com Hermínio.
+- A A torcida vota => 70: Ganhou o nome de sempre. Só um votou contra, e estava de faixa no peito. [Crowd+6] / 30: MIMOSÃO, por causa da vaca do Seu Nonô, perdeu por dois votos. O elenco fez campanha. [Crowd+5, Squad+2]
+- B* O nome fica como está => 100: Ele guardou a lista no paletó. Há uma ponte que ainda não se decidiu. [Crowd+2]
+- C O bebedouro está livre => 100: Bebedouro Hermínio. Ele tomou o primeiro copo de pé, com a banda tocando. [Board+2, Crowd+1]
 
 ## Fora de E06
 Ingresso por setor, sócios, banco, contabilidade, clima, aluguel para show, mudar escudo ou cores, construir outro estádio, patrocínio de aposta.

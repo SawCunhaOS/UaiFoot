@@ -1,3 +1,5 @@
+using System.IO;
+using System.Linq;
 using NUnit.Framework;
 using UaiFoot.Game;
 
@@ -77,6 +79,21 @@ namespace UaiFoot.Tests
             countdown.Tick(0.5f);
             Assert.IsTrue(countdown.Expired);
             Assert.AreEqual(0, countdown.Seconds);
+        }
+
+        // a layout and a style sheet of one name: Resources.Load gives back the layout's own empty sheet
+        [Test]
+        public void NoStyleSheetSharesItsNameWithALayout()
+        {
+            var folder = new DirectoryInfo(TestContext.CurrentContext.TestDirectory);
+            while (folder != null && !Directory.Exists(Path.Combine(folder.FullName, "Assets", "UaiFoot")))
+                folder = folder.Parent;
+            string ui = Path.Combine(folder?.FullName ?? Directory.GetCurrentDirectory(), "Assets", "UaiFoot", "Resources", "UI");
+
+            var layouts = Directory.GetFiles(ui, "*.uxml").Select(Path.GetFileNameWithoutExtension);
+            var sheets = Directory.GetFiles(ui, "*.uss").Select(Path.GetFileNameWithoutExtension);
+
+            CollectionAssert.IsEmpty(layouts.Intersect(sheets));
         }
     }
 }

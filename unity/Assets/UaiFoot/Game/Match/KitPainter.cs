@@ -53,9 +53,10 @@ namespace UaiFoot.Game
             new[] { "#4d4658", "#2c2635", "#17131f" }, new[] { "#f6d878", "#d3a844", "#99702c" },
         };
 
+        // no yellow: the referee wears it
         private static readonly string[] KeeperShirts =
         {
-            "#f2a21b", "#36c08a", "#e8702a", "#7b3fa0", "#e8e337", "#e86aa6",
+            "#e8702a", "#36c08a", "#2f6fd0", "#7b3fa0", "#d9452b", "#e86aa6",
         };
 
         /// <summary>Reads the skin and hair ramps of Resources/Sprites/people.json.</summary>
@@ -84,6 +85,11 @@ namespace UaiFoot.Game
         private readonly List<int> pixels = new List<int>();
         private readonly List<byte> pixelKeys = new List<byte>();
         private readonly Dictionary<KitColors, Texture2D> cache = new Dictionary<KitColors, Texture2D>();
+
+        /// <summary>False when the sheet has nothing to repaint.</summary>
+        public bool HasKeys => pixels.Count > 0;
+
+        public static bool IsKey(Color32 c) => c.a == 255 && Array.IndexOf(Keys, (c.r << 16) | (c.g << 8) | c.b) >= 0;
 
         public int Width => width;
         public int Height => height;

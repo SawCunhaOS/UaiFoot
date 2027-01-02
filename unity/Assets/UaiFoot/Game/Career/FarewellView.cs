@@ -20,6 +20,7 @@ namespace UaiFoot.Game
         private readonly List<SeasonStrip> loops = new List<SeasonStrip>();
         private readonly JToken words;
         private SceneView scenery;
+        private readonly ActorStage actors = new ActorStage();
         private VisualElement first;
         private Action walk;
         private int step;
@@ -34,6 +35,7 @@ namespace UaiFoot.Game
             Root.styleSheets.Add(Resources.Load<StyleSheet>("UI/Story"));
             Get<VisualElement>("ground").Add(Ui.Stripes());
             body = Get<VisualElement>("body");
+            body.AddToClassList("told");
             words = Paper.Farewell(Career);
             Draw();
         }
@@ -61,9 +63,10 @@ namespace UaiFoot.Game
             foreach (SeasonStrip strip in loops)
                 strip.Loop(time);
             scenery?.Tick(time, app.Still);
+            actors.Tick(time, app.Still);
         }
 
-        public override void Dispose() => scenery?.Dispose();
+        public override void Dispose() => actors.Dispose();
 
         private void Go(int next)
         {
@@ -80,10 +83,9 @@ namespace UaiFoot.Game
             body.Clear();
             loops.Clear();
             walk = null;
-            scenery?.Dispose();
             scenery = null;
+            actors.Dispose();
             Club club = app.Data.GetClub(Last.ClubId);
-            body.Add(Ui.Text("Despedida · " + club.Name, "j t36 story-heading one-line"));
             if (step == 0)
                 Office();
             else if (step == 1)
@@ -97,6 +99,8 @@ namespace UaiFoot.Game
             else
                 Letter();
 
+            body.Add(Ui.Text("Despedida · " + club.Name, "j t36 story-heading one-line"));
+
             Button next = CareerUi.Button(app, step < Steps - 1 ? "Continuar" : "Guardar a carta",
                 () =>
                 {
@@ -105,41 +109,47 @@ namespace UaiFoot.Game
                     else
                         Finish();
                 }, "btn-primary t36", "farewell-next");
-            body.Add(Ui.Element("story-actions", next));
+            body.Add(Ui.Element(step == Steps - 1 ? "story-actions story-corner" : "story-actions", next));
             first = next;
             if (entered)
                 walk?.Invoke();
         }
 
-        private void Talk(string code, string name, string mood, string said)
+        private void Talk(string code, string name, string mood, string said) =>
+            Talk(SeasonArt.Portrait(code, name, mood, Scale), name, said);
+
+        private void Talk(VisualElement face, string name, string said)
         {
             body.Add(Ui.Element("story-talk",
-                SeasonArt.Portrait(code, name, mood, Scale),
+                face,
                 Ui.Element("bubble message-bubble story-words",
                     Ui.Text(name, "bold t24"),
                     Ui.Text(said, "t24 message-text"))));
         }
 
-        private ArtStage Stage(string name)
+        private ArtStage Stage(string name, float alignY = 0.5f)
         {
-            var stage = new ArtStage(name, Scale);
-            stage.AddToClassList("story-scene");
-            body.Add(stage);
-            return stage;
+            var room = new CoverStage(name, 0.5f, alignY);
+            body.Add(room);
+            return room.Stage;
         }
 
         private void Office()
         {
-            ArtStage stage = Stage("farewell/office");
+            // the floor is kept: the coach stands on it, above the words
+            ArtStage stage = Stage("farewell/office", 1f);
             Walker(stage, stage.Point("coach", 120, 240));
             Talk("presi", "Astolfo", "worried", (string)words?["president"] ?? "");
         }
 
         private void DressingRoom(Club club, string who)
         {
-            scenery = SeasonArt.Scene("dressing-room-empty", club.Kits[0]);
+            var back = Ui.Element("cover dim-room");
+            back.pickingMode = PickingMode.Ignore;
+            scenery = SeasonArt.Scene("dressing-room-empty", club.Kits[0], Art.Pixel);
             if (scenery != null)
-                body.Add(scenery);
+                back.Add(scenery);
+            body.Add(back);
             if (who == "ze")
             {
                 Talk("ze", "Zé", "worried", (string)words?["ze"] ?? "");
@@ -147,17 +157,21 @@ namespace UaiFoot.Game
             }
             int captain = Career.CaptainId;
             string name = captain < 0 ? "Capitão" : app.Data.GetPlayer(captain).Name;
-            Talk("captain", name, "worried", (string)words?["captain"] ?? "");
+            // players have no portrait: the captain's own sprite
+            var face = Ui.Element("portrait");
+            if (captain >= 0)
+                actors.Add(face, ActorStage.Colors(club.Kits[0], captain), Art.Pixel).Play("breathe");
+            Talk(face, name, (string)words?["captain"] ?? "");
         }
 
-        private SeasonStrip Walker(ArtStage stage, Vector2Int feet) => stage.Stand("farewell/coach-walk", feet);
+        private SeasonStrip Walker(ArtStage stage, Vector2Int feet) => stage.Stand(CoachFace.Art(Career.State, "farewell/coach-walk"), feet);
 
         // out through the gate with the box, Ventania coming behind at its own pace
         private void Gate()
         {
-            ArtStage stage = Stage("farewell/gate");
+            ArtStage stage = Stage("farewell/gate", 1f);
             Vector2Int from = stage.Point("walkFrom", 210, 236), to = stage.Point("walkTo", 420, 250);
-            SeasonStrip lamp = SeasonArt.Picture("farewell/lamp-glow", Scale);
+            SeasonStrip lamp = SeasonArt.Picture("farewell/lamp-glow", stage.Scale);
             if (lamp != null)
             {
                 Vector2Int at = stage.Point("lamp", 356, 62);
@@ -172,7 +186,7 @@ namespace UaiFoot.Game
                 loops.Add(coach);
             walk = () => Motion.Tween(WalkTime, t =>
             {
-                Vector2 gone = (Vector2)(to - from) * (t * Scale);
+                Vector2 gone = (Vector2)(to - from) * (t * stage.Scale);
                 if (coach != null)
                     Fx.Move(coach, gone.x, gone.y);
                 if (tortoise != null)
@@ -183,6 +197,7 @@ namespace UaiFoot.Game
         private void Summary(Club club)
         {
             Spell spell = Career.Spell;
+            Backdrop();
             var panel = Ui.Element("panel summary-panel",
                 Ui.Text("A passagem por " + club.Name, "bold t24"));
             void Line(string name, string value) =>
@@ -201,10 +216,19 @@ namespace UaiFoot.Game
             body.Add(panel);
         }
 
+        private void Backdrop()
+        {
+            ArtStage office = Stage("farewell/office");
+            var shade = Ui.Element("cover shade");
+            shade.pickingMode = PickingMode.Ignore;
+            office.parent.Add(shade);
+        }
+
         private void Letter()
         {
-            ArtStage letter = Stage("farewell/letter");
-            letter.RemoveFromClassList("story-scene");
+            Backdrop();
+            var letter = new ArtStage("farewell/letter", Art.Pixel);
+            body.Add(letter);
             Label text = Ui.Text((string)words?["letter"] ?? "", "letter-words");
             letter.Fit(text, letter.Box("text", 22, 26, 196, 150));
             Label signature = Ui.Text("Bia, 9 anos", "letter-words bold");

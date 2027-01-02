@@ -21,7 +21,8 @@ namespace UaiFoot.Core.Tests
         public static FriendlyData NewData() => FriendlyData.Parse(Json.Value);
 
         private static readonly Lazy<SeasonContent> Season = new Lazy<SeasonContent>(() => SeasonContent.Parse(
-            Json.Value, Read("Resources/Data/season.json"), Read("Resources/Data/events.json"), Read("Resources/Data/season-tuning.json")));
+            Json.Value, Read("Resources/Data/season.json"), Read("Resources/Data/events.json"), Read("Resources/Data/season-tuning.json"),
+            Read("Resources/Data/tactics.json")));
 
         /// <summary>The season data; never changed by a career.</summary>
         public static SeasonContent Content => Season.Value;

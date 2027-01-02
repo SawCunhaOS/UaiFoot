@@ -25,6 +25,8 @@ namespace UaiFoot.Core
         internal TacticRules Tactics;
         internal PlayerRules PlayerRules;
         internal RatingTable RatingTable;
+        /// <summary>tactics.json; null = the engine without approaches, postures weighing sectors.</summary>
+        internal PlanRules Plan;
         /// <summary>Ordered by id.</summary>
         internal readonly List<Referee> Referees = new List<Referee>();
         /// <summary>Days since the epoch of the world date.</summary>
@@ -87,6 +89,18 @@ namespace UaiFoot.Core
             return data;
         }
 
+        /// <summary>Turns on approaches and the posture that changes the number of chances.</summary>
+        public void UsePlan(string tacticsJson)
+        {
+            if (tacticsJson == null)
+            {
+                throw new ArgumentNullException(nameof(tacticsJson));
+            }
+            Plan = PlanRules.Parse(tacticsJson);
+            // measured against every club here; the season measures against its own 60
+            Plan.MeasureFit(this, _clubs.Keys);
+        }
+
         /// <summary>
         /// A career's private copy: clubs and players are its own, to be written with the day's condition, morale and
         /// cohesion; rules, referees and what no one writes are shared.
@@ -99,6 +113,7 @@ namespace UaiFoot.Core
                 Tactics = Tactics,
                 PlayerRules = PlayerRules,
                 RatingTable = RatingTable,
+                Plan = Plan,
                 Date = Date,
                 NextMatchId = NextMatchId,
                 Chaos = Chaos,

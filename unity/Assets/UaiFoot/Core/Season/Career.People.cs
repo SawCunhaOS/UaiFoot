@@ -42,7 +42,14 @@ namespace UaiFoot.Core
             {
                 throw new InvalidOperationException("No club.");
             }
-            return BuildLineup(State.ClubId, formation, posture);
+            return KeepApproach(BuildLineup(State.ClubId, formation, posture));
+        }
+
+        /// <summary>The assistant picks the players, not how they play.</summary>
+        private LineupChoice KeepApproach(LineupChoice choice)
+        {
+            choice.Approach = State.Lineup?.Approach ?? Approach.ShortPassing;
+            return choice;
         }
 
         public LineupCheck CheckLineup(LineupChoice choice)
@@ -156,6 +163,7 @@ namespace UaiFoot.Core
                     Posture = choice.Posture,
                     Starters = (SlotChoice[])choice.Starters.Clone(),
                     Bench = (int[])choice.Bench.Clone(),
+                    Approach = choice.Approach,
                 };
                 // the goalkeeper comes first
                 Array.Sort(State.Lineup.Starters, (a, b) => a.Row != b.Row ? a.Row.CompareTo(b.Row) : a.Col.CompareTo(b.Col));
@@ -206,6 +214,7 @@ namespace UaiFoot.Core
                 p.Suspended = p.Yellows = p.Streak = p.LastPlayed = 0;
                 p.Apps = p.Goals = p.Assists = p.RatingSum = p.RatingCount = p.UnusedInRow = 0;
                 p.LastGoals = p.LastRating = 0;
+                p.OnLeave = p.OnLeave && p.InjuredUntil != 0;
             }
             foreach (ClubState club in State.Clubs)
             {
@@ -226,25 +235,29 @@ namespace UaiFoot.Core
             State.Lineup = DefaultChoice();
         }
 
-        /// <summary>Condition, return from injury, Monday morale.</summary>
+        /// <summary>Condition, return from injury, Monday morale, then the day of training.</summary>
         internal void RecoverDay()
         {
             // nobody gets condition back on a round day: all clubs play
             bool rest = TodayFixtures().Count == 0;
             bool monday = Schedule.DayOfWeek(State.Date) == DayOfWeek.Monday;
             IReadOnlyList<int> mine = LevelOf(State.ClubId) == 0 ? Array.Empty<int>() : Content.Squad(State.ClubId);
+            int myTarget = mine.Count == 0 ? Tuning.MoraleTarget : MoraleTargetFor(State.ClubId);
             foreach (PlayerState p in State.Players)
             {
+                bool user = Contains(mine, p.Id);
+                // the condition of who got hurt was set then; who was only on leave recovers and keeps what it gave
+                bool hurt = p.InjuredUntil != 0 && !p.OnLeave;
                 if (p.InjuredUntil != 0 && p.InjuredUntil <= State.Date)
                 {
                     p.InjuredUntil = 0;
-                    p.Condition = Tuning.ReturnCondition;
-                    if (Contains(mine, p.Id))
+                    p.OnLeave = false;
+                    if (hurt && user)
                     {
                         PostNotice("volta", p.Id);
                     }
                 }
-                else if (p.InjuredUntil == 0 && rest)
+                if (rest && !hurt)
                 {
                     int gain = Tuning.RecoveryBase + Stamina(p.Id) / Tuning.RecoveryStaminaDivisor;
                     if (State.Year - Content.BirthYear(p.Id) >= Tuning.VeteranAge)
@@ -255,8 +268,18 @@ namespace UaiFoot.Core
                 }
                 if (monday)
                 {
-                    p.Morale = Morale(p.Morale + (Tuning.MoraleTarget - p.Morale) / Tuning.MoraleDivisor);
+                    // rounded away from zero, so that it does get back to the usual
+                    int gap = (user ? myTarget : Tuning.MoraleTarget) - p.Morale;
+                    p.Morale = Morale(p.Morale + (gap + Math.Sign(gap) * (Tuning.MoraleDivisor - 1)) / Tuning.MoraleDivisor);
                 }
+            }
+            if (monday)
+            {
+                RustWeek();
+            }
+            if (rest)
+            {
+                TrainDay();
             }
         }
 
@@ -311,19 +334,19 @@ namespace UaiFoot.Core
                     ApplyCards(p, perf, mine, report);
                 }
 
-                int morale = p.Morale + result;
+                int morale = p.Morale + TraitMorale(id, result, MoraleCause.Result);
                 if (perf != null && perf.Starter)
                 {
                     eleven.Add(id);
-                    morale += Tuning.MoraleStarter;
+                    morale += TraitMorale(id, Tuning.MoraleStarter, MoraleCause.Bench);
                 }
                 else if (!played && available)
                 {
-                    morale += Tuning.MoraleUnused;
+                    morale += TraitMorale(id, Tuning.MoraleUnused, MoraleCause.Bench);
                 }
                 if (perf != null && perf.Goals > 0)
                 {
-                    morale += Tuning.MoraleGoal;
+                    morale += TraitMorale(id, Tuning.MoraleGoal, MoraleCause.Goal);
                 }
                 p.Morale = Morale(morale);
 
@@ -355,6 +378,8 @@ namespace UaiFoot.Core
                 return;
             }
             p.InjuredUntil = Math.Max(p.InjuredUntil, fixture.Date + perf.InjuryDays);
+            p.OnLeave = false;
+            p.Condition = Tuning.ReturnCondition;
             if (mine)
             {
                 ((List<int>)report.NewlyInjured).Add(p.Id);
@@ -468,14 +493,14 @@ namespace UaiFoot.Core
             State.Pressure == BoardPressure.Ultimatum && State.PressureGames <= 0 && State.PressurePoints > 0;
 
         /// <summary>The user's choice, or AutoLineup for the others; applies the emergency release.</summary>
-        internal Lineup EngineLineup(int clubId)
+        internal Lineup EngineLineup(int clubId, Posture? kickOff = null)
         {
             ReleaseEmergency(clubId);
             LineupChoice choice = State.Lineup;
             if (clubId != State.ClubId)
             {
                 Lineup usual = Data.GetClub(clubId).DefaultLineup;
-                choice = BuildLineup(clubId, usual.Formation, usual.Posture);
+                choice = BuildLineup(clubId, usual.Formation, kickOff ?? usual.Posture);
             }
             var tactic = new Tactic { Formation = choice.Formation, Posture = choice.Posture };
             var starters = new List<Starter>(choice.Starters.Length);
@@ -534,7 +559,9 @@ namespace UaiFoot.Core
             {
                 injured.Remove(p);
                 p.InjuredUntil = 0;
-                p.Condition = Tuning.EmergencyCondition;
+                // who was only on leave comes back as he is
+                p.Condition = p.OnLeave ? p.Condition : Tuning.EmergencyCondition;
+                p.OnLeave = false;
                 // the copy may already be written for today
                 Data.GetPlayer(p.Id).Condition = p.Condition;
                 available++;
@@ -575,7 +602,7 @@ namespace UaiFoot.Core
         private LineupChoice DefaultChoice()
         {
             Lineup usual = Data.GetClub(State.ClubId).DefaultLineup;
-            return BuildLineup(State.ClubId, usual.Formation, usual.Posture);
+            return KeepApproach(BuildLineup(State.ClubId, usual.Formation, usual.Posture));
         }
 
         private Formation FindFormation(string id) => Data.Tactics.Formations.Find(f => f.Id == id);

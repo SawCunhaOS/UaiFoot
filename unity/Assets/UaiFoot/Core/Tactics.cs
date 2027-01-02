@@ -88,6 +88,8 @@ namespace UaiFoot.Core
         private uint _matchup;
         private readonly List<Sectors> _styles = new List<Sectors>();
         private TacticRules _rules;
+        // with tactics.json the posture acts on the chance of the minute, not on the sectors
+        private bool _postureOnChance;
 
         public uint MarkingBps;
         public List<int> Penalties = new List<int>();
@@ -137,7 +139,8 @@ namespace UaiFoot.Core
             }
             t._rules = rules;
             t._matchup = matchup;
-            t._team = Combine(matchup, rules.Postures[(int)e.Posture], t._styles);
+            t._postureOnChance = data.Plan != null;
+            t._team = Combine(matchup, t.PostureWeights(e.Posture), t._styles);
             foreach (PlayStyle style in e.Styles)
             {
                 if (style == PlayStyle.AtacarPeloMeio || style == PlayStyle.AtacarPelasLaterais)
@@ -194,9 +197,11 @@ namespace UaiFoot.Core
             {
                 return;
             }
-            _team = Combine(_matchup, _rules.Postures[(int)posture], _styles);
+            _team = Combine(_matchup, PostureWeights(posture), _styles);
             Posture = posture;
         }
+
+        private Sectors? PostureWeights(Posture posture) => _postureOnChance ? (Sectors?)null : _rules.Postures[(int)posture];
 
         public Sectors ForTeam(List<FieldPlayer> onPitch)
         {

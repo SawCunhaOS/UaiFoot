@@ -30,7 +30,7 @@ namespace UaiFoot.Game
             if (sacked)
             {
                 // the goodbye has been said; here only the telephone
-                body.Add(Ui.Text(offers.Count > 0 ? "O telefone já tocou." : "O telefone não tocou.", "bold t24 on-dark arrive"));
+                body.Add(Ui.Text(offers.Count > 0 ? "O telefone já tocou." : "O telefone não tocou.", "story-plate bold t24 arrive"));
             }
 
             var row = Ui.Element("row cards");
@@ -71,7 +71,6 @@ namespace UaiFoot.Game
         public override void Dispose()
         {
             stage.Dispose();
-            backdrop?.Dispose();
         }
 
         public override bool Key(KeyCode key)

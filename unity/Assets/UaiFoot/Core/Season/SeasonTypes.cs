@@ -62,6 +62,25 @@ namespace UaiFoot.Core
         public List<Clipping> Clippings;
         /// <summary>How many times each front came up: its next text is another one.</summary>
         public int[] FrontUses;
+        /// <summary>The user's club, by Approach.</summary>
+        public int[] Rehearsal;
+        /// <summary>The last four matches, newest last; -1 = none.</summary>
+        public int[] RecentApproaches;
+        public Focus Focus;
+        public Approach FocusApproach;
+        /// <summary>Days of the same focus in a row.</summary>
+        public int FocusDays;
+        /// <summary>Of physical work since the last match.</summary>
+        public int PhysicalDays;
+        /// <summary>DuelResult of the last match, and its day.</summary>
+        public int LastDuel, LastDuelDate;
+        /// <summary>Bit by Approach used or trained since Monday.</summary>
+        public int RehearsedWeek;
+        /// <summary>Open ones only.</summary>
+        public List<Promise> Promises;
+        public int NextPromiseId;
+        /// <summary>Focus + 1 that wore the squad out and was not rested from yet; 0 = none.</summary>
+        public int WornFocus;
     }
 
     /// <summary>One stay at a club.</summary>
@@ -176,6 +195,8 @@ namespace UaiFoot.Core
         public int UnusedInRow;
         /// <summary>In the club's last match: goals and rating in half stars; 0 for who did not play.</summary>
         public int LastGoals, LastRating;
+        /// <summary>Out on leave given by an answer, not injured.</summary>
+        public bool OnLeave;
     }
 
     public sealed class LineupChoice
@@ -184,6 +205,20 @@ namespace UaiFoot.Core
         public Posture Posture;
         public SlotChoice[] Starters;
         public int[] Bench;
+        public Approach Approach;
+    }
+
+    // saved: new ones go at the end
+    public enum Focus { Physical, Tactical, Rest }
+
+    public enum Trait { Leader, Hothead, Vain, Homebody, Partygoer, Hardworker, Quiet }
+
+    public enum PromiseKind { Starter, Place, Rest, Renew }
+
+    public sealed class Promise
+    {
+        public int Id, PlayerId, Made, Done, Needed, RoundsLeft;
+        public PromiseKind Kind;
     }
 
     /// <summary>-1,-1 for the goalkeeper; a lineup always has 11, goalkeeper first.</summary>
@@ -261,6 +296,12 @@ namespace UaiFoot.Core
         public int BoardBefore, BoardAfter, CrowdBefore, CrowdAfter, PositionBefore, PositionAfter;
         public IReadOnlyList<int> NewlyInjured, NewlySuspended;
         public AdvanceStop Stop;
+        /// <summary>The user's approach and how it did against the other one.</summary>
+        public Approach Approach;
+        public DuelResult Duel;
+        /// <summary>Of that approach, before and after the match.</summary>
+        public int RehearsalBefore, RehearsalAfter;
+        public IReadOnlyList<Promise> Kept = System.Array.Empty<Promise>(), Broken = System.Array.Empty<Promise>();
     }
 
     public sealed class SeasonSummary
@@ -288,6 +329,26 @@ namespace UaiFoot.Core
     {
         public string Reply;
         public int Board, Crowd, Squad, Player, Condition, Cohesion;
+        /// <summary>Rehearsal of the current approach.</summary>
+        public int Drill;
+        public PromiseKind? Promise;
+    }
+
+    public enum Sector { Midfield, Attack, Defence, Goalkeeper }
+
+    /// <summary>What is known of an opponent.</summary>
+    public sealed class ScoutReport
+    {
+        public int ClubId;
+        public Approach Main, Second;
+        /// <summary>The approaches that beat Main.</summary>
+        public IReadOnlyList<Approach> Weak;
+        public Sector Weakest;
+        /// <summary>Their strength less the user's, as the AI sees it at home or away.</summary>
+        public int Gap;
+        public bool KnowsYourWay;
+        public Approach? Suggestion;
+        public Posture SuggestedPosture;
     }
 
     public enum HomeTarget { None, Inbox, Squad }
@@ -313,6 +374,8 @@ namespace UaiFoot.Core
         public bool Notice;
         /// <summary>Empty in notices.</summary>
         public EventOption[] Options;
+        /// <summary>Talks about focus, approach, personality or promise: out of the draw without tactics.json.</summary>
+        internal bool NeedsTactics;
     }
 
     public sealed class EventOption

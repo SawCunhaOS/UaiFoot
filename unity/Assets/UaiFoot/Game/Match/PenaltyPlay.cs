@@ -369,35 +369,6 @@ namespace UaiFoot.Game
         }
     }
 
-    /// <summary>The referee of the picture is drawn in yellow, so the keeper next to him never is.</summary>
-    public static class PenaltyKeeper
-    {
-        // only the home keeper's half of KitPainter's list has yellows: none of these is in the other half
-        private static readonly string[] Others = { "#e8702a", "#d9452b", "#2f6fd0", "#8f96a3" };
-
-        public static bool Yellow(Color32 c) => c.r > 180 && c.g > 140 && c.b < 110;
-
-        public static KitColors Dress(KitColors colors, Color32 homeShirt, Color32 awayShirt)
-        {
-            if (!Yellow(colors.Shirt))
-                return colors;
-            string pick = Others[0];
-            foreach (string shirt in Others)
-            {
-                Color32 c = KitPainter.Hex(shirt);
-                if (KitPainter.Distance(c, homeShirt) > 160 && KitPainter.Distance(c, awayShirt) > 160)
-                {
-                    pick = shirt;
-                    break;
-                }
-            }
-            KitColors other = KitPainter.Team(pick, "#2a2438", pick);
-            other.Skin = colors.Skin;
-            other.Hair = colors.Hair;
-            return other;
-        }
-    }
-
     /// <summary>The five marks and the score of each side on the shootout board.</summary>
     public sealed class ShootoutBoard
     {

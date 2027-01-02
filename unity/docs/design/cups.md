@@ -45,9 +45,12 @@ Solução, só nas copas e no estadual: **por degrau de divisão de diferença, 
 
 | Peso por degrau | C elimina A, em casa | C elimina A, fora | C elimina B, casa e fora |
 |---|---|---|---|
-@@EDGE@@
+| 0 | 50% | 34% | 53% e 38% |
+| 11% | 35% | 23% | 46% e 31% |
+| **15%** | **30%** | **18%** | **43% e 29%** |
+| 19% | 25% | 15% | 40% e 26% |
 
-Com o mando por sorteio, a média de C contra A fica em @@AVG@@%, dentro dos 10 a 25% do marco ou no limite dele. T021 mede com 10.000 e ajusta.
+Com o mando por sorteio, a média de C contra A fica em 24%, dentro dos 10 a 25% do marco, perto do teto. Passou disso quando os elencos mudarem com o mercado, subir para 19%. Medido com 10.000 confrontos por casa e as posturas de E03.
 
 ## Calendário de 2027
 | Data | O que é |
@@ -94,7 +97,7 @@ Com o mando por sorteio, a média de C contra A fica em @@AVG@@%, dentro dos 10 
 |---|---|
 | C elimina A, mando por sorteio | 10 a 25% |
 | B elimina A | 25 a 42% |
-| Confrontos que vão aos pênaltis | 4 a 12% |
+| Confrontos que vão aos pênaltis | 3 a 10% |
 | Campeão da copa de fora da Série A | 15 a 40% dos anos |
 | Dias entre jogos do mesmo clube | mínimo 3 |
 | Pontos na liga de quem poupa na quarta contra quem não poupa | poupar vale de 1 a 3 por temporada |
@@ -150,143 +153,143 @@ Formato de `inbox-events.md`. Textos **(sugestão)**. Gatilhos novos: `CupDraw` 
 
 ### sorteio · As bolinhas do sorteio
 quando: CupDraw | sujeito: None | peso: 14
-PRESI: Fui ao sorteio da copa. Pedi um adversário fácil. A moça explicou que é sorteio. Pedi de novo.
-- A Venha quem vier => 100: Ele repetiu a sua frase para a bolinha. [Squad+4, Crowd+2]
-- B* Traz o nome e um café => 100: Trouxe os dois. O café veio antes. [Board+1]
-- C Manda o Ventania => 100: O jabuti já tem crachá. A moça pediu uma foto. [Crowd+4, Board-1]
+PRESI: Fui ao sorteio da copa e pedi um adversário fácil. A moça explicou que é sorteio. Pedi de novo, mais baixo. Ela sorteou mais alto.
+- A Venha quem vier => 100: A frase já está na porta do vestiário. O Juca achou pequena e escreveu no muro. [Squad+4, Crowd+2]
+- B* E o café de lá, prestou? => 100: Prestou, e tinha biscoito. Ele trouxe dois no bolso do terno. Um é seu. [Board+1]
+- C Da próxima, o Ventania => 100: A cidade adorou. Saindo hoje, ele chega a tempo do ano que vem. Astolfo se ofendeu. [Crowd+4, Board-1]
 
 ### gigante · Vem aí um gigante
 quando: GiantWeek | sujeito: None | peso: 15
-JUCA: O adversário da copa tem piscina aquecida. Nós temos a goteira, que no verão também é morna.
-- A Aqui eles vão suar => 100: A torcida fechou a rua e ensaiou até o minuto de silêncio. [Crowd+5, Squad+4]
-- B* Respeito, mas sem medo => 100: Virou frase de caderno. Da Bia, para ser exato. [Squad+3]
-- C A prioridade é a liga => 100: O Juca sentou no meio-fio. Faz uma hora. [Crowd-5, FitAll+2]
+JUCA: O adversário da copa tem piscina aquecida e três campos! Nós temos uma goteira. Mas ela nunca faltou a um jogo. O que eu digo ao povo?
+- A Que eles vão suar => 100: A rua inteira foi ensaiar. Cantaram alto, e a goteira acompanhou no tempo certo. [Crowd+5, Squad+4]
+- B* Respeito, e medo nenhum => 100: O elenco escreveu a frase no quadro. O Tião sublinhou o nenhum. [Squad+3]
+- C Que a liga vem primeiro => 100: O grupo poupou as pernas. O Juca sentou no meio-fio e ainda está lá, com a corneta. [Crowd-5, FitAll+2]
 
 ### camisa-troca · Quem troca de camisa
 quando: GiantWeek | sujeito: Starter | peso: 10
-TIAO: {p} já pediu a camisa do craque deles. Mandou bilhete, foto e o tamanho. O jogo é daqui a três dias.
-- A Só se a gente vencer => 70: Ele treinou com a pressa de quem tem encomenda. [Player+6] / 30: Está dormindo com um cabide novo. [Player+4, Fit-2]
-- B* Foco, depois a gente vê => 100: Ele guardou o bilhete na chuteira. [Player-1, Drill+3]
-- C Troca só se for a minha => 100: O craque aceitou. Não sabemos o que fazer. [Squad+4, Board-1]
+TIAO: {p} já encomendou a camisa do craque deles. Mandou bilhete com o tamanho e um pedido: lavada. O jogo ainda nem foi, chefe.
+- A Só se a gente ganhar => 70: Treinou com a pressa de quem tem encomenda. Até o cabide ele já comprou. [Player+6] / 30: Ficou imaginando a cena até de madrugada. De manhã, trocou de camisa com o sono. [Player+4, Fit-2]
+- B* Antes, marca o craque => 100: Passou a tarde estudando cada passo do homem. Do bilhete, não falou mais. [Player-1, Drill+3]
+- C Oferece a minha => 100: O craque aceitou na hora. O elenco riu até o jantar. Astolfo cobrou o seu agasalho. [Squad+4, Board-1]
 
 ### zebra · A cidade não dormiu
 quando: CupWon | sujeito: None | peso: 14
-PREFEITO: Decreto ponto facultativo pela classificação! Vale até o meio-dia. Meio-dia e meia, se você discursar.
-- A Discurso de um minuto => 60: Durou quarenta. O ponto facultativo virou feriado. [Crowd+6, FitAll-4, Board+2] / 40: Foi um minuto exato. Ele discursou os outros trinta e nove. [Crowd+5, FitAll-2]
-- B* Temos jogo domingo => 100: Ele inaugurou o seu recado mesmo assim. [FitAll+2, Crowd+1]
-- C Trocamos por um gramado => 70: Ele assinou embaixo de aplausos. Chega em oito anos. [Crowd+3, Board+1] / 30: Chegou em dois dias. Ninguém entende. [FitAll+3, Crowd+3]
+PREFEITO: A cidade não dormiu! Decretei ponto facultativo até o meio-dia. Com um discurso seu na praça, vai até as seis. O povo já trouxe cadeira.
+- A Falo um minuto => 60: Virou tarde inteira, com o elenco de pé no palanque. Astolfo deu autógrafo a quem não pediu. [Crowd+6, FitAll-4, Board+2] / 40: Você falou um minuto. Ele explicou o seu minuto nos trinta e nove seguintes. [Crowd+5, FitAll-2]
+- B* Temos jogo, prefeito => 100: Ele inaugurou a sua ausência, com fita e tudo. O elenco dormiu até as onze. [FitAll+2, Crowd+1]
+- C Troco por um gramado => 70: Ele assinou na frente de todos. Entrega em oito anos. O povo aplaudiu até o prazo. [Crowd+3, Board+1] / 30: O gramado chegou em dois dias. Nem a prefeitura sabe explicar o que aconteceu. [FitAll+3, Crowd+3]
 
-### eliminado · A mala voltou cedo
+### eliminado · Sobrou marmita
 quando: CupLost | sujeito: None | peso: 13
-CIDA: Fiz marmita para a próxima fase. Não tem próxima fase. Tem marmita.
-- A Almoço com a torcida => 100: Comeram cento e quarenta pessoas. Faltou fase, sobrou farofa. [Crowd+5, Squad+2]
-- B* Guarda para domingo => 100: Domingo ninguém cozinhou. Todo mundo correu. [FitAll+2]
-- C Hoje ninguém come => 100: Ela comeu na sua frente, sem tirar os olhos. [Squad-5, Drill+2]
+CIDA: Fiz marmita para a próxima fase. Não tem próxima fase. Tem cento e quarenta marmitas. Tristeza de barriga vazia eu não aceito. Diz quem come.
+- A A torcida, no portão => 100: O Juca foi o primeiro da fila e o último também. Só se falou do torresmo. [Crowd+5, Squad+2]
+- B* O elenco, a semana toda => 100: Comeram, dormiram e comeram. Na quinta, já tinha gente sorrindo para a farofa. [FitAll+2]
+- C Hoje ninguém merece => 100: Treinaram calados e certinhos. Dona Cida almoçou na sua frente, sem piscar. [Squad-5, Drill+2]
 
 ### viagem-longa · Catorze horas de estrada
 quando: AwayTrip | sujeito: None | peso: 12
-TIAO: A viagem da copa dá catorze horas. O motorista conhece um atalho de dezesseis.
-- A Vamos pelo atalho => 50: Vimos uma cachoeira, duas pontes e um parente do motorista. [Squad+5, FitAll-5] / 50: O atalho era uma festa de rodeio. Chegamos de chapéu. [Squad+6, FitAll-7]
-- B* Estrada com parada => 100: Cinco paradas, todas do Tião. [FitAll-3, Squad+1]
-- C Aluga um avião pequeno => 100: Chegamos descansados. O pequeno era modéstia do avião. [Cash-60, FitAll+2, Squad-1]
+TIAO: A viagem da copa dá catorze horas. O motorista conhece um atalho de dezesseis. Falou com tanto orgulho que eu não tive coragem de fazer a conta.
+- A Vamos pelo atalho => 50: Era o caminho da família dele. Almoçaram na casa de três tias, no mesmo dia. [Squad+5, FitAll-5] / 50: O atalho passava por dentro de um rodeio. Chegaram de manhã, e de chapéu. [Squad+6, FitAll-7]
+- B* Pela estrada, com parada => 100: Foram cinco paradas, todas por causa do Tião e da garrafa térmica dele. [FitAll-3, Squad+1]
+- C Vamos de avião => 100: Era um avião bem pequeno. Chegaram cedo, descansados e sem soltar a poltrona. [Cash-60, FitAll+2, Squad-1]
 
 ### hotel-galo · O galo do hotel
 quando: AwayTrip | sujeito: None | peso: 10
-PACHECO: Há um galo no hotel. Cantou às 3h10, às 3h40 e às 4h05. O elenco dormiu 5 horas em média.
-- A Troca de hotel => 100: O novo é silencioso. Silencioso demais, disse o elenco, acordado. [Cash-15, FitAll+2]
-- B* Tampão de ouvido => 100: Agora não ouvem o galo nem a preleção. [FitAll-1, Drill-1]
-- C Contrata o galo => 60: Viajou de volta conosco. Mora com a Mimosa. [Squad+5, FitAll-3] / 40: O galo cobrou diária. [Squad+3, FitAll-3, Cash-2]
+PACHECO: Há 1 galo no hotel. Cantou às 3h10, às 3h40 e às 4h05. O elenco dormiu 5 horas. O galo, segundo a recepção, está ótimo.
+- A Troca de hotel => 100: O novo tem 0 galos. Dormiram 8 horas. Só 1 acordou às 3h10, por costume. [Cash-15, FitAll+2]
+- B* Tampão de ouvido => 100: Não ouviram o galo, nem o despertador, nem a preleção. Dormiram de ouvido cansado. [FitAll-1, Drill-1]
+- C Ele vai com a gente => 60: Viajou na janela e canta a cada gol do treino. O treino das 3h10 foi o mais animado. [Squad+5, FitAll-3] / 40: O dono cobrou diária dele. O galo ficou no quarto com vista. Nós, no dos fundos. [Squad+3, FitAll-3, Cash-2]
 
 ### poupar-copa · Dois jogos, um time só
 quando: CupWeek | sujeito: None | peso: 14
-TIAO: Quarta tem copa e domingo tem liga. Fiz duas escalações. Nas duas faltou gente.
-- A Quarta é força máxima => 100: O elenco gostou. Os joelhos pediram reunião. [Squad+4, FitAll-2, Crowd+2]
-- B* Misturo os dois => 100: Cada metade acha que é a titular. Ninguém corrigiu. [Squad+1]
-- C Quarta jogam os meninos => 100: Os meninos já estão aquecendo. É segunda-feira. [Squad+1, Crowd-3, FitAll+2]
+TIAO: Quarta tem copa e domingo tem liga. Fiz duas escalações, uma para cada dia, e ficaram ótimas. O problema é que são as mesmas pernas.
+- A Força máxima na quarta => 100: O elenco vibrou, e a cidade comprou amendoim. As pernas não foram consultadas. [Squad+4, FitAll-2, Crowd+2]
+- B* Metade e metade => 100: Cada metade acha que é a titular. O Tião concordou com as duas, em separado. [Squad+1]
+- C Quarta é dos meninos => 100: Os meninos já estão aquecendo. Ainda é segunda. O Juca pediu a lista e leu três vezes. [Squad+1, Crowd-3, FitAll+2]
 
 ### penalti-treino · Fila na marca do pênalti
 quando: CupWeek | sujeito: None | peso: 12
-TIAO: Treinamos pênalti. Até o Zé bateu. Com jeito, com carinho e para fora.
-- A Cem cobranças cada um => 60: No fim o goleiro já acertava o canto pelo cansaço do outro. [Drill+2, Squad+2, FitAll-3] / 40: A trave pediu substituição. [Squad+3, FitAll-3]
-- B* Cinco bons e chega => 100: Cinco bons. O resto assistiu batendo palma. [Squad+2]
-- C Goleiro escolhe o lado => 100: Ele escolheu. Erraram para o outro, por educação. [Squad+1, Team+1]
+TIAO: Copa às vezes acaba em pênalti, então fizemos fila para treinar. Até o Zé bateu: com jeito, com carinho e por cima do muro.
+- A Cem para cada um => 60: Lá pela de número oitenta, pararam de pensar. Foi quando começaram a acertar. [Drill+2, Squad+2, FitAll-3] / 40: Lá pela de número oitenta, ninguém sabia de quem era a vez. Bateram dois juntos. [Squad+3, FitAll-3]
+- B* Cinco bem batidos => 100: Foram cinco, no capricho. O resto do elenco fez o papel da torcida e o da vaia. [Squad+2]
+- C O goleiro dá a aula => 100: Ele contou de qual canto não gosta. Agora todos sabem, e ele pediu sigilo. [Squad+1, Team+1]
 
 ### estadual-vizinho · A cidade do lado
 quando: StateWeek | sujeito: None | peso: 13
-JUCA: Estadual é contra a cidade do lado. Meu cunhado torce para eles. O almoço de domingo está em risco.
-- A Por você e pelo almoço => 100: O cunhado apostou a sobremesa. [Squad+3, Crowd+4]
-- B* É só um jogo, Juca => 100: Ele traduziu a frase para a torcida como "é guerra". [Crowd+2]
-- C Chama o cunhado também => 60: Vieram vestidos meio a meio, costurados no meio. [Crowd+5, Board+1] / 40: Eles brigaram pelo lugar na sombra. [Crowd+2]
+JUCA: Estadual é contra a cidade do lado! Meu cunhado torce para eles e vem almoçar no domingo. Minha irmã já trocou os pratos pelos de plástico.
+- A Esse almoço é nosso => 100: Penduraram a foto do cunhado no vestiário. Ninguém quer perder para aquele sorriso. [Squad+3, Crowd+4]
+- B* É só um jogo, Juca => 100: Ele levou o recado para a torcida. No caminho, virou: não é só um jogo. [Crowd+2]
+- C Traz o cunhado aqui => 60: Cornetaram juntos os dois times, em duas vozes. Astolfo cobrou dois ingressos. [Crowd+5, Board+1] / 40: Discutiram pelo lugar na sombra. O Ventania chegou no fim e ficou com ele. [Crowd+2]
 
 ### campo-torto · O campo tem subida
 quando: StateWeek | sujeito: None | peso: 11
-TIAO: Fui ver o campo do estadual. Um lado é mais alto. O zelador diz que o outro é que é mais baixo.
-- A Treinar na ladeira => 100: Agora jogamos bem subindo. Descendo, ninguém para. [Drill+5, FitAll-3]
-- B* Caprichar no sorteio => 100: Você treinou cara ou coroa por uma hora. [Squad+2]
-- C Mandar nivelar => 50: Mandaram um homem com uma colher de pedreiro. [Cash-5, Board-1] / 50: O prefeito inaugurou a subida. [Crowd+3]
+TIAO: Fui ver um campo do estadual. Um lado é mais alto. O zelador discorda: diz que o outro é que é mais baixo. Pus a bola no meio, e ela foi embora.
+- A Treinamos na ladeira => 100: Já sabem tocar morro acima. Morro abaixo, a bola sabe sozinha. [Drill+5, FitAll-3]
+- B* Ganho no cara ou coroa => 100: Você treinou a moeda a tarde inteira. O elenco narrou e comemorou cada coroa. [Squad+2]
+- C Manda nivelar => 50: Foi um homem só, com uma colher de pedreiro. Ele pediu para você não ter pressa. [Cash-5, Board-1] / 50: O prefeito passou, gostou e inaugurou a subida. Já tem até mirante. [Crowd+3]
 
 ### taca-amassada · A taça do estadual
 quando: StateFinal | sujeito: None | peso: 15
-PREFEITO: A taça do estadual chegou amassada. Mandei desamassar. Agora parece uma jarra. É uma bela jarra.
-- A Ganhamos e servimos suco => 100: Dona Cida já separou a laranja. [Squad+5, Crowd+2]
-- B* O importante é erguer => 100: Ergueu para testar. Caiu uma tampa. [Squad+3]
-- C Queremos uma nova => 100: Abriu licitação. O concorrente é a jarra. [Board+2, Crowd-1]
+PREFEITO: A taça do estadual chegou amassada. Mandei desamassar, e ela voltou com bico e alça. Não é mais taça, é jarra. Mas que jarra!
+- A Vai ser suco da vitória => 100: Dona Cida já separou a laranja. O elenco nunca quis tanto ganhar uma jarra. [Squad+5, Crowd+2]
+- B* Jarra também se ergue => 100: Ensaiaram erguer com a jarra da cozinha. Estava cheia, e ninguém parou de rir. [Squad+3]
+- C Taça tem que ser taça => 100: Ele abriu concorrência para outra. Até agora, só a jarra se inscreveu. [Board+2, Crowd-1]
 
-### final-terno · O terno da final
+### final-terno · O casaco da final
 quando: CupFinal | sujeito: None | peso: 16
-LOURDES: As mães fizeram um terno para você usar na final. Costuramos em dezoito. Cada manga tem um ponto de vista.
-- A Visto com orgulho => 100: Uma manga chegou antes de você. A torcida adorou as duas. [Crowd+5, Squad+4]
-- B* Uso o agasalho da sorte => 100: Elas fizeram uma colcha com o terno. É enorme. [Squad+3]
-- C O Tião é do meu número => 100: Ele não tira desde quinta. Nem para dormir. [Squad+5]
+LOURDES: As mães fizeram um casaco para você usar na final. Somos dezoito, e cada uma costurou um pedaço sem ver o da outra. Você vai adorar.
+- A Visto com orgulho => 100: Uma manga chega antes da outra. A torcida já acena de volta para as duas. [Crowd+5, Squad+4]
+- B* Vou com o de sempre => 100: Elas desmancharam e fizeram uma manta. Cobre o banco inteiro, com o Tião no meio. [Squad+3]
+- C Serve direitinho no Tião => 100: Ele não tira desde quinta. Com aquilo na preleção, o elenco perdeu o medo da final. [Squad+5]
 
 ### final-madrugada · Ninguém dorme na véspera
 quando: CupFinal | sujeito: Leader | peso: 14
-TIAO: São duas da manhã e {p} está no corredor contando os passos até o vestiário. São 212. Ele quer diminuir.
-- A Conto com você => 100: Deram 208. Ele foi dormir campeão de alguma coisa. [Player+8, Squad+2, Fit-3]
-- B* Chá e cama => 100: Dona Cida trouxe o chá e a autoridade. [Player+3, Fit+2]
-- C Todo mundo no corredor => 50: Vinte e três pessoas contando baixinho. Foi bonito. [Squad+6, FitAll-4] / 50: Cada um chegou a um número. Discutem até agora. [Squad+2, FitAll-4]
+TIAO: São duas da manhã, e {p} está medindo o corredor do vestiário com os pés. Deu 212 passos. Ele acha muito para uma final. Quer baixar.
+- A Vou contar junto => 100: Fecharam em 208. Ele foi dormir com um recorde, e o corredor inteiro soube. [Player+8, Squad+2, Fit-3]
+- B* Chá e cama, já => 100: Dona Cida levou o chá e a autoridade. Ele dormiu antes do açúcar. [Player+3, Fit+2]
+- C Acorda todo mundo => 50: Vinte e três contando baixinho, de meia. No último passo, ninguém quis voltar. [Squad+6, FitAll-4] / 50: Cada um achou um número. Às quatro, mandaram buscar a fita métrica do Zé. [Squad+2, FitAll-4]
 
 ### var-copa · O juiz da televisão
 quando: CupWeek | sujeito: None | peso: 9
-KATIA: Na copa tem árbitro de vídeo. O seu Nonô quer saber se ele pode rever a saída da Mimosa.
-- A Foi lance legal => 100: Ele guardou a sua resposta num envelope lacrado. [Crowd+2]
-- B* Pergunta para o juiz => 100: O juiz pediu as imagens. São da Mimosa mastigando. [Crowd+1, Squad+1]
-- C Impedimento, claramente => 100: A Mimosa estava adiantada. A rádio fez mesa-redonda. [Crowd+3]
+KATIA: A reta final da copa tem árbitro de vídeo. Seu Nonô ligou: quer rever o dia em que a Mimosa, a vaca dele, entrou num campo. Foi legal ou não foi?
+- A Foi lance legal => 100: Seu Nonô gravou a resposta e toca para ela no curral. Diz que o leite melhorou. [Crowd+2]
+- B* Isso é com o juiz => 100: O juiz pediu a gravação. São quatro horas dela mastigando, e o elenco viu todas. [Crowd+1, Squad+1]
+- C Estava adiantada => 100: Deu mesa-redonda de duas horas. A cidade se dividiu, com uma cerca no meio. [Crowd+3]
 
-### reserva-heroi · O menino da quarta
+### reserva-heroi · Um nome no caderno
 quando: CupWon | sujeito: Youngster | peso: 12
-BIA: Oi. {p} foi muito bem na copa. Por que ele não joga sempre? A minha professora também não soube responder.
-- A Ele vai jogar mais => 100: Ela desenhou os dois times. Nos dois quem joga é ele. [Player+9, Promise:starter]
-- B* Cada jogo é um time => 100: Ela escreveu "depende" e sublinhou de lápis de cor. [Player+3]
-- C Porque ele tem prova => 100: Ele tinha mesmo. Foi bem nela também. [Player+2, Squad+1]
+BIA: Oi, é a Bia. {p} acenou para mim na noite da copa. Ele vai jogar sempre? É que eu já escrevi o nome dele no caderno, e foi de caneta.
+- A Pode deixar de caneta => 100: Ela leu a resposta na frente da escola inteira. Ele pediu para ver a página. [Player+9, Promise:starter]
+- B* Depende do jogo, Bia => 100: Ela escreveu DEPENDE do lado, a lápis. Ele achou justo e mandou uma borracha. [Player+3]
+- C Pergunta para ele => 100: Ela perguntou. Ele ficou vermelho, e o elenco inteiro respondeu por ele. [Player+2, Squad+1]
 
 ### premio-copa · O dinheiro da fase
 quando: CupWon | sujeito: None | peso: 11
-PRESI: Recebemos pela fase da copa. Já pensei em tudo: uma parte para o time e uma placa com o meu nome na outra parte.
-- A Tudo para o time => 100: A placa saiu mesmo assim, de papelão. [Squad+5, Cash-20, Board-1]
-- B* Guarda no caixa => 100: Ele guardou e foi visitar duas vezes. [Board+2]
-- C Placa com todo mundo => 100: Ficou com quatro metros. O dele continua em cima. [Cash-10, Squad+4, Crowd+2]
+PRESI: Entrou o prêmio da fase! Pensei em dividir: uma parte para o elenco e outra para uma placa com o meu nome. A placa já está encomendada.
+- A Tudo para o elenco => 100: O vestiário gritou o nome do Astolfo. Ele disse que gritado não dá para polir. [Squad+5, Cash-20, Board-1]
+- B* Guarda no caixa => 100: Ele guardou e adiou a placa. Por enquanto, usa um crachá maior. [Board+2]
+- C Placa com todo mundo => 100: Saiu com quatro metros, e tem até o Zé. O nome do Astolfo ficou em cima, com luz. [Cash-10, Squad+4, Crowd+2]
 
 ### torcida-caravana · A caravana do Juca
 quando: AwayTrip | sujeito: None | peso: 11
-JUCA: Vamos em três ônibus. Um é para gente, um é para a bateria e um é para a farofa. Falta pagar o da farofa.
-- A O clube paga a farofa => 100: Chegou antes de todo mundo e guardou lugar. [Cash-10, Crowd+6]
-- B* Divide em dois ônibus => 100: A bateria viajou com farofa. O som ficou crocante. [Crowd+2]
-- C Torçam de casa => 100: Ele ligou o rádio virado para a estrada. [Crowd-5, Board+1]
+JUCA: Vamos em três ônibus! Um para o povo, um para a bateria e um para a farofa. Falta pagar o da farofa, que é o que não pode faltar.
+- A O clube paga a farofa => 100: Ela chegou antes de todos e guardou o lugar. Até o bilheteiro de lá pediu um prato. [Cash-10, Crowd+6]
+- B* Põe tudo em dois => 100: A farofa viajou dentro do bumbo. O som ficou crocante, e ninguém reclamou. [Crowd+2]
+- C Torçam daqui mesmo => 100: O Juca virou a corneta para a estrada e soprou. Astolfo adorou: não gastou nada. [Crowd-5, Board+1]
 
 ### prorrogacao-perna · Depois dos 120 minutos
 quando: AfterExtraTime | sujeito: None | peso: 16
-PACHECO: Foram 120 minutos. Medi 14 pares de pernas. Nenhum par concorda em ir ao treino amanhã.
-- A Folga para todos => 100: Um agradeceu deitado. Os outros também, mas dormindo. [FitAll+5, Drill-3]
-- B* Só piscina => 100: Não temos piscina. Usamos a caixa da Mimosa. [FitAll+3, Squad+2]
-- C Treino leve => 100: Foi leve. Mesmo assim, três foram de maca por opção. [Drill+3, Squad-2]
+PACHECO: Foram 120 minutos. Examinei 14 pares de pernas: todas inteiras e todas contra o treino de amanhã. A votação deu 28 a 0.
+- A Folga para as 28 => 100: Folga cumprida. 9 dormiram no ônibus, 4 no corredor e 1 no meio do almoço. [FitAll+5, Drill-3]
+- B* Só água e conversa => 100: Não temos piscina. O Zé cedeu o tanque dos meiões. Entraram de 2 em 2, cantando. [FitAll+3, Squad+2]
+- C Treino curto, de quadro => 100: Foram 25 minutos diante do quadro. Aprenderam a jogada. Nenhum se despediu. [Drill+3, Squad-2]
 
 ### classico-copa · O mesmo vizinho de novo
 quando: CupDerby | sujeito: None | peso: 15
-JUCA: Caímos contra eles na copa também. Já repintei o pano. É o mesmo desenho, com mais raiva e menos espaço.
-- A Canta mais alto => 100: O pano não tem mais fundo. É só tinta com vento. [Crowd+5, Squad+3]
-- B* Guarda voz para o jogo => 100: Ele fala por bilhete desde ontem. Bilhetes com ponto de exclamação. [Crowd+2]
-- C Pinta uma pomba => 50: Saiu parecendo o Ventania de asas. Ficou lindo. [Crowd+4] / 50: Acharam que era provocação. Era uma pomba. [Crowd-2, Squad+2]
+JUCA: Caímos contra eles na copa também! Fui pintar o pano, e ele não aceitou mais tinta. Descascou, e apareceu a faixa do meu avô. Dizia a mesma coisa!
+- A Então estende a do avô => 100: Os mais velhos reconheceram a letra. Os mais novos aprenderam a música na hora. [Crowd+5, Squad+3]
+- B* Guarda a voz, Juca => 100: Até o jogo, ele só fala por bilhete. Os bilhetes vêm em letra maiúscula. [Crowd+2]
+- C Pinta uma pomba da paz => 50: Saiu igualzinha ao Ventania, de asas. A cidade já pediu a camiseta. [Crowd+4] / 50: Os vizinhos acharam que era deboche. O elenco achou ótimo que acharam. [Crowd-2, Squad+2]
 
 ## Fora de E05
 Copa do Nordeste e outras regionais, Supercopa, ida e volta, gol fora, fórmula própria de cada estadual, vaga da copa pelo estadual. A Libertadores é E07.

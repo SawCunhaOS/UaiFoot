@@ -41,7 +41,7 @@ namespace UaiFoot.Game
             kits[1] = clubs[1].Kits[picked.Away];
             AddToClassList("pk-window");
             pickingMode = PickingMode.Ignore;
-            var sheet = Resources.Load<StyleSheet>("UI/Penalty");
+            var sheet = Resources.Load<StyleSheet>("UI/PenaltyStyle");
             if (sheet != null)
                 styleSheets.Add(sheet);
             // any key or a click on the window moves the kick on; leaving the screen frees the textures

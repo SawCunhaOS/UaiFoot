@@ -80,6 +80,7 @@ namespace UaiFoot.Core
             }
             MinuteOfHalf++;
             int played = MinuteOfHalf;
+            TickApproaches(events);
             ComeBack(false);
             foreach (Team team in Teams)
             {
@@ -123,6 +124,8 @@ namespace UaiFoot.Core
                 foreach (Team team in Teams)
                 {
                     team.WindowOpen = false;
+                    // a change asked too late waits for the first minute of the next half
+                    team.ChangeIn = 1;
                 }
                 if (half == 0)
                 {
@@ -274,7 +277,13 @@ namespace UaiFoot.Core
 
             bool goal;
             int? foulBy = null, fouled = null, advantage = null;
-            if (rng.Chance(ScaleLinear(ChanceBase, attack.Attack, defence.Defence)))
+            int chance = ScaleLinear(ChanceBase, attack.Attack, defence.Defence);
+            if (Data.Plan != null)
+            {
+                // only the odds change: the draws stay in the same order
+                chance = Data.Plan.Chance(chance, attack, defence);
+            }
+            if (rng.Chance(chance))
             {
                 if (DrawAdvantage(discipline))
                 {

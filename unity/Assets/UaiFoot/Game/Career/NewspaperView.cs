@@ -13,7 +13,7 @@ namespace UaiFoot.Game
     public sealed class NewspaperView : ScreenView
     {
         private const float SpinTime = 0.7f, LetterTime = 0.03f;
-        private const int Scale = 3;
+        private const int Scale = 4;
 
         private readonly Clipping page;
         private readonly Career career;
@@ -38,7 +38,7 @@ namespace UaiFoot.Game
             Get<VisualElement>("ground").Add(Ui.Stripes());
             body = Get<VisualElement>("body");
             Print();
-            go = CareerUi.Button(app, "Qualquer tecla continua", Leave, "btn-primary", "paper-next");
+            go = CareerUi.Button(app, "Qualquer tecla continua", Leave, "btn-primary paper-go", "paper-next");
             body.Add(go);
             Root.RegisterCallback<ClickEvent>(e => Leave());
         }
@@ -108,12 +108,14 @@ namespace UaiFoot.Game
 
             RectInt mast = sheet.Box("masthead", 14, 10, 272, 34);
             Words(mast, Paper.Name, 72, "j paper-centre");
-            Words(new RectInt(mast.x, mast.y + mast.height - 9, 80, 8), Paper.Ear(page), 16, "semi");
-            Words(new RectInt(mast.xMax - 80, mast.y + mast.height - 9, 80, 8), Paper.Motto, 16, "semi paper-right");
+            // the ears sit beside the name, on two lines
+            Words(new RectInt(mast.x, mast.y + 5, 76, 24), Paper.Ear(page), 18, "semi");
+            Words(new RectInt(mast.xMax - 76, mast.y + 5, 76, 24), Paper.Motto, 18, "semi paper-right");
             Words(sheet.Box("dateline", 14, 47, 272, 9),
-                CareerUi.Date(page.Date) + "  ·  " + Paper.Price(page), 18, "semi paper-centre");
+                CareerUi.Date(page.Date) + "  ·  " + Paper.Price(page), 20, "semi paper-centre");
             full = title;
-            headline = Words(sheet.Box("headline", 14, 60, 272, 26), "", title.Contains("º") ? 32 : 40,
+            // a long headline takes two lines: smaller, so both fit
+            headline = Words(sheet.Box("headline", 14, 60, 272, 26), "", title.Length > 30 ? 48 : title.Contains("º") ? 64 : 72,
                 // Jersey draws º like o
                 title.Contains("º") ? "bold paper-centre paper-headline" : "j paper-centre paper-headline");
             headline.name = "paper-headline";
@@ -122,8 +124,8 @@ namespace UaiFoot.Game
             SeasonStrip picture = SeasonArt.Picture("paper/" + Photo(), Scale);
             if (picture != null)
                 sheet.Put(picture, photo.x, photo.y);
-            Words(sheet.Box("caption", 14, 176, 126, 10), Score(), 20, "bold paper-centre one-line");
-            Words(sheet.Box("below", 14, 190, 126, 24), subtitle, 18, "semi paper-centre");
+            Words(sheet.Box("caption", 14, 176, 126, 10), Score(), 24, "bold paper-centre one-line");
+            Words(sheet.Box("below", 14, 190, 126, 24), subtitle, 24, "semi paper-centre");
 
             List<string> notes = Paper.CityNotes(page, career.State.Inbox);
             VisualElement first = Column("column1", 148), second = Column("column2", 220);
@@ -162,9 +164,9 @@ namespace UaiFoot.Game
             for (int i = 0; i + 3 < page.Scores.Length; i += 4)
             {
                 column.Add(Ui.Element("paper-line",
-                    Ui.Text(Club(page.Scores[i]).Name, "paper-words paper-team one-line"),
-                    Ui.Text(page.Scores[i + 2] + "x" + page.Scores[i + 3], "paper-words bold"),
-                    Ui.Text(Club(page.Scores[i + 1]).Name, "paper-words paper-team paper-right one-line")));
+                    Ui.Text(Ui.Initials(Club(page.Scores[i]).Name), "paper-words paper-team"),
+                    Ui.Text(page.Scores[i + 2] + " x " + page.Scores[i + 3], "paper-words bold"),
+                    Ui.Text(Ui.Initials(Club(page.Scores[i + 1]).Name), "paper-words paper-team paper-right")));
             }
         }
 

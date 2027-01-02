@@ -84,7 +84,7 @@ namespace UaiFoot.Game
                 Debug.LogError("UaiFoot: missing layout Resources/UI/Penalty");
             Root.style.position = UnityEngine.UIElements.Position.Absolute;
             Root.style.left = Root.style.top = Root.style.right = Root.style.bottom = 0f;
-            var sheet = Resources.Load<StyleSheet>("UI/Penalty");
+            var sheet = Resources.Load<StyleSheet>("UI/PenaltyStyle");
             if (sheet != null)
                 Root.styleSheets.Add(sheet);
             PixelType.WatchAll(Root);
@@ -463,9 +463,7 @@ namespace UaiFoot.Game
 
         private void Background() => Show(goal, Scenery, 0, Vector2.zero, HomeColors());
 
-        private KitColors KeeperColors(int side, int playerId) => PenaltyKeeper.Dress(
-            ActorStage.KeeperColors(side, kits[0], kits[1], playerId), KitPainter.Hex(kits[0].Shirt),
-            KitPainter.Hex(kits[1].Shirt));
+        private KitColors KeeperColors(int side, int playerId) => ActorStage.KeeperColors(side, kits[0], kits[1], playerId);
 
         private KitColors HomeColors() => ActorStage.Colors(kits[0], 0);
 

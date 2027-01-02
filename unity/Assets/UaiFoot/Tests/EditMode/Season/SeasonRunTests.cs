@@ -60,6 +60,8 @@ namespace UaiFoot.Core.Tests
             while (career.AdvanceDay() != AdvanceStop.MatchDay)
             {
             }
+            // an answer taken by default may have sent a starter on leave
+            career.SetLineup(career.AutoLineup(career.State.Lineup.Formation, career.State.Lineup.Posture));
             FriendlyMatch abandoned = career.CreateUserMatch();
             FriendlyMatch match = career.CreateUserMatch();
             string before = SeasonPlay.Dump(career.State);

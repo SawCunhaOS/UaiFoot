@@ -7,7 +7,7 @@ from season import trophies as season
 
 from .common import OUTLINE, canvas, col, edge, ellipse_set, line_set, paint, rect_set, stamp_map
 from .fig import capsule, polygon
-from . import manifest
+from . import manifest, medals
 
 GOLD, SILVER, BRONZE, WOOD = season.GOLD, season.SILVER, season.BRONZE, season.WOOD
 IRON = ('#eef4f6', '#c9c5bd', '#a6a3a8', '#85828e', '#4a4855')
@@ -303,94 +303,6 @@ def shine():
     return frames
 
 
-# ---------------------------------------------------------------- medals
-ICONS = {
-    'first-win': ['...##....', '..###....', '.####....', '...##....', '...##....', '...##....', '...##....',
-                  '.######..', '.........'],
-    'five-wins': ['.######..', '.##......', '.##......', '.#####...', '.....##..', '......##.', '.##...##.',
-                  '..#####..', '.........'],
-    'derby-win': ['##.....##', '####.####', '######.##', '##.#.#.##', '...###...', '...###...', '..##.##..',
-                  '.##...##.', '##.....##'],
-    'comeback': ['..####...', '.##..##..', '##....##.', '##....##.', '##..######', '##...####.', '.##...##..',
-                 '..####....', '..........'],
-    'clean-sheets': ['..#.#.#..', '..#.#.#..', '..#.#.#.#', '..#.#.#.#', '#.#######', '########.', '.######..',
-                     '..#####..', '..#####..'],
-    'promotion': ['....#....', '...###...', '..#####..', '.#######.', '#########', '...###...', '...###...',
-                  '...###...', '...###...'],
-    'champion': ['.........', '#...#...#', '##..#..##', '###.#.###', '#########', '#########', '.........',
-                 '#########', '.........'],
-    'survived-ultimatum': ['#########', '.#.....#.', '.#.###.#.', '..#.#.#..', '...###...', '..#.#.#..',
-                           '.#..#..#.', '.#.###.#.', '#########'],
-    'hundred-matches': ['...........', '.#..###.###', '##..#.#.#.#', '.#..#.#.#.#', '.#..#.#.#.#',
-                        '.#..#.#.#.#', '###.###.###', '...........', '...........'],
-    'fed-ventania': ['......###', '...######', '..###.###', '.###.####', '.##.#####', '.#.######', '.#.#####.',
-                     '#.#####..', '#........'],
-    'own-half-goal': ['..####...', '.#....#..', '#......#.', '#......#.', '#.....###', '#....#####', '.....#####',
-                      '......###.', '..........'],
-    'thrashing': ['#...#...#', '.#..#..#.', '..#.#.#..', '...###...', '#########', '...###...', '..#.#.#..',
-                  '.#..#..#.', '#...#...#'],
-    'hat-trick': ['...###...', '..#####..', '..##.##..', '...###...', '.........', '.##...##.', '####.####',
-                  '##.#.##.#', '.##...##.'],
-    'shootout-win': ['..#####..', '.#.....#.', '#..###..#', '#.#...#.#', '#.#.#.#.#', '#.#...#.#', '#..###..#',
-                     '.#.....#.', '..#####..'],
-    'youth-debut': ['##.......', '####.....', '.####..##', '..####.###', '....#####.', '....##....', '....##....',
-                    '..######..', '..........'],
-    'giant-killer': ['##.....##', '##.....##', '.##...##.', '..#####..', '...###...', '...###...', '...###...',
-                     '...###...', '...###...'],
-    'great-escape': ['..####...', '.##..##..', '.##..##..', '.....##..', '#########', '####.####', '###...###',
-                     '####.####', '#########'],
-    'full-house': ['...###...', '...###...', '##..#..##', '##.###.##', '...###...', '###.#.###', '###...###',
-                   '.#.....#.', '.........'],
-    'unbeaten-run': ['#########', '#########', '#######.#', '######..#', '#.###..##', '#..#..###', '.#...###.',
-                     '..#.###..', '...###...'],
-    'top-scorer': ['.###.....', '.###.....', '.###.....', '.####....', '.######..', '#########', '#########',
-                   '#.#.#.#.#', '.........'],
-}
-DISCS = {'g': GOLD, 's': SILVER, 'b': BRONZE,
-         'blue': ('#b9e3f3', '#5fb0e4', '#1a5189', '#1b3644', '#0c1f29'),
-         'green': ('#86e3bd', '#53a446', '#075a49', '#2f5d35', '#0c1f29'),
-         'red': ('#ff7a66', '#dd3333', '#9c1f2c', '#8e0f24', '#4a3a34')}
-LOOK = {'first-win': ('b', 'red'), 'five-wins': ('s', 'red'), 'derby-win': ('red', 'g'), 'comeback': ('blue', 'g'),
-        'clean-sheets': ('green', 's'), 'promotion': ('g', 'green'), 'champion': ('g', 'blue'),
-        'survived-ultimatum': ('s', 'b'), 'hundred-matches': ('g', 'red'), 'fed-ventania': ('green', 'g'),
-        'own-half-goal': ('blue', 's'), 'thrashing': ('red', 'blue'), 'hat-trick': ('s', 'blue'),
-        'shootout-win': ('b', 'blue'), 'youth-debut': ('green', 'b'), 'giant-killer': ('b', 'green'),
-        'great-escape': ('blue', 'red'), 'full-house': ('red', 's'), 'unbeaten-run': ('s', 'green'),
-        'top-scorer': ('g', 'b')}
-
-
-def medal(name):
-    """A ribbon above a round medal with its sign embossed."""
-    disc_metal, ribbon = LOOK[name]
-    img = canvas(24, 24)
-    r = DISCS[ribbon]
-    for s, colour in ((-1, r[1]), (1, r[2])):
-        band = polygon([(12 + s * 8, 0), (12 + s * 2, 0), (12 + s * 0, 7), (12 + s * 5, 8)])
-        outlined(img, band, colour)
-        paint(img, polygon([(12 + s * 5.5, 0), (12 + s * 4, 0), (12 + s * 2, 7), (12 + s * 3.5, 7)]) & band, r[0])
-    metal = DISCS[disc_metal]
-    disc = ellipse_set(12, 14, 9.6, 9.6)
-    polished(img, disc, metal)
-    icon = ICONS[name]
-    w = max(len(row) for row in icon)
-    x0, y0 = 12 - (w + 1) // 2, 10
-    ink = metal[4] if disc_metal in ('g', 's', 'b') else '#ffffff'
-    mark = {(x0 + i, y0 + j) for j, row in enumerate(icon) for i, ch in enumerate(row) if ch == '#'} & disc
-    if disc_metal in ('g', 's', 'b'):
-        paint(img, {(x + 1, y + 1) for x, y in mark} & disc, metal[0])
-    else:
-        paint(img, {(x + 1, y + 1) for x, y in mark} & disc, metal[4])
-    paint(img, mark, ink)
-    return img
-
-
-def medal_locked():
-    img = locked(medal('first-win'))
-    paint(img, ellipse_set(12, 14, 6.5, 6.5), '#1b3644')
-    stamp_map(img, ['.###.', '#...#', '...#.', '..#..', '.....', '..#..'], 10, 11, {'#': '#7f9aac'})
-    return img
-
-
 # ---------------------------------------------------------------- frames, plates, pedestal
 def frame():
     img = canvas(24, 24)
@@ -550,9 +462,11 @@ def room():
 
 
 PAINT = {'gallery/room': room, 'gallery/frame': frame, 'gallery/plate': plate, 'gallery/ribbon': ribbon,
-         'gallery/pedestal': pedestal, 'gallery/medal-locked': medal_locked, 'gallery/shine': shine}
+         'gallery/pedestal': pedestal, 'gallery/shine': shine,
+         'gallery/medal-locked': lambda: medals.locked(24), 'gallery/medal-locked-big': lambda: medals.locked(48)}
 for _t, _make in MAKERS.items():
     PAINT[f'gallery/trophy-{_t}'] = _make
     PAINT[f'gallery/trophy-{_t}-locked'] = lambda m=_make: locked(m())
 for _m in manifest.MEDALS:
-    PAINT[f'gallery/medal-{_m}'] = lambda n=_m: medal(n)
+    PAINT[f'gallery/medal-{_m}'] = lambda n=_m: medals.medal(n)
+    PAINT[f'gallery/medal-{_m}-big'] = lambda n=_m: medals.medal_big(n)

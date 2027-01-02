@@ -26,6 +26,8 @@ namespace UaiFoot.Game
         private readonly Button takeOver;
         private readonly Func<int, string> playerName, clubName;
         private float wait = StepTime;
+        // plays of a penalty, told only after its window closes
+        private IReadOnlyList<MatchEvent> held;
         private bool stopped, halfTimeSeen, over, left;
 
         public override VisualElement FirstFocus => takeOver;
@@ -35,7 +37,7 @@ namespace UaiFoot.Game
         {
             this.match = match;
             side = app.Choice.UserSide;
-            Root.styleSheets.Add(Resources.Load<StyleSheet>("UI/QuickMatch"));
+            Root.styleSheets.Add(Resources.Load<StyleSheet>("UI/QuickMatchStyle"));
             Get<VisualElement>("ground").Add(Ui.Stripes());
             clubs[0] = app.Data.GetClub(app.Choice.Home);
             clubs[1] = app.Data.GetClub(app.Choice.Away);
@@ -121,7 +123,16 @@ namespace UaiFoot.Game
 
         private void Step()
         {
+            int from = match.Events.Count;
             IReadOnlyList<MatchEvent> events = match.Step();
+            if (PenaltyCall.Find(match.Events, from, clubs[0].Id, _ => -1) != null)
+                held = events;
+            else
+                Tell(events);
+        }
+
+        private void Tell(IReadOnlyList<MatchEvent> events)
+        {
             int hurt = -1;
             foreach (MatchEvent e in events)
             {
@@ -192,7 +203,7 @@ namespace UaiFoot.Game
                 }, null, "talk-" + i));
             }
             panel.Add(row);
-            Button resume = CareerUi.Button(app, "Começar o 2º tempo", Go, "btn-primary", "resume");
+            Button resume = CareerUi.Button(app, "Começar o 2º tempo", Go, "btn-primary ordinal", "resume");
             panel.Add(resume);
             resume.schedule.Execute(() => resume.Focus());
         }
@@ -270,6 +281,16 @@ namespace UaiFoot.Game
 
         public override void Update(float dt)
         {
+            if (PenaltyWindow.Holds(app, match, Root, dt))
+                return;
+            if (held != null && !left)
+            {
+                IReadOnlyList<MatchEvent> events = held;
+                held = null;
+                Tell(events);
+                wait = StepTime;
+                return;
+            }
             if (left || stopped)
                 return;
             wait -= dt;

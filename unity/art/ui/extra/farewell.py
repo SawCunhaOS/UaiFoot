@@ -101,23 +101,27 @@ def office():
 
 
 # ---------------------------------------------------------------- the gate
-def gate():
-    """The club's gate at nightfall, one street lamp, the pavement the coach walks along."""
+def gate(day=False):
+    """The club's gate at nightfall (day: for the market), one lamp, the pavement the coach walks along."""
     img = canvas(480, 270)
     bands = ((0, '#1b3644'), (34, '#324b59'), (58, '#556b80'), (80, '#8c3f2c'), (98, '#b85a36'), (114, '#d8794a'),
              (130, '#f7c62f'))
+    if day:
+        bands = ((0, '#5fb0e4'), (40, '#7cc6ea'), (80, '#9ad3ee'), (114, '#b9e3f3'), (130, '#dcf1f4'))
     for i, (y, c) in enumerate(bands):
         rect(img, 0, y, 480, 150 - y, c)
         if i:
             dots(img, rect_set(0, y - 5, 480, 5), c, 0.45)
     rng = random.Random(21)
     for _ in range(45):
-        paint(img, {(rng.randrange(480), rng.randrange(46))}, rng.choice(['#fbf4d8', '#b9e3f3']))
+        star = {(rng.randrange(480), rng.randrange(46))}, rng.choice(['#fbf4d8', '#b9e3f3'])
+        if not day:
+            paint(img, *star)
     for x in range(480):                                     # two ridges of hills and roofs
         far = int(112 + 10 * math.sin(x / 47) + 6 * math.sin(x / 19))
         near = int(134 + 7 * math.sin(x / 31 + 2) + 4 * math.sin(x / 13))
-        rect(img, x, far, 1, 160 - far, '#4a4855')
-        rect(img, x, near, 1, 160 - near, '#262134')
+        rect(img, x, far, 1, 160 - far, '#6a9f7e' if day else '#4a4855')
+        rect(img, x, near, 1, 160 - near, '#53a446' if day else '#262134')
     for x, y in ((304, 128), (330, 134), (414, 126), (447, 136), (268, 138)):
         rect(img, x, y, 12, 10, '#34313f')
         paint(img, polygon([(x - 2, y), (x + 6, y - 7), (x + 14, y)]), '#34313f')
@@ -182,6 +186,9 @@ def gate():
         rect(img, x, 264, 24, 2, '#d57f24')
     for _ in range(260):
         paint(img, {(rng.randrange(480), rng.randrange(215, 250))}, rng.choice(['#a6a3a8', '#65626f']))
+    if day:
+        post_and_head(img, '#c9c5bd')
+        return img
     # the dusk settles on everything but the lamp's pool
     dots(img, rect_set(0, 214, 480, 40) - ellipse_set(356, 238, 92, 24), '#4a4855', 0.35)
     # the light cone and the pool
@@ -198,6 +205,11 @@ def gate():
             inner = ((x - 356) / 84) ** 2 + ((y - 238) / 19) ** 2
             if dither(x, y, 0.85 - inner * 0.55):
                 paint(img, {(x, y)}, '#c4a874' if inner > 0.35 else '#e2cd9c')
+    post_and_head(img, '#fbf4d8')
+    return img
+
+
+def post_and_head(img, bulb):
     # the lamp post
     post = rect_set(390, 52, 4, 172) | rect_set(352, 52, 40, 4)
     outlined(img, post, '#34313f')
@@ -205,8 +217,7 @@ def gate():
     outlined(img, rect_set(386, 220, 12, 6), '#34313f')
     head = polygon([(345, 56), (367, 56), (372, 66), (340, 66)])
     outlined(img, head, '#34313f')
-    rect(img, 346, 66, 20, 3, '#fbf4d8')
-    return img
+    rect(img, 346, 66, 20, 3, bulb)
 
 
 def lamp_glow():

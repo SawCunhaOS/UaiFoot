@@ -71,14 +71,21 @@ FACES = {  # brows, eyes, mouth
 }
 
 
-def front(face='focus', shape=1, coach=None):
+def front(face='focus', shape=1, coach=None, pencil=False):
+    """pencil: Astolfo's thin moustache, in the hair's dark key; the mouth drops a row to make room."""
     if coach:
         return _coach_front(coach, face)
     img = _front_hair(shape) if shape != 1 else picture(FRONT)
     off = (PAD_X, PAD_Y) if shape != 1 else (0, 0)
     brows, eyes, mouth = FACES[face]
-    for rows, x, y in BROWS[brows] + EYES[eyes] + NOSE + MOUTHS[mouth]:
+    for rows, x, y in BROWS[brows] + EYES[eyes] + NOSE:
         stamp_map(img, rows, x + off[0], y + off[1], COLOURS)
+    for rows, x, y in MOUTHS[mouth]:
+        if pencil and mouth == 'smile':        # a soft lip, so that the moustache is the one dark line
+            rows = [".z...z.", "..zzz.."]
+        stamp_map(img, rows, x + off[0], y + off[1] + (1 if pencil else 0), COLOURS)
+    if pencil:
+        stamp_map(img, ["jj.jj"], 8 + off[0], 15 + off[1], COLOURS)
     return img
 
 

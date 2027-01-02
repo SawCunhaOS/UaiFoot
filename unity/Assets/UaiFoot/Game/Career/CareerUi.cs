@@ -13,6 +13,13 @@ namespace UaiFoot.Game
         public const int Count = 8;
 
         public static int Of(CareerState state) => Mathf.Clamp(state.CoachFace, 1, Count);
+
+        /// <summary>The drawing with the chosen face; the plain one while the art has none.</summary>
+        public static string Art(CareerState state, string name)
+        {
+            string own = name + "-coach-" + Of(state);
+            return SeasonArt.Find(own) != null ? own : name;
+        }
     }
 
     /// <summary>Words, dates and small pieces shared by the career screens.</summary>
@@ -109,14 +116,14 @@ namespace UaiFoot.Game
             // three of the squad in the club's kit, before its colour
             var men = Ui.Element("offer-squad");
             Ui.Paint(men, club);
-            for (int i = 1; i < club.DefaultLineup.Starters.Count && men.childCount < 3; i += 4)
+            men.Add(Ui.Crest(club, 3));
+            for (int i = 1; i < club.DefaultLineup.Starters.Count && men.childCount < 4; i += 4)
             {
                 SpriteActor man = stage.Add(men, ActorStage.Colors(club.Kits[0], club.DefaultLineup.Starters[i].PlayerId), 3);
                 man.Offset = i * 0.31f;
             }
             var card = Holder(app, take, "btn offer",
                 men,
-                Ui.Crest(club, 4),
                 Ui.Text(club.Name, "bold t24 offer-line"),
                 Ui.Text(DivisionName(content, offer.Level) + " · " + Ui.StateName(club.State), "offer-line"),
                 Ui.Meter(Mathf.Clamp((club.Strength + 5) / 10, 1, 10)),

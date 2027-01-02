@@ -66,7 +66,7 @@ namespace UaiFoot.Game
                 Button line = CareerUi.Holder(app, () => Open(id), index++ % 2 == 0 ? "btn inbox-row" : "btn inbox-row zebra",
                     Art.Icon(open ? "warning" : item.Read ? "check" : "inbox", Ui.Ink),
                     Ui.Element("decision-words",
-                        Ui.Text(Title(text), open || !item.Read ? "bold one-line" : "one-line"),
+                        Ui.Text(Title(text), open || !item.Read ? "bold inbox-title" : "inbox-title"),
                         Ui.Text(from, "one-line inbox-state")));
                 SeasonStrip face = SeasonArt.Picture("portrait/" + Code(item) + "-neutral", 1);
                 if (face != null)
@@ -96,7 +96,6 @@ namespace UaiFoot.Game
         private void ShowMessage(bool speak)
         {
             message.Clear();
-            office?.Dispose();
             office = null;
             speaker = null;
             talking = false;
@@ -249,8 +248,6 @@ namespace UaiFoot.Game
             speaker?.Talk(talking && !app.Still, Motion.Time);
             office?.Tick(Motion.Time, app.Still);
         }
-
-        public override void Dispose() => office?.Dispose();
 
         public override void Skip()
         {

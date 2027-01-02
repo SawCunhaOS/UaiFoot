@@ -17,6 +17,8 @@ namespace UaiFoot.Game
         // the two who have just changed places flash in
         private int swappedA = -1, swappedB = -1;
         private Button confirm;
+        // the warning about a broken promise is given once
+        private bool warned;
         private readonly ActorStage stage = new ActorStage();
         // one sprite for each player of the pitch, moved from card to card
         private readonly Dictionary<int, SpriteActor> sprites = new Dictionary<int, SpriteActor>();
@@ -25,7 +27,7 @@ namespace UaiFoot.Game
 
         public SquadView(App app, int playerId = -1) : base(app, CareerPage.Squad, "Squad")
         {
-            Root.styleSheets.Add(Resources.Load<StyleSheet>("UI/Squad"));
+            Root.styleSheets.Add(Resources.Load<StyleSheet>("UI/SquadStyle"));
             squad = app.Content.Squad(Career.State.ClubId);
             editor = new SquadEditor(new CareerSquadRules(Career), squad, Career.State.Lineup);
             picked = playerId;
@@ -36,6 +38,7 @@ namespace UaiFoot.Game
             hint = Get<VisualElement>("hint");
             confirm = CareerUi.Button(app, "Confirmar", Confirm, "btn-primary", "confirm");
             Actions.Add(confirm);
+            Content.Insert(0, SquadTabs.Build(app, SquadTab.Team, Leaving));
             Build();
         }
 
@@ -62,7 +65,12 @@ namespace UaiFoot.Game
             confirm.SetEnabled(editor.Changed);
         }
 
-        private void Change() => KeepFocus(Build);
+        private void Change()
+        {
+            // another eleven gets its own warning
+            warned = false;
+            KeepFocus(Build);
+        }
 
         private void BuildTools()
         {
@@ -187,11 +195,18 @@ namespace UaiFoot.Game
                 Position position = slot >= 0 ? editor.PositionOf(slot) : player.NaturalPosition;
                 (string words, string icon) = Status(state, Career.State.Date);
                 int chosen = id;
+                var role = Ui.Element("col-role-line", ApproachUi.Piece(PlayerCard.TraitIcon(Career.TraitOf(id)), 2));
+                foreach (Promise promise in Career.OpenPromises)
+                {
+                    if (promise.PlayerId == id)
+                        role.Add(ApproachUi.Piece(promise.RoundsLeft <= 1 ? "locker/promise-due" : "locker/promise-open", 2));
+                }
+                role.Add(Ui.Text(Group(id) == 0 ? "Titular" : Group(id) == 1 ? "Banco" : "Fora da lista", "one-line col-role"));
                 var line = CareerUi.Holder(app, () => Pick(chosen), index++ % 2 == 0 ? "btn player-row" : "btn player-row zebra",
                     Ui.Text(player.ShirtNumber.ToString(), "col-num bold"),
                     Ui.Element("col-name",
                         Ui.Text(player.Name, "semi one-line"),
-                        Ui.Text(Group(id) == 0 ? "Titular" : Group(id) == 1 ? "Banco" : "Fora da lista", "one-line col-role")),
+                        role),
                     Ui.Text(Ui.PositionName(position), "col-pos bold"),
                     Ui.Text(Career.StrengthAt(id, position).ToString(), "col-value bold"),
                     Ui.Text(state.Condition.ToString(), "col-value"),
@@ -253,6 +268,9 @@ namespace UaiFoot.Game
             return ("Disponível", "check");
         }
 
+        // the card of the one picked, and the way back to where the keyboard was
+        private void OpenCard() => PlayerCard.Open(app, Root, picked);
+
         // the first tap picks, the second swaps
         private void Pick(int id)
         {
@@ -302,11 +320,21 @@ namespace UaiFoot.Game
                 : "Toque em um jogador e depois no outro para trocar.");
             hint.Add(Art.Icon(message != null || !check.Ok ? "warning" : "info", Ui.Ink));
             hint.Add(Ui.Text(text, "semi grow"));
+            if (picked >= 0)
+                hint.Add(CareerUi.Button(app, "Ficha", OpenCard, null, "card"));
         }
 
         private void Confirm()
         {
             editor.CleanBench();
+            IReadOnlyList<int> risk = Career.PromisesAtRisk(editor.Choice());
+            if (!warned && risk.Count > 0)
+            {
+                warned = true;
+                CareerUi.Confirm(app, Root, "Essa escalação quebra a promessa feita a "
+                    + app.Data.GetPlayer(risk[0]).Name + (risk.Count > 1 ? " e a outros." : "."), "Confirmar assim", Confirm);
+                return;
+            }
             LineupCheck check = Career.SetLineup(editor.Choice());
             if (!check.Ok)
             {
@@ -315,6 +343,7 @@ namespace UaiFoot.Game
                 return;
             }
             editor.Saved();
+            warned = false;
             app.SaveCareer();
             message = "Escalação confirmada.";
             app.Play("apito");

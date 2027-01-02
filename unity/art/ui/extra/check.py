@@ -138,7 +138,7 @@ def main():
         b = Image.open(OUT / f'gallery/trophy-{t}-locked.png').getchannel('A').tobytes()
         check(a == b, f'trophy-{t}: the silhouette is not the same shape')
     for group in ('medal', 'trophy'):
-        names = [n for n in pieces if n.startswith(f'gallery/{group}-') and not n.endswith('locked')]
+        names = [n for n in pieces if n.startswith(f'gallery/{group}-') and 'locked' not in n]
         check(len({(OUT / f'{n}.png').read_bytes() for n in names}) == len(names), f'two {group} pictures are equal')
 
     for line in failures:

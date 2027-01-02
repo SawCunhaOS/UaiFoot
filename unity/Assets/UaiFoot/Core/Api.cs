@@ -63,7 +63,9 @@ namespace UaiFoot.Core
         /// <summary>ClubId is the winner.</summary>
         ShootoutEnded,
         /// <summary>Detail: <see cref="TalkReaction"/> of PlayerId.</summary>
-        TeamTalkHeard
+        TeamTalkHeard,
+        /// <summary>ClubId changed, or is found to play, the approach in Detail (<see cref="Approach"/>).</summary>
+        ApproachChanged
     }
 
     public enum ShootoutOutcome { Scored, Saved, Missed }

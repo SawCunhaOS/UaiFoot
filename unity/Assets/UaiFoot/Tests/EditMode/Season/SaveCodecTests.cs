@@ -135,7 +135,7 @@ namespace UaiFoot.Core.Tests
             {
                 Id = id, Condition = 80, Morale = 55, InjuredUntil = 20910, Suspended = 1, Yellows = 2, Streak = 3,
                 LastPlayed = 20899, Apps = 12, Goals = 5, Assists = 4, RatingSum = 90, RatingCount = 12, UnusedInRow = 1,
-                LastGoals = 2, LastRating = 7,
+                LastGoals = 2, LastRating = 7, OnLeave = true,
             };
             return new CareerState
             {
@@ -148,6 +148,7 @@ namespace UaiFoot.Core.Tests
                     Posture = Posture.Ofensiva,
                     Starters = new[] { new SlotChoice { PlayerId = 7, Row = -1, Col = -1 }, new SlotChoice { PlayerId = 8, Row = 2, Col = 3 } },
                     Bench = new[] { 9, 10 },
+                    Approach = Approach.Wings,
                 },
                 Divisions = new[] { new DivisionState { Level = 3, ClubIds = new[] { 52, 61 }, Fixtures = new[] { Game(1), Game(2) } } },
                 Pool = new[] { 3, 4 },
@@ -201,6 +202,23 @@ namespace UaiFoot.Core.Tests
                     },
                 },
                 FrontUses = new[] { 1, 2 },
+                Rehearsal = new[] { 60, 40, 20, 20, 100 },
+                RecentApproaches = new[] { -1, 4, 4, 2 },
+                Focus = Focus.Rest,
+                FocusApproach = Approach.LongBall,
+                FocusDays = 11,
+                PhysicalDays = 3,
+                LastDuel = -1,
+                LastDuelDate = 20897,
+                RehearsedWeek = 18,
+                Promises = new List<Promise>
+                {
+                    new Promise { Id = 1, PlayerId = 7, Made = 20890, Done = 1, Needed = 2, RoundsLeft = 3, Kind = PromiseKind.Place },
+                    new Promise { Id = 2, PlayerId = 8, Made = 20891, Done = 1, Needed = 1, RoundsLeft = 1, Kind = PromiseKind.Rest },
+                    new Promise { Id = 3, PlayerId = 9, Made = 20892, Done = 1, Needed = 2, RoundsLeft = 4, Kind = PromiseKind.Renew },
+                },
+                NextPromiseId = 4,
+                WornFocus = 2,
             };
         }
 

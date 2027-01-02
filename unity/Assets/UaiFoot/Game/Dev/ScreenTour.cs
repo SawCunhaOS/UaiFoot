@@ -23,7 +23,7 @@ namespace UaiFoot.Game
 
         // this many buttons missing in a row: the tour is lost, and waiting for the rest only burns time
         private const int MaxMisses = 3;
-        private const int CareerFirstShot = 100;
+        private const int CareerFirstShot = 100, MinKeyPixels = 8;
 
         private string folder, part = "all";
         private int misses;
@@ -292,8 +292,9 @@ namespace UaiFoot.Game
                 engine.Step();
             app.Show(new MatchScreen(app, engine));
             yield return WaitForView<MatchScreen>();
-            var match = (MatchScreen)app.Current;
             yield return WaitFor("shootout-start", StepTimeout);
+            // not before: the screen of the last step is still the current one until the new one is mounted
+            var match = (MatchScreen)app.Current;
             yield return Shot("shootout-order");
             yield return Press("shootout-start");
             for (float t = 0f; t < StepTimeout && match.Penalty == null; t += Time.unscaledDeltaTime)
@@ -407,11 +408,39 @@ namespace UaiFoot.Game
             }
         }
 
+        // a key colour on screen is a drawing nobody painted
+        private static void CheckKeyColours(string name)
+        {
+            Texture2D seen = ScreenCapture.CaptureScreenshotAsTexture();
+            var found = new Dictionary<int, int>();
+            foreach (Color32 c in seen.GetPixels32())
+            {
+                if (!KitPainter.IsKey(c))
+                    continue;
+                int key = (c.r << 16) | (c.g << 8) | c.b;
+                found.TryGetValue(key, out int count);
+                found[key] = count + 1;
+            }
+            Destroy(seen);
+            foreach (KeyValuePair<int, int> pixel in found)
+            {
+                // less than one art pixel is a blend that happened to land there
+                if (pixel.Value >= MinKeyPixels)
+                    Debug.LogError($"ScreenTour: unpainted key colour #{pixel.Key:x6} on {name}: {pixel.Value} pixels");
+            }
+        }
+
         private IEnumerator Shot(string name, float wait = Settled)
         {
             yield return new WaitForSecondsRealtime(wait);
             shots++;
             ScreenCapture.CaptureScreenshot(Path.Combine(folder, $"{shots:00}-{name}.png"));
+            // the films are compressed video: any colour may turn up in them
+            if (!name.StartsWith("boot-", StringComparison.Ordinal))
+            {
+                yield return new WaitForEndOfFrame();
+                CheckKeyColours(name);
+            }
             // the picture is taken at the end of this frame and written after it
             yield return new WaitForSecondsRealtime(0.4f);
         }

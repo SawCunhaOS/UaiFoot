@@ -22,36 +22,6 @@ for a in ACTIVITIES:
     strip(f'training/{a}', (240, 135), 8, 8, True)
     piece(f'training/icon-{a}', 32, 32)
 
-# ---------------------------------------------------------------- tactics board
-piece('tactics/board', 480, 270, layout={'pitch': [20, 20, 372, 230], 'tray': [408, 20, 56, 230]})
-for side in ('home', 'away', 'keeper'):
-    piece(f'tactics/magnet-{side}', 18, 18, pivot=[9, 9])
-piece('tactics/magnet-ball', 12, 12, pivot=[6, 6])
-strip('tactics/magnet-ring', (26, 26), 4, 6, True, pivot=[13, 13])
-piece('tactics/chalk-dot', 4, 4, pivot=[2, 2])
-strip('tactics/chalk-head', (16, 16), 16, 1, False, pivot=[8, 8])     # frame i points 22.5 * i degrees, 0 = right
-piece('tactics/chalk-x', 16, 16, pivot=[8, 8])
-piece('tactics/chalk-o', 32, 32, pivot=[16, 16])
-for name in ('straight', 'curve', 'dashed'):
-    piece(f'tactics/chalk-arrow-{name}', 64, 32, pivot=[4, 16])
-piece('tactics/eraser', 40, 24)
-piece('tactics/chalk-stick', 24, 8)
-
-# ---------------------------------------------------------------- transfer market
-piece('market/office', 480, 270, layout={'agent': [300, 214], 'contract': [178, 206, 76, 40],
-                                         'phone': [396, 196], 'fax': [20, 132]})
-for mood in ('idle', 'think', 'refuse', 'agree'):
-    strip(f'market/agent-{mood}', (112, 120), 6, 8, True, pivot=[56, 119])
-strip('market/phone', (64, 48), 6, 10, True, pivot=[32, 44])
-strip('market/fax', (80, 96), 8, 8, False, pivot=[40, 92])
-piece('market/stands', 480, 270, layout={'scout': [240, 214]})
-strip('market/scout', (128, 128), 6, 5, True, pivot=[64, 120])
-piece('market/binocular-view', 480, 270)                              # the black mask, holes clear
-strip('market/signing', (240, 135), 8, 8, False)
-strip('market/medical', (240, 135), 6, 6, True)
-piece('market/entrance', 480, 270, layout={'walkFrom': [40, 240], 'walkTo': [260, 240]})
-strip('market/arrival', (80, 112), 8, 8, True, pivot=[40, 108])
-
 # ---------------------------------------------------------------- stadium and club
 for n in LEVELS:
     piece(f'club/stadium-{n}', 480, 270)
@@ -90,40 +60,6 @@ def _icons(prefix, names, size, **extra):
     for n in names:
         piece(f'{prefix}{n}', size, size, **extra)
 
-
-# ---------------------------------------------------------------- tactics.md (E03)
-STYLES = ('touch', 'press', 'counter', 'long', 'wings')       # Toque curto, Pressão, Contra-ataque, Bola longa, Pontas
-PERSONAS = ('leader', 'hothead', 'vain', 'homebody', 'partygoer', 'hardworker', 'quiet')
-FOCUS = ('physical', 'tactical', 'rest')
-POSTURES = ('bus', 'defensive', 'balanced', 'offensive', 'allout')
-_icons('tactics/style-', STYLES, 16)
-for s in STYLES:
-    piece(f'tactics/style-{s}-big', 32, 32)
-_icons('tactics/persona-', PERSONAS, 12)
-_icons('tactics/promise-', ('open', 'due'), 12)
-_icons('tactics/focus-', FOCUS, 16)
-for state in ('on', 'off'):
-    strip(f'tactics/duel-arrow-{state}', (24, 12), 3, 8, True)
-piece('tactics/prop-board', 64, 48)
-piece('tactics/prop-dumbbells', 48, 24)
-piece('tactics/prop-radio', 48, 24)
-for p in POSTURES:
-    piece(f'tactics/posture-{p}', 32, 24)
-
-# ---------------------------------------------------------------- market.md (E04)
-for n in (1, 2, 3):
-    for mood in ('neutral', 'happy', 'angry'):
-        piece(f'market/rep-{n}-{mood}', 48, 48)
-piece('market/table', 272, 64)
-strip('market/folder', (48, 32), 6, 10, False)
-piece('market/stamp-closed', 48, 24)
-piece('market/stamp-refused', 48, 24)
-piece('market/gate', 400, 225, layout={'walkFrom': [36, 214], 'walkTo': [210, 214]})
-piece('market/suitcase', 24, 24)
-strip('market/clock', (48, 48), 4, 4, True)
-_icons('market/icon-', ('coin', 'contract', 'loan', 'free', 'up', 'down', 'retired'), 16)
-for n in ('signing', 'goodbye', 'lastday'):
-    piece(f'market/photo-{n}', 120, 80)
 
 # ---------------------------------------------------------------- club.md (E06): the stadium built in layers
 piece('club/scene', 324, 117, layout={'stands': [0, 14, 324, 48], 'pitch': [62, 66, 200, 40],
@@ -168,3 +104,73 @@ piece('cup/banner-through', 192, 24)
 piece('cup/banner-out', 192, 24)
 piece('cup/jar', 48, 64)
 _icons('cup/icon-', ('cup', 'state', 'draw', 'step'), 16)
+
+
+# ================================================================ E05 to E09, the rest of docs/design/screens.md
+# ---------------------------------------------------------------- ceremonies (state, national cup, continental)
+for n in ('cup', 'state', 'continent'):
+    piece(f'ceremony/stage-{n}', 480, 270, layout={'captain': [240, 232], 'confetti': [0, 0, 480, 200],
+                                                   'name': [168, 244, 144, 12]})
+    strip(f'ceremony/lift-{n}', (160, 176), 8, 8, True, pivot=[80, 170])
+strip('ceremony/squad', (240, 48), 6, 9, True, pivot=[120, 44])            # teammates jumping; place two or more
+# ---------------------------------------------------------------- the continental competition (invented)
+piece('continent/crest', 64, 64)
+piece('continent/icon', 16, 16)
+# ---------------------------------------------------------------- travel: layers that scroll, the bus and the plane
+piece('travel/sky', 480, 270, layout={'clouds': [0, 16], 'mountains': [0, 104], 'hills': [0, 150], 'road': [0, 214],
+                                      'bus': [160, 176], 'plane': [168, 70], 'ground': [0, 174]})
+piece('travel/sky-dusk', 480, 270)
+piece('travel/clouds', 480, 80, scroll=6)                 # art pixels a second, all tile left to right
+piece('travel/mountains', 480, 112, scroll=10)            # the continental trip: snow peaks
+piece('travel/hills', 480, 80, scroll=24)
+piece('travel/road', 480, 56, scroll=90)
+piece('travel/ground-air', 480, 96, scroll=14)            # the land seen from the plane
+strip('travel/bus', (160, 72), 4, 10, True, pivot=[80, 68])
+strip('travel/plane', (144, 64), 4, 8, True, pivot=[72, 32])
+# ---------------------------------------------------------------- the end of a career (E07-07)
+piece('career/farewell-field', 480, 270, layout={'coach': [240, 240], 'line': [0, 168], 'name': [168, 36, 144, 14]})
+for n in range(1, 9):
+    strip(f'career/old-coach-{n}', (112, 144), 6, 8, True, pivot=[56, 138])
+strip('career/wave-line', (480, 56), 4, 6, True, pivot=[240, 52])
+strip('career/book', (192, 128), 8, 8, False, pivot=[96, 127], layout={'title': [60, 36, 72, 24]})
+piece('career/book-spread', 384, 216, layout={'photo': [26, 30, 144, 104], 'caption': [26, 146, 144, 40],
+                                              'text': [214, 30, 144, 156]})
+# ---------------------------------------------------------------- the year recap album (E07-01)
+piece('career/album-page', 480, 270, layout={'title': [60, 30, 160, 14], 'photos': [[64, 60, 152, 96], [264, 44, 152, 96]],
+                                             'captions': [[64, 170, 152, 40], [264, 154, 152, 56]]})
+strip('career/album-turn', (200, 112), 8, 12, False, scale=2, at=[40, 24])
+piece('career/photo-frame', 24, 24, (8, 8, 8, 8))
+# ---------------------------------------------------------------- hall of fame (E07-03)
+HALL_FRAMES = [[30 + i * 72, 52, 60, 68] for i in range(6)] + [[66 + i * 72, 144, 60, 68] for i in range(5)]
+piece('career/hall', 480, 270, layout={'frames': HALL_FRAMES,
+                                       'plaques': [[x + 4, y + 74, w - 8, 10] for x, y, w, h in HALL_FRAMES]})
+# ---------------------------------------------------------------- save slots as lockers (E02-01)
+piece('slots/wall', 480, 270, layout={'slots': [[64, 56], [184, 56], [304, 56]]})
+for n in ('empty', 'used', 'damaged'):
+    piece(f'slots/locker-{n}', 112, 176, layout={'name': [24, 26, 64, 12], 'info': [24, 108, 64, 40]})
+strip('slots/locker-open', (112, 176), 5, 12, False)
+piece('slots/locker-focus', 24, 24, (10, 10, 10, 10))
+# ---------------------------------------------------------------- loading: Ventania crosses the screen (E08-01)
+piece('loading/bg', 480, 270, layout={'path': [24, 196, 456], 'ball': [140, 228, 340], 'phrase': [80, 238, 320, 24]})
+strip('loading/ventania', (56, 40), 4, 5, True, pivot=[28, 38])
+piece('loading/flag', 24, 40, pivot=[4, 39])
+# ---------------------------------------------------------------- first visit tips (E08-03)
+piece('tips/card', 64, 64, (20, 24, 20, 20))
+piece('tips/pin', 16, 16)
+TIPS = ('home', 'squad', 'locker', 'match', 'market', 'cup', 'club', 'gallery')
+for n in TIPS:
+    piece(f'tips/pic-{n}', 96, 64)
+# ---------------------------------------------------------------- credits (E09-01): the cast walks behind
+piece('credits/bg', 480, 270, layout={'walk': 252, 'text': [96, 16, 288, 184]})
+WALKERS = ('tiao', 'cida', 'pacheco', 'presi', 'ze', 'juca', 'katia', 'lourdes', 'bia', 'prefeito', 'player')
+for n in WALKERS:
+    strip(f'credits/walk-{n}', (32, 32), 6, 8, True, pivot=[16, 28])
+strip('credits/walk-ventania', (56, 40), 4, 6, True, pivot=[28, 38])
+# ---------------------------------------------------------------- empty and error states
+EMPTY = ('cup-draw', 'academy', 'sponsor', 'promises', 'season-end', 'market-none', 'market-closed')
+for n in EMPTY:
+    piece(f'empty/{n}', 96, 72)
+piece('empty/error', 128, 96, layout={'sign': [66, 18, 52, 30]})       # Ventania holding the blank sign (E08-06)
+# ---------------------------------------------------------------- video review at the pitch (E01-12, E05-07)
+piece('video/monitor', 480, 270, layout={'screen': [232, 60, 176, 99]})
+strip('video/screen', (176, 99), 6, 6, True)

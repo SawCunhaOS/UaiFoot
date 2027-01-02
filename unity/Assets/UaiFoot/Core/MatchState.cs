@@ -34,6 +34,8 @@ namespace UaiFoot.Core
         /// <summary>Goals of home and away in the earlier legs.</summary>
         public (int Home, int Away)? PriorAggregate;
         public bool Neutral;
+        /// <summary>Null = no approach.</summary>
+        public SidePlan HomePlan, AwayPlan;
     }
 
     /// <summary>A player on the pitch; the ratings already carry the factors of the match.</summary>
@@ -108,6 +110,13 @@ namespace UaiFoot.Core
         public bool AssistantInCharge;
         public uint KeeperDay = Sectors.Neutral;
         public MatchTactic Tactic = new MatchTactic();
+        /// <summary>The approach being played; null without one.</summary>
+        public SidePlan Plan;
+        /// <summary>The change waiting to take effect, and in how many minutes.</summary>
+        public Approach? NextApproach;
+        public int ChangeIn;
+        /// <summary>A bit per half already used for a change.</summary>
+        public int ChangedHalves;
         public uint Midfield, Attack, Defence, Goalkeeper;
         public int Goals;
 
@@ -308,6 +317,8 @@ namespace UaiFoot.Core
                 }
                 team.KeeperDay = keeperDay;
                 team.Tactic = MatchTactic.Create(data, lineup, lineups[1 - side]);
+                // a copy: the match changes it, the input stays as given
+                team.Plan = data.Plan == null ? null : (side == 0 ? input.HomePlan : input.AwayPlan)?.Clone();
                 team.Recalculate(Laws.PlayersOnPitch);
             }
         }

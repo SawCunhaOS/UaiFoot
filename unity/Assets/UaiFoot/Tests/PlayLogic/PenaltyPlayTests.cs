@@ -129,6 +129,8 @@ namespace UaiFoot.Tests
             Assert.That(limit.Allow(0f), Is.True, "the clock starting again does not keep the flash off");
         }
 
+        private static bool Yellow(Color32 c) => c.r > 180 && c.g > 140 && c.b < 110;
+
         [Test]
         public void No_keeper_wears_the_referees_yellow_and_the_two_never_match()
         {
@@ -138,10 +140,10 @@ namespace UaiFoot.Tests
             foreach (Color32 home in shirts)
                 foreach (Color32 away in shirts)
                 {
-                    KitColors first = PenaltyKeeper.Dress(KitPainter.Keeper(0, home, away), home, away);
-                    KitColors second = PenaltyKeeper.Dress(KitPainter.Keeper(1, home, away), home, away);
+                    KitColors first = KitPainter.Keeper(0, home, away);
+                    KitColors second = KitPainter.Keeper(1, home, away);
 
-                    Assert.That(PenaltyKeeper.Yellow(first.Shirt) || PenaltyKeeper.Yellow(second.Shirt), Is.False);
+                    Assert.That(Yellow(first.Shirt) || Yellow(second.Shirt), Is.False);
                     Assert.That(KitPainter.Distance(first.Shirt, second.Shirt), Is.GreaterThan(0));
                 }
         }
@@ -168,7 +170,7 @@ namespace UaiFoot.Tests
             foreach (PenaltyOutcome outcome in (PenaltyOutcome[])Enum.GetValues(typeof(PenaltyOutcome)))
                 foreach (PenaltyChoreography plan in Plans(outcome))
                 {
-                    Assert.That((JObject)goal["layout"]["targets"], Does.ContainKey(plan.Target));
+                    Assert.IsTrue(((JObject)goal["layout"]["targets"]).ContainsKey(plan.Target), plan.Target);
                     Assert.DoesNotThrow(() => layout.Target(plan.Target));
                 }
         }

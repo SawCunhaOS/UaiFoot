@@ -54,6 +54,10 @@ namespace UaiFoot.Core
                 Medals = new List<MedalState>(),
                 Clippings = new List<Clipping>(),
                 FrontUses = new int[Enum.GetValues(typeof(Front)).Length],
+                Rehearsal = new int[Approaches.Count],
+                RecentApproaches = new[] { -1, -1, -1, -1 },
+                Promises = new List<Promise>(),
+                NextPromiseId = 1,
             };
             bool found = false;
             for (int i = 0; i < state.Divisions.Length; i++)
@@ -71,6 +75,7 @@ namespace UaiFoot.Core
             career.BuildSeason();
             career.ResetPeople(true);
             career.SyncData();
+            career.StartWeeks();
             career.PostNotice("bem-vindo", -1, state.Goal);
             return career;
         }

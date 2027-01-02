@@ -12,11 +12,15 @@ namespace UaiFoot.Core
         private const int DivisionSize = 20;
         private const int PoolSize = 100;
         private const int SquadSize = 23;
+        private const int Leaders = 2;
+        private const int Hotheads = 3;
 
-        private static readonly string[] EffectKinds = { "Board", "Crowd", "Squad", "Player", "FitAll", "Fit", "Team", "Out", "Next" };
+        private static readonly string[] EffectKinds = { "Board", "Crowd", "Squad", "Player", "FitAll", "Fit", "Team", "Out", "Next", "Drill", "Promise" };
+        private static readonly string[] PromiseWords = { "starter", "place", "rest" };
 
         private readonly Dictionary<int, int[]> _squads = new Dictionary<int, int[]>();
         private readonly Dictionary<int, int> _births = new Dictionary<int, int>();
+        private readonly Dictionary<int, Trait> _traits = new Dictionary<int, Trait>();
         private readonly HashSet<(int, int)> _rivals = new HashSet<(int, int)>();
         private readonly Dictionary<string, EventDef> _eventsById = new Dictionary<string, EventDef>();
 
@@ -44,10 +48,16 @@ namespace UaiFoot.Core
 
         public bool IsDerby(int clubA, int clubB) => _rivals.Contains((Math.Min(clubA, clubB), Math.Max(clubA, clubB)));
 
+        /// <summary>One per player, for good: nothing of it is saved.</summary>
+        internal Trait TraitOf(int playerId) =>
+            _traits.TryGetValue(playerId, out Trait trait) ? trait : throw new KeyNotFoundException("No trait: " + playerId);
+
         /// <summary>Decision or notice; null if unknown.</summary>
         public EventDef FindEvent(string id) => id != null && _eventsById.TryGetValue(id, out EventDef e) ? e : null;
 
-        public static SeasonContent Parse(string friendlyJson, string seasonJson, string eventsJson, string tuningJson)
+        /// <param name="tacticsJson">tactics.json; null = no approaches, no focus, no promises.</param>
+        public static SeasonContent Parse(string friendlyJson, string seasonJson, string eventsJson, string tuningJson,
+            string tacticsJson = null)
         {
             if (seasonJson == null)
             {
@@ -64,6 +74,16 @@ namespace UaiFoot.Core
             var content = new SeasonContent { Base = FriendlyData.Parse(friendlyJson), Tuning = Tuning.Parse(tuningJson) };
             content.ParseSeason(JObject.Parse(seasonJson));
             content.ParseEvents(JArray.Parse(eventsJson));
+            if (tacticsJson != null)
+            {
+                content.Base.UsePlan(tacticsJson);
+                var divisions = new List<int>();
+                foreach (DivisionInfo d in content.Divisions)
+                {
+                    divisions.AddRange(d.ClubIds);
+                }
+                content.Base.Plan.MeasureFit(content.Base, divisions);
+            }
             return content;
         }
 
@@ -143,6 +163,36 @@ namespace UaiFoot.Core
                 }
             }
             _squads.Add(clubId, squad.ToArray());
+            AddTraits(squad);
+        }
+
+        // the two who lead most, the three with the worst temper among the others, the rest by a draw of the id
+        private void AddTraits(List<int> squad)
+        {
+            var players = new List<Player>(squad.Count);
+            foreach (int id in squad)
+            {
+                players.Add(Base.GetPlayer(id));
+            }
+            void Take(int count, Comparison<Player> order, Trait trait)
+            {
+                players.Sort(order);
+                for (int i = 0; i < count; i++)
+                {
+                    _traits[players[i].Id] = trait;
+                }
+                players.RemoveRange(0, count);
+            }
+            int ById(int first, Player a, Player b) => first != 0 ? first : a.Id.CompareTo(b.Id);
+            Take(Leaders, (a, b) => ById(b.Attributes[(int)Attr.Lideranca].CompareTo(a.Attributes[(int)Attr.Lideranca]), a, b),
+                Trait.Leader);
+            Take(Hotheads, (a, b) => ById(a.Attributes[(int)Attr.Temperamento].CompareTo(b.Attributes[(int)Attr.Temperamento]), a, b),
+                Trait.Hothead);
+            foreach (Player p in players)
+            {
+                uint draw = unchecked((uint)p.Id * 2654435761u >> 16);
+                _traits[p.Id] = Trait.Vain + (int)(draw % (uint)(Trait.Quiet - Trait.Vain + 1));
+            }
         }
 
         private void ParseEvents(JArray list)
@@ -171,6 +221,24 @@ namespace UaiFoot.Core
                     }
                 }
                 def.Options = options.ToArray();
+                def.NeedsTactics = def.When.StartsWith("Focus", StringComparison.Ordinal)
+                    || def.When.StartsWith("Style", StringComparison.Ordinal) || def.When == "SameStyle"
+                    || Enum.TryParse(def.Subject, out Trait _);
+                foreach (EventOption option in def.Options)
+                {
+                    foreach (EventOutcome outcome in option.Outcomes)
+                    {
+                        foreach (EventEffect effect in outcome.Effects)
+                        {
+                            def.NeedsTactics |= effect.Kind == "Drill" || effect.Kind == "Promise";
+                            if (effect.Kind == "Promise"
+                                && (def.Subject == "None" || Array.IndexOf(PromiseWords, effect.Event) < 0))
+                            {
+                                throw new FormatException("A promise needs a player and a kind: " + def.Id);
+                            }
+                        }
+                    }
+                }
                 bool oneDefault = options.FindAll(o => o.IsDefault).Count == 1;
                 if (def.Notice ? options.Count != 0 : !oneDefault)
                 {

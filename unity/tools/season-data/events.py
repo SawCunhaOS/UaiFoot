@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
-"""Writes Assets/UaiFoot/Resources/Data/events.json from docs/design/inbox-events.md.
+"""Writes Assets/UaiFoot/Resources/Data/events.json from docs/design/inbox-events.md and the events of
+docs/design/tactics.md.
 
-The document is the source: edit the texts there and run this again. Standard library only.
+The documents are the source: edit the texts there and run this again. Standard library only.
 Anything in the document that does not parse stops the script, so no event is lost in silence.
 """
 import json
@@ -11,11 +12,20 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 SOURCE = ROOT / "docs/design/inbox-events.md"
+TACTICS = ROOT / "docs/design/tactics.md"
 TARGET = ROOT / "Assets/UaiFoot/Resources/Data/events.json"
 
 OUTCOME = re.compile(r"(\d+): (.+?) \[([^\]]*)\](?: / |$)")
 OPTION = re.compile(r"- ([A-Z])(\*?) (.+?) => (.+)")
-EFFECT = re.compile(r"(Board|Crowd|Squad|Player|FitAll|Fit|Team)([+-]\d+)|(Out):(\d+)|(Next):([a-z0-9-]+):(\d+)")
+EFFECT = re.compile(
+    r"(Board|Crowd|Squad|Player|FitAll|Fit|Team|Drill)([+-]\d+)|(Out):(\d+)|(Next):([a-z0-9-]+):(\d+)"
+    r"|(Promise):(starter|place|rest)")
+# what InboxRules.cs knows how to check: an event with anything else would stop the game, so it stops here
+TRIGGERS = {"Any", "Preseason", "AfterWin", "AfterLoss", "AfterBigLoss", "WinStreak", "LossStreak", "DerbyWeek",
+            "TopFour", "BottomFour", "LowBoard", "LowCrowd", "HighCrowd", "Chain", "FocusPhysical", "FocusTactical",
+            "FocusRest", "SameStyle", "StyleWon", "StyleLost"}
+SUBJECTS = {"None", "Any", "Starter", "Keeper", "Injured", "Tired", "Booked", "Benched", "Scorer", "LowMorale",
+            "Veteran", "Youngster", "Leader", "Hothead", "Vain", "Homebody", "Partygoer", "Hardworker", "Quiet"}
 
 
 def fail(message):
@@ -35,11 +45,13 @@ def table_rows(text):
 
 def effect(text, event_id):
     found = EFFECT.fullmatch(text.strip()) or fail(f"{event_id}: unknown effect '{text}'")
-    kind, amount, out, days, then, target, after = found.groups()
+    kind, amount, out, days, then, target, after, promise, which = found.groups()
     if kind:
         return {"kind": kind, "amount": int(amount)}
     if out:
         return {"kind": out, "amount": int(days)}
+    if promise:
+        return {"kind": promise, "amount": 1, "event": which}
     return {"kind": then, "amount": int(after), "event": target}
 
 
@@ -69,12 +81,19 @@ def decisions(text, names):
         lines = [line for line in block.splitlines() if line.strip()]
         event_id, _, title = lines[0].partition(" · ")
         head = re.fullmatch(r"quando: (\w+) \| sujeito: (\w+) \| peso: (\d+)", lines[1]) or fail(f"{event_id}: bad header")
+        if head.group(1) not in TRIGGERS:
+            fail(f"{event_id}: unknown trigger '{head.group(1)}'")
+        if head.group(2) not in SUBJECTS:
+            fail(f"{event_id}: unknown subject '{head.group(2)}'")
         sender, _, body = lines[2].partition(": ")
         if sender not in names or not title or not body:
             fail(f"{event_id}: bad title, sender or text")
         options = [option(line, event_id) for line in lines[3:]]
         if sum(1 for o in options if o.get("default")) != 1:
             fail(f"{event_id}: needs exactly one option marked with *")
+        effects = [f for o in options for r in o["outcomes"] for f in r["effects"]]
+        if head.group(2) == "None" and any(f["kind"] == "Promise" for f in effects):
+            fail(f"{event_id}: a promise needs a subject")
         events.append({"id": event_id, "sender": sender, "senderName": names[sender], "title": title, "body": body,
                        "when": head.group(1), "subject": head.group(2), "weight": int(head.group(3)), "options": options})
     return events
@@ -84,6 +103,7 @@ def main():
     text = SOURCE.read_text(encoding="utf-8")
     names = {row[0]: row[1].split(",")[0] for row in table_rows(section(text, "Quem escreve"))}
     events = decisions(text, names)
+    events += decisions(TACTICS.read_text(encoding="utf-8"), names)
     for event_id, _, sender, body in table_rows(section(text, "Avisos")):
         events.append({"id": event_id, "sender": sender, "senderName": names[sender], "body": body, "notice": True})
 

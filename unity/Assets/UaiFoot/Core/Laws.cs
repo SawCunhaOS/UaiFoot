@@ -308,7 +308,7 @@ namespace UaiFoot.Core
         {
             int streak = Data.TryPlayer(id, out Player p) ? p.Streak : 0;
             uint extra = (uint)Math.Min(streak, Data.PlayerRules.StreakCap) * (uint)Data.PlayerRules.StreakBps;
-            int? days = DrawInjury(rng, ConditionNow(id), tackle, extra);
+            int? days = DrawInjury(rng, ConditionNow(id), tackle, extra, Teams[side].Plan?.InjuryBps ?? (int)Sectors.Neutral);
             if (days.HasValue)
             {
                 Injure(side, id, Data.InjuryDays(days.Value), events);
@@ -316,13 +316,13 @@ namespace UaiFoot.Core
         }
 
         /// <summary>Null: no injury; 0 days: only the treatment on the pitch.</summary>
-        private static int? DrawInjury(ChaCha8Rng rng, int condition, Tackle tackle, uint extraBps)
+        private static int? DrawInjury(ChaCha8Rng rng, int condition, Tackle tackle, uint extraBps, int teamBps)
         {
             uint tiredness = (uint)Math.Max(0, 100 - condition);
             uint chance = tackle == Tackle.NoContact ? 30u : tackle == Tackle.Foul ? 500u : 1200u;
             uint serious = tackle == Tackle.HardFoul ? 5000u : 3500u;
             chance = Math.Min(chance * (100 + tiredness) / 100 * (10000 + Math.Min(extraBps, 100000)) / 10000, 10000);
-            if (!rng.Chance((int)chance))
+            if (!rng.Chance((int)(chance * (long)teamBps / Sectors.Neutral)))
             {
                 return null;
             }

@@ -28,7 +28,7 @@ namespace UaiFoot.Game
             order = new List<ShootoutTaker>(suggested);
 
             Root = Ui.Element("order");
-            var sheet = Resources.Load<StyleSheet>("UI/Penalty");
+            var sheet = Resources.Load<StyleSheet>("UI/PenaltyStyle");
             if (sheet != null)
                 Root.styleSheets.Add(sheet);
 

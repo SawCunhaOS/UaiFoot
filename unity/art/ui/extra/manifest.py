@@ -31,9 +31,8 @@ PHOTOS = ('goal own-goal save bench crowd red-card rain trophy signing farewell 
           'empty-stadium').split()
 TROPHIES = ('serie-a serie-b serie-c serie-d copa-nacional estadual supercopa continental mundial coach-month '
             'coach-year unbeaten').split()
-MEDALS = ('first-win five-wins derby-win comeback clean-sheets promotion champion survived-ultimatum '
-          'hundred-matches fed-ventania own-half-goal thrashing hat-trick shootout-win youth-debut giant-killer '
-          'great-escape full-house unbeaten-run top-scorer').split()
+MEDALS = ('first-win derby big-win comeback late-winner clean-sheets five-wins hat-trick survivor crowd settled '
+          'parking goal-met fair-play top-scorer coach-of-year promoted champion comeback-coach top-champion').split()
 
 PIECES, STRIPS = [], []
 
@@ -120,7 +119,9 @@ for t in TROPHIES:
     piece(f'gallery/trophy-{t}-locked', 48, 64, pivot=[24, 63])
 for m in MEDALS:
     piece(f'gallery/medal-{m}', 24, 24)
+    piece(f'gallery/medal-{m}-big', 48, 48)
 piece('gallery/medal-locked', 24, 24)
+piece('gallery/medal-locked-big', 48, 48)
 strip('gallery/shine', (48, 64), 8, 10, True, pivot=[24, 63])
 
 # ---------------------------------------------------------------- one drawing per chosen coach (season16 ids)
@@ -131,3 +132,77 @@ for n in COACH_IDS:
     piece(f'presentation/shirt-up-coach-{n}', 128, 128, layout={'name': [38, 52, 52, 11], 'number': [46, 66, 36, 30]})
     piece(f'paper/photo-farewell-coach-{n}', 120, 80)
     piece(f'paper/photo-signing-coach-{n}', 120, 80)
+
+
+def _icons(prefix, names, size, **extra):
+    for n in names:
+        piece(f'{prefix}{n}', size, size, **extra)
+
+
+# ================================================================ E03, locker room and tactics (task T016)
+# ---- the tactics board
+piece('locker/board', 480, 270, layout={'pitch': [20, 20, 372, 230], 'tray': [408, 20, 56, 230]})
+for side in ('home', 'away', 'keeper'):
+    piece(f'locker/magnet-{side}', 18, 18, pivot=[9, 9])
+piece('locker/magnet-ball', 12, 12, pivot=[6, 6])
+strip('locker/magnet-ring', (26, 26), 4, 6, True, pivot=[13, 13])
+piece('locker/chalk-dot', 4, 4, pivot=[2, 2])
+strip('locker/chalk-head', (16, 16), 16, 1, False, pivot=[8, 8])     # frame i points 22.5 * i degrees, 0 = right
+piece('locker/chalk-x', 16, 16, pivot=[8, 8])
+piece('locker/chalk-o', 32, 32, pivot=[16, 16])
+for name in ('straight', 'curve', 'dashed'):
+    piece(f'locker/chalk-arrow-{name}', 64, 32, pivot=[4, 16])
+piece('locker/eraser', 40, 24)
+piece('locker/chalk-stick', 24, 8)
+
+# ---- asked by docs/design/tactics.md
+STYLES = ('touch', 'press', 'counter', 'long', 'wings')       # Toque curto, Pressão, Contra-ataque, Bola longa, Pontas
+PERSONAS = ('leader', 'hothead', 'vain', 'homebody', 'partygoer', 'hardworker', 'quiet')
+FOCUS_DAYS = ('physical', 'tactical', 'rest')
+POSTURES = ('bus', 'defensive', 'balanced', 'offensive', 'allout')
+_icons('locker/style-', STYLES, 16)
+for s in STYLES:
+    piece(f'locker/style-{s}-big', 32, 32)
+_icons('locker/persona-', PERSONAS, 12)
+_icons('locker/promise-', ('open', 'due'), 12)
+_icons('locker/focus-', FOCUS_DAYS, 16)
+for state in ('on', 'off'):
+    strip(f'locker/duel-arrow-{state}', (24, 12), 3, 8, True)
+piece('locker/prop-board', 64, 48)
+piece('locker/prop-dumbbells', 48, 24)
+piece('locker/prop-radio', 48, 24)
+for p in POSTURES:
+    piece(f'locker/posture-{p}', 32, 24)
+
+
+# ================================================================ E04, transfer market (task T020)
+# ---- the scenes
+piece('market/office', 480, 270, layout={'agent': [300, 214], 'contract': [178, 206, 76, 40],
+                                         'phone': [396, 196], 'fax': [20, 132]})
+for mood in ('idle', 'think', 'refuse', 'agree'):
+    strip(f'market/agent-{mood}', (112, 120), 6, 8, True, pivot=[56, 119])
+strip('market/phone', (64, 48), 6, 10, True, pivot=[32, 44])
+strip('market/fax', (80, 96), 8, 8, False, pivot=[40, 92])
+piece('market/stands', 480, 270, layout={'scout': [240, 214]})
+strip('market/scout', (128, 128), 6, 5, True, pivot=[64, 120])
+piece('market/binocular-view', 480, 270)                              # the black mask, holes clear
+strip('market/signing', (240, 135), 8, 8, False)
+strip('market/medical', (240, 135), 6, 6, True)
+piece('market/entrance', 480, 270, layout={'walkFrom': [40, 240], 'walkTo': [260, 240]})
+strip('market/arrival', (80, 112), 8, 8, True, pivot=[40, 108])
+
+# ---- asked by docs/design/market.md
+for n in (1, 2, 3):
+    for mood in ('neutral', 'happy', 'angry'):
+        piece(f'market/rep-{n}-{mood}', 48, 48)
+piece('market/table', 272, 64)
+strip('market/folder', (48, 32), 6, 12, False)
+piece('market/stamp-closed', 48, 24)
+piece('market/stamp-refused', 48, 24)
+piece('market/gate', 400, 225, layout={'walkFrom': [36, 214], 'walkTo': [210, 214]})
+piece('market/suitcase', 24, 24)
+strip('market/clock', (48, 48), 4, 4, True)
+_icons('market/icon-', ('coin', 'contract', 'loan', 'free', 'up', 'down', 'retired'), 16)
+for n in ('signing', 'goodbye', 'lastday'):
+    piece(f'market/photo-{n}', 120, 80)
+

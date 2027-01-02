@@ -73,13 +73,16 @@ namespace UaiFoot.Core
                 };
             }
 
+            Lineup home = Copy(homeClubId), away = Copy(awayClubId);
             return new MatchInput
             {
+                HomePlan = FriendlyPlan(data, home),
+                AwayPlan = FriendlyPlan(data, away),
                 Match = data.NextMatchId,
                 Days = data.Date,
                 Type = MatchType.Amistoso,
-                Home = Copy(homeClubId),
-                Away = Copy(awayClubId),
+                Home = home,
+                Away = away,
                 Chaos = data.Chaos,
                 Limit = SubstitutionLimit.Oficial,
                 Referee = ChooseReferee(data, seed, data.NextMatchId),

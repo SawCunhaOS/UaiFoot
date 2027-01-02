@@ -34,6 +34,7 @@ namespace UaiFoot.Game
             Root.styleSheets.Add(Resources.Load<StyleSheet>("UI/Story"));
             Get<VisualElement>("ground").Add(Ui.Stripes());
             body = Get<VisualElement>("body");
+            body.AddToClassList("told");
             talk = Paper.Arrival(Career.State.Goal, Career.LevelOf(Career.State.ClubId));
             Draw();
         }
@@ -77,29 +78,24 @@ namespace UaiFoot.Game
             loops.Clear();
             flashes.Clear();
             Club club = app.Data.GetClub(Career.State.ClubId);
-            body.Add(Ui.Text("Apresentação · " + club.Name, "j t36 story-heading one-line"));
-            var stage = new ArtStage("presentation/press-room", Scale);
-            stage.AddToClassList("story-scene");
-            body.Add(stage);
+            var room = new CoverStage("presentation/press-room", 0.5f, 0.35f);
+            ArtStage stage = room.Stage;
+            body.Add(room);
 
-            Vector2Int coach = stage.Point("coach", 240, 196), president = stage.Point("president", 320, 196);
+            // the shirt first; then the two of them, standing behind the table
             if (step == 0)
-            {
-                Shirt(stage, coach);
-            }
+                Shirt(stage);
             else
-            {
-                Loop(stage.Stand("presentation/handshake", new Vector2Int((coach.x + president.x) / 2, coach.y)));
-            }
+                Loop(stage.Stand(CoachFace.Art(Career.State, "presentation/handshake"), stage.Point("handshake", 240, 190)));
             SeasonArt.Info table = SeasonArt.Find("presentation/table");
             if (table?.On != null)
                 stage.Stand("presentation/table", new Vector2Int(table.On[0].X + table.Width / 2, table.On[0].Y + table.Height));
-            SeasonStrip press = SeasonArt.Picture("presentation/photographers", Scale);
+            SeasonStrip press = SeasonArt.Picture("presentation/photographers", stage.Scale);
             if (press != null)
                 Loop(stage.Put(press, 0, 182));
             for (int i = 0; i < Flashes; i++)
             {
-                SeasonStrip flash = SeasonArt.Picture("presentation/flash", Scale);
+                SeasonStrip flash = SeasonArt.Picture("presentation/flash", stage.Scale);
                 if (flash == null)
                     break;
                 flash.style.visibility = Visibility.Hidden;
@@ -112,6 +108,7 @@ namespace UaiFoot.Game
                 Question();
             else
                 Reaction();
+            body.Add(Ui.Text("Apresentação · " + club.Name, "j t36 story-heading one-line"));
             if (entered)
                 Flash();
         }
@@ -123,22 +120,18 @@ namespace UaiFoot.Game
         }
 
         // the shirt held up with the coach's name and the year on its back
-        private void Shirt(ArtStage stage, Vector2Int coach)
+        private void Shirt(ArtStage stage)
         {
-            SeasonStrip shirt = stage.Stand("presentation/shirt-up", new Vector2Int(coach.x + 40, coach.y));
-            if (shirt == null)
+            string art = CoachFace.Art(Career.State, "presentation/shirt-up");
+            if (SeasonArt.Find(art) == null)
                 return;
-            var back = new ArtStage("presentation/shirt-up", Scale);
-            back.style.position = UnityEngine.UIElements.Position.Absolute;
-            back.style.left = shirt.style.left;
-            back.style.top = shirt.style.top;
-            shirt.RemoveFromHierarchy();
-            stage.Add(back);
+            var back = new ArtStage(art, stage.Scale);
+            stage.Put(back, 176, 40);
             Label name = Ui.Text(CareerUi.LastName(Career.State.CoachName).ToUpperInvariant(), "shirt-words bold one-line");
-            name.style.fontSize = 16;
+            name.style.fontSize = 32;
             back.Fit(name, back.Box("name", 38, 52, 52, 11));
             Label number = Ui.Text((Career.State.Year % 100).ToString(), "shirt-words plain j");
-            number.style.fontSize = 56;
+            number.style.fontSize = 112;
             back.Fit(number, back.Box("number", 46, 66, 36, 30));
         }
 
@@ -209,10 +202,10 @@ namespace UaiFoot.Game
 
         private void Reaction()
         {
-            Talk("zz", Career.State.CoachName, "neutral", (string)said?["speech"] ?? "");
-            body.Add(Ui.Text((string)said?["reaction"] ?? "", "t24 on-dark story-words"));
+            Talk("coach-" + CoachFace.Of(Career.State), Career.State.CoachName, "neutral", (string)said?["speech"] ?? "");
+            body.Add(Ui.Text((string)said?["reaction"] ?? "", "story-plate t24 story-said"));
             body.Add(Ui.Text(Moved("Diretoria", answered.Board) + Moved("Torcida", answered.Crowd)
-                + Moved("Elenco", Math.Sign(answered.Squad) * Math.Abs(Paper.Effect(said, "Squad"))), "bold t24 on-dark"));
+                + Moved("Elenco", Math.Sign(answered.Squad) * Math.Abs(Paper.Effect(said, "Squad"))), "story-plate bold t24"));
             Button next = CareerUi.Button(app, "Continuar", Finish, "btn-primary t36", "presentation-done");
             body.Add(Ui.Element("story-actions", next));
             first = next;

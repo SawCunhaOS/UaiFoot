@@ -85,9 +85,9 @@ namespace UaiFoot.Game
         private void Show()
         {
             body.Clear();
+            body.RemoveFromClassList("ceremony");
             confetti.Clear();
             strips.Clear();
-            scenery?.Dispose();
             scenery = null;
             stage.Dispose();
             if (step == 0)
@@ -117,6 +117,7 @@ namespace UaiFoot.Game
 
         private Club ClubOfRecord => app.Data.GetClub(summary.Record.ClubId);
 
+        // the whole screen is the ceremony: the ground behind, the cup lifted big and the squad jumping under it
         private void Scene()
         {
             SeasonRecord record = summary.Record;
@@ -124,38 +125,47 @@ namespace UaiFoot.Game
             title.text = record.Champion ? "É campeão!" : record.Promoted ? "Subimos!" : record.Relegated ? "Caímos." : "Fim de temporada";
             string phrase = club.Name + " terminou a " + CareerUi.DivisionName(app.Content, record.Level) + " em " +
                 record.Position + "º, com " + record.Points + " pontos.";
-            var scene = Ui.Element("panel end-scene arrive");
-            scene.Add(Ui.Text(phrase, "bold t24 end-phrase"));
-            scenery = SeasonArt.Scene(record.Champion ? "champions" : record.Promoted ? "town" : "training", club.Kits[0]);
+            body.AddToClassList("ceremony");
+            var back = Ui.Element("cover ceremony-back");
+            back.pickingMode = PickingMode.Ignore;
+            scenery = SeasonArt.Scene(record.Champion ? "champions" : record.Promoted ? "town" : "training", club.Kits[0], Art.Pixel);
             if (scenery != null)
-                scene.Add(scenery);
+                back.Add(scenery);
+            back.Add(Ui.Bands("ceremony-turf", "#46963f", "#3e8a3c", 40 * Art.Pixel));
+            body.Add(back);
+            body.Add(Ui.Text(phrase, "story-plate bold t24 arrive"));
+
             var front = Ui.Element("row end-front");
             if (record.Champion)
-                front.Add(Trophy(record.Level, 3, true));
-            SeasonStrip sign = record.Promoted ? SeasonArt.Picture("sign/promotion") : record.Relegated ? SeasonArt.Picture("sign/relegation") : null;
+                front.Add(Trophy(record.Level, 6, true));
+            SeasonStrip sign = record.Promoted ? SeasonArt.Picture("sign/promotion", 6)
+                : record.Relegated ? SeasonArt.Picture("sign/relegation", 6) : null;
             if (sign != null)
                 front.Add(sign);
             AddCoach(front, record.Champion || record.Promoted ? "arms-up" : record.Relegated ? "head-in-hands" : "clap", club);
-            scene.Add(front);
+            body.Add(front);
             var row = Ui.Element("row end-party");
-            scene.Add(row);
+            body.Add(row);
             string clip = record.Champion || record.Promoted ? "jump" : record.Relegated ? "sit" : "clap";
             IReadOnlyList<SlotChoice> starters = Career.State.Lineup.Starters;
             for (int i = 1; i < starters.Count && row.childCount < Party; i++)
             {
                 Player player = app.Data.GetPlayer(starters[i].PlayerId);
                 var spot = Ui.Element("end-spot");
-                SpriteActor actor = stage.Add(spot, ActorStage.Colors(club.Kits[0], player.Id), Art.Pixel);
+                SpriteActor actor = stage.Add(spot, ActorStage.Colors(club.Kits[0], player.Id), 6);
+                actor.Offset = i * 0.23f;
                 actor.Play(clip);
                 spot.Add(Ui.Text(CareerUi.LastName(player.Name), "home-name one-line semi"));
                 row.Add(spot);
             }
-            body.Add(scene);
             if (record.Champion || record.Promoted)
             {
+                // the drawing is white: the club's two colours and the gold of the cup
+                Color[] paper = { Ui.Color(club.PrimaryColor), Ui.Color(club.SecondaryColor), Ui.Color("#ffd21f") };
                 for (int i = 0; i < ConfettiCount; i++)
                 {
                     var bit = new Strip("confetti", 2 * Art.Pixel);
+                    bit.tintColor = paper[i % paper.Length];
                     bit.AddToClassList("confetti-bit");
                     bit.style.left = Length.Percent((i * 37 + 5) % 100);
                     confetti.Add(bit);
@@ -180,7 +190,7 @@ namespace UaiFoot.Game
         private void AddCoach(VisualElement into, string gesture, Club club)
         {
             string name = "coach/coach-" + CoachFace.Of(Career.State) + "-" + gesture;
-            SeasonStrip coach = SeasonArt.Picture(name, Art.Pixel);
+            SeasonStrip coach = SeasonArt.Picture(name, 6);
             if (coach == null)
                 return;
             strips.Add(coach);
@@ -303,7 +313,6 @@ namespace UaiFoot.Game
 
         public override void Dispose()
         {
-            scenery?.Dispose();
             stage.Dispose();
         }
     }

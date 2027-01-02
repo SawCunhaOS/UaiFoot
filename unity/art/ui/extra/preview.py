@@ -407,19 +407,25 @@ def gallery():
     label(parts, 40, 11, 'Série C 2027', (23, 18, 31, 255), 12)
     label(parts, 240, 8, 'CAMPEÃO', size=11)
     nine(parts, get('paper/slice'), PIECES['paper/slice']['slice'], 370, 6, 100, 56)
-    for i, n in enumerate(('first-win', 'survived-ultimatum', 'fed-ventania', 'own-half-goal')):
+    for i, n in enumerate(('first-win', 'survivor', 'parking', 'champion')):
         put(parts, get(f'gallery/medal-{n}'), 10 + i * 30, 38)
     save(column([big(still, 3), big(parts, 3)]), 'extra-gallery.png')
     cups = Image.new('RGBA', (6 * 52 + 4, 4 * 68 + 4), (74, 72, 85, 255))
     for i, t in enumerate(manifest.TROPHIES):
         put(cups, get(f'gallery/trophy-{t}'), 4 + (i % 6) * 52, 4 + (i // 6) * 136)
         put(cups, get(f'gallery/trophy-{t}-locked'), 4 + (i % 6) * 52, 72 + (i // 6) * 136)
-    medals = Image.new('RGBA', (cups.width, 4 * 34), (235, 217, 153, 255))
-    for i, m in enumerate(manifest.MEDALS + ['locked']):
-        x, y = 4 + (i % 6) * 52, 2 + (i // 6) * 34
-        put(medals, get(f'gallery/medal-{m}'), x + 12, y)
-        label(medals, x, y + 23, m[:11], (23, 18, 31, 255), 8)
-    save(column([big(cups, 4), big(medals, 4)]), 'extra-trophies.png')
+    names = manifest.MEDALS + ['locked']
+    medals = Image.new('RGBA', (7 * 52, 3 * 34), (235, 217, 153, 255))
+    large = Image.new('RGBA', (7 * 58, 3 * 60), (74, 72, 85, 255))
+    for i, m in enumerate(names):
+        x, y = (i % 7) * 52, 2 + (i // 7) * 34
+        put(medals, get(f'gallery/medal-{m}'), x + 14, y)
+        label(medals, x + 2, y + 23, m[:12], (23, 18, 31, 255), 8)
+        x, y = (i % 7) * 58, 2 + (i // 7) * 60
+        put(large, get(f'gallery/medal-{m}-big'), x + 5, y)
+        label(large, x + 2, y + 49, m[:13], (255, 255, 255, 255), 8)
+    save(column([big(medals, 4), big(large, 3)]), 'extra-medals.png')
+    save(big(cups, 4), 'extra-trophies.png')
     gif('extra-gallery.gif', [big(gallery_frame(t), 2) for t in range(32)], 100)
 
 

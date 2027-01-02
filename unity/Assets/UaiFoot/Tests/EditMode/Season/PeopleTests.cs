@@ -136,7 +136,9 @@ namespace UaiFoot.Core.Tests
             Assert.IsFalse(career.IsAvailable(id));
             career.AdvanceDay();
             Assert.IsTrue(career.IsAvailable(id));
-            Assert.AreEqual((0, 80), (career.Player(id).InjuredUntil, career.Player(id).Condition));
+            // back on a training day: the tactical drill costs who is not a hard worker
+            int drilled = career.TraitOf(id) == Trait.Hardworker ? 80 : 79;
+            Assert.AreEqual((0, drilled), (career.Player(id).InjuredUntil, career.Player(id).Condition));
         }
 
         [Test]
@@ -159,8 +161,12 @@ namespace UaiFoot.Core.Tests
             Apply(career, career.NextFixture, match);
             // the values are tuned by the balance tool: the rule is which of them add up
             Tuning t = TestFiles.Content.Tuning;
-            Assert.AreEqual(55 + t.MoraleWin + t.MoraleStarter + t.MoraleGoal, career.Player(starter).Morale);
-            Assert.AreEqual(55 + t.MoraleWin + t.MoraleUnused, career.Player(unused).Morale);
+            int Felt(int id, int change, Career.MoraleCause cause) => career.TraitMorale(id, change, cause);
+            Assert.AreEqual(55 + Felt(starter, t.MoraleWin, Career.MoraleCause.Result)
+                + Felt(starter, t.MoraleStarter, Career.MoraleCause.Bench) + Felt(starter, t.MoraleGoal, Career.MoraleCause.Goal),
+                career.Player(starter).Morale);
+            Assert.AreEqual(55 + Felt(unused, t.MoraleWin, Career.MoraleCause.Result)
+                + Felt(unused, t.MoraleUnused, Career.MoraleCause.Bench), career.Player(unused).Morale);
             Assert.AreEqual(1, career.Player(unused).UnusedInRow);
             Assert.AreEqual(53, club.Cohesion);
             Assert.AreEqual(1, career.Player(starter).Apps);
@@ -179,9 +185,12 @@ namespace UaiFoot.Core.Tests
             career.Player(high).Morale = 95;
             career.Player(low).Morale = 15;
             PassTheRound(career);
-            career.AdvanceDay();
             Tuning t = TestFiles.Content.Tuning;
-            Assert.AreEqual((95 + (t.MoraleTarget - 95) / t.MoraleDivisor, 15 + (t.MoraleTarget - 15) / t.MoraleDivisor),
+            int target = career.MoraleTargetFor(Club), before = career.Player(high).Morale, under = career.Player(low).Morale;
+            career.AdvanceDay();
+            // rounded away from the target's distance, so it does arrive
+            int Step(int gap) => (gap + t.MoraleDivisor - 1) / t.MoraleDivisor;
+            Assert.AreEqual((before - Step(before - target), under + Step(target - under)),
                 (career.Player(high).Morale, career.Player(low).Morale));
         }
 

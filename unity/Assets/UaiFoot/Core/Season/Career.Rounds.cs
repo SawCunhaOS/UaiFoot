@@ -109,6 +109,7 @@ namespace UaiFoot.Core
                 NewlyInjured = injured,
                 NewlySuspended = suspended,
             };
+            NoteSidelined();
             // today's fixtures come by id: the order of what is applied never depends on who was simulated first
             foreach (Fixture f in today)
             {
@@ -123,6 +124,12 @@ namespace UaiFoot.Core
                 ApplyMatch(f, match, report);
             }
             FriendlyMatch played = _userMatch;
+            if (user != null)
+            {
+                ApplyPlan(user, played, report);
+                CheckPromises(user, played, report);
+                TraitAfterWin();
+            }
             _results.Clear();
             _userMatch = null;
             _userFinished = false;
@@ -273,14 +280,21 @@ namespace UaiFoot.Core
                 Match = fixture.Id,
                 Days = fixture.Date,
                 Type = Content.IsDerby(fixture.Home, fixture.Away) ? MatchType.Classico : MatchType.Liga,
-                Home = EngineLineup(fixture.Home),
-                Away = EngineLineup(fixture.Away),
+                Home = EngineLineup(fixture.Home, KickOff(fixture, true)),
+                Away = EngineLineup(fixture.Away, KickOff(fixture, false)),
                 Chaos = Data.Chaos,
                 Limit = SubstitutionLimit.Oficial,
                 Referee = FriendlyMatch.ChooseReferee(Data, State.Seed, fixture.Id),
                 Tiebreak = TiebreakMode.None,
             };
+            // after the lineups: the emergency release may change who is in the user's one
+            input.HomePlan = PlanFor(fixture, fixture.Home);
+            input.AwayPlan = PlanFor(fixture, fixture.Away);
             return new FriendlyMatch(Data, input, State.Seed, userSide);
         }
+
+        private Posture? KickOff(Fixture fixture, bool home) =>
+            Data.Plan == null ? (Posture?)null
+            : KickOffPosture(home ? fixture.Home : fixture.Away, home ? fixture.Away : fixture.Home, home);
     }
 }

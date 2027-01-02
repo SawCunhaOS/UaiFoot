@@ -23,6 +23,8 @@ namespace UaiFoot.Game
         private bool entered;
         private readonly ActorStage stage = new ActorStage();
         private SceneView backdrop;
+        // the second button of the bottom bar, while a step has one
+        private Button extra;
 
         public override VisualElement FirstFocus => first;
 
@@ -60,14 +62,15 @@ namespace UaiFoot.Game
         public override void Dispose()
         {
             stage.Dispose();
-            backdrop?.Dispose();
         }
 
         private void Step(string heading, Action previous, string place)
         {
-            backdrop?.Dispose();
             backdrop = CareerUi.Backdrop(Get<VisualElement>("ground"), place, null);
             body.Clear();
+            body.RemoveFromClassList("top");
+            extra?.RemoveFromHierarchy();
+            extra = null;
             title.text = heading;
             back = previous;
             first = null;
@@ -248,8 +251,9 @@ namespace UaiFoot.Game
                 row.Add(card);
             }
             body.Add(row);
-            body.Add(Ui.Element("row other-row",
-                CareerUi.Button(app, "Escolher outro clube", ClubList, null, "other-club")));
+            body.AddToClassList("top");
+            extra = CareerUi.Button(app, "Escolher outro clube", ClubList, null, "other-club");
+            Root.Q(className: "bottombar").Add(extra);
             Arrive();
         }
 

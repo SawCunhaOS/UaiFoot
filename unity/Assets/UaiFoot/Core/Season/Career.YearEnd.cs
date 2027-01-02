@@ -54,6 +54,7 @@ namespace UaiFoot.Core
                 throw new InvalidOperationException("No offer from club " + clubId);
             }
             DropDecisions();
+            DropPromises();
             State.ClubId = clubId;
             State.OfferClubIds = Array.Empty<int>();
             // StartNextSeason does the rest
@@ -67,6 +68,7 @@ namespace UaiFoot.Core
             ArriveAtClub();
             State.Goal = Confidence.Goal(Tuning, StrengthRank(State.Divisions, clubId));
             State.Lineup = DefaultChoice();
+            StartWeeks();
             PostNotice("bem-vindo", -1, State.Goal);
         }
 
@@ -130,6 +132,15 @@ namespace UaiFoot.Core
             EnrolClubs();
             BuildSeason();
             ResetPeople(false);
+            DropPromises();
+            if (stayed)
+            {
+                AgeRehearsal();
+            }
+            else
+            {
+                StartWeeks();
+            }
             SyncData();
             if (stayed)
             {
@@ -193,6 +204,7 @@ namespace UaiFoot.Core
         internal void SackUser()
         {
             DropDecisions();
+            DropPromises();
             SeasonRecord record = Record();
             record.Sacked = true;
             State.History.Add(record);

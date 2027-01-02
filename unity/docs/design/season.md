@@ -178,7 +178,7 @@ A ferramenta roda 200 temporadas e reprova fora da faixa. "Hoje" foi medido em 0
 | Pontos do campeão, em 57 | 37 a 38 | 36 a 44 |
 | Pontos do 4º | 32 | 30 a 35 |
 | Pontos do 17º | 20 a 21 | 17 a 22 |
-| Campeão entre os 5 mais fortes (Série C) | 76 a 85% | 60 a 85% |
+| Campeão entre os 5 mais fortes, com os empatados em força (Série C) | 76 a 85% | 60 a 85% |
 | Lesões por clube na temporada | perto de 7 | 4 a 9 |
 | Suspensões por clube | não medido | 8 a 18 |
 | Demissão no piloto cuidadoso | 4% | 3 a 10% |
@@ -187,6 +187,39 @@ A ferramenta roda 200 temporadas e reprova fora da faixa. "Hoje" foi medido em 0
 | Jogador disponível no pior dia, por clube | não medido | 14 ou mais em 99% dos dias |
 
 **Achado que pesa no desenho:** as cinco posturas dão quase os mesmos pontos (1,19 a 1,30 por jogo), e o parâmetro de caos não muda nada que se veja. Em E02 quem decide são condição, moral e entrosamento. Fazer a tática valer é a razão de E03.
+
+### Medição de T008-P3 (02/01/2027)
+`dotnet run -c Release --project tools/dotnet/Balance -- --seasons 200 --seed 1 --level N`. **`season-tuning.json` não mudou:** antes e depois são os mesmos valores. Medido antes das mudanças de tática e de motor que entraram depois: rodar de novo quando elas fecharem.
+
+| Medida | Série A | Série B | Série C | Faixa |
+|---|---|---|---|---|
+| Gols por partida | 3,28 | 3,26 | 3,28 | 2,6 a 3,5 |
+| Vitória do mandante | 44,8% | 45,2% | 45,2% | 42 a 50% |
+| Empates | 22,7% | 22,4% | 22,3% | 20 a 28% |
+| Pontos do campeão, 4º e 17º | 39,2, 32,9, 20,0 | 39,5, 32,7, 19,9 | 39,5, 32,8, 19,7 | 36 a 44, 30 a 35, 17 a 22 |
+| Campeão entre os 5 mais fortes | | | 76,5% (100 temporadas) | 60 a 85% |
+| Lesões e suspensões por clube | 7,8 e 11,2 | 7,9 e 11,3 | 7,9 e 11,3 | 4 a 9, 8 a 18 |
+| Dias com 14+ disponíveis | 100% | 100% | 100% | 99% ou mais |
+| Demissão, cuidadoso | 9,0% | **11,5% FORA** | **10,5% FORA** | 3 a 10% |
+| Demissão, descuidado | **11,5% FORA** | 17,0% | 12,0% | 12 a 30% |
+| Pontos a mais do cuidadoso | **2,5 FORA** | **2,0 FORA** | **2,5 FORA** | 4 a 9 |
+
+- "Entre os 5 mais fortes" conta quem empata em força com o 5º: na Série C, do 4º ao 10º têm força 68.
+- Decisões por temporada: média 34, de 31 a 40.
+- Moral no fim do ano: cuidadoso 91, descuidado 70, outros clubes 56 (começam em 55). O time de quem joga vai subindo até perto do teto de 95.
+- Demissão por força (fortes, médios, fracos), Série C: cuidadoso 16, 13, 3%; descuidado 19, 10, 7%. Nenhum passa de 40%. Quem cai mais é o clube **forte**, pela meta mais alta.
+
+**Tentativas (Série C), todas desfeitas:**
+
+| Mudança | Pontos a mais | Por que não ficou |
+|---|---|---|
+| `RecoveryBase` 4 para 3 | 2,0 | Mais demissão no cuidadoso (13%) |
+| `MoraleDivisor` 8 para 6, ou para 12 | 1,9 e 1,8 | Não ajuda |
+| Entrosamento sem nenhuma perda | 2,3 | Não ajuda |
+| Toda a moral no extremo da faixa (vitória 2, derrota -5, goleada -4, sem jogar -2, titular 0, gol 1, divisor 12) | 3,2 (B: 3,6) | Conserta a demissão em B e C, mas a moral dos outros clubes cai de 55 para 28 |
+| O mesmo, com `MoraleTarget` 35 | 3,8 | Ainda fora, e muda o que é moral normal |
+
+Os 4 pontos não saíram de `season-tuning.json`. Quem decide bem já faz de 2 a 2,5 pontos a mais (perto de 9%). Para abrir mais, o caminho é aumentar os efeitos de moral em `inbox-events.md`, ou aceitar a faixa de 2 a 6.
 
 ## Casos difíceis
 | Caso | Regra |

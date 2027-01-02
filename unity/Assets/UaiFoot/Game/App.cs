@@ -101,6 +101,22 @@ namespace UaiFoot.Game
             var people = Resources.Load<TextAsset>("Sprites/people");
             if (people != null)
                 KitPainter.UsePeople(people.text);
+            SeasonArt.Wear = CareerColors;
+        }
+
+        // the club of the spell still being told (a sacked coach says goodbye in its colours) and the coach's looks
+        private KitColors CareerColors()
+        {
+            int clubId = Career?.Spell?.ClubId ?? Career?.State.ClubId ?? -1;
+            Club club = clubId < 0 ? null : Data.GetClub(clubId);
+            KitColors colors = club == null ? KitPainter.Team("#f28c28", "#f5f5f5", "#f28c28")
+                : KitPainter.Team(club.Kits[0].Shirt, club.Kits[0].Shorts, club.Kits[0].Socks);
+            if (Career != null && SeasonArt.Find("portrait/coach-" + CoachFace.Of(Career.State) + "-neutral") is SeasonArt.Info face)
+            {
+                colors.Skin = face.Skin;
+                colors.Hair = face.Hair;
+            }
+            return colors;
         }
 
         private void LoadData()
@@ -113,12 +129,13 @@ namespace UaiFoot.Game
             }
             TextAsset season = Resources.Load<TextAsset>("Data/season"),
                 events = Resources.Load<TextAsset>("Data/events"),
-                tuning = Resources.Load<TextAsset>("Data/season-tuning");
+                tuning = Resources.Load<TextAsset>("Data/season-tuning"),
+                tactics = Resources.Load<TextAsset>("Data/tactics");
             if (season != null && events != null && tuning != null)
             {
                 try
                 {
-                    Content = SeasonContent.Parse(json.text, season.text, events.text, tuning.text);
+                    Content = SeasonContent.Parse(json.text, season.text, events.text, tuning.text, tactics?.text);
                 }
                 catch (Exception e)
                 {
@@ -130,7 +147,11 @@ namespace UaiFoot.Game
                 Debug.LogError("UaiFoot: season.json, events.json or season-tuning.json is missing.");
             }
             if (Content == null)
+            {
                 friendly = FriendlyData.Parse(json.text);
+                if (tactics != null)
+                    friendly.UsePlan(tactics.text);
+            }
         }
 
         public void OpenCareer(Career career, int slot)

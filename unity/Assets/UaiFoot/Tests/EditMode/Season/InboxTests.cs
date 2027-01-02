@@ -17,21 +17,24 @@ namespace UaiFoot.Core.Tests
 
         private static string Document => File.ReadAllText(TestFiles.PathOf("../../docs/design/inbox-events.md"));
 
-        private static string Section(string title) =>
-            Regex.Match(Document, "^## " + title + "\n(.*?)(?=^## |\\z)", RegexOptions.Multiline | RegexOptions.Singleline).Groups[1].Value;
+        private static string Section(string title, string document = null) =>
+            Regex.Match(document ?? Document, "^## " + title + "\n(.*?)(?=^## |\\z)", RegexOptions.Multiline | RegexOptions.Singleline).Groups[1].Value;
 
         private static List<string[]> TableRows(string title) => Section(title).Split('\n')
             .Where(l => l.StartsWith("|")).Skip(2)
             .Select(l => l.Trim().Trim('|').Split('|').Select(c => c.Trim()).ToArray()).ToList();
 
+        // the season's events, then the ones of the tactics design, as tools/season-data/events.py reads them
         private static string[] Blocks() =>
-            Regex.Split(Section("Acontecimentos"), "^### ", RegexOptions.Multiline).Skip(1).ToArray();
+            new[] { Document, File.ReadAllText(TestFiles.PathOf("../../docs/design/tactics.md")) }
+                .SelectMany(d => Regex.Split(Section("Acontecimentos", d), "^### ", RegexOptions.Multiline).Skip(1)).ToArray();
 
         /// <summary>The event as the document writes it, rebuilt from the data.</summary>
         private static List<string> AsWritten(EventDef e)
         {
             string Effect(EventEffect f) => f.Kind == "Next" ? $"Next:{f.Event}:{f.Amount}"
                 : f.Kind == "Out" ? "Out:" + f.Amount
+                : f.Kind == "Promise" ? "Promise:" + f.Event
                 : f.Kind + (f.Amount < 0 ? "" : "+") + f.Amount;
             var lines = new List<string>
             {
@@ -55,11 +58,12 @@ namespace UaiFoot.Core.Tests
             EventDef[] decisions = Content.Events.Where(e => !e.Notice).ToArray();
             string[] blocks = Blocks();
 
-            Assert.AreEqual(48, blocks.Length);
+            Assert.AreEqual(48 + 22, blocks.Length);
             Assert.AreEqual(blocks.Length, decisions.Length, "run tools/season-data/events.py");
             for (int i = 0; i < blocks.Length; i++)
             {
-                List<string> written = blocks[i].Split('\n').Where(l => l.Trim().Length > 0).ToList();
+                // a paragraph between two events belongs to neither
+                List<string> written = blocks[i].Split('\n').Where(l => l.Trim().Length > 0 && !l.StartsWith("`")).ToList();
                 CollectionAssert.AreEqual(written, AsWritten(decisions[i]), decisions[i].Id);
             }
         }
@@ -162,6 +166,10 @@ namespace UaiFoot.Core.Tests
             PlayerState p = career.Player(item.PlayerId);
             int age = career.State.Year - Content.BirthYear(p.Id);
             Assert.AreEqual(def.Subject == "Injured", p.InjuredUntil > career.State.Date, def.Id);
+            if (System.Enum.TryParse(def.Subject, out Trait trait))
+            {
+                Assert.AreEqual(trait, career.TraitOf(p.Id), def.Id);
+            }
             switch (def.Subject)
             {
                 case "Tired": Assert.Less(p.Condition, 75, def.Id); break;

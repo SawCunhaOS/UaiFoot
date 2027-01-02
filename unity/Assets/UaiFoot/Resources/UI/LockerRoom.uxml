@@ -1,0 +1,13 @@
+<ui:UXML xmlns:ui="UnityEngine.UIElements">
+    <ui:VisualElement class="locker-page">
+        <ui:VisualElement class="locker-top">
+            <ui:VisualElement name="room" class="locker-scene" />
+            <ui:VisualElement name="training" class="panel locker-training" />
+        </ui:VisualElement>
+        <ui:VisualElement class="locker-panels">
+            <ui:VisualElement name="focus" class="panel locker-focus" />
+            <ui:VisualElement name="promises" class="panel locker-promises" />
+            <ui:VisualElement name="group" class="panel locker-group" />
+        </ui:VisualElement>
+    </ui:VisualElement>
+</ui:UXML>

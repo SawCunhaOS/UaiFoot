@@ -42,6 +42,7 @@ namespace UaiFoot.Game
 
         public string Formation { get; private set; }
         public Posture Posture { get; private set; }
+        public Approach Approach { get; private set; }
         public bool Changed { get; private set; }
         /// <summary>11, goalkeeper first.</summary>
         public IReadOnlyList<SlotChoice> Starters => starters;
@@ -59,6 +60,7 @@ namespace UaiFoot.Game
         {
             Formation = choice.Formation;
             Posture = choice.Posture;
+            Approach = choice.Approach;
             starters = (SlotChoice[])choice.Starters.Clone();
             bench.Clear();
             bench.AddRange(choice.Bench);
@@ -74,6 +76,7 @@ namespace UaiFoot.Game
         {
             Formation = Formation,
             Posture = Posture,
+            Approach = Approach,
             Starters = (SlotChoice[])starters.Clone(),
             Bench = bench.ToArray(),
         };
@@ -223,10 +226,18 @@ namespace UaiFoot.Game
             Posture = posture;
         }
 
-        /// <summary>The assistant's eleven and bench.</summary>
+        public void SetApproach(Approach approach)
+        {
+            Changed |= approach != Approach;
+            Approach = approach;
+        }
+
+        /// <summary>The assistant's eleven and bench; how they play stays as chosen.</summary>
         public void Best()
         {
+            Approach approach = Approach;
             Load(rules.AutoLineup(Formation, Posture));
+            Approach = approach;
             Changed = true;
         }
 

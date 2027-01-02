@@ -22,7 +22,11 @@ namespace UaiFoot.Game
         {
             public int Width, Height, Count = 1;
             public float Fps = 1f;
+            /// <summary>Where a strip stands, in art pixels; null for the middle of its foot.</summary>
+            public Vector2Int? Pivot;
             public string Folder;
+            /// <summary>The face of a coach's portrait: indexes of people.json.</summary>
+            public int Skin, Hair;
             /// <summary>Named places inside a piece, in art pixels; null when it has none.</summary>
             public JObject Layout;
             /// <summary>Animations drawn over a scene: which scene and where, in art pixels.</summary>
@@ -66,6 +70,9 @@ namespace UaiFoot.Game
                     Count = (int)item["count"],
                     Fps = (float)item["fps"],
                     Folder = folder,
+                    Skin = (int?)item["skin"] ?? 0,
+                    Hair = (int?)item["hair"] ?? 0,
+                    Pivot = item["pivot"] is JArray pivot ? new Vector2Int((int)pivot[0], (int)pivot[1]) : (Vector2Int?)null,
                 };
                 if (item["on"] is JArray on)
                 {
@@ -79,8 +86,27 @@ namespace UaiFoot.Game
 
         public static Info Find(string name) => Pieces.TryGetValue(name, out Info info) ? info : null;
 
+        /// <summary>Whose colours the drawings wear: the career's club and coach. Null before there is one.</summary>
+        public static Func<KitColors> Wear;
+
+        private static readonly Dictionary<string, KitPainter> painters = new Dictionary<string, KitPainter>();
+
+        /// <summary>A piece painted for the career's club and coach.</summary>
         public static Texture2D Texture(string name) =>
-            Find(name) is Info info ? Resources.Load<Texture2D>(info.Folder + name) : null;
+            Texture(name, Wear?.Invoke() ?? KitPainter.Team("#f28c28", "#f5f5f5", "#f28c28"));
+
+        /// <summary>A piece in those colours; one without key colours is the file itself.</summary>
+        public static Texture2D Texture(string name, KitColors colors)
+        {
+            if (!(Find(name) is Info info))
+                return null;
+            var sheet = Resources.Load<Texture2D>(info.Folder + name);
+            if (sheet == null || !sheet.isReadable)
+                return sheet;
+            if (!painters.TryGetValue(name, out KitPainter painter))
+                painters[name] = painter = new KitPainter(sheet);
+            return painter.HasKeys ? painter.Paint(colors) : sheet;
+        }
 
         /// <summary>A piece, or the first frame of a strip, at that many panel px per art pixel.</summary>
         public static SeasonStrip Picture(string name, int scale = Art.Pixel)
@@ -139,10 +165,9 @@ namespace UaiFoot.Game
         public void Play(float t) => Frame((int)(t * info.Count));
     }
 
-    /// <summary>A scene of 480x120 with its moving parts. Dispose frees the recoloured textures.</summary>
-    public sealed class SceneView : VisualElement, IDisposable
+    /// <summary>A scene of 480x120 with its moving parts, in the colours of one club.</summary>
+    public sealed class SceneView : VisualElement
     {
-        private readonly List<KitPainter> painters = new List<KitPainter>();
         private readonly List<SeasonStrip> moving = new List<SeasonStrip>();
 
         public SceneView(string name, Kit kit, int scale, IReadOnlyDictionary<string, SeasonArt.Info> pieces)
@@ -153,17 +178,19 @@ namespace UaiFoot.Game
             style.width = scene.Width * scale;
             style.height = scene.Height * scale;
             style.flexShrink = 0f;
-            Add(new SeasonStrip(Dress(SeasonArt.Texture("scene/" + name), kit), scene, scale));
+            Texture Dressed(string piece) =>
+                kit == null ? SeasonArt.Texture(piece) : SeasonArt.Texture(piece, ActorStage.Colors(kit, 0));
+            Add(new SeasonStrip(Dressed("scene/" + name), scene, scale));
             foreach (KeyValuePair<string, SeasonArt.Info> piece in pieces)
             {
                 if (piece.Value.On == null)
                     continue;
                 foreach ((string where, int x, int y) in piece.Value.On)
                 {
-                    Texture2D texture = where == name ? SeasonArt.Texture(piece.Key) : null;
+                    Texture texture = where == name ? Dressed(piece.Key) : null;
                     if (texture == null)
                         continue;
-                    var strip = new SeasonStrip(Dress(texture, kit), piece.Value, scale);
+                    var strip = new SeasonStrip(texture, piece.Value, scale);
                     strip.style.position = UnityEngine.UIElements.Position.Absolute;
                     strip.style.left = x * scale;
                     strip.style.top = y * scale;
@@ -173,27 +200,10 @@ namespace UaiFoot.Game
             }
         }
 
-        // the shirt and trim keys of the art become the club's, as in the tunnel
-        private Texture Dress(Texture2D texture, Kit kit)
-        {
-            if (kit == null || !texture.isReadable)
-                return texture;
-            var painter = new KitPainter(texture);
-            painters.Add(painter);
-            return painter.Paint(ActorStage.Colors(kit, 0));
-        }
-
         public void Tick(float time, bool still)
         {
             for (int i = 0; i < moving.Count; i++)
                 moving[i].Loop(still ? 0f : time);
-        }
-
-        public void Dispose()
-        {
-            foreach (KitPainter painter in painters)
-                painter.Dispose();
-            painters.Clear();
         }
     }
 
@@ -233,6 +243,42 @@ namespace UaiFoot.Game
             talk.style.visibility = talking ? Visibility.Visible : Visibility.Hidden;
             if (talking)
                 talk.Loop(time);
+        }
+    }
+
+    /// <summary>
+    /// A drawing over the whole screen at the smallest whole scale that covers it, cropped. What is laid on it is
+    /// placed in its own art pixels; the alignment says which edge is kept (0 the left or top, 1 the right or bottom).
+    /// </summary>
+    public sealed class CoverStage : VisualElement
+    {
+        private const int Base = Art.Pixel;
+
+        public ArtStage Stage { get; }
+
+        public CoverStage(string name, float alignX = 0.5f, float alignY = 0.5f)
+            : this(new ArtStage(name, Base), alignX, alignY) { }
+
+        private CoverStage(ArtStage stage, float alignX, float alignY)
+        {
+            Stage = stage;
+            AddToClassList("cover");
+            pickingMode = PickingMode.Ignore;
+            stage.style.position = UnityEngine.UIElements.Position.Absolute;
+            stage.style.transformOrigin = new TransformOrigin(0f, 0f, 0f);
+            Add(stage);
+            RegisterCallback<GeometryChangedEvent>(_ =>
+            {
+                float width = contentRect.width, height = contentRect.height;
+                if (!(width > 0f && height > 0f))
+                    return;
+                float artWidth = stage.style.width.value.value / Base, artHeight = stage.style.height.value.value / Base;
+                int scale = Mathf.CeilToInt(Mathf.Max(width / artWidth, height / artHeight) - 0.001f);
+                float factor = scale / (float)Base;
+                stage.transform.scale = new Vector3(factor, factor, 1f);
+                stage.style.left = Mathf.Round((width - artWidth * scale) * alignX);
+                stage.style.top = Mathf.Round((height - artHeight * scale) * alignY);
+            });
         }
     }
 
@@ -281,14 +327,15 @@ namespace UaiFoot.Game
             return Put(child, box.x, box.y);
         }
 
-        /// <summary>A drawing standing with its feet (bottom centre) on the point; null while it is not drawn.</summary>
+        /// <summary>A drawing standing with its pivot (or the middle of its foot) on the point; null while it is not drawn.</summary>
         public SeasonStrip Stand(string name, Vector2Int feet)
         {
             SeasonStrip strip = SeasonArt.Picture(name, Scale);
             if (strip == null)
                 return null;
             SeasonArt.Info piece = SeasonArt.Find(name);
-            return Put(strip, feet.x - piece.Width / 2, feet.y - piece.Height);
+            Vector2Int pivot = piece.Pivot ?? new Vector2Int(piece.Width / 2, piece.Height);
+            return Put(strip, feet.x - pivot.x, feet.y - pivot.y);
         }
     }
 }

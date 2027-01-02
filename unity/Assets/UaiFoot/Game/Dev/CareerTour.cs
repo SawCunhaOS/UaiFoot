@@ -387,6 +387,8 @@ namespace UaiFoot.Game
             yield return Press("nav-gallery");
             yield return Arrive<GalleryView>();
             yield return Shot("gallery-coach", 1.5f);
+            yield return Press("medal-first-win");
+            yield return Shot("gallery-medal", 0.5f);
             yield return Press("gallery-club");
             yield return Shot("gallery-club", 1f);
             yield return Press("gallery-cuttings");

@@ -110,6 +110,20 @@ namespace UaiFoot.Core
             return null;
         }
 
+        public string ChangeApproach(Approach approach)
+        {
+            string refusal = Begin();
+            if (refusal != null)
+            {
+                return refusal;
+            }
+            if (State.Phase == MatchPhase.PenaltyShootout)
+            {
+                return "Nos pênaltis não se muda a tática.";
+            }
+            return State.AskApproach(State.UserSide, approach);
+        }
+
         public string Talk(TeamTalk talk)
         {
             string refusal = Begin();

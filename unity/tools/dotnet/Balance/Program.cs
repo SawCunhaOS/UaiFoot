@@ -2,6 +2,8 @@
 // equilíbrio" (docs/design/season.md) comes out as OK or FORA. The same arguments give the same numbers.
 //   dotnet run -c Release --project tools/dotnet/Balance -- --seasons 200 --seed 1 --level 3 [--pilot careful]
 //   [--csv FILE] [--posture Ofensiva]
+//   dotnet run -c Release --project tools/dotnet/Balance -- --matrix --matches 10000 --seed 1
+// --matrix measures the tactics instead (Matrix.cs). --no-plan leaves tactics.json out of either mode: the old engine.
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -13,10 +15,15 @@ using UaiFoot.Core;
 CultureInfo.DefaultThreadCurrentCulture = CultureInfo.DefaultThreadCurrentUICulture = CultureInfo.InvariantCulture;
 CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
 
+const int LateMinute = 70;
 int seasons = 200, level = 3;
 ulong seed = 1;
 string only = null, csv = null;
 Posture? posture = null;
+int perCell = 10000;
+// the two switches take no value
+bool matrix = args.Contains("--matrix"), noPlan = args.Contains("--no-plan");
+args = args.Where(a => a != "--matrix" && a != "--no-plan").ToArray();
 for (int i = 0; i + 1 < args.Length; i += 2)
 {
     string value = args[i + 1];
@@ -28,16 +35,22 @@ for (int i = 0; i + 1 < args.Length; i += 2)
         case "--pilot": only = value; break;
         case "--csv": csv = value; break;
         case "--posture": posture = Enum.Parse<Posture>(value, true); break;
+        case "--matches": perCell = int.Parse(value); break;
         default: Console.Error.WriteLine("Unknown argument: " + args[i]); return 2;
     }
 }
 if (args.Length % 2 != 0 || level < 1 || level > 3 || seasons < 1 || (only != null && only != "careful" && only != "careless"))
 {
-    Console.Error.WriteLine("Usage: --seasons N --seed S --level 1|2|3 [--pilot careful|careless] [--csv FILE] [--posture P]");
+    Console.Error.WriteLine("Usage: --seasons N --seed S --level 1|2|3 [--pilot careful|careless] [--csv FILE] [--posture P]"
+        + " | --matrix --matches N --seed S; --no-plan in both");
     return 2;
 }
+if (matrix)
+{
+    return Matrix.Run(Load(!noPlan), perCell, seed);
+}
 
-SeasonContent content = Load();
+SeasonContent content = Load(!noPlan);
 int[] clubs = content.Divisions[level - 1].ClubIds;
 List<int> ranked = clubs.OrderByDescending(c => content.Base.GetClub(c).Strength).ThenBy(c => c).ToList();
 
@@ -48,7 +61,7 @@ foreach (string pilot in pilots)
     var runs = new Result[seasons];
     // each season is its own career with its own copy of the data, so the order they run in changes nothing
     Parallel.For(0, seasons, i =>
-        runs[i] = Play(content, seed + (ulong)i, level, clubs[i % clubs.Length], pilot == "careful", posture));
+        runs[i] = Play(content, seed + (ulong)i, level, clubs[i % clubs.Length], pilot == "careful", posture, !noPlan));
     results.Add(pilot, runs);
 }
 
@@ -108,11 +121,16 @@ foreach (string pilot in pilots)
         .Select(band => runs.Where(r => ranked.IndexOf(r.Club) + 1 >= band.Item1 && ranked.IndexOf(r.Club) + 1 <= band.Item2).ToList())
         .Select(band => band.Count == 0 ? 0 : 100 * band.Average(r => r.Sacked ? 1.0 : 0)).ToArray();
     Line($"  maior demissão por força ({name}), %", byStrength.Max(), "0.0", 0, 40);
-    Console.WriteLine($"    demissão: fortes {byStrength[0]:0}%, médios {byStrength[1]:0}%, fracos {byStrength[2]:0}%");
+    Console.WriteLine($"    demissão: fortes {byStrength[0]:0}%, médios {byStrength[1]:0}%, fracos {byStrength[2]:0}%"
+        + $" (no meio do ano: {string.Join(", ", new[] { (1, 7), (8, 13), (14, 20) }.Select(band => Share(runs, ranked, band, r => r.SackedMidSeason).ToString("0") + "%"))})");
 }
+// a couple of points of slack: each band has only a third of the seasons
+Line("Demissão: fortes menos fracos, pontos", Share(all, ranked, (1, 7), r => r.Sacked) - Share(all, ranked, (14, 20), r => r.Sacked),
+    "0.0", -100, 3);
 if (pilots.Length == 2)
 {
-    Line("Pontos a mais do cuidadoso", Points(results["careful"]) - Points(results["careless"]), "0.0", 4, 9);
+    // tactics are what lets the careful coach pull away
+    Line("Pontos a mais do cuidadoso", Points(results["careful"]) - Points(results["careless"]), "0.0", noPlan ? 2 : 5, noPlan ? 6 : 10);
 }
 
 Console.WriteLine();
@@ -128,10 +146,16 @@ foreach (string pilot in pilots)
 Console.WriteLine($"Moral dos outros clubes no fim: {all.Average(r => r.OthersMorale):0.0} (começa em {content.Tuning.MoraleStart})");
 return failed ? 1 : 0;
 
+static double Share(IEnumerable<Result> runs, List<int> ranked, (int From, int To) band, Func<Result, bool> what)
+{
+    List<Result> inBand = runs.Where(r => ranked.IndexOf(r.Club) + 1 >= band.From && ranked.IndexOf(r.Club) + 1 <= band.To).ToList();
+    return inBand.Count == 0 ? 0 : 100.0 * inBand.Count(what) / inBand.Count;
+}
+
 // per 19 games: a coach sacked half way is not charged for the games he did not get
 static double Points(Result[] runs) => runs.Average(r => r.Games == 0 ? 0 : r.Points * 19.0 / r.Games);
 
-static SeasonContent Load()
+static SeasonContent Load(bool plan)
 {
     foreach (string start in new[] { Directory.GetCurrentDirectory(), AppContext.BaseDirectory })
     {
@@ -141,7 +165,8 @@ static SeasonContent Load()
             if (Directory.Exists(data))
             {
                 string Read(string name) => File.ReadAllText(Path.Combine(data, name));
-                return SeasonContent.Parse(Read("friendly.json"), Read("season.json"), Read("events.json"), Read("season-tuning.json"));
+                return SeasonContent.Parse(Read("friendly.json"), Read("season.json"), Read("events.json"), Read("season-tuning.json"),
+                    plan ? Read("tactics.json") : null);
             }
         }
     }
@@ -150,7 +175,7 @@ static SeasonContent Load()
 
 // ---- one season ----
 
-static Result Play(SeasonContent content, ulong seed, int level, int clubId, bool careful, Posture? posture)
+static Result Play(SeasonContent content, ulong seed, int level, int clubId, bool careful, Posture? posture, bool plan)
 {
     Career career = Career.Start(content, seed, "Piloto", clubId);
     var random = new Random(unchecked((int)seed * 31 + 7));
@@ -197,9 +222,17 @@ static Result Play(SeasonContent content, ulong seed, int level, int clubId, boo
         }
         LineupChoice usual = career.State.Lineup;
         Posture wanted = posture ?? usual.Posture;
+        // the careful pilot reads the report: the approach first, then the posture that goes with it
+        Approach? approach = careful && plan ? BestApproach(career) : null;
+        if (approach != null && posture == null)
+        {
+            wanted = PostureFor(career, approach.Value);
+        }
         if (careful || wanted != usual.Posture || !career.CheckLineup(usual).Ok)
         {
-            LineupCheck check = career.SetLineup(career.AutoLineup(usual.Formation, wanted));
+            LineupChoice choice = career.AutoLineup(usual.Formation, wanted);
+            choice.Approach = approach ?? choice.Approach;
+            LineupCheck check = career.SetLineup(choice);
             if (!check.Ok)
             {
                 throw new InvalidOperationException(string.Join(" ", check.Problems));
@@ -208,9 +241,20 @@ static Result Play(SeasonContent content, ulong seed, int level, int clubId, boo
 
         var before = career.State.Players.ToDictionary(p => p.Id, p => (p.InjuredUntil, p.Suspended));
         FriendlyMatch match = career.CreateUserMatch();
+        int side = career.NextFixture.Home == career.State.ClubId ? 0 : 1;
         while (!match.Finished)
         {
             match.Step();
+            // late on, the careful coach holds a win and goes after a defeat
+            int lead = match.Score(side) - match.Score(1 - side);
+            if (careful && plan && posture == null && match.Clock.Minute >= LateMinute && lead != 0)
+            {
+                Posture late = lead > 0 ? Posture.Retranca : Posture.TudoAoAtaque;
+                if (!match.Finished && match.Posture(side) != late)
+                {
+                    match.ChangePosture(late);
+                }
+            }
         }
         career.FinishUserMatch(match);
         while (career.SimulateNext())
@@ -219,6 +263,13 @@ static Result Play(SeasonContent content, ulong seed, int level, int clubId, boo
         bool wasFirst = firstJob;
         RoundReport report = career.CloseRound();
         rounds++;
+
+        // and spends the week on the group when it is down, else on the way to play the next one
+        if (careful && plan && career.State.Phase == CareerPhase.InSeason && career.NextFixture != null)
+        {
+            Focus focus = Morale(career, content, career.State.ClubId) < content.Tuning.MoraleTarget - 5 ? Focus.Rest : Focus.Tactical;
+            career.SetFocus(focus, BestApproach(career));
+        }
 
         int mine = wasFirst ? clubId : -1;
         foreach (int club in division)
@@ -270,6 +321,35 @@ static Result Play(SeasonContent content, ulong seed, int level, int clubId, boo
         result.Draws += f.HomeGoals == f.AwayGoals ? 1 : 0;
     }
     return result;
+}
+
+static int OpponentOf(Career career) =>
+    career.NextFixture.Home == career.State.ClubId ? career.NextFixture.Away : career.NextFixture.Home;
+
+static Approach BestApproach(Career career)
+{
+    int opponent = OpponentOf(career);
+    return Enum.GetValues<Approach>().OrderByDescending(a =>
+    {
+        (int ours, int theirs) = career.PreviewChances(opponent, a, Posture.Equilibrada);
+        return ours - theirs;
+    }).ThenBy(a => a).First();
+}
+
+// the table of docs/design/tactics.md: by who is stronger and who wins the duel
+static Posture PostureFor(Career career, Approach mine)
+{
+    ScoutReport report = career.Scout(OpponentOf(career));
+    DuelResult duel = Approaches.Duel(mine, report.Main);
+    if (report.Gap <= -3)
+    {
+        return Posture.Ofensiva;
+    }
+    if (duel == DuelResult.Won)
+    {
+        return Posture.Equilibrada;
+    }
+    return report.Gap < 3 ? Posture.Ofensiva : duel == DuelResult.Even ? Posture.Defensiva : Posture.Retranca;
 }
 
 static double Morale(Career career, SeasonContent content, int club) =>

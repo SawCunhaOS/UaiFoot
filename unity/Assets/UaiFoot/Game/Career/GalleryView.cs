@@ -8,22 +8,17 @@ namespace UaiFoot.Game
 {
     public enum GalleryTab { Coach, Club, Cuttings }
 
-    /// <summary>The room with three corners: the coach, the club of the current spell and the cuttings of the paper.</summary>
+    /// <summary>
+    /// The room with three corners, the whole screen of it: the coach (cups on the shelves, medals on the green board,
+    /// details in a panel that opens on focus), the club of the current spell and the cuttings of the paper.
+    /// </summary>
     public sealed class GalleryView : ScreenView
     {
-        // medals drawn under the names of an earlier list
-        private static readonly Dictionary<Medal, string> OtherArt = new Dictionary<Medal, string>
-        {
-            { Medal.Derby, "derby-win" }, { Medal.BigWin, "thrashing" }, { Medal.LateWinner, "shootout-win" },
-            { Medal.Survivor, "survived-ultimatum" }, { Medal.Crowd, "full-house" }, { Medal.Settled, "hundred-matches" },
-            { Medal.Parking, "fed-ventania" }, { Medal.GoalMet, "unbeaten-run" }, { Medal.FairPlay, "own-half-goal" },
-            { Medal.CoachOfYear, "giant-killer" }, { Medal.Promoted, "promotion" }, { Medal.ComebackCoach, "youth-debut" },
-            { Medal.TopChampion, "great-escape" },
-        };
-
         private readonly Career career;
         private readonly Action back;
-        private readonly VisualElement body;
+        private readonly VisualElement body, screen;
+        private CoverStage room;
+        private VisualElement detail;
         private readonly List<Button> tabs = new List<Button>();
         private readonly List<SeasonStrip> shining = new List<SeasonStrip>();
         private GalleryTab tab;
@@ -36,8 +31,8 @@ namespace UaiFoot.Game
             this.back = back;
             Root.styleSheets.Add(Resources.Load<StyleSheet>("UI/Career"));
             Root.styleSheets.Add(Resources.Load<StyleSheet>("UI/Story"));
-            Get<VisualElement>("ground").Add(Ui.Stripes());
-            VisualElement stage = Get<VisualElement>("body");
+            screen = Get<VisualElement>("body");
+            screen.AddToClassList("gallery");
             var top = Ui.Element("gallery-top", Ui.Text("Galeria", "screen-title j t72"));
             string[] names = { "Técnico", "Clube", "Recortes" };
             for (int i = 0; i < names.Length; i++)
@@ -50,8 +45,9 @@ namespace UaiFoot.Game
             }
             top.Add(CareerUi.Button(app, "Voltar", back, null, "gallery-back"));
             body = Ui.Element("gallery-body");
-            stage.Add(top);
-            stage.Add(body);
+            body.pickingMode = PickingMode.Ignore;
+            screen.Add(body);
+            screen.Add(top);
             Show(open);
         }
 
@@ -82,6 +78,10 @@ namespace UaiFoot.Game
             }
             body.Clear();
             shining.Clear();
+            room?.RemoveFromHierarchy();
+            // the board of medals is low and to the left: that corner of the drawing is the one kept
+            room = new CoverStage("gallery/room", 0.33f, 1f);
+            screen.Insert(0, room);
             if (tab == GalleryTab.Coach)
                 Coach();
             else if (tab == GalleryTab.Club)
@@ -106,24 +106,45 @@ namespace UaiFoot.Game
         private void Coach()
         {
             List<SeasonRecord> history = career.State.History;
-            var left = Ui.Element("gallery-left arrive");
-            var room = new ArtStage("gallery/room", 2);
-            left.Add(room);
-            Shelves(room, history);
-            var coach = SeasonArt.Picture("coach/coach-" + CoachFace.Of(career.State) + "-arms-up", 4);
+            ArtStage stage = room.Stage;
+            Shelves(stage, history);
+            var coach = stage.Stand("coach/coach-" + CoachFace.Of(career.State) + "-arms-up", stage.Point("spotlight", 400, 214));
             if (coach != null)
-            {
-                Vector2Int light = room.Point("spotlight", 394, 196);
-                room.Put(coach, light.x - 32, light.y - 64);
                 shining.Add(coach);
-            }
-            Medals(left);
-            body.Add(left);
+            detail = Detail("gallery-detail");
+            detail.AddToClassList("hidden");
+            Medals(stage);
 
-            var side = new ScrollView { horizontalScrollerVisibility = ScrollerVisibility.Hidden };
-            side.AddToClassList("gallery-side");
-            side.AddToClassList("arrive");
-            VisualElement cups = CareerUi.Card(side, "Taças e acessos", null);
+            var count = Ui.Element("gallery-count", Ui.Text(career.State.Medals.Count + " de " + Enum.GetValues(typeof(Medal)).Length + " medalhas", "story-plate bold t24"));
+            if (career.State.Medals.Count == 0)
+                count.Add(Ui.Text(Paper.EmptyShelf("coach-medals", history.Count), "story-plate"));
+            count.Add(CareerUi.Button(app, "Números", Numbers, null, "gallery-numbers"));
+            body.Add(count);
+            body.Add(detail);
+        }
+
+        private static VisualElement Detail(string classes)
+        {
+            var panel = new ScrollView { horizontalScrollerVisibility = ScrollerVisibility.Hidden };
+            foreach (string name in classes.Split(' '))
+                panel.AddToClassList(name);
+            return panel;
+        }
+
+        private void Open()
+        {
+            detail.Clear();
+            bool shut = detail.ClassListContains("hidden");
+            detail.RemoveFromClassList("hidden");
+            if (shut && detail.panel != null)
+                Fx.Slide(Motion, detail, 480f, 0f, 0.2f);
+        }
+
+        private void Numbers()
+        {
+            List<SeasonRecord> history = career.State.History;
+            Open();
+            VisualElement cups = CareerUi.Card(detail, "Taças e acessos", null);
             foreach (SeasonRecord r in history)
             {
                 if (r.Champion || r.Promoted)
@@ -133,7 +154,7 @@ namespace UaiFoot.Game
             if (cups.childCount == 0)
                 Note(cups, Paper.EmptyShelf("coach-cups", history.Count));
 
-            VisualElement numbers = CareerUi.Card(side, "Números", null);
+            VisualElement numbers = CareerUi.Card(detail, "Números", null);
             var years = new HashSet<int>();
             var clubs = new HashSet<int>();
             foreach (SeasonRecord r in history)
@@ -150,7 +171,7 @@ namespace UaiFoot.Game
             Line(numbers, "goals-met", history.FindAll(r => !r.Sacked && r.Position <= r.Goal).Count.ToString());
             Line(numbers, "sackings", history.FindAll(r => r.Sacked).Count.ToString());
             Line(numbers, "reputation", career.State.Reputation.ToString());
-            body.Add(side);
+            PixelType.ApplyAll(detail);
         }
 
         // one cup per title on the shelves; a series never won shows its silhouette
@@ -192,36 +213,40 @@ namespace UaiFoot.Game
             }
         }
 
-        private void Medals(VisualElement into)
+        // each medal on its own place of the green board
+        private void Medals(ArtStage stage)
         {
-            var name = Ui.Text("", "bold t24 on-dark one-line");
-            var about = Ui.Text("", "on-dark one-line");
-            var grid = Ui.Element("medals");
-            foreach (Medal medal in (Medal[])Enum.GetValues(typeof(Medal)))
+            var places = SeasonArt.Find("gallery/room")?.Layout?["medals"] as Newtonsoft.Json.Linq.JArray;
+            var medals = (Medal[])Enum.GetValues(typeof(Medal));
+            for (int i = 0; i < medals.Length; i++)
             {
+                Medal medal = medals[i];
                 MedalState won = career.State.Medals.Find(m => m.Medal == medal);
                 var words = Paper.Achievement(medal);
-                string art = SeasonArt.Find("gallery/medal-" + Paper.Id(medal.ToString())) != null ? Paper.Id(medal.ToString())
-                    : OtherArt.TryGetValue(medal, out string other) ? other : "locked";
-                SeasonStrip picture = SeasonArt.Picture("gallery/medal-" + (won == null ? "locked" : art), 2);
+                string art = "gallery/medal-" + (won == null ? "locked" : Paper.Id(medal.ToString()));
+                SeasonStrip picture = SeasonArt.Picture(art, stage.Scale);
                 void Read()
                 {
-                    name.text = (string)words?["name"] + (won == null ? " · ainda não" : " · " + CareerUi.Date(won.Date) + " · " + Team(won.ClubId).Name);
-                    about.text = (string)words?["description"] ?? "";
+                    Open();
+                    SeasonStrip close = SeasonArt.Picture(art + "-big", stage.Scale);
+                    if (close != null)
+                        detail.Add(Ui.Element("medal-big", close));
+                    detail.Add(Ui.Text((string)words?["name"] ?? "", "bold t36 detail-line"));
+                    detail.Add(Ui.Text(won == null ? "Ainda não" : CareerUi.Date(won.Date) + " · " + Team(won.ClubId).Name, "semi t24 detail-line"));
+                    detail.Add(Ui.Text((string)words?["description"] ?? "", "t24 detail-line"));
+                    PixelType.ApplyAll(detail);
                 }
-                Button button = CareerUi.Holder(app, Read, won == null ? "btn medal medal-locked" : "btn medal medal-won",
+                Button button = CareerUi.Holder(app, Read, "medal",
                     picture ?? (VisualElement)Ui.Text(won == null ? "?" : "OK", "bold"));
                 button.name = "medal-" + Paper.Id(medal.ToString());
                 button.RegisterCallback<FocusInEvent>(_ => Read());
                 button.RegisterCallback<PointerEnterEvent>(_ => Read());
-                grid.Add(button);
+                Vector2Int at = places != null && i < places.Count
+                    ? new Vector2Int((int)places[i][0], (int)places[i][1])
+                    : new Vector2Int(30 + i % 10 * 28, 208 + i / 10 * 28);
+                button.style.width = button.style.height = 24 * stage.Scale;
+                stage.Put(button, at.x, at.y);
             }
-            int earned = career.State.Medals.Count;
-            name.text = earned + " de " + grid.childCount + " medalhas";
-            about.text = earned == 0 ? Paper.EmptyShelf("coach-medals", career.State.History.Count) : "";
-            into.Add(grid);
-            into.Add(name);
-            into.Add(about);
         }
 
         private static void Note(VisualElement into, string text) => into.Add(Ui.Text(text, "t24 gallery-note"));
@@ -242,43 +267,35 @@ namespace UaiFoot.Game
             List<SeasonRecord> seasons = career.State.History.FindAll(
                 r => r.ClubId == clubId && (spell == null || (r.Year >= spell.FromYear && r.Year <= spell.ToYear)));
 
-            var left = new ScrollView { horizontalScrollerVisibility = ScrollerVisibility.Hidden };
-            left.AddToClassList("gallery-side");
-            left.AddToClassList("arrive");
-            VisualElement shelf = CareerUi.Card(left, "Taças no clube", club.Name);
-            var row = Ui.Element("row");
+            var won = new List<SeasonRecord>();
             foreach (SeasonRecord r in seasons)
             {
                 if (r.Champion)
-                {
-                    SeasonStrip cup = SeasonArt.Picture(SeriesArt(r.Level), 3);
-                    row.Add(Ui.Element("end-spot", cup ?? (VisualElement)Art.Icon("trophy", Ui.Color("#ffd21f"), 4),
-                        Ui.Text(r.Year.ToString(), "bold")));
-                }
+                    won.Add(r);
             }
-            if (row.childCount == 0)
-                Note(shelf, Paper.EmptyShelf("club-cups", clubId));
-            else
-                shelf.Add(row);
+            Shelves(room.Stage, won);
 
-            VisualElement campaigns = CareerUi.Card(left, "Campanhas", null);
+            VisualElement panel = Detail("gallery-detail gallery-club arrive");
+            VisualElement shelf = CareerUi.Card(panel, "Taças no clube", club.Name);
+            foreach (SeasonRecord r in won)
+                Note(shelf, r.Year + " · Campeão da " + CareerUi.DivisionName(career.Content, r.Level));
+            if (won.Count == 0)
+                Note(shelf, Paper.EmptyShelf("club-cups", clubId));
+
+            VisualElement records = CareerUi.Card(panel, "Recordes", null);
+            if (spell == null || spell.Games == 0)
+                Note(records, Paper.EmptyShelf("club-records", clubId));
+            else
+                Records(records, spell, seasons);
+
+            VisualElement campaigns = CareerUi.Card(panel, "Campanhas", null);
             foreach (SeasonRecord r in seasons)
                 Note(campaigns, r.Year + " · " + CareerUi.DivisionName(career.Content, r.Level) + " · " + r.Position + "º · "
                     + r.Points + " pontos" + (r.Champion ? " · campeão" : r.Promoted ? " · acesso" : r.Relegated ? " · queda" : "")
                     + (r.Sacked ? " · saída" : ""));
             if (seasons.Count == 0)
                 Note(campaigns, Paper.EmptyShelf("club-campaigns", clubId));
-            body.Add(left);
-
-            var right = new ScrollView { horizontalScrollerVisibility = ScrollerVisibility.Hidden };
-            right.AddToClassList("gallery-side");
-            right.AddToClassList("arrive");
-            VisualElement records = CareerUi.Card(right, "Recordes", null);
-            if (spell == null || spell.Games == 0)
-                Note(records, Paper.EmptyShelf("club-records", clubId));
-            else
-                Records(records, spell, seasons);
-            body.Add(right);
+            body.Add(panel);
         }
 
         private void Records(VisualElement into, Spell spell, List<SeasonRecord> seasons)
@@ -339,6 +356,9 @@ namespace UaiFoot.Game
 
         private void Cuttings()
         {
+            var shade = Ui.Element("cover shade");
+            shade.pickingMode = PickingMode.Ignore;
+            room.Add(shade);
             var list = new ScrollView { horizontalScrollerVisibility = ScrollerVisibility.Hidden };
             list.AddToClassList("gallery-side");
             list.AddToClassList("arrive");

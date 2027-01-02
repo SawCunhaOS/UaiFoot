@@ -10,7 +10,7 @@ namespace UaiFoot.Core
 {
     public static class SaveCodec
     {
-        public const int Format = 2;
+        public const int Format = 3;
 
         // a newer game must keep the magic, the format at byte 4 and the CRC at the end, so this one can say TooNew
         private static readonly byte[] Magic = { (byte)'U', (byte)'A', (byte)'I', (byte)'S' };
@@ -218,6 +218,27 @@ namespace UaiFoot.Core
             });
             Many(w, s.Clippings, WriteClipping);
             Ints(w, s.FrontUses);
+            Ints(w, s.Rehearsal);
+            Ints(w, s.RecentApproaches);
+            U8(w, (int)s.Focus);
+            U8(w, (int)s.FocusApproach);
+            U16(w, s.FocusDays);
+            U16(w, s.PhysicalDays);
+            S8(w, s.LastDuel);
+            w.Write(s.LastDuelDate);
+            U8(w, s.RehearsedWeek);
+            Many(w, s.Promises, (o, x) =>
+            {
+                o.Write(x.Id);
+                o.Write(x.PlayerId);
+                o.Write(x.Made);
+                U8(o, x.Done);
+                U8(o, x.Needed);
+                U8(o, x.RoundsLeft);
+                U8(o, (int)x.Kind);
+            });
+            w.Write(s.NextPromiseId);
+            U8(w, s.WornFocus);
         }
 
         private static void WriteSpell(BinaryWriter w, Spell s)
@@ -292,6 +313,7 @@ namespace UaiFoot.Core
                 S8(o, x.Col);
             });
             Ints(w, l.Bench);
+            U8(w, (int)l.Approach);
         }
 
         private static void WriteDivision(BinaryWriter w, DivisionState d)
@@ -340,6 +362,7 @@ namespace UaiFoot.Core
             U16(w, p.UnusedInRow);
             U8(w, p.LastGoals);
             U8(w, p.LastRating);
+            w.Write(p.OnLeave);
         }
 
         private static void WriteItem(BinaryWriter w, InboxItem i)
@@ -453,6 +476,27 @@ namespace UaiFoot.Core
             })),
             Clippings = new List<Clipping>(Array(r, ReadClipping)),
             FrontUses = Ints(r),
+            Rehearsal = Ints(r),
+            RecentApproaches = Ints(r),
+            Focus = (Focus)r.ReadByte(),
+            FocusApproach = (Approach)r.ReadByte(),
+            FocusDays = r.ReadUInt16(),
+            PhysicalDays = r.ReadUInt16(),
+            LastDuel = r.ReadSByte(),
+            LastDuelDate = r.ReadInt32(),
+            RehearsedWeek = r.ReadByte(),
+            Promises = new List<Promise>(Array(r, o => new Promise
+            {
+                Id = o.ReadInt32(),
+                PlayerId = o.ReadInt32(),
+                Made = o.ReadInt32(),
+                Done = o.ReadByte(),
+                Needed = o.ReadByte(),
+                RoundsLeft = o.ReadByte(),
+                Kind = (PromiseKind)o.ReadByte(),
+            })),
+            NextPromiseId = r.ReadInt32(),
+            WornFocus = r.ReadByte(),
         };
 
         private static Spell ReadSpell(BinaryReader r) => new Spell
@@ -522,6 +566,7 @@ namespace UaiFoot.Core
             Posture = (Posture)r.ReadByte(),
             Starters = Array(r, o => new SlotChoice { PlayerId = o.ReadInt32(), Row = o.ReadSByte(), Col = o.ReadSByte() }),
             Bench = Ints(r),
+            Approach = (Approach)r.ReadByte(),
         };
 
         private static DivisionState ReadDivision(BinaryReader r) => new DivisionState
@@ -563,6 +608,7 @@ namespace UaiFoot.Core
             UnusedInRow = r.ReadUInt16(),
             LastGoals = r.ReadByte(),
             LastRating = r.ReadByte(),
+            OnLeave = r.ReadBoolean(),
         };
 
         private static InboxItem ReadItem(BinaryReader r) => new InboxItem

@@ -245,7 +245,7 @@ namespace UaiFoot.Game
         private void ShowRound(RoundReport report)
         {
             Fixture own = report.UserFixture;
-            var content = new List<VisualElement> { Ui.Text(own.Round + "ª rodada", "list-head j t36") };
+            var content = new List<VisualElement> { Ui.Text(own.Round + "ª rodada", "list-head bold t36") };
             int myClub = app.Choice.UserSide == 0 ? own.Home : own.Away;
             foreach (Fixture fixture in app.Career.Round(own.Level, own.Round))
                 content.Add(CareerHomeView.ScoreLine(app, fixture, myClub));

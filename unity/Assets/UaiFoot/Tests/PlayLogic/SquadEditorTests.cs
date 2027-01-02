@@ -105,5 +105,81 @@ namespace UaiFoot.Tests
             Assert.AreEqual("3-5-2", editor.Formation);
             Assert.IsTrue(editor.Check().Ok);
         }
+
+        [Test]
+        public void ANewFormationAndTheBestTeamKeepTheApproach()
+        {
+            SquadEditor editor = Editor();
+            editor.SetApproach(Approach.LongBall);
+
+            editor.SetFormation("3-5-2");
+            Assert.AreEqual(Approach.LongBall, editor.Approach);
+            editor.Best();
+
+            Assert.AreEqual(Approach.LongBall, editor.Approach);
+            Assert.AreEqual(Approach.LongBall, editor.Choice().Approach);
+        }
+
+        [Test]
+        public void ConfirmingSavesTheApproachAndNothingBeforeThatDoes()
+        {
+            SquadEditor editor = Editor();
+            Approach before = career.State.Lineup.Approach;
+            Approach other = before == Approach.Wings ? Approach.HighPress : Approach.Wings;
+
+            editor.SetApproach(other);
+
+            Assert.IsTrue(editor.Changed);
+            Assert.AreEqual(before, career.State.Lineup.Approach);
+            Assert.IsTrue(career.SetLineup(editor.Choice()).Ok);
+            Assert.AreEqual(other, career.State.Lineup.Approach);
+        }
+
+        [Test]
+        public void TheLockerRoomShowsThePromisedFirstThenTheMoodAndTheLeadersOnce()
+        {
+            int promised = squad[4], down = squad[7], up = squad[9];
+            foreach (int id in squad)
+                career.Player(id).Morale = 55;
+            career.Player(down).Morale = 20;
+            career.Player(up).Morale = 95;
+            career.State.Promises.Add(new Promise { Id = 1, PlayerId = promised, Kind = PromiseKind.Starter, Needed = 2, RoundsLeft = 4 });
+
+            var cast = LockerRoomView.Cast(career, squad);
+
+            Assert.AreEqual(promised, cast[0].Id);
+            CollectionAssert.IsSubsetOf(new[] { down, up }, cast.Select(c => c.Id).ToList());
+            Assert.IsTrue(squad.Where(id => career.TraitOf(id) == Trait.Leader).All(id => cast.Any(c => c.Id == id)));
+            CollectionAssert.AllItemsAreUnique(cast.Select(c => c.Id).ToList());
+            Assert.LessOrEqual(cast.Count, 8);
+        }
+
+        [Test]
+        public void EveryDrawingTheTacticsScreensAskForIsInTheArt()
+        {
+            string manifest = System.IO.File.ReadAllText(System.IO.Path.Combine(ResourcesFolder(), "UI16/extra/extra16.json"));
+            var names = new List<string>
+            {
+                "locker/focus-physical", "locker/focus-tactical", "locker/focus-rest", "locker/promise-open",
+                "locker/promise-due", "locker/prop-dumbbells", "locker/prop-board", "locker/prop-radio",
+                "locker/posture-bus", "locker/posture-defensive", "locker/posture-balanced", "locker/posture-offensive",
+                "locker/posture-allout", "locker/duel-arrow-on", "locker/duel-arrow-off",
+            };
+            names.AddRange(((Approach[])System.Enum.GetValues(typeof(Approach))).Select(ApproachUi.Icon));
+            names.AddRange(((Trait[])System.Enum.GetValues(typeof(Trait))).Select(PlayerCard.TraitIcon));
+
+            foreach (string name in names)
+                StringAssert.Contains("\"" + name + "\"", manifest);
+            foreach (string drill in new[] { "physical", "setpiece", "rest" })
+                FileAssert.Exists(System.IO.Path.Combine(ResourcesFolder(), "UI16/stage2/training/" + drill + ".png"));
+        }
+
+        private static string ResourcesFolder()
+        {
+            var folder = new System.IO.DirectoryInfo(System.IO.Directory.GetCurrentDirectory());
+            while (folder != null && !System.IO.Directory.Exists(System.IO.Path.Combine(folder.FullName, "Assets/UaiFoot")))
+                folder = folder.Parent;
+            return System.IO.Path.Combine(folder.FullName, "Assets/UaiFoot/Resources");
+        }
     }
 }

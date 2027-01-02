@@ -6,7 +6,7 @@ from PIL import Image
 from . import manifest
 from .common import OUT, canvas, keyed
 
-MODULES = ('training', 'tactics', 'market', 'club', 'cup')
+MODULES = ('training', 'club', 'cup', 'ceremony', 'travel', 'career', 'system')
 
 
 def painters():

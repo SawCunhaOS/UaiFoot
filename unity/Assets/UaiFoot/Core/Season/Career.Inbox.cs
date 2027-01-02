@@ -86,7 +86,7 @@ namespace UaiFoot.Core
                 Add(decision.PlayerId, "Chefe, tem um minuto?", "Ver recado", "talk", HomeTarget.Inbox).ItemId = decision.Id;
             }
             Say(p => p.Suspended > 0, "Estou suspenso", "Trocar na escalação", "sit");
-            HomeLine hurt = Say(Injured, "Machuquei, chefe", null, "sit");
+            HomeLine hurt = Say(s => Injured(s) && !s.OnLeave, "Machuquei, chefe", null, "sit");
             if (hurt != null)
             {
                 int back = Player(hurt.PlayerId).InjuredUntil;
@@ -202,10 +202,12 @@ namespace UaiFoot.Core
                         result.Crowd += Move(ref State.Crowd, n, 0, 100);
                         break;
                     case "Squad":
-                        result.Squad += MoveAll(squad, p => Move(ref p.Morale, n, t.MoraleMin, t.MoraleMax));
+                        result.Squad += MoveAll(squad,
+                            p => Move(ref p.Morale, TraitMorale(p.Id, n, MoraleCause.Event), t.MoraleMin, t.MoraleMax));
                         break;
                     case "Player":
-                        result.Player += MoveAll(subject, p => Move(ref p.Morale, n, t.MoraleMin, t.MoraleMax));
+                        result.Player += MoveAll(subject,
+                            p => Move(ref p.Morale, TraitMorale(p.Id, n, MoraleCause.Event), t.MoraleMin, t.MoraleMax));
                         break;
                     case "FitAll":
                         result.Condition += MoveAll(squad, p => wasOut.Contains(p.Id) ? 0 : Move(ref p.Condition, n, 0, 100));
@@ -220,11 +222,32 @@ namespace UaiFoot.Core
                     case "Out":
                         foreach (PlayerState p in subject)
                         {
+                            // who is already hurt stays hurt
+                            p.OnLeave |= !Injured(p);
                             p.InjuredUntil = Math.Max(p.InjuredUntil, State.Date + n);
                         }
                         break;
                     case "Next":
                         State.Scheduled.Add(new Scheduled { EventId = effect.Event, Date = State.Date + n, PlayerId = item.PlayerId });
+                        break;
+                    case "Drill":
+                        // of the way the team plays now
+                        if (Data.Plan != null && State.Lineup != null)
+                        {
+                            Approach now = State.Lineup.Approach;
+                            int before = Rehearsal(now);
+                            Rehearse(now, n);
+                            State.RehearsedWeek |= n > 0 ? 1 << (int)now : 0;
+                            result.Drill += Rehearsal(now) - before;
+                        }
+                        break;
+                    case "Promise":
+                        PromiseKind kind = KindOf(effect.Event);
+                        if (CanPromise(item.PlayerId, kind))
+                        {
+                            AddPromise(item.PlayerId, kind);
+                            result.Promise = kind;
+                        }
                         break;
                 }
             }

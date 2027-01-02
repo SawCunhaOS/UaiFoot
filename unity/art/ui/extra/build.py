@@ -6,7 +6,7 @@ from PIL import Image
 from . import manifest
 from .common import OUT, canvas, keyed
 
-MODULES = ('penalty', 'keeper', 'kicker', 'paper', 'photos', 'presentation', 'farewell', 'gallery')
+MODULES = ('penalty', 'keeper', 'kicker', 'paper', 'photos', 'presentation', 'farewell', 'gallery', 'locker', 'market')
 
 
 def painters():
@@ -27,6 +27,8 @@ def painters():
 def placeholder(w, h, n=0):
     """First version of a piece that has no painter yet: a framed slate box, a notch per frame."""
     img = canvas(w, h, '#1b3644')
+    if w < 8 or h < 8:
+        return img
     for x in range(w):
         img.putpixel((x, 0), img.getpixel((0, 0))), img.putpixel((x, h - 1), img.getpixel((0, 0)))
     for x in range(1, w - 1):

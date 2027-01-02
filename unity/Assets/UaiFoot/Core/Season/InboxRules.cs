@@ -31,13 +31,16 @@ namespace UaiFoot.Core
             // day 0 (01/01/1970) was a Thursday
             int monday = today - (today + 3) % 7;
             DrawWeek(monday, matchDays);
-            if (State.Inbox.Count(i => i.Chosen == Open) >= Content.Tuning.MaxOpenDecisions)
+            // the chase of a broken promise has a term: it comes even with the box full
+            bool full = State.Inbox.Count(i => i.Chosen == Open) >= Content.Tuning.MaxOpenDecisions;
+            Scheduled follow = State.Scheduled.Find(s => s.EventId == PromiseChaseEvent && s.Date <= today);
+            if (full && follow == null)
             {
                 return false;
             }
 
             var rng = SeedTree.Stream(State.Seed, InboxTag, DrawPurpose, today, 0, 0);
-            Scheduled follow = State.Scheduled.Find(s => s.EventId.Length > 0 && s.Date <= today);
+            follow = follow ?? State.Scheduled.Find(s => s.EventId.Length > 0 && s.Date <= today);
             if (follow != null)
             {
                 State.Scheduled.Remove(follow);
@@ -56,6 +59,10 @@ namespace UaiFoot.Core
                 }
             }
 
+            if (full)
+            {
+                return false;
+            }
             Scheduled slot = State.Scheduled.Find(s => s.EventId.Length == 0 && s.PlayerId == SlotWaiting && s.Date == today);
             if (slot == null)
             {
@@ -102,12 +109,20 @@ namespace UaiFoot.Core
             var again = new List<(EventDef Def, List<int> Who)>();
             foreach (EventDef def in Content.Events)
             {
-                if (def.Notice || def.Weight <= 0 || !Triggered(def.When)
+                if (def.Notice || def.Weight <= 0 || (def.NeedsTactics && Data.Plan == null) || !Triggered(def.When)
                     || State.Inbox.Any(i => i.Chosen == Open && i.EventId == def.Id))
                 {
                     continue;
                 }
                 List<int> who = def.Subject == "None" ? null : Subjects(def.Subject);
+                // no room for the word: the whole event stays out
+                foreach (EventEffect effect in def.Options.SelectMany(o => o.Outcomes).SelectMany(o => o.Effects))
+                {
+                    if (effect.Kind == "Promise")
+                    {
+                        who = who.Where(id => CanPromise(id, KindOf(effect.Event))).ToList();
+                    }
+                }
                 if (who != null && who.Count == 0)
                 {
                     continue;
@@ -206,6 +221,12 @@ namespace UaiFoot.Core
                 case "LowBoard": return State.Board < t.LowBoard;
                 case "LowCrowd": return State.Crowd < t.LowCrowd;
                 case "HighCrowd": return State.Crowd > t.HighCrowd;
+                case "FocusPhysical": return State.Focus == Focus.Physical;
+                case "FocusTactical": return State.Focus == Focus.Tactical;
+                case "FocusRest": return State.Focus == Focus.Rest;
+                case "SameStyle": return KnownWay().HasValue;
+                case "StyleWon": return margin > 0 && State.LastDuel == (int)DuelResult.Won && State.LastDuelDate == last.Date;
+                case "StyleLost": return margin < 0 && State.LastDuel == (int)DuelResult.Lost && State.LastDuelDate == last.Date;
                 case "Chain": return false;
                 default: throw new InvalidOperationException("Unknown trigger: " + when);
             }
@@ -240,7 +261,10 @@ namespace UaiFoot.Core
                 case "LowMorale": return fit.Where(id => Player(id).Morale < t.LowMorale).ToList();
                 case "Veteran": return fit.Where(id => age(id) >= t.VeteranAge).ToList();
                 case "Youngster": return fit.Where(id => age(id) <= t.YoungsterAge).ToList();
-                default: throw new InvalidOperationException("Unknown subject: " + subject);
+                default:
+                    return Enum.TryParse(subject, out Trait trait)
+                        ? fit.Where(id => TraitOf(id) == trait).ToList()
+                        : throw new InvalidOperationException("Unknown subject: " + subject);
             }
         }
     }

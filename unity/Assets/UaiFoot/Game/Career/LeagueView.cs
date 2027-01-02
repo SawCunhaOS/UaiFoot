@@ -25,7 +25,7 @@ namespace UaiFoot.Game
 
         public LeagueView(App app, int tab = 0) : base(app, CareerPage.League, "League")
         {
-            Root.styleSheets.Add(Resources.Load<StyleSheet>("UI/League"));
+            Root.styleSheets.Add(Resources.Load<StyleSheet>("UI/LeagueStyle"));
             if (!ReferenceEquals(seenCareer, Career))
             {
                 seenCareer = Career;
