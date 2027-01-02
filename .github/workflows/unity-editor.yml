@@ -97,7 +97,8 @@ jobs:
 
   builds:
     needs: linux
-    if: needs.linux.outputs.ready
+    # Windows e Web demoram: so com a etiqueta "builds" no PR, para a fila andar
+    if: needs.linux.outputs.ready && (github.event_name == 'workflow_dispatch' || contains(github.event.pull_request.labels.*.name, 'builds'))
     runs-on: ubuntu-latest
     timeout-minutes: 120
     strategy:
