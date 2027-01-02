@@ -35,7 +35,7 @@ Uma criança chuta a bola no muro de uma cidade pequena; a bola atravessa os ano
 | 7 | 12,0–13,5 | geral | acompanha a bola | Mesma posição: estádio pequeno, noite de chuva, refletores | chuva, virada |
 | 8 | 13,5–15,0 | geral | acompanha a bola | Tarde quente, arquibancada cheia, ar tremendo | virada |
 | 9 | 15,0–16,0 | geral | acompanha a bola | Arena à noite, sinalizadores; duas mãos com a fita agarram a bola | multidão, pancada seca |
-| 10 | 16,0–18,0 | detalhe | parada | Prancheta: a mão desenha a jogada sozinha, X, O e setas | lápis, cliques |
+| 10 | 16,0–18,0 | detalhe | parada | Quadro tático: a mão desenha a jogada sozinha, X, O e setas | lápis, cliques |
 | 11 | 18,0–19,5 | médio | desliza | Vestiário: camisas nos cabides, a última balança | cabide |
 | 12 | 19,5–20,5 | detalhe | parada | Aperto de mãos sobre o contrato | tapa de mão no tempo |
 | 13 | 20,5–22,0 | médio | parada | Três torcedores contam nos dedos: um, dois, três | três notas que sobem |

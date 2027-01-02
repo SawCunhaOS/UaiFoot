@@ -1,8 +1,8 @@
 name: unity
 
 on:
+  # sem filtro de pastas: é check obrigatório da main, e um check que não roda trava o PR
   pull_request:
-    paths: ["unity/**", ".github/workflows/unity.yml"]
   push:
     branches: [main]
     paths: ["unity/**", ".github/workflows/unity.yml"]

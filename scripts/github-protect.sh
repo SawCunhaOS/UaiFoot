@@ -19,8 +19,8 @@ OWNER_LOGIN="${OWNER_LOGIN:-SawCunha}"
 OWNER_ID="$(gh api "users/${OWNER_LOGIN}" --jq .id)"
 ADMIN_ROLE=5 # RepositoryRole "admin"
 
-# Checks obrigatórios: os nomes dos jobs de ci.yml, web.yml e branch-name.yml.
-CHECKS='["check (ubuntu-latest)","check (windows-latest)","determinism","calibrate","game (ubuntu-latest)","game (windows-latest)","build","branch-name"]'
+# Checks obrigatórios: os nomes dos jobs de unity.yml e branch-name.yml.
+CHECKS='["core","branch-name"]'
 
 ruleset() { # nome, json
   local id
