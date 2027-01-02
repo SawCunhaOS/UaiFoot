@@ -68,6 +68,7 @@ namespace UaiFoot.Game
         /// <summary>The slot "Continuar" opens.</summary>
         public static int LastSlot => Mathf.Clamp(PlayerPrefs.GetInt("lastSlot", 1), 1, SaveStore.Slots);
 
+        private readonly Queue<Clipping> papers = new Queue<Clipping>();
         private FriendlyData friendly;
         private SaveStore saves;
         public MatchChoice Choice { get; } = new MatchChoice();
@@ -134,6 +135,7 @@ namespace UaiFoot.Game
 
         public void OpenCareer(Career career, int slot)
         {
+            papers.Clear();
             Career = career;
             Slot = slot;
             PlayerPrefs.SetInt("lastSlot", slot);
@@ -190,17 +192,47 @@ namespace UaiFoot.Game
             return -1;
         }
 
-        /// <summary>Home, or what the career is waiting for: the end of the season or a new job.</summary>
+        /// <summary>
+        /// Home, or what the career is waiting for: the paper of the day, the end of the season, the farewell, a new job or
+        /// the arrival at a club.
+        /// </summary>
         public void ShowCareer()
         {
-            CareerPhase phase = Career.State.Phase;
-            if (phase == CareerPhase.SeasonOver)
+            // the arrival and the sacking show their own pages
+            foreach (Clipping page in Career.TakePages())
+            {
+                if (page.Kind != PageKind.Presentation && page.Kind != PageKind.Sacked && Wanted(page))
+                    papers.Enqueue(page);
+            }
+            if (papers.Count > 0)
+            {
+                Show(new NewspaperView(this, Career, papers.Dequeue(), ShowCareer));
+                return;
+            }
+            CareerState state = Career.State;
+            if (state.Phase == CareerPhase.SeasonOver)
                 Show(new SeasonEndView(this));
-            else if (phase == CareerPhase.Unemployed)
+            else if (state.FarewellDue)
+                Show(new FarewellView(this));
+            else if (state.Phase == CareerPhase.Unemployed)
                 Show(new OffersView(this));
+            else if (state.PresentationDue)
+                Show(new PresentationView(this));
             else
                 Show(new CareerHomeView(this));
         }
+
+        /// <summary>The front page if the settings want it, and then what comes next.</summary>
+        public void ShowPaper(Clipping page, Action then)
+        {
+            if (Wanted(page))
+                Show(new NewspaperView(this, Career, page, then));
+            else
+                then();
+        }
+
+        private static bool Wanted(Clipping page) =>
+            Settings.Newspaper == 0 || (Settings.Newspaper == 1 && UaiFoot.Core.Career.IsImportant(page));
 
         /// <summary>Saves and goes to the title screen.</summary>
         public void LeaveCareer()
@@ -208,6 +240,7 @@ namespace UaiFoot.Game
             SaveCareer();
             Choice.CareerMatch = null;
             Career = null;
+            papers.Clear();
             Show(new HomeView(this));
         }
 

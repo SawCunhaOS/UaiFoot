@@ -100,7 +100,33 @@ namespace UaiFoot.Game
             if (a < 0 && b < 0 && benchA < 0 && benchB < 0)
                 return null;
             Changed = true;
+            CleanBench();
             return null;
+        }
+
+        /// <summary>
+        /// Nobody who cannot play stays on the bench: the lineup would be refused. The strongest of the rest takes the
+        /// place, where there is one.
+        /// </summary>
+        public void CleanBench()
+        {
+            for (int i = bench.Count - 1; i >= 0; i--)
+            {
+                if (rules.IsAvailable(bench[i]))
+                    continue;
+                bool keeper = rules.IsKeeper(bench[i]);
+                int best = -1;
+                foreach (int id in squad)
+                {
+                    if (SlotOf(id) < 0 && !bench.Contains(id) && rules.IsAvailable(id) && (best < 0 || rules.IsKeeper(id) == keeper))
+                        best = id;
+                }
+                if (best < 0)
+                    bench.RemoveAt(i);
+                else
+                    bench[i] = best;
+                Changed = true;
+            }
         }
 
         // the goal is for goalkeepers while there is one who can play

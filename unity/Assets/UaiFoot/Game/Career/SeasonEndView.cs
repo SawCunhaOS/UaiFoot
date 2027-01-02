@@ -67,8 +67,12 @@ namespace UaiFoot.Game
                 next.Focus();
                 return;
             }
-            bool sacked = summary.Sacked;
-            if (sacked || Career.Offers.Count > 0)
+            if (Career.State.FarewellDue)
+            {
+                app.Show(new FarewellView(app));
+                return;
+            }
+            if (summary.Sacked || Career.Offers.Count > 0)
             {
                 app.Show(new OffersView(app));
                 return;
@@ -95,7 +99,7 @@ namespace UaiFoot.Game
             else
                 Board();
             next.text = step < Steps - 1 ? "Continuar"
-                : summary.Sacked || Career.Offers.Count > 0 ? "Ver propostas" : "Próxima temporada";
+                : summary.Sacked ? "Despedida" : Career.Offers.Count > 0 ? "Ver propostas" : "Próxima temporada";
             next.name = "next";
             Animate();
         }
@@ -175,7 +179,7 @@ namespace UaiFoot.Game
         // the coach's own sprite, in the face picked when the career began
         private void AddCoach(VisualElement into, string gesture, Club club)
         {
-            string name = "coach/coach-" + CoachFace.Of(app.Slot) + "-" + gesture;
+            string name = "coach/coach-" + CoachFace.Of(Career.State) + "-" + gesture;
             SeasonStrip coach = SeasonArt.Picture(name, Art.Pixel);
             if (coach == null)
                 return;

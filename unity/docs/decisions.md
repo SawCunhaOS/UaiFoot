@@ -56,3 +56,14 @@ Decisões do responsável pelo jogo. Detalhe em `design/season.md` e nos marcos.
 | 2027-01-01 | Uma carreira por espaço de save, 3 espaços, salva sozinho | Ninguém perde progresso |
 - **Decidido pelo Saw (01/01/2027):** o teste aberto fica logo antes do lançamento (E08) e não trava as etapas anteriores.
 - Textos da caixa de entrada (48 decisões, 11 avisos e elenco) aprovados pelo responsável do jogo.
+
+## Telas pedidas pelo Saw em 01/01/2027
+
+- **Decidido pelo Saw:** jornal, apresentação do técnico, demissão do técnico, galeria de troféus do técnico e do clube, e pênalti em tela própria, animado. Entram na primeira temporada, sem esperar etapa seguinte.
+- **Decidido pelo Saw:** levantar todas as telas do jogo e adiantar o que não depende do GitHub.
+- Jornal: uma capa depois de cada rodada do clube de quem treina, na apresentação, na demissão, no título, no acesso e na queda. Entra girando, qualquer tecla passa, e as capas importantes ficam guardadas em Recortes, na galeria.
+- Apresentação: ao assumir um clube. Sala de imprensa, a presidência entrega a camisa, flashes, e quem joga escolhe 1 de 3 falas, com efeito pequeno em diretoria, torcida e elenco. O jornal do dia seguinte cita a fala.
+- Demissão: conversa na sala do Astolfo, vestiário vazio, saída com a caixa, resumo da passagem e uma carta da Bia. Depois, as propostas. Tom triste e carinhoso, nunca humilhante.
+- Galeria: uma sala com três cantos. Técnico (taças por ano e clube, números da carreira, medalhas), Clube (taças da sua passagem, campanhas, recordes) e Recortes (capas do jornal). O passado de antes da carreira não é inventado.
+- Pênalti: câmera atrás do batedor, em pênalti durante o jogo e na disputa. Antes da disputa, quem joga escolhe a ordem dos batedores. O resultado continua vindo do motor; a cena só o mostra.
+- Contrato da arte nova: pasta `Resources/UI16/extra/` e `extra16.json`, mesmo formato de `season16.json`.

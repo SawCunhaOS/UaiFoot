@@ -1,0 +1,29 @@
+<ui:UXML xmlns:ui="UnityEngine.UIElements">
+    <ui:VisualElement name="penalty" class="penalty">
+        <ui:VisualElement name="stage" class="pk-stage" picking-mode="Ignore" />
+        <ui:VisualElement name="bar-top" class="pk-bar pk-bar-top" picking-mode="Ignore" />
+        <ui:VisualElement name="bar-bottom" class="pk-bar pk-bar-bottom" picking-mode="Ignore" />
+        <ui:VisualElement name="flash" class="pk-flash" picking-mode="Ignore" />
+        <ui:VisualElement class="pk-top" picking-mode="Ignore">
+            <ui:VisualElement name="board" class="panel pk-board hidden">
+                <ui:VisualElement class="pk-row">
+                    <ui:Label name="board-name-0" class="name-plate j t36 one-line pk-name" />
+                    <ui:VisualElement name="board-marks-0" class="pk-row" />
+                    <ui:Label name="board-score-0" class="n t72 pk-score" />
+                </ui:VisualElement>
+                <ui:VisualElement class="pk-row">
+                    <ui:Label name="board-name-1" class="name-plate j t36 one-line pk-name" />
+                    <ui:VisualElement name="board-marks-1" class="pk-row" />
+                    <ui:Label name="board-score-1" class="n t72 pk-score" />
+                </ui:VisualElement>
+                <ui:Label name="board-note" text="Morte súbita" class="bold hidden" />
+                <ui:Button name="pk-skip" text="Pular cobranças (Esc)" class="btn hidden" />
+            </ui:VisualElement>
+            <ui:VisualElement name="caption" class="pk-caption hidden" picking-mode="Ignore">
+                <ui:Label name="word" class="pk-word n t144" />
+                <ui:Label name="who" class="pk-who j t36" />
+            </ui:VisualElement>
+        </ui:VisualElement>
+        <ui:Label text="Qualquer tecla avança" class="pk-hint semi" picking-mode="Ignore" />
+    </ui:VisualElement>
+</ui:UXML>

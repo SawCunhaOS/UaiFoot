@@ -46,6 +46,8 @@ namespace UaiFoot.Core
                 throw new ArgumentOutOfRangeException(nameof(option));
             }
             item.Read = true;
+            // the only medal that comes from an answer: the parking space goes to Ventania
+            Award(Medal.Parking, item.EventId == "vaga" && option == 0);
             return Apply(item, option);
         }
 

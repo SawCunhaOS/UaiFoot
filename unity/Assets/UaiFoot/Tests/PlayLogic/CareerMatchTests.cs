@@ -13,7 +13,7 @@ namespace UaiFoot.Tests
         public static SeasonContent Content =>
             content ?? (content = SeasonContent.Parse(Read("friendly"), Read("season"), Read("events"), Read("season-tuning")));
 
-        private static string Read(string name)
+        public static string Read(string name)
         {
             var folder = new DirectoryInfo(Directory.GetCurrentDirectory());
             while (folder != null)

@@ -39,8 +39,21 @@ namespace UaiFoot.Game
         // who gets the focus when the list is rebuilt
         private int benchFocus = -1;
 
-        public override VisualElement FirstFocus => overlays.RoomOpen ? talkFirst : pause;
+        // a penalty or the choice of the kickers covers the match, which waits: nobody updates the session
+        private PenaltyScene penalty;
+        private ShootoutOrderView order;
+        private bool ordered;
+        private int eventsSeen;
+        // the pitch catching up with what the scene has just shown
+        private bool catchingUp;
+
+        public override VisualElement FirstFocus =>
+            order != null ? order.FirstFocus : overlays.RoomOpen ? talkFirst : pause;
         public override bool InMatch => true;
+        // during the shootout the keys reach Key(): Esc takes the kicks left at once
+        public override bool Cutscene => penalty != null && !penalty.InShootout;
+        /// <summary>The penalty on screen, or null.</summary>
+        public PenaltyScene Penalty => penalty;
 
         public MatchScreen(App app, FriendlyMatch match) : base(app, "Match")
         {
@@ -57,6 +70,8 @@ namespace UaiFoot.Game
             session.Director.Cue += OnCue;
             session.Stepped += Refresh;
             view = MatchView.Create(app.Data, session, choice.Home, choice.Away);
+            // a match taken up in the middle does not stage its past again
+            eventsSeen = match.Events.Count;
             if (session.UserSide >= 0)
                 posture = match.Posture(session.UserSide);
 
@@ -256,8 +271,174 @@ namespace UaiFoot.Game
 
         private void Skip2End()
         {
+            ClosePenalty();
+            CloseOrder();
             session.SkipToEnd();
+            eventsSeen = session.Match.Events.Count;
         }
+
+        // ---- penalties ----
+
+        /// <summary>Opens the scene for a kick the last step brought; false when it brought none.</summary>
+        private bool ShowPenalty()
+        {
+            IReadOnlyList<MatchEvent> all = session.Match.Events;
+            if (all.Count == eventsSeen)
+                return false;
+            PenaltyCall call = PenaltyCall.Find(all, eventsSeen, clubs[0].Id, KeeperOf);
+            eventsSeen = all.Count;
+            if (call == null)
+                return false;
+            ulong seed = PenaltyScene.MatchSeed(app, clubs);
+            OpenPenalty().Play(call, PenaltyChoreography.Seed(seed, call.TakerId, call.Kick), all,
+                FullStaging(call.Side), app.Still, PenaltyChoreography.Night(seed, call.Shootout));
+            // a long series: nothing under the scene takes the focus
+            if (call.Shootout)
+                Root[0].SetEnabled(false);
+            return true;
+        }
+
+        private PenaltyScene OpenPenalty()
+        {
+            if (penalty == null)
+            {
+                penalty = new PenaltyScene(app, clubs, kits, playerName, session.UserSide) { SkipAll = SkipShootout };
+                (Root.panel?.focusController?.focusedElement as VisualElement)?.Blur();
+                Root.Add(penalty.Root);
+            }
+            return penalty;
+        }
+
+        private void AfterPenalty()
+        {
+            PenaltyCall done = penalty.Call;
+            if (done != null && done.Winner >= 0)
+            {
+                ShowWinner(done.Winner);
+                return;
+            }
+            CatchUp();
+            // the next kick of the series takes the same scene, with no pitch in between
+            if (done != null && done.Shootout && !session.Match.Finished)
+            {
+                session.Update(0f);
+                if (ShowPenalty())
+                    return;
+            }
+            ClosePenalty();
+        }
+
+        private void ShowWinner(int side, int marksShown = -1) => penalty.PlayWinner(side, session.Match.Events,
+            session.Match.OnPitch(side), session.Match.OnPitch(1 - side), session.Match.ShootoutScore,
+            FullStaging(side) || FullStaging(1 - side), app.Still, marksShown);
+
+        // the engine takes the kicks left at once; the board then fills and the winners run
+        private void SkipShootout()
+        {
+            if (penalty == null || !penalty.InShootout)
+                return;
+            int shown = penalty.KicksShown;
+            CatchUp();
+            for (int i = 0; i < 200 && !session.Match.Finished; i++)
+            {
+                session.Update(0f);
+                CatchUp();
+            }
+            eventsSeen = session.Match.Events.Count;
+            int winner = PenaltyCall.WinnerOf(session.Match.Events, clubs[0].Id);
+            if (winner >= 0)
+                ShowWinner(winner, shown);
+            else
+                ClosePenalty();
+        }
+
+        // the staging of that step runs at once: feed and score change, nothing sounds again
+        private void CatchUp()
+        {
+            catchingUp = true;
+            for (int i = 0; i < 600 && session.Director.Busy; i++)
+                session.Director.Update(0.25f);
+            catchingUp = false;
+        }
+
+        private void ClosePenalty()
+        {
+            if (penalty == null)
+                return;
+            penalty.Dispose();
+            penalty = null;
+            Root[0].SetEnabled(true);
+            pause.Focus();
+        }
+
+        // the user's own kicks take their time at 1x; the rest goes by quickly
+        private bool FullStaging(int side) => session.UserSide == side && session.Speed <= 1f;
+
+        private int KeeperOf(int side)
+        {
+            IReadOnlyList<PitchPlayer> on = session.Match.OnPitch(side);
+            for (int i = 0; i < on.Count; i++)
+                if (on[i].Position == UaiFoot.Core.Position.Gol)
+                    return on[i].PlayerId;
+            return on[0].PlayerId;
+        }
+
+        private void OpenOrder()
+        {
+            order = new ShootoutOrderView(app, session.Match, session.UserSide, takers =>
+            {
+                CommandResult result = session.Match.OrderShootout(takers);
+                if (!result.Ok)
+                {
+                    order.Refuse(result.Reason);
+                    return;
+                }
+                ordered = true;
+                CloseOrder();
+                pause.Focus();
+            });
+            // the buttons under it must not take the focus
+            Root[0].SetEnabled(false);
+            Root.Add(order.Root);
+            order.FirstFocus.schedule.Execute(() => order?.FirstFocus.Focus());
+        }
+
+        private void CloseOrder()
+        {
+            if (order == null)
+                return;
+            order.Root.RemoveFromHierarchy();
+            order = null;
+            Root[0].SetEnabled(true);
+        }
+
+        /// <summary>A kick that the match did not have, ending that way, for the screen tour.</summary>
+        public PenaltyScene PreviewPenalty(PenaltyResult wanted)
+        {
+            int side = Mathf.Max(0, session.UserSide);
+            IReadOnlyList<PitchPlayer> on = session.Match.OnPitch(side);
+            var call = new PenaltyCall
+            {
+                Side = side, TakerId = on[on.Count - 1].PlayerId, KeeperId = KeeperOf(1 - side),
+                Outcome = wanted == PenaltyResult.Goal ? PenaltyOutcome.Scored
+                    : wanted == PenaltyResult.Saved ? PenaltyOutcome.Saved : PenaltyOutcome.Missed,
+            };
+            uint seed = 0;
+            for (uint s = 0; s < 1000; s++)
+            {
+                PenaltyChoreography plan = PenaltyChoreography.For(call.Outcome, s);
+                // a dive says more in a picture than a catch in the middle
+                if (plan.Result == wanted && plan.Side != 0)
+                {
+                    seed = s;
+                    break;
+                }
+            }
+            OpenPenalty().Play(call, seed, session.Match.Events, true, app.Still, false);
+            return penalty;
+        }
+
+        public void ClosePreview() => ClosePenalty();
 
         private void ShowTab(int index)
         {
@@ -328,6 +509,13 @@ namespace UaiFoot.Game
             if (e.AwayScore != score[1])
                 Flip(scoreAway, 1, e.AwayScore);
 
+            if (catchingUp)
+            {
+                if (e.Kind == MatchEventKind.ShootoutKick)
+                    CountKick(e);
+                return;
+            }
+
             switch (e.Kind)
             {
                 case MatchEventKind.Shot:
@@ -373,9 +561,7 @@ namespace UaiFoot.Game
                     Toast(text, true, 2.5f);
                     break;
                 case MatchEventKind.ShootoutKick:
-                    if (e.Detail == (int)ShootoutOutcome.Scored)
-                        shootout[session.Director.SideOfClub(e.ClubId)]++;
-                    clock.text = $"{shootout[0]} x {shootout[1]}";
+                    CountKick(e);
                     Toast(text, false, 2f);
                     break;
                 case MatchEventKind.Walkover:
@@ -384,6 +570,13 @@ namespace UaiFoot.Game
                     Toast(text, false, 3f);
                     break;
             }
+        }
+
+        private void CountKick(MatchEvent e)
+        {
+            if (e.Detail == (int)ShootoutOutcome.Scored)
+                shootout[session.Director.SideOfClub(e.ClubId)]++;
+            clock.text = $"{shootout[0]} x {shootout[1]}";
         }
 
         // the blank tile that turns over the number while it changes
@@ -656,6 +849,7 @@ namespace UaiFoot.Game
         {
             base.Skip();
             play.Finish();
+            penalty?.Complete();
         }
 
         public override void Update(float dt)
@@ -671,7 +865,24 @@ namespace UaiFoot.Game
             overlays.Update(Motion.Time, app.Still);
             view.Still = app.Still;
 
+            if (penalty != null)
+            {
+                penalty.Tick(Mathf.Min(dt, 0.1f));
+                if (penalty.Done)
+                    AfterPenalty();
+                return;
+            }
+            if (order != null)
+                return;
+            if (!ordered && session.Match.CanOrderShootout)
+            {
+                OpenOrder();
+                return;
+            }
+
             session.Update(dt);
+            if (ShowPenalty())
+                return;
             if (session.Over)
             {
                 app.Play("fim");
@@ -681,6 +892,21 @@ namespace UaiFoot.Game
 
         public override bool Key(KeyCode key)
         {
+            // only during the shootout: the key has already moved the kick on
+            if (penalty != null)
+            {
+                if (key == KeyCode.Escape)
+                    SkipShootout();
+                return true;
+            }
+            // the choice of the kickers keeps the keyboard to its own buttons
+            if (order != null)
+            {
+                if (key != KeyCode.Escape)
+                    return false;
+                order.Cancel();
+                return true;
+            }
             // the half-time panel owns Space and Esc: the focused button gets them
             if (session.AtHalfTime && (key == KeyCode.Space || key == KeyCode.Escape))
                 return false;
@@ -730,6 +956,7 @@ namespace UaiFoot.Game
         {
             session.Director.Cue -= OnCue;
             session.Stepped -= Refresh;
+            penalty?.Dispose();
             overlays.Dispose();
             if (view != null)
                 UnityEngine.Object.Destroy(view.gameObject);

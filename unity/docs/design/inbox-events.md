@@ -184,7 +184,7 @@ PACHECO: Falta pouco para a estreia. Carga forte dá entrosamento e tira 8 ponto
 
 ### classico · Semana de clássico
 quando: DerbyWeek | sujeito: None | peso: 20
-JUCA: Vem aí o {opp}! Não durmo desde que saiu a tabela. Diz uma frase para a faixa, nem que seja bom dia. O pincel está pingando.
+JUCA: Semana de {opp}! Não durmo desde que saiu a tabela. Diz uma frase para a faixa, nem que seja bom dia. O pincel está pingando.
 - A Pode pintar: vitória => 100: Pintou na hora, no único pano que a torcida tem. A sua assinatura, ele inventou. [Crowd+7, Next:cobranca-classico:7]
 - B* Prometo luta => 100: Ele pintou LUTA por cima da faixa antiga. Funciona todo ano. [Crowd+3, Squad+1]
 - C O rival é muito bom => 100: Juca fechou a tinta. O grupo, sem peso nenhum, treinou assobiando. [Crowd-5, Squad+5]

@@ -15,6 +15,8 @@ import people  # noqa: E402
 import scenery  # noqa: E402
 import strips  # noqa: E402
 from season import build as season  # noqa: E402
+from extra import build as screens  # noqa: E402
+from stage2 import build as stages  # noqa: E402
 from pix import strip  # noqa: E402
 
 ROOT = HERE.parents[1]
@@ -48,6 +50,8 @@ def build():
     (OUT / 'ui16.json').write_text(f'{{"pieces":[\n{rows(pieces)}\n],\n"strips":[\n{rows(strip_list)}\n]}}\n')
     people.write()
     season.build()          # the first season, with its own season16.json
+    screens.build()         # penalty, newspaper, presentation, farewell, gallery: extra16.json
+    stages.build()          # training, tactics, market, stadium, cup draw: stage2.json
     return len(pieces), len(strip_list)
 
 

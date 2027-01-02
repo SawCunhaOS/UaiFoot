@@ -71,29 +71,10 @@ jobs:
         name: Linux build
         run: unity/tools/ci/unity.sh run build-linux -quit -buildTarget StandaloneLinux64 -executeMethod UaiFoot.EditorTools.Builds.Linux
       - if: steps.account.outputs.ready && !cancelled()
-        name: play a match and photograph every screen
-        run: |
-          chmod +x unity/Builds/Linux/UaiFoot.x86_64
-          # side by side to keep the step short; each size has its own HOME (saves, settings) and X display
-          failed=0
-          display=99
-          pids=()
-          for size in 1280x720 1600x900 1920x1080; do
-            mkdir -p "$PWD/shots" "$RUNNER_TEMP/home-$size"
-            HOME="$RUNNER_TEMP/home-$size" timeout 900 xvfb-run -n "$display" -s "-screen 0 ${size}x24" unity/Builds/Linux/UaiFoot.x86_64 \
-              -tour "$PWD/shots/$size" -logFile "$PWD/shots/player-$size.log" -force-glcore \
-              -screen-fullscreen 0 -screen-width "${size%x*}" -screen-height "${size#*x}" &
-            pids+=($!)
-            display=$((display + 1))
-          done
-          for pid in "${pids[@]}"; do wait "$pid" || failed=1; done
-          exit $failed
-      - if: steps.account.outputs.ready && !cancelled()
         uses: actions/upload-artifact@v4
         with:
           name: unity-evidence
           path: |
-            shots
             test-results.xml
             unity/Builds/Logs
       - if: steps.account.outputs.ready && !cancelled()
@@ -101,6 +82,42 @@ jobs:
         with:
           name: UaiFoot-Linux
           path: unity/Builds/Linux
+
+  # joga e fotografa cada tela no jogo pronto: sem Unity nem licenca, uma maquina por tamanho e metade
+  pictures:
+    needs: linux
+    if: ${{ !cancelled() && needs.linux.outputs.ready }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        size: [1280x720, 1600x900, 1920x1080]
+        part: [friendly, career]
+    env:
+      SIZE: ${{ matrix.size }}
+      PART: ${{ matrix.part }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: UaiFoot-Linux
+          path: game
+      - name: install the virtual screen
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends xvfb xauth libgl1 libgl1-mesa-dri libglx-mesa0 libglu1-mesa libasound2t64 libgtk-3-0t64
+      - name: play and photograph
+        run: |
+          chmod +x game/UaiFoot.x86_64
+          mkdir -p shots
+          timeout 1080 xvfb-run -a -s "-screen 0 ${SIZE}x24" game/UaiFoot.x86_64 \
+            -tour "$PWD/shots/$SIZE" -tour-part "$PART" -logFile "$PWD/shots/player-$SIZE-$PART.log" -force-glcore \
+            -screen-fullscreen 0 -screen-width "${SIZE%x*}" -screen-height "${SIZE#*x}"
+      - if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: shots-${{ matrix.size }}-${{ matrix.part }}
+          path: shots
 
   builds:
     needs: linux

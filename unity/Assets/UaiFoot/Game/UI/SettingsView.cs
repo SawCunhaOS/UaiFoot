@@ -317,6 +317,22 @@ namespace UaiFoot.Game
                 }));
             }
             body.Add(Row("Velocidade da partida", speeds.ToArray()));
+            var papers = new List<Button>();
+            string[] whens = { "Sempre", "Só os importantes", "Nunca" };
+            for (int i = 0; i < whens.Length; i++)
+            {
+                int when = i;
+                papers.Add(Choice("paper-" + when, whens[i], Settings.Newspaper == when, () =>
+                {
+                    Settings.Newspaper = when;
+                    for (int p = 0; p < papers.Count; p++)
+                    {
+                        papers[p].EnableInClassList("btn-on", p == when);
+                        papers[p].MarkDirtyRepaint();
+                    }
+                }));
+            }
+            body.Add(Row("Jornal", papers.ToArray()));
             body.Add(Check("Mostrar abertura ao iniciar", Settings.ShowIntro, value => Settings.ShowIntro = value));
             body.Add(Row("Abertura", Ui.Button("Rever abertura", () => app.Push(new IntroView(app, false, true)))));
         }

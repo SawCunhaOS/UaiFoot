@@ -4,7 +4,7 @@ using System.Collections.Generic;
 
 namespace UaiFoot.Core
 {
-    public sealed class FriendlyMatch
+    public sealed partial class FriendlyMatch
     {
         // SystemTag::Partida streams of the referee choice
         private const uint RefereeSeedStream = 1;

@@ -61,11 +61,19 @@ namespace UaiFoot.Game
                 bool open = item.Chosen == -1;
                 string state = open ? "Responder até " + CareerUi.ShortDate(item.Deadline)
                     : item.Read ? CareerUi.ShortDate(item.Created) : "Novo · " + CareerUi.ShortDate(item.Created);
+                // a notice has no title: its sender is named once
+                string from = string.IsNullOrEmpty(text.Title) ? state : text.Sender + " · " + state;
                 Button line = CareerUi.Holder(app, () => Open(id), index++ % 2 == 0 ? "btn inbox-row" : "btn inbox-row zebra",
                     Art.Icon(open ? "warning" : item.Read ? "check" : "inbox", Ui.Ink),
                     Ui.Element("decision-words",
                         Ui.Text(Title(text), open || !item.Read ? "bold one-line" : "one-line"),
-                        Ui.Text(text.Sender + " · " + state, "one-line inbox-state")));
+                        Ui.Text(from, "one-line inbox-state")));
+                SeasonStrip face = SeasonArt.Picture("portrait/" + Code(item) + "-neutral", 1);
+                if (face != null)
+                {
+                    face.AddToClassList("inbox-face");
+                    line.Insert(1, face);
+                }
                 line.name = "item-" + id;
                 line.EnableInClassList("picked", id == selected);
                 list.Add(line);
@@ -100,19 +108,18 @@ namespace UaiFoot.Game
             }
             InboxText text = Career.Describe(item);
             string reply = text.Reply;
-            speaker = SeasonArt.Portrait(app.Content.FindEvent(item.EventId)?.Sender, text.Sender, Mood(item, reply));
-            // the board's warnings come from the president's own office
-            if (item.EventId == "alerta" || item.EventId == "ultimato")
-            {
-                office = SeasonArt.Scene("president-ultimatum", MyClub.Kits[0]);
-                if (office != null)
-                    message.Add(office);
-            }
-            message.Add(Ui.Element("message-head",
-                speaker,
-                Ui.Element("message-who",
-                    Ui.Text(Title(text), "j t48"),
-                    Ui.Text(text.Sender + " · " + CareerUi.Date(item.Created), "semi"))));
+            string code = Code(item);
+            speaker = SeasonArt.Portrait(code, text.Sender, Mood(item, reply), 5);
+            // whoever wrote stands where they work
+            var band = Ui.Element("message-band");
+            office = SeasonArt.Scene(Place(code, item.EventId), MyClub.Kits[0]);
+            if (office != null)
+                band.Add(office);
+            band.Add(speaker);
+            message.Add(band);
+            message.Add(Ui.Element("message-who",
+                Ui.Text(Title(text), "j t48"),
+                Ui.Text(string.IsNullOrEmpty(text.Title) ? CareerUi.Date(item.Created) : text.Sender + " · " + CareerUi.Date(item.Created), "semi t24")));
 
             string words = reply ?? text.Body;
             Label body = Ui.Text(words, "t24 message-text");
@@ -146,6 +153,21 @@ namespace UaiFoot.Game
             }
             if (speak && entered)
                 Speak(body, words);
+        }
+
+        private string Code(InboxItem item) => (app.Content.FindEvent(item.EventId)?.Sender ?? "").ToLowerInvariant();
+
+        private static string Place(string code, string eventId)
+        {
+            switch (code)
+            {
+                case "presi": return eventId == "alerta" || eventId == "ultimato" ? "president-ultimatum" : "president-congrats";
+                case "katia":
+                case "pacheco": return "press-room";
+                case "tiao": return "training";
+                case "ze": return "dressing-room-empty";
+                default: return "town";
+            }
         }
 
         // notices have no title: the character's name stands for it

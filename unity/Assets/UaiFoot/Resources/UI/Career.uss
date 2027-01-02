@@ -45,11 +45,17 @@
 /* ---- home: scene on top, three columns under it ---- */
 .home-grid { flex-grow: 1; min-height: 0; }
 .home-upper { flex-direction: row; height: 384px; flex-shrink: 0; }
-.home-next { width: 472px; flex-shrink: 0; margin-right: 8px; }
+.home-next { position: absolute; left: 8px; top: 8px; bottom: 8px; width: 440px; }
 .home-scene { flex-grow: 1; min-width: 0; overflow: hidden; border-width: 4px; border-color: rgb(8, 34, 47); background-color: rgb(70, 150, 63); }
-.scene-turf { position: absolute; left: 0; right: 0; bottom: 0; height: 128px; }
+.scene-sky { position: absolute; left: 0; right: 0; top: -208px; }
+.scene-stands { position: absolute; left: 0; top: 48px; width: 3840px; height: 224px; }
+.scene-turf { position: absolute; left: 0; right: 0; bottom: 0; top: 272px; }
+.scene-ground { position: absolute; left: 456px; right: 0; top: 0; bottom: 0; }
 .home-confidence .meter-cell { height: 20px; }
 .scene-players { position: absolute; left: 0; right: 0; bottom: 0; top: 0; flex-direction: row; }
+.home-talk { flex-direction: row; align-items: center; }
+.home-talk .bubble { flex-grow: 1; flex-shrink: 1; min-width: 0; margin-left: 12px; padding: 12px; }
+.home-talk .bubble > Label { white-space: normal; }
 .scene-spot { flex-grow: 1; flex-basis: 0; min-width: 0; align-items: center; justify-content: flex-end; padding-bottom: 8px; }
 .scene-stand { align-items: center; flex-shrink: 0; }
 .scene-bag { position: absolute; right: -24px; bottom: 16px; }
@@ -110,7 +116,7 @@
 .day-night { position: absolute; left: 0; top: 0; }
 .top-coach { margin-left: 12px; }
 .faces { flex-wrap: wrap; margin: 12px 0; }
-.root .btn.face-pick { width: 120px; height: 120px; padding: 4px; margin: 4px; align-items: center; justify-content: center; }
+.root .btn.face-pick { width: 156px; height: 156px; padding: 4px; margin: 4px; align-items: center; justify-content: center; }
 .root .mascot, .root .mascot:hover, .root .mascot:active { position: absolute; bottom: 0; margin: 0; padding: 0; min-height: 0; border-width: 0; background-image: none; background-color: transparent; }
 .season-scene { align-self: center; overflow: hidden; }
 .end-front { align-items: flex-end; margin-top: 8px; }
@@ -125,8 +131,11 @@
 .slot-card { width: 440px; min-height: 480px; margin: 0 12px; align-items: stretch; }
 .offer-line { -unity-text-align: middle-center; max-width: 100%; white-space: normal; flex-shrink: 0; }
 .slot-empty { margin: 48px 8px; }
+.backdrop { position: absolute; left: 0; right: 0; top: 0; bottom: 0; align-items: center; justify-content: flex-end; overflow: hidden; background-color: rgb(155, 211, 238); }
+.offer-squad { flex-direction: row; align-self: stretch; justify-content: center; align-items: flex-end; height: 104px; flex-shrink: 0; margin-bottom: 8px; border-width: 4px; border-color: rgb(8, 34, 47); }
+.other-row { margin-top: 24px; flex-shrink: 0; }
 .root .btn.offer {
-    width: 440px;
+    width: 480px;
     margin: 8px 12px;
     padding: 20px 16px 24px 16px;
     flex-direction: column;
@@ -137,7 +146,7 @@
 .offer > .crest, .offer > .meter { margin: 8px 0; }
 .end-board .portrait { min-width: 104px; min-height: 104px; }
 .offer-quote { margin-top: 12px; color: rgb(127, 65, 0); }
-.name-panel { align-self: center; width: 1120px; align-items: center; padding: 32px; }
+.name-panel { align-self: center; width: 1400px; align-items: center; padding: 32px; }
 .coach-field { width: 480px; }
 .confirm { z-index: 1; }
 .confirm-text { max-width: 720px; margin-bottom: 16px; -unity-text-align: middle-center; }
@@ -171,16 +180,16 @@
     padding: 4px 12px;
 }
 .root .btn.inbox-row.zebra { background-color: rgb(247, 238, 200); }
-.root .btn.inbox-row.picked { background-color: rgb(255, 210, 31); }
+.root .btn.inbox-row.picked { background-image: resource("UI16/row-selected"); }
+.inbox-face { margin: 0 8px; }
 .message-head { flex-direction: row; align-items: center; flex-shrink: 0; align-self: stretch; }
 .message-who { flex-grow: 1; flex-shrink: 1; min-width: 0; margin-left: 24px; }
 .portrait { min-width: 200px; min-height: 200px; flex-shrink: 0; align-items: center; justify-content: center; border-width: 4px; border-color: rgb(8, 34, 47); background-color: rgb(195, 170, 85); }
 .message-bubble { align-self: stretch; flex-shrink: 1; flex-grow: 0; margin: 16px 0; align-items: flex-start; }
 .message-head > .message-bubble { flex-grow: 1; margin-left: 24px; }
-.message-text { white-space: normal; }
+.message-text { white-space: normal; font-size: 28px; }
+.message-band { height: 256px; flex-shrink: 0; overflow: hidden; align-items: center; justify-content: flex-end; border-width: 4px; border-color: rgb(8, 34, 47); background-color: rgb(195, 170, 85); }
+.message-band > .portrait { position: absolute; left: 16px; bottom: 0; }
 .message-options { flex-shrink: 0; align-items: stretch; }
 .root .message-options .btn { white-space: normal; }
 
-.farewell-over { position: absolute; right: 8px; top: 8px; width: 520px; padding: 8px; }
-.farewell-over .portrait { min-width: 104px; min-height: 104px; }
-.farewell-over .message-bubble { margin: 0 0 0 8px; padding: 8px 16px; }

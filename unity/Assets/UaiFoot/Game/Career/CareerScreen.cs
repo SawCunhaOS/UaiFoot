@@ -59,6 +59,8 @@ namespace UaiFoot.Game
                 open > 0 ? open.ToString() : null);
             Item("nav-squad", "Elenco e tática", "squad", page == CareerPage.Squad, () => app.Show(new SquadView(app)));
             Item("nav-league", "Campeonato", "trophy", page == CareerPage.League, () => app.Show(new LeagueView(app)));
+            Item("nav-gallery", "Galeria", "camera", false,
+                () => app.Show(new GalleryView(app, app.Career, () => app.ShowCareer())));
             Item("nav-settings", "Configurações", "settings", false, () => app.Push(new SettingsView(app)));
             side.Add(Ui.Element("grow"));
             Item("nav-save", "Salvar", "save", false, () => app.SaveCareer());
@@ -69,7 +71,7 @@ namespace UaiFoot.Game
             top.Add(Ui.Crest(club, 3));
             Label plate = Ui.NamePlate(club, "j t36 top-club");
             top.Add(plate);
-            SeasonStrip me = SeasonArt.Picture("portrait/coach-" + CoachFace.Of(app.Slot) + "-neutral", 1);
+            SeasonStrip me = SeasonArt.Picture("portrait/coach-" + CoachFace.Of(Career.State) + "-neutral", 1);
             if (me != null)
             {
                 me.AddToClassList("top-coach");

@@ -7,17 +7,12 @@ using UnityEngine.UIElements;
 
 namespace UaiFoot.Game
 {
-    /// <summary>
-    /// Which of the drawn coaches the player picked. Looks only, so it stays with the settings and not in
-    /// the save.
-    /// </summary>
+    /// <summary>Which of the drawn coaches the player picked, kept in the save.</summary>
     public static class CoachFace
     {
         public const int Count = 8;
 
-        public static int Of(int slot) => Mathf.Clamp(PlayerPrefs.GetInt("coachFace" + slot, 1), 1, Count);
-
-        public static void Set(int slot, int face) => PlayerPrefs.SetInt("coachFace" + slot, face);
+        public static int Of(CareerState state) => Mathf.Clamp(state.CoachFace, 1, Count);
     }
 
     /// <summary>Words, dates and small pieces shared by the career screens.</summary>
@@ -50,6 +45,19 @@ namespace UaiFoot.Game
         /// <summary>Cuts a line that would leave its balloon.</summary>
         public static string Cut(string text, int letters) =>
             string.IsNullOrEmpty(text) || text.Length <= letters ? text ?? "" : text.Substring(0, letters - 1).TrimEnd() + "…";
+
+        /// <summary>A scene of the season across the foot of the screen, under a plain sky. The caller disposes it.</summary>
+        public static SceneView Backdrop(VisualElement ground, string name, Kit kit)
+        {
+            ground.Clear();
+            var sky = Ui.Element("backdrop");
+            sky.pickingMode = PickingMode.Ignore;
+            ground.Add(sky);
+            SceneView scene = SeasonArt.Scene(name, kit, Art.Pixel);
+            if (scene != null)
+                sky.Add(scene);
+            return scene;
+        }
 
         /// <summary>A framed panel with a dark title bar; returns its body.</summary>
         public static VisualElement Card(VisualElement parent, string title, string right, string classes = null)
@@ -95,15 +103,24 @@ namespace UaiFoot.Game
         }
 
         /// <summary>One job on the table: used when a career starts and when a season or a job ends.</summary>
-        public static Button OfferCard(App app, SeasonContent content, JobOffer offer, Action take)
+        public static Button OfferCard(App app, SeasonContent content, JobOffer offer, Action take, ActorStage stage)
         {
             Club club = content.Base.GetClub(offer.ClubId);
+            // three of the squad in the club's kit, before its colour
+            var men = Ui.Element("offer-squad");
+            Ui.Paint(men, club);
+            for (int i = 1; i < club.DefaultLineup.Starters.Count && men.childCount < 3; i += 4)
+            {
+                SpriteActor man = stage.Add(men, ActorStage.Colors(club.Kits[0], club.DefaultLineup.Starters[i].PlayerId), 3);
+                man.Offset = i * 0.31f;
+            }
             var card = Holder(app, take, "btn offer",
+                men,
                 Ui.Crest(club, 4),
                 Ui.Text(club.Name, "bold t24 offer-line"),
                 Ui.Text(DivisionName(content, offer.Level) + " · " + Ui.StateName(club.State), "offer-line"),
                 Ui.Meter(Mathf.Clamp((club.Strength + 5) / 10, 1, 10)),
-                Ui.Text("Força " + club.Strength + " · " + offer.StrengthRank + "º da divisão", "offer-line"),
+                Ui.Text("Força " + club.Strength + " · " + offer.StrengthRank + "º da divisão", "semi offer-line"),
                 Ui.Text("Meta: " + Goal(offer.Goal), "semi offer-line"),
                 Ui.Text("“" + President(offer) + "”", "offer-line offer-quote"));
             card.name = "offer-" + offer.ClubId;

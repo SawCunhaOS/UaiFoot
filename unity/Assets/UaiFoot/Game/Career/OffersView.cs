@@ -10,7 +10,8 @@ namespace UaiFoot.Game
     {
         private readonly VisualElement body;
         private Button first;
-        private SceneView office;
+        private readonly ActorStage stage = new ActorStage();
+        private readonly SceneView backdrop;
 
         private Career Career => app.Career;
         public override VisualElement FirstFocus => first;
@@ -18,39 +19,25 @@ namespace UaiFoot.Game
         public OffersView(App app) : base(app, "Offers")
         {
             Root.styleSheets.Add(Resources.Load<StyleSheet>("UI/Career"));
-            Get<VisualElement>("ground").Add(Ui.Stripes());
+            backdrop = CareerUi.Backdrop(Get<VisualElement>("ground"), "president-congrats", null);
             body = Get<VisualElement>("body");
             Bind("back", () => app.LeaveCareer());
 
             bool over = Career.State.Phase == CareerPhase.SeasonOver;
             bool sacked = !over || Career.Summary.Sacked;
-            Get<Label>("title").text = sacked ? "Demitido" : "Propostas";
+            Get<Label>("title").text = "Propostas";
             IReadOnlyList<JobOffer> offers = Career.Offers;
             if (sacked)
             {
-                // the club just left, while there is one to colour the office with
-                Kit kit = Career.State.ClubId >= 0 ? app.Data.GetClub(Career.State.ClubId).Kits[0] : null;
-                office = SeasonArt.Scene("president-sacking", kit);
-                if (office != null)
-                {
-                    office.AddToClassList("arrive");
-                    body.Add(office);
-                    // the goodbye is said inside the office, so the offers stay in sight
-                    VisualElement words = Farewell(offers.Count);
-                    words.AddToClassList("farewell-over");
-                    office.Add(words);
-                }
-                else
-                {
-                    body.Add(Farewell(offers.Count));
-                }
+                // the goodbye has been said; here only the telephone
+                body.Add(Ui.Text(offers.Count > 0 ? "O telefone já tocou." : "O telefone não tocou.", "bold t24 on-dark arrive"));
             }
 
             var row = Ui.Element("row cards");
             foreach (JobOffer offer in offers)
             {
                 int club = offer.ClubId;
-                Button card = CareerUi.OfferCard(app, app.Content, offer, () => Take(club));
+                Button card = CareerUi.OfferCard(app, app.Content, offer, () => Take(club), stage);
                 card.AddToClassList("arrive");
                 first = first ?? card;
                 row.Add(card);
@@ -75,9 +62,17 @@ namespace UaiFoot.Game
                 Fx.Enter(Motion, element, index, 0.2f * index++);
         }
 
-        public override void Update(float dt) => office?.Tick(Motion.Time, app.Still);
+        public override void Update(float dt)
+        {
+            stage.Tick(Motion.Time, app.Still);
+            backdrop?.Tick(Motion.Time, app.Still);
+        }
 
-        public override void Dispose() => office?.Dispose();
+        public override void Dispose()
+        {
+            stage.Dispose();
+            backdrop?.Dispose();
+        }
 
         public override bool Key(KeyCode key)
         {
@@ -85,18 +80,6 @@ namespace UaiFoot.Game
                 return false;
             app.LeaveCareer();
             return true;
-        }
-
-        // the president behind the desk says goodbye
-        private static VisualElement Farewell(int offers)
-        {
-            string words = offers > 0
-                ? "Acabou o seu tempo aqui. Mas o telefone já tocou."
-                : "Acabou o seu tempo aqui. E o telefone não tocou.";
-            return Ui.Element("panel end-board arrive",
-                Ui.Element("message-head",
-                    SeasonArt.Portrait("presi", "Presidência", "angry", 2),
-                    Ui.Element("bubble message-bubble", Ui.Text(words, "t24 message-text"))));
         }
 
         private VisualElement History()

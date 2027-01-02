@@ -17,6 +17,9 @@ namespace UaiFoot.Game
         // the two who have just changed places flash in
         private int swappedA = -1, swappedB = -1;
         private Button confirm;
+        private readonly ActorStage stage = new ActorStage();
+        // one sprite for each player of the pitch, moved from card to card
+        private readonly Dictionary<int, SpriteActor> sprites = new Dictionary<int, SpriteActor>();
 
         public override VisualElement FirstFocus => Root.Q<Button>(picked >= 0 ? "row-" + picked : "best") ?? base.FirstFocus;
 
@@ -110,9 +113,10 @@ namespace UaiFoot.Game
                 Button card = Card(slot.PlayerId, editor.PositionOf(i), "slot-card-pitch", "pitch-");
                 // own goal at the bottom; row 0 is nearest to it
                 float x = slot.Row < 0 ? 2 : slot.Col;
-                float y = slot.Row < 0 ? 0 : 1 + slot.Row;
                 card.style.left = Length.Percent(x * 20f);
-                card.style.bottom = Length.Percent(y * (100f / 7f));
+                // the keeper's man stands clear of the row in front
+                card.style.bottom = Length.Percent(slot.Row < 0 ? 0f : 23f + slot.Row * 10.5f);
+                card.Insert(0, Sprite(slot.PlayerId, slot.Row < 0));
                 pitch.Add(card);
             }
             bench.Clear();
@@ -120,19 +124,44 @@ namespace UaiFoot.Game
                 bench.Add(Card(id, app.Data.GetPlayer(id).NaturalPosition, "slot-card-bench", "bench-"));
         }
 
+        private SpriteActor Sprite(int id, bool goal)
+        {
+            if (sprites.TryGetValue(id, out SpriteActor actor))
+                return actor;
+            Club club = MyClub;
+            Kit kit = club.Kits[0];
+            KitColors colors = goal ? ActorStage.KeeperColors(0, kit, club.Kits[club.Kits.Count - 1], id) : ActorStage.Colors(kit, id);
+            var holder = new VisualElement();
+            actor = stage.Add(holder, colors, 2);
+            actor.Offset = id % 7 * 0.23f;
+            return sprites[id] = actor;
+        }
+
+        public override void Update(float dt)
+        {
+            base.Update(dt);
+            stage.Tick(Motion.Time, app.Still);
+        }
+
+        public override void Dispose() => stage.Dispose();
+
         private Button Card(int id, Position position, string classes, string prefix)
         {
             Player player = app.Data.GetPlayer(id);
             bool available = Career.IsAvailable(id);
             string state = available ? "" : " · fora";
             Button card = CareerUi.Holder(app, () => Pick(id), "btn pitch-card " + classes,
-                Ui.Text(player.ShirtNumber + " " + CareerUi.LastName(player.Name), "bold one-line"),
-                Ui.Text(Ui.PositionName(position) + " " + Career.StrengthAt(id, position) + state, "one-line"));
+                Ui.Text(player.ShirtNumber + " " + CareerUi.LastName(player.Name), "bold one-line pitch-plate"),
+                Ui.Text(Ui.PositionName(position) + " " + Career.StrengthAt(id, position) + state, "one-line pitch-plate"));
             card.name = prefix + id;
             card.EnableInClassList("picked", id == picked);
             card.EnableInClassList("unavailable", !available);
             if (!available)
-                card.Add(Art.Icon("warning", Ui.Color("#8e0f24")));
+            {
+                Image warning = Art.Icon("warning", Ui.Color("#8e0f24"));
+                warning.AddToClassList("pitch-warning");
+                card.Add(warning);
+            }
             if (id == swappedA || id == swappedB)
                 Fx.Pop(Motion, card);
             return card;
@@ -166,12 +195,9 @@ namespace UaiFoot.Game
                     Ui.Text(Ui.PositionName(position), "col-pos bold"),
                     Ui.Text(Career.StrengthAt(id, position).ToString(), "col-value bold"),
                     Ui.Text(state.Condition.ToString(), "col-value"),
-                    Ui.Text(state.Morale.ToString(), "col-value"),
+                    Mood(state.Morale),
                     Ui.Text(state.Yellows.ToString(), "col-card"),
                     Ui.Element("col-status", Sign(icon), Ui.Text(words, "one-line")));
-                SeasonStrip mood = SeasonArt.Picture("status/morale-" + (state.Morale < 40 ? "low" : state.Morale < 70 ? "mid" : "high"), 2);
-                if (mood != null)
-                    line.Insert(line.childCount - 2, mood);
                 line.name = "row-" + id;
                 line.EnableInClassList("picked", id == picked);
                 line.EnableInClassList("unavailable", !Career.IsAvailable(id));
@@ -198,6 +224,13 @@ namespace UaiFoot.Game
                     return true;
             }
             return false;
+        }
+
+        // a face, or the number while there is none
+        private static VisualElement Mood(int morale)
+        {
+            SeasonStrip face = SeasonArt.Picture("status/morale-" + (morale < 40 ? "low" : morale < 70 ? "mid" : "high"), 2);
+            return Ui.Element("col-value col-mood", face ?? (VisualElement)Ui.Text(morale.ToString(), null));
         }
 
         // the season's sign when it has been drawn, the match's icon otherwise
@@ -273,6 +306,7 @@ namespace UaiFoot.Game
 
         private void Confirm()
         {
+            editor.CleanBench();
             LineupCheck check = Career.SetLineup(editor.Choice());
             if (!check.Ok)
             {

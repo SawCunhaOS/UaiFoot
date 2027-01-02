@@ -1,8 +1,8 @@
 <ui:UXML xmlns:ui="UnityEngine.UIElements">
     <ui:VisualElement class="home-grid">
         <ui:VisualElement class="home-upper">
-            <ui:VisualElement name="next" class="home-next" />
             <ui:VisualElement name="scene" class="home-scene" />
+            <ui:VisualElement name="next" class="home-next" />
         </ui:VisualElement>
         <ui:VisualElement class="home-lower">
             <ui:VisualElement name="decisions" class="home-decisions" />

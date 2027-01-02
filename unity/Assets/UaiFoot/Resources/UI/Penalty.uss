@@ -1,0 +1,62 @@
+/* ---- the penalty scene: a 480x270 picture at 4 panel px, centred and cut by narrower panels ---- */
+.penalty {
+    position: absolute;
+    left: 0;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    overflow: hidden;
+    align-items: center;
+    justify-content: center;
+    background-color: rgb(12, 31, 41);
+}
+.pk-stage { width: 1920px; height: 1080px; flex-shrink: 0; }
+.pk-sprite { position: absolute; }
+.pk-bar { position: absolute; left: 0; right: 0; height: 0; background-color: rgb(8, 34, 47); }
+.pk-bar-top { top: 0; }
+.pk-bar-bottom { bottom: 0; }
+.pk-flash { position: absolute; left: 0; top: 0; right: 0; bottom: 0; background-color: rgb(251, 244, 216); opacity: 0; }
+
+.pk-top { position: absolute; left: 0; top: 8px; right: 0; align-items: center; }
+/* in the corner: over no place where the ball can end */
+.pk-board { flex-shrink: 0; align-self: flex-start; align-items: center; margin-left: 8px; padding: 8px 20px; }
+.pk-row { flex-direction: row; align-items: center; flex-shrink: 0; }
+.pk-name { width: 300px; margin-right: 16px; }
+.pk-mark { margin: 0 4px; }
+.pk-score { width: 80px; -unity-text-align: middle-right; }
+.pk-caption { align-items: center; margin-top: 8px; }
+.pk-caption > Label { color: rgb(235, 217, 153); background-color: rgb(27, 54, 68); }
+.pk-word { padding: 0 40px; }
+.pk-who { padding: 4px 24px; }
+.pk-hint {
+    position: absolute;
+    right: 24px;
+    bottom: 12px;
+    padding: 4px 12px;
+    background-color: rgb(8, 34, 47);
+}
+.penalty > .pk-hint { color: rgb(235, 217, 153); }
+
+/* ---- the small window of the quick game: the same picture at half size ---- */
+.pk-small .pk-hint, .pk-small .pk-who { display: none; }
+.pk-window { position: absolute; left: 0; top: 0; right: 0; bottom: 0; align-items: center; justify-content: center; }
+.pk-window-panel { padding: 16px; align-items: center; }
+.pk-frame { width: 960px; height: 540px; flex-shrink: 0; overflow: hidden; }
+
+/* ---- who takes the kicks ---- */
+.order {
+    position: absolute;
+    left: 0;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    align-items: center;
+    justify-content: center;
+    background-color: rgb(12, 31, 41);
+}
+.order-panel { width: 1120px; max-height: 96%; padding: 20px 32px; }
+.order-list { flex-grow: 0; flex-shrink: 1; min-height: 0; }
+.order-head { flex-direction: row; align-items: center; flex-shrink: 0; padding: 0 16px; }
+.order-col { width: 130px; flex-shrink: 0; -unity-text-align: middle-right; }
+.order-name { flex-grow: 1; flex-shrink: 1; min-width: 0; -unity-text-align: middle-left; }
+.order-place { width: 64px; flex-shrink: 0; }

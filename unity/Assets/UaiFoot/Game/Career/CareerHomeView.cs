@@ -11,7 +11,10 @@ namespace UaiFoot.Game
     /// <summary>The week: next match, the players who want a word, decisions, table, last round and confidence.</summary>
     public sealed class CareerHomeView : CareerScreen
     {
-        private const int Players = 6, Bubbles = 4, TableRows = 7, RoundLines = 3, Decisions = 3;
+        private const int Players = 6, Bubbles = 4, Decisions = 3;
+        private const float RowHeight = 36f, ScoreHeight = 36f;
+        // those with nothing to say do not all do the same thing
+        private static readonly string[] Idle = { "juggle", "breathe", "idle", "breathe", "clap", "breathe" };
         private const int BubbleText = 22, BubbleAction = 20, PlayerScale = Art.Pixel;
         // a day goes by in this time on the strip; a touch makes the rest go at once
         private const float DayTime = 0.45f;
@@ -29,6 +32,8 @@ namespace UaiFoot.Game
         private SeasonStrip week, night;
         private Mascot mascot;
         private Label stripDate;
+        private Image crowd;
+        private Texture2D crowdPaint;
         private bool advancing, toMatch, rush;
         private float wait;
         private string notice;
@@ -151,11 +156,16 @@ namespace UaiFoot.Game
             scene.Clear();
             stage.Dispose();
             players.Clear();
-            scene.Add(Art.Tiled("sky"));
-            VisualElement turf = Ui.Bands("scene-turf", "#46963f", "#3e8a3c", 40 * Art.Pixel);
-            scene.Add(turf);
+            VisualElement sky = Art.Tiled("sky");
+            sky.AddToClassList("scene-sky");
+            scene.Add(sky);
+            AddStands();
+            scene.Add(Ui.Bands("scene-turf", "#46963f", "#3e8a3c", 40 * Art.Pixel));
+            var ground = Ui.Element("scene-ground");
+            ground.pickingMode = PickingMode.Ignore;
+            scene.Add(ground);
             var row = Ui.Element("scene-players");
-            scene.Add(row);
+            ground.Add(row);
 
             IReadOnlyList<HomeLine> lines = Career.HomeLines();
             var shown = new List<(int Id, HomeLine Line)>();
@@ -192,7 +202,9 @@ namespace UaiFoot.Game
                     ? ActorStage.KeeperColors(0, kit, club.Kits[club.Kits.Count - 1], player.Id)
                     : ActorStage.Colors(kit, player.Id);
                 SpriteActor actor = stage.Add(stand, colors, PlayerScale);
-                string clip = string.IsNullOrEmpty(line?.Clip) ? "breathe" : line.Clip;
+                string clip = string.IsNullOrEmpty(line?.Text) ? Idle[(i + player.Id) % Idle.Length] : line.Clip;
+                // each one a little behind the one before
+                actor.Offset = i * 0.37f;
                 actor.Play(clip);
                 players.Add((actor, clip));
                 if (line != null && line.MedBag)
@@ -207,7 +219,24 @@ namespace UaiFoot.Game
             }
             mascot = Mascot.Create();
             if (mascot != null)
-                scene.Add(mascot);
+                ground.Add(mascot);
+        }
+
+        // the home stand behind the training pitch, its crowd in the club's colour
+        private void AddStands()
+        {
+            var stands = Resources.Load<Texture2D>("Sprites/stands");
+            if (stands == null || !stands.isReadable)
+                return;
+            if (crowdPaint == null)
+            {
+                Color32 colour = KitPainter.Hex(MyClub.PrimaryColor), black = new Color32(8, 34, 47, 255);
+                crowdPaint = KitPainter.Ramp(stands, colour, Color32.Lerp(colour, black, 0.25f), Color32.Lerp(colour, black, 0.5f));
+            }
+            crowd = new Image { image = crowdPaint, scaleMode = ScaleMode.StretchToFill, pickingMode = PickingMode.Ignore };
+            crowd.AddToClassList("scene-stands");
+            Art.Crop(crowd, new Rect(0, 0, crowdPaint.width, crowdPaint.height / 2));
+            scene.Add(crowd);
         }
 
         private VisualElement Bubble(HomeLine line, bool low)
@@ -235,7 +264,14 @@ namespace UaiFoot.Game
             VisualElement body = CareerUi.Card(decisions, "Decisões pendentes", open.Count > 0 ? open.Count.ToString() : "", "fill-card");
             if (open.Count == 0)
             {
-                body.Add(Ui.Text("Ninguém esperando resposta.", "semi"));
+                var talk = Ui.Element("home-talk");
+                SeasonStrip tiao = SeasonArt.Picture("portrait/tiao-happy", 3);
+                if (tiao != null)
+                    talk.Add(tiao);
+                talk.Add(Ui.Element("bubble",
+                    Ui.Text("Tião", "bold t24"),
+                    Ui.Text("Ninguém esperando resposta, chefe. Vou passar um café.", "t24")));
+                body.Add(talk);
                 return;
             }
             for (int i = 0; i < Mathf.Min(Decisions, open.Count); i++)
@@ -267,23 +303,49 @@ namespace UaiFoot.Game
                 if (rows[i].ClubId == Career.State.ClubId)
                     mine = i;
             }
-            int first = Mathf.Clamp(mine - TableRows / 2, 0, Mathf.Max(0, rows.Count - TableRows));
-            for (int i = first; i < Mathf.Min(rows.Count, first + TableRows); i++)
+            // as many rows as the panel holds, around the player's club when not all fit
+            Fill(body, RowHeight, rows.Count, fit =>
             {
-                TableRow row = rows[i];
-                Club club = app.Data.GetClub(row.ClubId);
-                var line = Ui.Element(i % 2 == 0 ? "mini-row" : "mini-row zebra",
-                    Ui.Text(row.Position.ToString(), "num"),
-                    Ui.Text(club.Name, "grow one-line semi"),
-                    Ui.Text(row.Points.ToString(), "bold mini-points"));
-                if (row.ClubId == Career.State.ClubId)
-                {
-                    line.AddToClassList("mine");
-                    Ui.Paint(line, club);
-                    line.Query<Label>().ForEach(label => label.style.color = Ui.On(Ui.Color(club.PrimaryColor)));
-                }
-                body.Add(line);
+                int first = Mathf.Clamp(mine - fit / 2, 0, rows.Count - fit);
+                for (int i = first; i < first + fit; i++)
+                    body.Add(TableLine(rows[i], i % 2 != 0));
+            });
+        }
+
+        private VisualElement TableLine(TableRow row, bool zebra)
+        {
+            Club club = app.Data.GetClub(row.ClubId);
+            var line = Ui.Element(zebra ? "mini-row zebra" : "mini-row",
+                Ui.Text(row.Position.ToString(), "num"),
+                Ui.Text(club.Name, "grow one-line semi"),
+                Ui.Text(row.Points.ToString(), "bold mini-points"));
+            if (row.ClubId == Career.State.ClubId)
+            {
+                line.AddToClassList("mine");
+                Ui.Paint(line, club);
+                line.Query<Label>().ForEach(label => label.style.color = Ui.On(Ui.Color(club.PrimaryColor)));
             }
+            return line;
+        }
+
+        // the height of a panel is known only after its first layout
+        private static void Fill(VisualElement body, float line, int count, Action<int> build)
+        {
+            body.style.flexBasis = 0f;
+            int shown = -1;
+            body.RegisterCallback<GeometryChangedEvent>(_ =>
+            {
+                float height = body.contentRect.height;
+                if (float.IsNaN(height) || height <= 0f)
+                    return;
+                int fit = Mathf.Clamp(Mathf.FloorToInt(height / line), 1, count);
+                if (fit == shown)
+                    return;
+                shown = fit;
+                body.Clear();
+                build(fit);
+                PixelType.ApplyAll(body);
+            });
         }
 
         private void BuildRound()
@@ -297,12 +359,14 @@ namespace UaiFoot.Game
                 if (fixtures.Count > 0 && fixtures[0].Played)
                     last = new List<Fixture>(fixtures);
             }
-            VisualElement body = CareerUi.Card(round, "Última rodada", last == null ? "" : CareerUi.ShortDate(last[0].Date), "fill-card");
-            if (last == null)
-            {
-                body.Add(Ui.Text("A bola ainda não rolou.", "semi"));
+            // before the first round: the fixtures to come
+            bool coming = last == null;
+            if (coming)
+                last = new List<Fixture>(Career.Round(level, 1));
+            if (last.Count == 0)
                 return;
-            }
+            VisualElement body = CareerUi.Card(round, coming ? "Primeira rodada" : "Última rodada",
+                CareerUi.ShortDate(last[0].Date), "fill-card");
             int club = Career.State.ClubId;
             // the player's own game first
             int own = last.FindIndex(f => f.Home == club || f.Away == club);
@@ -312,8 +376,11 @@ namespace UaiFoot.Game
                 last.RemoveAt(own);
                 last.Insert(0, mine);
             }
-            for (int i = 0; i < Mathf.Min(RoundLines, last.Count); i++)
-                body.Add(ScoreLine(app, last[i], club));
+            Fill(body, ScoreHeight, last.Count, fit =>
+            {
+                for (int i = 0; i < fit; i++)
+                    body.Add(ScoreLine(app, last[i], club));
+            });
         }
 
         /// <summary>Home, score, away; the league page and the end of a match use it too.</summary>
@@ -487,8 +554,18 @@ namespace UaiFoot.Game
             for (int i = 0; i < players.Count; i++)
                 players[i].Actor.Play(app.Still ? "breathe" : players[i].Clip);
             stage.Tick(time, app.Still);
+            if (crowd != null)
+            {
+                int frame = app.Still ? 0 : (int)(time * 2f) % 2;
+                Art.Crop(crowd, new Rect(0, frame * crowdPaint.height / 2, crowdPaint.width, crowdPaint.height / 2));
+            }
         }
 
-        public override void Dispose() => stage.Dispose();
+        public override void Dispose()
+        {
+            stage.Dispose();
+            if (crowdPaint != null)
+                UnityEngine.Object.Destroy(crowdPaint);
+        }
     }
 }

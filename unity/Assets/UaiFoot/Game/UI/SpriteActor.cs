@@ -19,6 +19,8 @@ namespace UaiFoot.Game
 
         public string Clip { get; private set; }
         public int Scale { get; }
+        /// <summary>Seconds ahead in its loop, so that neighbours do not move as one.</summary>
+        public float Offset { get; set; }
 
         public SpriteActor(SpriteSheet sheet, int scale)
         {
@@ -110,7 +112,7 @@ namespace UaiFoot.Game
             }
             // reduced motion: only the slow breathing stays
             bool breathing = Clip == "breathe";
-            int frame = still && !breathing ? 0 : clip.Frame(time - start);
+            int frame = still && !breathing ? 0 : clip.Frame(time - start + Offset);
             int key = clip.Row * sheet.Columns + frame;
             if (key == shown || image == null)
                 return;

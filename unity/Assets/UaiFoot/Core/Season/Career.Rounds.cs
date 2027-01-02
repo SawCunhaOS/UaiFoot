@@ -122,6 +122,7 @@ namespace UaiFoot.Core
                 f.AwayReds = away.Reds;
                 ApplyMatch(f, match, report);
             }
+            FriendlyMatch played = _userMatch;
             _results.Clear();
             _userMatch = null;
             _userFinished = false;
@@ -129,6 +130,7 @@ namespace UaiFoot.Core
             if (user != null)
             {
                 ApplyConfidence(user);
+                RecordMatch(user, played, report.PositionBefore);
             }
             report.BoardAfter = State.Board;
             report.CrowdAfter = State.Crowd;

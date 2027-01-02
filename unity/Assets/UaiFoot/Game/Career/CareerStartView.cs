@@ -21,13 +21,14 @@ namespace UaiFoot.Game
         private int face = 1;
         private ulong seed;
         private bool entered;
+        private readonly ActorStage stage = new ActorStage();
+        private SceneView backdrop;
 
         public override VisualElement FirstFocus => first;
 
         public CareerStartView(App app) : base(app, "CareerStart")
         {
             Root.styleSheets.Add(Resources.Load<StyleSheet>("UI/Career"));
-            Get<VisualElement>("ground").Add(Ui.Stripes());
             body = Get<VisualElement>("body");
             title = Get<Label>("title");
             Bind("back", () => back());
@@ -49,8 +50,23 @@ namespace UaiFoot.Game
             return true;
         }
 
-        private void Step(string heading, Action previous)
+        public override void Update(float dt)
         {
+            float time = Motion.Time;
+            stage.Tick(time, app.Still);
+            backdrop?.Tick(time, app.Still);
+        }
+
+        public override void Dispose()
+        {
+            stage.Dispose();
+            backdrop?.Dispose();
+        }
+
+        private void Step(string heading, Action previous, string place)
+        {
+            backdrop?.Dispose();
+            backdrop = CareerUi.Backdrop(Get<VisualElement>("ground"), place, null);
             body.Clear();
             title.text = heading;
             back = previous;
@@ -70,7 +86,7 @@ namespace UaiFoot.Game
 
         private void Slots()
         {
-            Step("Carreiras", () => app.Show(new HomeView(app)));
+            Step("Carreiras", () => app.Show(new HomeView(app)), "town");
             var row = Ui.Element("row cards");
             body.Add(row);
             for (int i = 1; i <= SaveStore.Slots; i++)
@@ -111,6 +127,7 @@ namespace UaiFoot.Game
                 if (fromBackup)
                     card.Add(Ui.Text("Arquivo estragado: esta é a cópia anterior.", "badge bold offer-line"));
                 main = CareerUi.Button(app, "Continuar", () => Load(index), "btn-primary", "slot-continue-" + index);
+                card.Add(CareerUi.Button(app, "Galeria", () => Gallery(index), null, "slot-gallery-" + index));
             }
             else
             {
@@ -145,6 +162,19 @@ namespace UaiFoot.Game
             return card;
         }
 
+        private void Gallery(int index)
+        {
+            try
+            {
+                if (app.Saves.Load(index, out CareerState state, out _) == LoadError.None)
+                    app.Show(new GalleryView(app, Career.Resume(app.Content, state), () => app.Show(new CareerStartView(app))));
+            }
+            catch (Exception e)
+            {
+                Debug.LogWarning("UaiFoot: slot " + index + " could not be opened: " + e.Message);
+            }
+        }
+
         private void Load(int index)
         {
             if (!app.Continue(index))
@@ -160,7 +190,7 @@ namespace UaiFoot.Game
 
         private void Name()
         {
-            Step("Seu nome", Slots);
+            Step("Seu nome", Slots, "president-congrats");
             var field = new TextField { maxLength = NameMax, name = "coach-name", value = coach == DefaultName ? "" : coach };
             field.AddToClassList("coach-field");
             var panel = Ui.Element("panel name-panel arrive",
@@ -172,7 +202,7 @@ namespace UaiFoot.Game
             for (int i = 1; i <= CoachFace.Count; i++)
             {
                 int pick = i;
-                SeasonStrip picture = SeasonArt.Picture("portrait/coach-" + i + "-neutral", 2);
+                SeasonStrip picture = SeasonArt.Picture("portrait/coach-" + i + "-neutral", 3);
                 if (picture == null)
                     continue;
                 Button choice = CareerUi.Holder(app, () =>
@@ -207,25 +237,25 @@ namespace UaiFoot.Game
 
         private void Offers()
         {
-            Step("Três clubes querem você", Name);
+            Step("Três clubes querem você", Name, "president-congrats");
             var row = Ui.Element("row cards");
             foreach (JobOffer offer in Career.OpeningOffers(app.Content, seed))
             {
                 JobOffer taken = offer;
-                Button card = CareerUi.OfferCard(app, app.Content, offer, () => Take(taken.ClubId));
+                Button card = CareerUi.OfferCard(app, app.Content, offer, () => Take(taken.ClubId), stage);
                 card.AddToClassList("arrive");
                 first = first ?? card;
                 row.Add(card);
             }
             body.Add(row);
-            body.Add(Ui.Element("row",
+            body.Add(Ui.Element("row other-row",
                 CareerUi.Button(app, "Escolher outro clube", ClubList, null, "other-club")));
             Arrive();
         }
 
         private void ClubList()
         {
-            Step("Escolha o clube", Offers);
+            Step("Escolha o clube", Offers, "town");
             var search = new TextField { name = "club-search", maxLength = 40 };
             search.AddToClassList("search");
             var list = new ScrollView { horizontalScrollerVisibility = ScrollerVisibility.Hidden };
@@ -269,7 +299,7 @@ namespace UaiFoot.Game
         private void Take(int clubId)
         {
             Career career = Career.Start(app.Content, seed, coach, clubId);
-            CoachFace.Set(slot, face);
+            career.State.CoachFace = face;
             app.StartCareer(career, slot);
         }
     }

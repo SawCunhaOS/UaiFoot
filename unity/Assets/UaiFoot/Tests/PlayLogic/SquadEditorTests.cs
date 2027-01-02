@@ -78,6 +78,19 @@ namespace UaiFoot.Tests
         }
 
         [Test]
+        public void SwappingOutASuspendedStarterLeavesNobodySuspendedOnTheBench()
+        {
+            SquadEditor editor = Editor();
+            int starter = editor.Starters[4].PlayerId;
+            career.Player(starter).Suspended = 1;
+
+            Assert.IsNull(editor.Swap(starter, editor.Suggest(starter)));
+
+            CollectionAssert.DoesNotContain(editor.Bench, starter);
+            Assert.IsTrue(editor.Check().Ok);
+        }
+
+        [Test]
         public void ChangingTheFormationKeepsTheEleven()
         {
             SquadEditor editor = Editor();

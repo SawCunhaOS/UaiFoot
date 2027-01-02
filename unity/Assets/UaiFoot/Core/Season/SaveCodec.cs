@@ -10,7 +10,7 @@ namespace UaiFoot.Core
 {
     public static class SaveCodec
     {
-        public const int Format = 1;
+        public const int Format = 2;
 
         // a newer game must keep the magic, the format at byte 4 and the CRC at the end, so this one can say TooNew
         private static readonly byte[] Magic = { (byte)'U', (byte)'A', (byte)'I', (byte)'S' };
@@ -83,7 +83,8 @@ namespace UaiFoot.Core
             {
                 return LoadError.TooNew;
             }
-            if (format < 1 || BitConverter.ToInt32(bytes, 8) != end - HeaderSize)
+            // no save of an older format was ever released, so none is migrated
+            if (format < Format || BitConverter.ToInt32(bytes, 8) != end - HeaderSize)
             {
                 return LoadError.Damaged;
             }
@@ -205,6 +206,79 @@ namespace UaiFoot.Core
             Many(w, s.History, WriteRecord);
             w.Write(s.NextItemId);
             Ints(w, s.OfferClubIds);
+            U8(w, s.CoachFace);
+            w.Write(s.PresentationDue);
+            w.Write(s.FarewellDue);
+            Many(w, s.Spells, WriteSpell);
+            Many(w, s.Medals, (o, x) =>
+            {
+                U8(o, (int)x.Medal);
+                o.Write(x.Date);
+                o.Write(x.ClubId);
+            });
+            Many(w, s.Clippings, WriteClipping);
+            Ints(w, s.FrontUses);
+        }
+
+        private static void WriteSpell(BinaryWriter w, Spell s)
+        {
+            w.Write(s.ClubId);
+            w.Write(s.FromYear);
+            w.Write(s.ToYear);
+            w.Write(s.Ended);
+            U16(w, s.Games);
+            U16(w, s.Wins);
+            U16(w, s.Draws);
+            U16(w, s.Losses);
+            U16(w, s.GoalsFor);
+            U16(w, s.GoalsAgainst);
+            U16(w, s.CleanSheets);
+            U16(w, s.WinRun);
+            U16(w, s.UnbeatenRun);
+            U16(w, s.BestWinRun);
+            U16(w, s.BestUnbeaten);
+            WriteMark(w, s.BestWin);
+            WriteMark(w, s.WorstLoss);
+            w.Write(s.ScorerId);
+            U16(w, s.ScorerGoals);
+            w.Write(s.ScorerYear);
+        }
+
+        private static void WriteMark(BinaryWriter w, MatchMark m)
+        {
+            w.Write(m.OpponentId);
+            w.Write(m.Year);
+            U8(w, m.GoalsFor);
+            U8(w, m.GoalsAgainst);
+        }
+
+        private static void WriteClipping(BinaryWriter w, Clipping c)
+        {
+            U8(w, (int)c.Kind);
+            U8(w, (int)c.Front);
+            U16(w, c.Variant);
+            U8(w, c.Minute);
+            U8(w, c.Stoppage);
+            U8(w, c.Points);
+            w.Write(c.Date);
+            w.Write(c.Year);
+            U8(w, c.Round);
+            U8(w, c.Level);
+            w.Write(c.ClubId);
+            w.Write(c.OpponentId);
+            w.Write(c.Home);
+            w.Write(c.Derby);
+            U8(w, c.GoalsFor);
+            U8(w, c.GoalsAgainst);
+            U8(w, c.PositionBefore);
+            U8(w, c.Position);
+            w.Write(c.Streak);
+            w.Write(c.PlayerId);
+            U8(w, c.PlayerGoals);
+            U8(w, c.Speech);
+            U8(w, c.TableFrom);
+            Ints(w, c.Table);
+            Ints(w, c.Scores);
         }
 
         private static void WriteLineup(BinaryWriter w, LineupChoice l)
@@ -295,6 +369,7 @@ namespace UaiFoot.Core
             w.Write(r.Sacked);
             w.Write(r.ScorerId);
             U16(w, r.ScorerGoals);
+            w.Write(r.CoachOfYear);
         }
 
         // ---- read, in the same order ----
@@ -366,6 +441,79 @@ namespace UaiFoot.Core
             History = new List<SeasonRecord>(Array(r, ReadRecord)),
             NextItemId = r.ReadInt32(),
             OfferClubIds = Ints(r),
+            CoachFace = r.ReadByte(),
+            PresentationDue = r.ReadBoolean(),
+            FarewellDue = r.ReadBoolean(),
+            Spells = new List<Spell>(Array(r, ReadSpell)),
+            Medals = new List<MedalState>(Array(r, o => new MedalState
+            {
+                Medal = (Medal)o.ReadByte(),
+                Date = o.ReadInt32(),
+                ClubId = o.ReadInt32(),
+            })),
+            Clippings = new List<Clipping>(Array(r, ReadClipping)),
+            FrontUses = Ints(r),
+        };
+
+        private static Spell ReadSpell(BinaryReader r) => new Spell
+        {
+            ClubId = r.ReadInt32(),
+            FromYear = r.ReadInt32(),
+            ToYear = r.ReadInt32(),
+            Ended = r.ReadBoolean(),
+            Games = r.ReadUInt16(),
+            Wins = r.ReadUInt16(),
+            Draws = r.ReadUInt16(),
+            Losses = r.ReadUInt16(),
+            GoalsFor = r.ReadUInt16(),
+            GoalsAgainst = r.ReadUInt16(),
+            CleanSheets = r.ReadUInt16(),
+            WinRun = r.ReadUInt16(),
+            UnbeatenRun = r.ReadUInt16(),
+            BestWinRun = r.ReadUInt16(),
+            BestUnbeaten = r.ReadUInt16(),
+            BestWin = ReadMark(r),
+            WorstLoss = ReadMark(r),
+            ScorerId = r.ReadInt32(),
+            ScorerGoals = r.ReadUInt16(),
+            ScorerYear = r.ReadInt32(),
+        };
+
+        private static MatchMark ReadMark(BinaryReader r) => new MatchMark
+        {
+            OpponentId = r.ReadInt32(),
+            Year = r.ReadInt32(),
+            GoalsFor = r.ReadByte(),
+            GoalsAgainst = r.ReadByte(),
+        };
+
+        private static Clipping ReadClipping(BinaryReader r) => new Clipping
+        {
+            Kind = (PageKind)r.ReadByte(),
+            Front = (Front)r.ReadByte(),
+            Variant = r.ReadUInt16(),
+            Minute = r.ReadByte(),
+            Stoppage = r.ReadByte(),
+            Points = r.ReadByte(),
+            Date = r.ReadInt32(),
+            Year = r.ReadInt32(),
+            Round = r.ReadByte(),
+            Level = r.ReadByte(),
+            ClubId = r.ReadInt32(),
+            OpponentId = r.ReadInt32(),
+            Home = r.ReadBoolean(),
+            Derby = r.ReadBoolean(),
+            GoalsFor = r.ReadByte(),
+            GoalsAgainst = r.ReadByte(),
+            PositionBefore = r.ReadByte(),
+            Position = r.ReadByte(),
+            Streak = r.ReadInt32(),
+            PlayerId = r.ReadInt32(),
+            PlayerGoals = r.ReadByte(),
+            Speech = r.ReadByte(),
+            TableFrom = r.ReadByte(),
+            Table = Ints(r),
+            Scores = Ints(r),
         };
 
         private static LineupChoice ReadLineup(BinaryReader r) => new LineupChoice
@@ -444,6 +592,7 @@ namespace UaiFoot.Core
             Sacked = r.ReadBoolean(),
             ScorerId = r.ReadInt32(),
             ScorerGoals = r.ReadUInt16(),
+            CoachOfYear = r.ReadBoolean(),
         };
     }
 }

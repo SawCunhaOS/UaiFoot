@@ -4,6 +4,39 @@ using System.Collections.Generic;
 
 namespace UaiFoot.Core
 {
+    /// <summary>Someone who can take a kick of the shootout, as the order screen lists them.</summary>
+    public readonly struct ShootoutTaker
+    {
+        internal ShootoutTaker(int playerId, Position position, int ability, int finishing, int condition)
+        {
+            PlayerId = playerId;
+            Position = position;
+            Ability = ability;
+            Finishing = finishing;
+            Condition = condition;
+        }
+
+        public int PlayerId { get; }
+        public Position Position { get; }
+        /// <summary>The penalty rating the kick is decided with, 0..100 before the keeper.</summary>
+        public int Ability { get; }
+        public int Finishing { get; }
+        public int Condition { get; }
+    }
+
+    public sealed partial class FriendlyMatch
+    {
+        /// <summary>The user's side may still say who takes the kicks: the shootout is on and nobody has kicked.</summary>
+        public bool CanOrderShootout =>
+            _live.State.UserSide >= 0 && _live.State.Phase == MatchPhase.PenaltyShootout && _live.State.Shootout == null;
+
+        /// <summary>The user's players who can kick, in the order they would without a command.</summary>
+        public IReadOnlyList<ShootoutTaker> ShootoutTakers() => _live.State.ShootoutTakers();
+
+        /// <summary>The first kickers first; whoever is left out follows in the default order.</summary>
+        public CommandResult OrderShootout(IReadOnlyList<int> takers) => Command(() => _live.State.OrderShootout(takers));
+    }
+
     internal sealed class Shootout
     {
         /// <summary>Home and away.</summary>
@@ -21,6 +54,70 @@ namespace UaiFoot.Core
         private const uint TraitBonus = 11000;
         private const int MinKickChance = 500;
         private const int MaxKickChance = 9500;
+
+        /// <summary>The user's order of kickers; null: the tactic's, then best to worst.</summary>
+        private List<int> _userShootoutOrder;
+
+        /// <summary>Who is on the pitch, and who comes back to it for the shootout.</summary>
+        private static List<FieldPlayer> Kickers(Team team)
+        {
+            var kickers = new List<FieldPlayer>(team.Players);
+            foreach ((FieldPlayer player, int _) in team.Outside)
+            {
+                kickers.Add(player);
+            }
+            return kickers;
+        }
+
+        public IReadOnlyList<ShootoutTaker> ShootoutTakers()
+        {
+            var result = new List<ShootoutTaker>();
+            if (UserSide < 0)
+            {
+                return result;
+            }
+            Team team = Teams[UserSide];
+            List<FieldPlayer> kickers = Kickers(team);
+            foreach (int id in TakerQueue(kickers, team.Tactic.Penalties, kickers.Count))
+            {
+                FieldPlayer j = kickers.Find(k => k.Id == id);
+                result.Add(new ShootoutTaker(id, j.Position, (int)(TakerScore(j) / 100), (int)(j.Finishing / 100),
+                    ConditionNow(id)));
+            }
+            return result;
+        }
+
+        public string OrderShootout(IReadOnlyList<int> takers)
+        {
+            if (UserSide < 0)
+            {
+                return "Não há time do usuário nesta partida.";
+            }
+            if (Phase != MatchPhase.PenaltyShootout || Shootout != null)
+            {
+                return "A ordem só se escolhe antes da primeira cobrança.";
+            }
+            if (takers == null || takers.Count == 0)
+            {
+                return "Escolha quem bate.";
+            }
+            List<FieldPlayer> kickers = Kickers(Teams[UserSide]);
+            var order = new List<int>(takers.Count);
+            foreach (int id in takers)
+            {
+                if (!kickers.Exists(j => j.Id == id))
+                {
+                    return "Só quem está em campo pode bater.";
+                }
+                if (order.Contains(id))
+                {
+                    return "Cada jogador entra uma vez na ordem.";
+                }
+                order.Add(id);
+            }
+            _userShootoutOrder = order;
+            return null;
+        }
 
         /// <summary>The side ahead on aggregate; null = level.</summary>
         private int? Leader()
@@ -64,8 +161,11 @@ namespace UaiFoot.Core
             ComeBack(true);
             int size = Math.Min(Teams[0].Players.Count, Teams[1].Players.Count);
             var shootout = new Shootout();
-            shootout.Queues[0] = TakerQueue(Teams[0], size);
-            shootout.Queues[1] = TakerQueue(Teams[1], size);
+            for (int side = 0; side < 2; side++)
+            {
+                List<int> order = side == UserSide && _userShootoutOrder != null ? _userShootoutOrder : Teams[side].Tactic.Penalties;
+                shootout.Queues[side] = TakerQueue(Teams[side].Players, order, size);
+            }
             shootout.First = (int)Stream(ShootoutStream, 0).Below(2);
             return shootout;
         }
@@ -74,12 +174,12 @@ namespace UaiFoot.Core
         /// Designated takers in order, then from best to worst (ties: lowest id), the goalkeeper last; only `size`,
         /// cutting from the end without ever dropping the goalkeeper.
         /// </summary>
-        private List<int> TakerQueue(Team team, int size)
+        private List<int> TakerQueue(List<FieldPlayer> players, List<int> designated, int size)
         {
-            var queue = new List<(int Order, bool Keeper, uint Score, int Id)>(team.Players.Count);
-            foreach (FieldPlayer j in team.Players)
+            var queue = new List<(int Order, bool Keeper, uint Score, int Id)>(players.Count);
+            foreach (FieldPlayer j in players)
             {
-                int order = team.Tactic.Penalties.IndexOf(j.Id);
+                int order = designated.IndexOf(j.Id);
                 queue.Add((order < 0 ? int.MaxValue : order, j.Position == Position.Gol, TakerScore(j), j.Id));
             }
             queue.Sort((a, b) =>

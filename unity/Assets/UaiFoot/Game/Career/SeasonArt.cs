@@ -8,17 +8,23 @@ using UnityEngine.UIElements;
 namespace UaiFoot.Game
 {
     /// <summary>
-    /// The pieces of Resources/UI16/season, by their names in season16.json. A piece that is missing
-    /// comes back null and the screen draws without it.
+    /// The pieces of Resources/UI16/season and UI16/extra, by their names in season16.json and extra16.json. A piece
+    /// that is missing comes back null and the screen draws without it.
     /// </summary>
     public static class SeasonArt
     {
-        private const string Folder = "UI16/season/";
+        private static readonly (string Folder, string Manifest)[] Sets =
+        {
+            ("UI16/season/", "season16"), ("UI16/extra/", "extra16"),
+        };
 
         public sealed class Info
         {
             public int Width, Height, Count = 1;
             public float Fps = 1f;
+            public string Folder;
+            /// <summary>Named places inside a piece, in art pixels; null when it has none.</summary>
+            public JObject Layout;
             /// <summary>Animations drawn over a scene: which scene and where, in art pixels.</summary>
             public List<(string Scene, int X, int Y)> On;
         }
@@ -32,36 +38,49 @@ namespace UaiFoot.Game
                 if (pieces != null)
                     return pieces;
                 pieces = new Dictionary<string, Info>();
-                var json = Resources.Load<TextAsset>(Folder + "season16");
-                if (json == null)
-                    return pieces;
-                JObject root = JObject.Parse(json.text);
-                foreach (JToken item in (JArray)root["pieces"])
-                    pieces[(string)item["name"]] = new Info { Width = (int)item["w"], Height = (int)item["h"] };
-                foreach (JToken item in (JArray)root["strips"])
-                {
-                    var info = new Info
-                    {
-                        Width = (int)item["cell"][0],
-                        Height = (int)item["cell"][1],
-                        Count = (int)item["count"],
-                        Fps = (float)item["fps"],
-                    };
-                    if (item["on"] is JArray on)
-                    {
-                        info.On = new List<(string, int, int)>();
-                        foreach (JToken at in on)
-                            info.On.Add(((string)at["scene"], (int)at["x"], (int)at["y"]));
-                    }
-                    pieces[(string)item["name"]] = info;
-                }
+                foreach ((string folder, string manifest) in Sets)
+                    Read(folder, manifest);
                 return pieces;
+            }
+        }
+
+        private static void Read(string folder, string manifest)
+        {
+            var json = Resources.Load<TextAsset>(folder + manifest);
+            if (json == null)
+                return;
+            JObject root = JObject.Parse(json.text);
+            foreach (JToken item in (JArray)root["pieces"])
+            {
+                pieces[(string)item["name"]] = new Info
+                {
+                    Width = (int)item["w"], Height = (int)item["h"], Folder = folder, Layout = item["layout"] as JObject,
+                };
+            }
+            foreach (JToken item in (JArray)root["strips"])
+            {
+                var info = new Info
+                {
+                    Width = (int)item["cell"][0],
+                    Height = (int)item["cell"][1],
+                    Count = (int)item["count"],
+                    Fps = (float)item["fps"],
+                    Folder = folder,
+                };
+                if (item["on"] is JArray on)
+                {
+                    info.On = new List<(string, int, int)>();
+                    foreach (JToken at in on)
+                        info.On.Add(((string)at["scene"], (int)at["x"], (int)at["y"]));
+                }
+                pieces[(string)item["name"]] = info;
             }
         }
 
         public static Info Find(string name) => Pieces.TryGetValue(name, out Info info) ? info : null;
 
-        public static Texture2D Texture(string name) => Find(name) == null ? null : Resources.Load<Texture2D>(Folder + name);
+        public static Texture2D Texture(string name) =>
+            Find(name) is Info info ? Resources.Load<Texture2D>(info.Folder + name) : null;
 
         /// <summary>A piece, or the first frame of a strip, at that many panel px per art pixel.</summary>
         public static SeasonStrip Picture(string name, int scale = Art.Pixel)
@@ -214,6 +233,62 @@ namespace UaiFoot.Game
             talk.style.visibility = talking ? Visibility.Visible : Visibility.Hidden;
             if (talking)
                 talk.Loop(time);
+        }
+    }
+
+    /// <summary>A drawn background that other drawings and words are laid on, in its own art pixels.</summary>
+    public sealed class ArtStage : VisualElement
+    {
+        private readonly SeasonArt.Info info;
+
+        public int Scale { get; }
+
+        public ArtStage(string name, int scale)
+        {
+            Scale = scale;
+            info = SeasonArt.Find(name);
+            pickingMode = PickingMode.Ignore;
+            style.width = (info?.Width ?? 480) * scale;
+            style.height = (info?.Height ?? 270) * scale;
+            style.flexShrink = 0f;
+            SeasonStrip back = SeasonArt.Picture(name, scale);
+            if (back != null)
+                Put(back, 0, 0);
+        }
+
+        /// <summary>A place of the piece's layout, or the fallback while the art has none.</summary>
+        public Vector2Int Point(string key, int x, int y) =>
+            info?.Layout?[key] is JArray at ? new Vector2Int((int)at[0], (int)at[1]) : new Vector2Int(x, y);
+
+        public RectInt Box(string key, int x, int y, int width, int height) =>
+            info?.Layout?[key] is JArray at && at.Count > 3
+                ? new RectInt((int)at[0], (int)at[1], (int)at[2], (int)at[3])
+                : new RectInt(x, y, width, height);
+
+        public T Put<T>(T child, int x, int y) where T : VisualElement
+        {
+            child.style.position = UnityEngine.UIElements.Position.Absolute;
+            child.style.left = x * Scale;
+            child.style.top = y * Scale;
+            Add(child);
+            return child;
+        }
+
+        public T Fit<T>(T child, RectInt box) where T : VisualElement
+        {
+            child.style.width = box.width * Scale;
+            child.style.height = box.height * Scale;
+            return Put(child, box.x, box.y);
+        }
+
+        /// <summary>A drawing standing with its feet (bottom centre) on the point; null while it is not drawn.</summary>
+        public SeasonStrip Stand(string name, Vector2Int feet)
+        {
+            SeasonStrip strip = SeasonArt.Picture(name, Scale);
+            if (strip == null)
+                return null;
+            SeasonArt.Info piece = SeasonArt.Find(name);
+            return Put(strip, feet.x - piece.Width / 2, feet.y - piece.Height);
         }
     }
 }

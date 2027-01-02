@@ -51,6 +51,89 @@ namespace UaiFoot.Core
         public int NextItemId;
         /// <summary>Open offers; empty when none.</summary>
         public int[] OfferClubIds;
+        /// <summary>0..7, which of the coach drawings.</summary>
+        public int CoachFace;
+        /// <summary>Screens still to be seen: arrival at a club and sacking.</summary>
+        public bool PresentationDue, FarewellDue;
+        /// <summary>Oldest first; the last one is the job being done or just left.</summary>
+        public List<Spell> Spells;
+        public List<MedalState> Medals;
+        /// <summary>Front pages kept, oldest first, at most 60.</summary>
+        public List<Clipping> Clippings;
+        /// <summary>How many times each front came up: its next text is another one.</summary>
+        public int[] FrontUses;
+    }
+
+    /// <summary>One stay at a club.</summary>
+    public sealed class Spell
+    {
+        public int ClubId, FromYear, ToYear;
+        public bool Ended;
+        public int Games, Wins, Draws, Losses, GoalsFor, GoalsAgainst, CleanSheets;
+        public int WinRun, UnbeatenRun, BestWinRun, BestUnbeaten;
+        public MatchMark BestWin = new MatchMark(), WorstLoss = new MatchMark();
+        /// <summary>Who scored most for the club in one season of the spell; -1 = nobody yet.</summary>
+        public int ScorerId = -1, ScorerGoals, ScorerYear;
+    }
+
+    public sealed class MatchMark
+    {
+        /// <summary>-1 = no such match.</summary>
+        public int OpponentId = -1;
+        public int Year, GoalsFor, GoalsAgainst;
+    }
+
+    /// <summary>docs/design/newspaper.md, "Medalhas". The values are saved: new ones go at the end.</summary>
+    public enum Medal
+    {
+        FirstWin, Derby, BigWin, Comeback, LateWinner, CleanSheets, FiveWins, HatTrick, Survivor, Crowd, Settled, Parking,
+        GoalMet, FairPlay, TopScorer, CoachOfYear, Promoted, Champion, ComebackCoach, TopChampion,
+    }
+
+    public sealed class MedalState
+    {
+        public Medal Medal;
+        public int Date, ClubId;
+    }
+
+    public enum PageKind { Round, SeasonEnd, Presentation, Sacked, Opening }
+
+    /// <summary>
+    /// The situations of docs/design/newspaper.md, "Situações", in the order of the table: the first one that holds
+    /// makes the front. Saved: new ones go at the end.
+    /// </summary>
+    public enum Front
+    {
+        UltimatumMet, Ultimatum, DebutWin, DebutDraw, DebutLoss, DerbyWin, DerbyDraw, DerbyLoss, Leader, WinStreak5,
+        LossStreak5, HatTrick, Comeback, LateWinner, OwnGoalWon, OwnGoalLost, KeeperHero, OutOfZone, Bottom,
+        WinStreak3, LossStreak3, BigWin, BigLoss, RedCard, Goalless, Win, TightWin, Draw, Loss, Title, Promotion,
+        Relegation, SeasonEnd, Presentation, Sacking, SeasonOpening,
+    }
+
+    public enum Speech { Board, Crowd, Squad }
+
+    /// <summary>A front page as facts: the words are chosen when it is read.</summary>
+    public sealed class Clipping
+    {
+        public PageKind Kind;
+        public Front Front;
+        /// <summary>Counts the times this front came up, from 0.</summary>
+        public int Variant;
+        /// <summary>Of the decisive goal; stoppage 0 in regular time.</summary>
+        public int Minute, Stoppage;
+        /// <summary>Of the season, for the pages of its end.</summary>
+        public int Points;
+        public int Date, Year, Round, Level, ClubId, OpponentId;
+        public bool Home, Derby;
+        public int GoalsFor, GoalsAgainst, PositionBefore, Position, Streak;
+        public int PlayerId, PlayerGoals;
+        /// <summary>Only in Presentation.</summary>
+        public int Speech;
+        public int TableFrom;
+        /// <summary>Pairs of club and points from TableFrom down.</summary>
+        public int[] Table;
+        /// <summary>Home, away, home goals, away goals.</summary>
+        public int[] Scores;
     }
 
     public sealed class DivisionState
@@ -139,6 +222,8 @@ namespace UaiFoot.Core
         public int Year, Level, ClubId, Position, Points, Goal;
         public bool Champion, Promoted, Relegated, Sacked;
         public int ScorerId, ScorerGoals;
+        /// <summary>For the trophy shelf.</summary>
+        public bool CoachOfYear;
     }
 
     // ---- what the facade answers ----

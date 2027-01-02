@@ -169,10 +169,38 @@ namespace UaiFoot.Core.Tests
                     {
                         Year = 2027, Level = 3, ClubId = 52, Position = 2, Points = 41, Goal = 16, Champion = true,
                         Promoted = true, Relegated = true, Sacked = true, ScorerId = 7, ScorerGoals = 13,
+                        CoachOfYear = true,
                     },
                 },
                 NextItemId = 4,
                 OfferClubIds = new[] { 61, 62 },
+                CoachFace = 5,
+                PresentationDue = true,
+                FarewellDue = true,
+                Spells = new List<Spell>
+                {
+                    new Spell
+                    {
+                        ClubId = 52, FromYear = 2027, ToYear = 2028, Ended = true, Games = 20, Wins = 9, Draws = 5,
+                        Losses = 6, GoalsFor = 30, GoalsAgainst = 22, CleanSheets = 4, WinRun = 1,
+                        UnbeatenRun = 3, BestWinRun = 4, BestUnbeaten = 7, ScorerId = 7, ScorerGoals = 11,
+                        ScorerYear = 2027,
+                        BestWin = new MatchMark { OpponentId = 61, Year = 2027, GoalsFor = 5, GoalsAgainst = 1 },
+                        WorstLoss = new MatchMark { OpponentId = 62, Year = 2028, GoalsFor = 1, GoalsAgainst = 4 },
+                    },
+                },
+                Medals = new List<MedalState> { new MedalState { Medal = Medal.Derby, Date = 20899, ClubId = 52 } },
+                Clippings = new List<Clipping>
+                {
+                    new Clipping
+                    {
+                        Kind = PageKind.SeasonEnd, Front = Front.Title, Variant = 3, Minute = 90, Stoppage = 2, Points = 41, Date = 20899, Year = 2027, Round = 19, Level = 3, ClubId = 52,
+                        OpponentId = 61, Home = true, Derby = true, GoalsFor = 2, GoalsAgainst = 1, PositionBefore = 3,
+                        Position = 1, Streak = -2, PlayerId = 7, PlayerGoals = 2, Speech = 2, TableFrom = 1,
+                        Table = new[] { 52, 41 }, Scores = new[] { 61, 62, 0, 1 },
+                    },
+                },
+                FrontUses = new[] { 1, 2 },
             };
         }
 

@@ -157,8 +157,10 @@ namespace UaiFoot.Core.Tests
             ClubState club = career.State.Clubs.Single(c => c.Id == Club);
             club.LastEleven = career.State.Lineup.Starters.Select(s => s.PlayerId).OrderBy(i => i).ToArray();
             Apply(career, career.NextFixture, match);
-            Assert.AreEqual(55 + 3 + 1 + 2, career.Player(starter).Morale);
-            Assert.AreEqual(55 + 3 - 1, career.Player(unused).Morale);
+            // the values are tuned by the balance tool: the rule is which of them add up
+            Tuning t = TestFiles.Content.Tuning;
+            Assert.AreEqual(55 + t.MoraleWin + t.MoraleStarter + t.MoraleGoal, career.Player(starter).Morale);
+            Assert.AreEqual(55 + t.MoraleWin + t.MoraleUnused, career.Player(unused).Morale);
             Assert.AreEqual(1, career.Player(unused).UnusedInRow);
             Assert.AreEqual(53, club.Cohesion);
             Assert.AreEqual(1, career.Player(starter).Apps);
@@ -178,7 +180,9 @@ namespace UaiFoot.Core.Tests
             career.Player(low).Morale = 15;
             PassTheRound(career);
             career.AdvanceDay();
-            Assert.AreEqual((90, 20), (career.Player(high).Morale, career.Player(low).Morale));
+            Tuning t = TestFiles.Content.Tuning;
+            Assert.AreEqual((95 + (t.MoraleTarget - 95) / t.MoraleDivisor, 15 + (t.MoraleTarget - 15) / t.MoraleDivisor),
+                (career.Player(high).Morale, career.Player(low).Morale));
         }
 
         [Test]

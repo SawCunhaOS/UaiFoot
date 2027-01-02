@@ -12,6 +12,7 @@ namespace UaiFoot.Game
     /// <summary>
     /// Plays one friendly and a season of the career by itself, pressing the real buttons, and saves pictures.
     /// Only runs with "-tour FOLDER" on the command line, so a build can be checked where nobody can play it.
+    /// "-tour-part friendly" or "career" plays only that half, so that each run stays short.
     /// Exits with 1 if any error was logged or a screen did not show up.
     /// </summary>
     public sealed partial class ScreenTour : MonoBehaviour
@@ -20,7 +21,12 @@ namespace UaiFoot.Game
         // layout and fonts settle over a few frames, and the arrival animations end
         private const float Settled = 1.2f;
 
-        private string folder;
+        // this many buttons missing in a row: the tour is lost, and waiting for the rest only burns time
+        private const int MaxMisses = 3;
+        private const int CareerFirstShot = 100;
+
+        private string folder, part = "all";
+        private int misses;
         private int shots, problems;
         private UIDocument document;
         private App app;
@@ -36,7 +42,11 @@ namespace UaiFoot.Game
             App.Touring = true;
             var host = new GameObject("ScreenTour");
             DontDestroyOnLoad(host);
-            host.AddComponent<ScreenTour>().folder = args[at + 1];
+            var tour = host.AddComponent<ScreenTour>();
+            tour.folder = args[at + 1];
+            int half = Array.IndexOf(args, "-tour-part");
+            if (half >= 0 && half + 1 < args.Length)
+                tour.part = args[half + 1];
         }
 
         private void Awake() => Application.logMessageReceived += OnLog;
@@ -61,7 +71,22 @@ namespace UaiFoot.Game
             document = FindAnyObjectByType<UIDocument>();
             // before the title screen exists: it looks at the saves
             UseTemporarySaves();
+            if (part != "career")
+                yield return FriendlyTour();
+            if (part != "friendly")
+            {
+                // pictures of the two halves share a folder: the numbers must not meet
+                if (part == "career")
+                    shots = CareerFirstShot;
+                yield return CareerTour();
+            }
 
+            Debug.Log($"ScreenTour ({part}): {shots} pictures, {problems} problems");
+            Application.Quit(problems > 0 ? 1 : 0);
+        }
+
+        private IEnumerator FriendlyTour()
+        {
             yield return Films();
             yield return SpriteProof.Run(document.rootVisualElement, app.Data.Clubs[3].Kits[0], name => Shot(name, 0f));
             yield return OptionScreens();
@@ -117,12 +142,9 @@ namespace UaiFoot.Game
             yield return Shot("full-time", 2f);
 
             yield return LongNamesAndBoxes();
+            yield return PenaltyKicks();
             yield return Shootout();
             yield return ReducedMotion();
-            yield return CareerTour();
-
-            Debug.Log($"ScreenTour: {shots} pictures, {problems} problems");
-            Application.Quit(problems > 0 ? 1 : 0);
         }
 
         // The order is fixed: vinheta, abertura and only then the title screen.
@@ -207,14 +229,49 @@ namespace UaiFoot.Game
             yield return Press("abandon-no");
         }
 
-        // A knockout tie that the engine takes to penalties, watched from the first kick.
+        // The kick seen from behind, posed at its moments, one for each way it can end.
+        private IEnumerator PenaltyKicks()
+        {
+            app.Choice.Home = app.Data.Clubs[3].Id;
+            app.Choice.Away = app.Data.Clubs[4].Id;
+            app.Choice.UserSide = 0;
+            app.Choice.Knockout = false;
+            app.Choice.Seed = 2;
+            app.Show(new MatchScreen(app, new FriendlyMatch(app.Data, app.Choice.Home, app.Choice.Away, 2, 0)));
+            yield return WaitForView<MatchScreen>();
+            yield return new WaitForSecondsRealtime(Settled);
+            var match = (MatchScreen)app.Current;
+
+            PenaltyScene scene = match.PreviewPenalty(PenaltyResult.Goal);
+            scene.Freeze(scene.Times.Whistle + 0.3f);
+            yield return Shot("penalty-whistle", 0.2f);
+            scene.Freeze((scene.Times.RunUp + scene.Times.Strike) / 2f);
+            yield return Shot("penalty-run-up", 0.2f);
+            scene.Freeze(scene.Times.Launch);
+            yield return Shot("penalty-strike", 0.2f);
+            scene.Freeze(scene.Times.Impact + 0.1f);
+            yield return Shot("penalty-impact", 0.2f);
+            scene.Freeze(scene.Times.Word + 1f);
+            yield return Shot("penalty-goal", 0.2f);
+            foreach (PenaltyResult result in new[]
+                { PenaltyResult.Saved, PenaltyResult.Post, PenaltyResult.Bar, PenaltyResult.Wide, PenaltyResult.Over })
+            {
+                match.ClosePreview();
+                scene = match.PreviewPenalty(result);
+                scene.Freeze(scene.Times.Word + 0.2f);
+                yield return Shot("penalty-" + result.ToString().ToLowerInvariant(), 0.2f);
+            }
+            match.ClosePreview();
+        }
+
+        // A knockout tie that the engine takes to penalties: the order, the board and the winners.
         private IEnumerator Shootout()
         {
             int home = app.Data.Clubs[3].Id, away = app.Data.Clubs[4].Id;
             ulong seed = 0;
             for (ulong candidate = 1; candidate <= 2000 && seed == 0; candidate++)
             {
-                var trial = new FriendlyMatch(app.Data, home, away, candidate, -1, true);
+                var trial = new FriendlyMatch(app.Data, home, away, candidate, 0, true);
                 while (!trial.Finished)
                     trial.Step();
                 if (trial.ShootoutScore != null)
@@ -227,15 +284,43 @@ namespace UaiFoot.Game
             }
             app.Choice.Home = home;
             app.Choice.Away = away;
-            app.Choice.UserSide = -1;
+            app.Choice.UserSide = 0;
             app.Choice.Knockout = true;
             app.Choice.Seed = seed;
-            var match = new FriendlyMatch(app.Data, home, away, seed, -1, true);
-            while (!match.Finished && match.Phase != MatchPhase.PenaltyShootout)
-                match.Step();
-            app.Show(new MatchScreen(app, match));
-            yield return Shot("shootout", 8f);
-            yield return Press("skip");
+            var engine = new FriendlyMatch(app.Data, home, away, seed, 0, true);
+            while (!engine.Finished && engine.Phase != MatchPhase.PenaltyShootout)
+                engine.Step();
+            app.Show(new MatchScreen(app, engine));
+            yield return WaitForView<MatchScreen>();
+            var match = (MatchScreen)app.Current;
+            yield return WaitFor("shootout-start", StepTimeout);
+            yield return Shot("shootout-order");
+            yield return Press("shootout-start");
+            for (float t = 0f; t < StepTimeout && match.Penalty == null; t += Time.unscaledDeltaTime)
+                yield return null;
+            if (match.Penalty == null)
+            {
+                Debug.LogError("ScreenTour: the shootout did not open the penalty scene");
+                yield break;
+            }
+            yield return Shot("shootout-kick", 3f);
+            // a key twice for each kick, until the middle of the series
+            for (int i = 0; i < 200 && match.Penalty?.Call != null && match.Penalty.Call.Kick < 6; i++)
+            {
+                match.Skip();
+                yield return new WaitForSecondsRealtime(0.1f);
+            }
+            if (match.Penalty?.Call != null)
+            {
+                match.Penalty.Freeze(match.Penalty.Times.Word + 0.5f);
+                yield return Shot("shootout-board", 0.2f);
+            }
+            for (int i = 0; i < 600 && match.Penalty != null && !match.Penalty.WinnerShowing; i++)
+            {
+                match.Skip();
+                yield return new WaitForSecondsRealtime(0.1f);
+            }
+            yield return Shot("shootout-winner", 2.5f);
             yield return WaitFor("rematch", StepTimeout);
             yield return Shot("full-time-shootout", 2f);
         }
@@ -279,8 +364,20 @@ namespace UaiFoot.Game
         {
             for (float t = 0f; t < timeout && Visible(name) == null; t += Time.unscaledDeltaTime)
                 yield return null;
-            if (Visible(name) == null)
-                Debug.LogError("ScreenTour: button not on screen: " + name);
+            if (Visible(name) != null)
+            {
+                misses = 0;
+                yield break;
+            }
+            Debug.LogError("ScreenTour: button not on screen: " + name);
+            if (++misses >= MaxMisses)
+            {
+                Debug.LogError("ScreenTour: lost, giving up");
+                Application.Quit(1);
+                // Quit waits for the end of the frame: nothing else of the tour may run
+                StopAllCoroutines();
+                yield return new WaitForSecondsRealtime(StepTimeout);
+            }
         }
 
         private IEnumerator Press(string name)

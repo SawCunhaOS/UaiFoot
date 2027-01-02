@@ -49,6 +49,11 @@ namespace UaiFoot.Core
                 History = new List<SeasonRecord>(),
                 NextItemId = 1,
                 OfferClubIds = Array.Empty<int>(),
+                PresentationDue = true,
+                Spells = new List<Spell>(),
+                Medals = new List<MedalState>(),
+                Clippings = new List<Clipping>(),
+                FrontUses = new int[Enum.GetValues(typeof(Front)).Length],
             };
             bool found = false;
             for (int i = 0; i < state.Divisions.Length; i++)

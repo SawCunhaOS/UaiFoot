@@ -62,6 +62,8 @@ namespace UaiFoot.Core
                 return;
             }
             State.Phase = CareerPhase.InSeason;
+            State.PresentationDue = true;
+            State.FarewellDue = false;
             ArriveAtClub();
             State.Goal = Confidence.Goal(Tuning, StrengthRank(State.Divisions, clubId));
             State.Lineup = DefaultChoice();
@@ -121,12 +123,18 @@ namespace UaiFoot.Core
             }
             else
             {
+                State.PresentationDue = true;
+                State.FarewellDue = false;
                 ArriveAtClub();
             }
             EnrolClubs();
             BuildSeason();
             ResetPeople(false);
             SyncData();
+            if (stayed)
+            {
+                Print(NewPage(PageKind.Opening, Front.SeasonOpening, State.ClubId));
+            }
             if (!stayed)
             {
                 PostNotice("bem-vindo", -1, State.Goal);
@@ -144,12 +152,15 @@ namespace UaiFoot.Core
             record.Sacked = MustSack
                 || (record.Relegated && record.Goal <= Tuning.SackRelegatedGoal)
                 || record.Position - record.Goal >= Tuning.SackPositionsBelow;
+            record.CoachOfYear = CoachOfYear(record.Level) == record.ClubId;
             State.History.Add(record);
             State.Reputation = Bar(State.Reputation + ReputationChange(record));
             State.Phase = CareerPhase.SeasonOver;
             State.Pressure = BoardPressure.None;
             State.PressurePoints = State.PressureGames = 0;
             State.OfferClubIds = Array.Empty<int>();
+
+            RecordSeason(record);
 
             DivisionState[] next = NextSeason().Divisions;
             ChaCha8Rng rng = OfferRng();
@@ -158,6 +169,7 @@ namespace UaiFoot.Core
             if (record.Sacked)
             {
                 PostNotice("demissao");
+                RecordSacking(record);
                 State.OfferClubIds = DrawOffers(rng, next, LevelsByReputation(), Tuning.OffersWhenSacked);
             }
             else if (dropped)
@@ -172,6 +184,7 @@ namespace UaiFoot.Core
             }
             if (record.Sacked || dropped)
             {
+                CurrentSpell().Ended = true;
                 State.ClubId = -1;
             }
         }
@@ -185,6 +198,7 @@ namespace UaiFoot.Core
             State.History.Add(record);
             State.Reputation = Bar(State.Reputation + Tuning.ReputationSacked);
             PostNotice("demissao");
+            RecordSacking(record);
             State.OfferClubIds = DrawOffers(OfferRng(), State.Divisions, LevelsByReputation(), Tuning.OffersWhenSacked);
             State.ClubId = -1;
             State.Phase = CareerPhase.Unemployed;

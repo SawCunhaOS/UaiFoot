@@ -27,6 +27,7 @@ namespace UaiFoot.Game
                 Directory.Delete(saves, true);
             app.Saves = new SaveStore(saves);
             app.CareerSeed = Seed;
+            Settings.Newspaper = 0;
         }
 
         private IEnumerator CareerTour()
@@ -67,7 +68,37 @@ namespace UaiFoot.Game
             yield return Shot("career-club-list");
             yield return Press("back");
             yield return PressFirst("offer");
+            yield return Arrive<PresentationView>();
+            yield return Shot("presentation-shirt", 1.5f);
+            yield return Press("presentation-next");
+            yield return Shot("presentation-question", 0.5f);
+            yield return Press("speech-0");
+            yield return Shot("presentation-answer", 0.5f);
+            yield return Press("presentation-done");
+            yield return Arrive<NewspaperView>();
+            yield return Shot("paper-spinning", 0.3f);
+            yield return Shot("paper-presentation", 3f);
+            yield return Press("paper-next");
             yield return Arrive<CareerHomeView>();
+        }
+
+        // whatever story is on the way to the next page is gone through
+        private IEnumerator PassStory()
+        {
+            yield return Arrive<ScreenView>();
+            for (int i = 0; i < 20; i++)
+            {
+                if (app.Current is NewspaperView)
+                    yield return Press("paper-next");
+                else if (app.Current is FarewellView)
+                    yield return Press("farewell-next");
+                else if (app.Current is PresentationView)
+                    yield return Press(Visible("presentation-next") != null ? "presentation-next"
+                        : Visible("speech-0") != null ? "speech-0" : "presentation-done");
+                else
+                    yield break;
+                yield return Arrive<ScreenView>();
+            }
         }
 
         private IEnumerator Pages()
@@ -102,8 +133,16 @@ namespace UaiFoot.Game
             yield return Shot("squad-suggested", 0.5f);
             yield return Press("confirm");
             starter.Suspended = 0;
+            // a lineup that did not save would leave its question over every page after this one
+            if (app.Career.CheckLineup(app.Career.State.Lineup).Ok == false)
+                Debug.LogError("ScreenTour: the suggested lineup was not confirmed");
 
             yield return Press("nav-league");
+            if (Visible("confirm-yes") != null)
+            {
+                Debug.LogError("ScreenTour: the squad page had unsaved changes");
+                yield return Press("confirm-yes");
+            }
             yield return Arrive<LeagueView>();
             yield return Shot("league-table-before");
             yield return Press("tab-1");
@@ -133,14 +172,14 @@ namespace UaiFoot.Game
             bool reduced = Settings.ReducedMotion, answered = false;
             for (int step = 0; step < MaxSteps && app.Career.State.Phase != CareerPhase.SeasonOver; step++)
             {
-                yield return Arrive<ScreenView>();
+                yield return PassStory();
                 if (app.Current is OffersView)
                 {
                     yield return Shot("sacked");
                     if (app.Career.Offers.Count == 0)
                         break;
                     yield return PressFirst("offer");
-                    yield return Arrive<CareerHomeView>();
+                    yield return PassStory();
                 }
                 else if (app.Current is SeasonEndView)
                 {
@@ -250,6 +289,10 @@ namespace UaiFoot.Game
             }
             yield return Press("career-continue");
             yield return ScreenGone<FullTimeView>();
+            yield return Arrive<ScreenView>();
+            if (matches == 1 && app.Current is NewspaperView)
+                yield return Shot("paper-round", 2.5f);
+            yield return PassStory();
 
             if (matches == 3)
                 yield return SaveAndContinue();
@@ -297,6 +340,7 @@ namespace UaiFoot.Game
 
         private IEnumerator YearEnd()
         {
+            yield return PassStory();
             yield return Arrive<SeasonEndView>();
             yield return Shot("season-end", 1.5f);
             yield return Press("next");
@@ -322,16 +366,42 @@ namespace UaiFoot.Game
                 yield return Press("next");
                 yield return Arrive<ScreenView>();
             }
+            // a sacked coach says goodbye first
+            yield return PassStory();
             if (app.Current is OffersView)
             {
                 yield return Shot("offers-year-end", 1f);
                 yield return Press(Visible("stay") != null ? "stay" : "offer-" + app.Career.Offers[0].ClubId);
             }
+            yield return PassStory();
             yield return Arrive<CareerHomeView>();
             yield return Shot("new-season", 1.5f);
+            yield return Gallery();
             yield return Sacked();
             yield return Press("nav-exit");
             yield return Arrive<HomeView>();
+        }
+
+        private IEnumerator Gallery()
+        {
+            yield return Press("nav-gallery");
+            yield return Arrive<GalleryView>();
+            yield return Shot("gallery-coach", 1.5f);
+            yield return Press("gallery-club");
+            yield return Shot("gallery-club", 1f);
+            yield return Press("gallery-cuttings");
+            yield return Shot("gallery-cuttings", 1f);
+            int kept = app.Career.State.Clippings.Count;
+            if (kept > 0)
+            {
+                yield return Press("cutting-" + (kept - 1));
+                yield return Arrive<NewspaperView>();
+                yield return Shot("gallery-cutting-open", 2f);
+                yield return Press("paper-next");
+                yield return Arrive<GalleryView>();
+            }
+            yield return Press("gallery-back");
+            yield return Arrive<CareerHomeView>();
         }
 
         // a sacking prepared by hand, then undone
@@ -340,15 +410,32 @@ namespace UaiFoot.Game
             CareerState state = app.Career.State;
             CareerPhase phase = state.Phase;
             int[] offers = state.OfferClubIds;
+            bool presentation = state.PresentationDue;
             state.Phase = CareerPhase.Unemployed;
             int[] bottom = state.Divisions[state.Divisions.Length - 1].ClubIds;
             state.OfferClubIds = new[] { bottom[0], bottom[1], bottom[2] };
+            state.FarewellDue = true;
+            if (state.History.Count > 0 && app.Career.Spell != null)
+            {
+                app.Show(new FarewellView(app));
+                yield return Arrive<FarewellView>();
+                string[] steps = { "office", "captain", "ze", "walk", "summary", "letter" };
+                for (int i = 0; i < steps.Length; i++)
+                {
+                    yield return Shot("farewell-" + steps[i], 2f);
+                    yield return Press("farewell-next");
+                }
+                yield return PassStory();
+            }
+            state.FarewellDue = false;
             app.Show(new OffersView(app));
             yield return Arrive<OffersView>();
             yield return Shot("offers", 1.5f);
             state.Phase = phase;
             state.OfferClubIds = offers;
+            state.PresentationDue = presentation;
             app.ShowCareer();
+            yield return PassStory();
             yield return Arrive<CareerHomeView>();
         }
 

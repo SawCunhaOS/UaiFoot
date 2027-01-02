@@ -11,7 +11,7 @@ namespace UaiFoot.Game
         private static readonly string[] Keys =
         {
             "fullscreen", "width", "height", "vsync", "volumeMaster", "volumeMusic", "volumeEffects",
-            "volumeCrowd", "mute", "matchSpeed", "showIntro", "reducedMotion",
+            "volumeCrowd", "mute", "matchSpeed", "showIntro", "reducedMotion", "newspaper",
         };
 
         public static bool Fullscreen
@@ -83,6 +83,13 @@ namespace UaiFoot.Game
         {
             get => Get("reducedMotion", 0) != 0;
             set => Save("reducedMotion", value ? 1 : 0);
+        }
+
+        /// <summary>When the front page comes up: 0 always, 1 only the big ones, 2 never.</summary>
+        public static int Newspaper
+        {
+            get => Get("newspaper", 0);
+            set => Save("newspaper", value);
         }
 
         /// <summary>0..1 of a channel after the general volume and mute.</summary>

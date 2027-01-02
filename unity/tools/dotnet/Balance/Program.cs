@@ -54,7 +54,7 @@ foreach (string pilot in pilots)
 
 if (csv != null)
 {
-    var lines = new List<string> { "pilot,seed,club,strengthRank,points,games,sacked,injuries,suspensions,decisions,champion,fourth,seventeenth,goals,matches,morale" };
+    var lines = new List<string> { "pilot,seed,club,strengthRank,points,games,sacked,injuries,suspensions,decisions,champion,fourth,seventeenth,goals,matches,morale,championRank" };
     foreach (string pilot in pilots)
     {
         Result[] runs = results[pilot];
@@ -63,7 +63,7 @@ if (csv != null)
             Result r = runs[i];
             lines.Add(string.Join(",", pilot, seed + (ulong)i, r.Club, ranked.IndexOf(r.Club) + 1, r.Points, r.Games, r.Sacked ? 1 : 0,
                 r.MyInjuries, r.MySuspensions, r.Decisions, r.ChampionPoints, r.FourthPoints, r.SeventeenthPoints, r.Goals,
-                r.Matches, r.MoraleEnd.ToString("0.0")));
+                r.Matches, r.MoraleEnd.ToString("0.0"), ranked.IndexOf(r.Champion) + 1));
         }
     }
     File.WriteAllLines(csv, lines);
@@ -89,7 +89,10 @@ Line("Pontos do 4º", all.Average(r => r.FourthPoints), "0.0", 30, 35);
 Line("Pontos do 17º", all.Average(r => r.SeventeenthPoints), "0.0", 17, 22);
 if (level == 3)
 {
-    Line("Campeão entre os 5 mais fortes, %", 100 * all.Average(r => ranked.IndexOf(r.Champion) < 5 ? 1.0 : 0), "0.0", 60, 85);
+    // clubs tied with the fifth count too: in Série C seven of them share its strength, and the id says nothing
+    int fifth = content.Base.GetClub(ranked[4]).Strength;
+    Line("Campeão entre os 5 mais fortes, %",
+        100 * all.Average(r => content.Base.GetClub(r.Champion).Strength >= fifth ? 1.0 : 0), "0.0", 60, 85);
 }
 Line("Lesões por clube na temporada", all.Average(r => r.InjuriesPerClub), "0.0", 4, 9);
 Line("Suspensões por clube", all.Average(r => r.SuspensionsPerClub), "0.0", 8, 18);
@@ -116,8 +119,9 @@ Console.WriteLine();
 foreach (string pilot in pilots)
 {
     Result[] runs = results[pilot];
-    Console.WriteLine($"Piloto {pilot}: {Points(runs):0.0} pontos em 19 jogos, {100 * runs.Average(r => r.Sacked ? 1.0 : 0):0.0}% demitidos, "
+    Console.WriteLine($"Piloto {pilot}: {Points(runs):0.0} pontos em 19 jogos, {100 * runs.Average(r => r.Sacked ? 1.0 : 0):0.0}% demitidos ({100 * runs.Average(r => r.SackedMidSeason ? 1.0 : 0):0.0}% no meio do ano), "
         + $"{runs.Average(r => r.MyInjuries):0.0} lesões, {runs.Average(r => r.MySuspensions):0.0} suspensões, "
+        + $"campeão em {100 * runs.Average(r => r.Champion == r.Club ? 1.0 : 0):0}%, "
         + $"{runs.Average(r => r.Decisions):0.0} decisões ({runs.Where(r => !r.Sacked).Select(r => r.Decisions).DefaultIfEmpty().Min()} a "
         + $"{runs.Max(r => r.Decisions)}), moral {runs.Average(r => r.MoraleHalf):0.0} na metade e {runs.Average(r => r.MoraleEnd):0.0} no fim");
 }
@@ -246,6 +250,7 @@ static Result Play(SeasonContent content, ulong seed, int level, int clubId, boo
         }
     }
 
+    result.SackedMidSeason = result.Sacked;
     result.Sacked |= career.State.History[0].Sacked;
     result.MoraleEnd = Morale(career, content, clubId);
     result.OthersMorale = division.Where(c => c != clubId).Average(c => Morale(career, content, c));
@@ -307,5 +312,5 @@ internal sealed class Result
     public int Club, Points, Games, Decisions, MyInjuries, MySuspensions, Injuries, Suspensions, ClubDays, ShortDays;
     public int Champion, ChampionPoints, FourthPoints, SeventeenthPoints, Matches, Goals, HomeWins, Draws;
     public double MoraleHalf, MoraleEnd, OthersMorale, InjuriesPerClub, SuspensionsPerClub;
-    public bool Sacked;
+    public bool Sacked, SackedMidSeason;
 }
