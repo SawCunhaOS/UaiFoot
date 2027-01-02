@@ -39,7 +39,8 @@
 
 /* ---- the small window of the quick game: the same picture at half size ---- */
 .pk-small .pk-hint, .pk-small .pk-who { display: none; }
-.pk-window { position: absolute; left: 0; top: 0; right: 0; bottom: 0; align-items: center; justify-content: center; }
+/* low on the page: the score above it stays in sight */
+.pk-window { position: absolute; left: 0; top: 0; right: 0; bottom: 0; align-items: center; justify-content: flex-end; padding-bottom: 16px; }
 .pk-window-panel { padding: 16px; align-items: center; }
 .pk-frame { width: 960px; height: 540px; flex-shrink: 0; overflow: hidden; }
 

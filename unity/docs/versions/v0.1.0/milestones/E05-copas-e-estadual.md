@@ -6,7 +6,7 @@ created: 2027-01-01
 # E05 Copas e estadual
 
 ## O que dá para jogar no fim
-Começar o ano no estadual e disputar a Copa do Brasil em mata-mata, com prorrogação, pênaltis e zebra, no meio da liga.
+Começar o ano no estadual e disputar a Copa Nacional em mata-mata, com prorrogação, pênaltis e zebra, no meio da liga.
 
 **Por que é divertido:** um time pequeno pode derrubar um grande na quarta à noite, e escolher onde poupar dói.
 

@@ -31,6 +31,12 @@ namespace UaiFoot.Game
             Stand("ceremony/squad", 100, 240);
             Stand("ceremony/squad", 380, 240);
             Stand(lift, 240, 240);
+            // the plate of the podium, drawn empty for the winners' name
+            RectInt plate = stage.Box("name", 168, 244, 144, 12);
+            Label winner = Ui.Text(club.Name + " · " + app.Career.State.Year, "j t36 one-line party-plate");
+            winner.style.width = plate.width * stage.Scale;
+            winner.style.height = plate.height * stage.Scale;
+            stage.Put(winner, plate.x, plate.y);
             // the drawing is white: the club's two colours and the gold of the cup
             Color[] paper = { Ui.Color(club.PrimaryColor), Ui.Color(club.SecondaryColor), Ui.Color("#ffd21f") };
             for (int i = 0; i < Bits; i++)

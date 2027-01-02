@@ -9,7 +9,7 @@ created: 2027-01-01
 # T022 Motor das copas
 
 ## Resultado
-Quem joga passa a poder: disputar o estadual e a Copa do Brasil em jogo único, no meio da liga.
+Quem joga passa a poder: disputar o estadual e a Copa Nacional em jogo único, no meio da liga.
 
 ## Pronto quando
 - [ ] Dado um ano completo, quando acaba, então estadual e copa têm campeão, e todo empate foi decidido nos pênaltis ou na prorrogação

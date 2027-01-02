@@ -81,6 +81,7 @@ namespace UaiFoot.Core
             career.SyncData();
             career.StartWeeks();
             career.PostNotice("bem-vindo", -1, state.Goal);
+            career.StartClubYear();
             career.AnnounceStateCup();
             return career;
         }
@@ -106,6 +107,7 @@ namespace UaiFoot.Core
         /// <summary>On a match day with the match not played: returns MatchDay and changes nothing.</summary>
         public AdvanceStop AdvanceDay()
         {
+            StillWorking();
             if (State.Phase == CareerPhase.SeasonOver)
             {
                 return AdvanceStop.SeasonOver;
@@ -126,6 +128,11 @@ namespace UaiFoot.Core
                 return AdvanceStop.SeasonOver;
             }
             RecoverDay();
+            // out of the league the works go on by the week
+            if (Schedule.DayOfWeek(State.Date) == DayOfWeek.Monday && (State.Phase == CareerPhase.Preseason || LeagueOver))
+            {
+                TickWorks(null);
+            }
             RunMarketDay();
             bool matchDay = TodayFixtures().Count > 0;
             if (!matchDay && Schedule.DayOfWeek(State.Date) == DayOfWeek.Sunday)
@@ -140,6 +147,14 @@ namespace UaiFoot.Core
             }
             ReleaseEmergency(State.ClubId);
             return AdvanceStop.MatchDay;
+        }
+
+        private void StillWorking()
+        {
+            if (State.Phase == CareerPhase.Retired)
+            {
+                throw new InvalidOperationException("The career is over.");
+            }
         }
 
         /// <summary>League or cup, the nearest; null after the last one or without a club.</summary>

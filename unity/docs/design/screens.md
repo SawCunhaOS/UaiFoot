@@ -24,9 +24,9 @@ Levantado em 01/01/2027, no código em `Assets/UaiFoot/Game`, nos marcos, em `de
 | E05 | 8 | 0 | 0 | 8 |
 | E06 | 6 | 0 | 0 | 6 |
 | E07 | 7 | 0 | 0 | 7 |
-| E08 | 8 | 3 | 1 | 4 |
+| E08 | 9 | 3 | 5 | 1 |
 | E09 | 4 | 1 | 0 | 3 |
-| **Jogo** | **95** | **57** | **8** | **30** |
+| **Jogo** | **96** | **57** | **12** | **27** |
 
 ## Mapa
 
@@ -61,7 +61,7 @@ flowchart TD
     SeasonEnd --> Recap[E07-01 Recap] --> Changes[E04-07 Who changed] --> Home
     SeasonEnd --> Offers
     SeasonEnd --> Farewell
-    Home --> Libertadores[E07-04 Libertadores]
+    Home --> Condor[E07-04 Condor Cup]
     Gallery --> Retire[E07-07 End of career] --> Title
 ```
 
@@ -93,7 +93,7 @@ O menu da carreira termina com 9 itens e cabe em 1600x900 (60 cada). Nada novo e
 | E01-08 | Partida ao vivo | T | Assiste, muda velocidade, postura e jogadores | 22 jogadores, bola, torcida | Existe | Pronta |
 | E01-09 | Gol | M | Comemora | Faixa, pulos, confete, letras | Existe | Pronta |
 | E01-10 | Cartão | M | Vê quem levou | Cartão gira | Existe | Pronta |
-| E01-11 | Lesão e atendimento | M | Troca quem caiu | Jogador no chão, faixa | Maca falta: cai bem com a maleta que existe | Pronta |
+| E01-11 | Lesão e atendimento | M | Troca quem caiu | Jogador no chão, faixa | Existe (maca: `props/stretcher`) | Pronta |
 | E01-12 | Revisão do vídeo | M | Espera a decisão | Faixa de decisão revista | Existe | Pronta na tela; só acontece nas copas, E05-07 |
 | E01-13 | Banco de reservas | J | Tira um, põe outro | Padrão | Existe | Pronta |
 | E01-14 | Intervalo e fala | M | Escolhe 1 de 3 falas | Números contam | Existe | Pronta |
@@ -160,7 +160,7 @@ Posições em `market.md`, "Telas".
 | E04-05 | Chegada do reforço | C | Assiste 2 s | Mala, roupeiro com a camisa | Existe | Em código (tela escrita e desligada; espera o motor, T017 e T018) |
 | E04-06 | Último dia da janela | M | Vê quanto falta | Relógio | Existe | Em código (tela escrita e desligada; espera o motor, T017 e T018) |
 | E04-07 | Quem mudou | J | Vê quem cresceu, caiu, parou e chegou | Setas, três em destaque | Existe | Em código (tela escrita e desligada; espera o motor, T017 e T018) |
-| E04-08 | Aperto de caixa | M | Escolhe quem vender, ou recusa | Astolfo com o porquinho | Falta: porquinho | Falta a tela; o motor está em T017 e T018 |
+| E04-08 | Aperto de caixa | M | Escolhe quem vender, ou recusa | Astolfo com o porquinho | Existe (porquinho: `props/piggy`) | Falta a tela; o motor está em T017 e T018 |
 | E04-09 | Despedida de quem para | M | Lê o último recado do veterano | Jogador acena | Existe (`clap`) | Falta |
 
 ## E05 Copas e estadual
@@ -190,16 +190,17 @@ Posições em `club.md`, "Telas".
 | E06-06 | Placa das obras | J | Lê o que deixou no clube | Nenhuma | Existe | Falta (plano T027) |
 
 ## E07 Carreira longa
+Posições em `career.md`, "Telas".
 
 | Id | Nome | Tipo | O que se faz | Anima | Arte | Estado |
 |---|---|---|---|---|---|---|
-| E07-01 | Retrospectiva do ano | C | Passa por até 6 quadros com fatos de verdade: maior vitória, pior dia, artilheiro, decisão mais cara, quem apareceu, frase da Bia | Álbum que vira a página | Existe | Falta |
-| E07-02 | Recordes | T | Aba da galeria: do clube, da carreira e das três séries | Recorde novo pisca | Existe | Falta |
-| E07-03 | Jogadores marcantes | T | Aba da galeria: até 11 que marcaram a carreira, com a história em uma linha | Jogador veste a camisa da época | Existe | Falta |
-| E07-04 | Libertadores | T | Grupos e chave, na mesma tela da copa; viagem de ônibus ou avião | A da copa | Existe | Falta |
-| E07-05 | Alguém do passado | M | Reencontra um ex-jogador ou rival no pré-jogo | Balão com a lembrança | Existe | Falta |
-| E07-06 | Ex-jogador vira técnico | M | Lê a notícia, e o enfrenta | Capa do jornal | Existe | Falta |
-| E07-07 | Encerrar a carreira | C | Decide parar, vê a história em 1 minuto e guarda no espaço | Livro fecha, todos acenam | Existe | Falta |
+| E07-01 | Retrospectiva do ano | C | Passa por até 6 quadros com fatos de verdade: maior vitória, pior dia, artilheiro, decisão mais cara, quem apareceu, frase da Bia | Álbum que vira a página | Existe | Falta (plano T030-P2) |
+| E07-02 | Recordes | T | Aba da galeria: do clube, da carreira e das três séries | Recorde novo pisca | Existe; falta a figura de vazio (T031) | Falta (plano T030-P3) |
+| E07-03 | Jogadores marcantes | T | Aba da galeria: até 11 que marcaram a carreira, com a história em uma linha | Jogador veste a camisa da época | Existe; falta a figura de vazio (T031) | Falta (plano T030-P3) |
+| E07-04 | Taça do Condor | T | Quatro grupos e chave, na mesma tela da copa; viagem de ônibus ou avião antes do jogo fora | A da copa; viagem de 4 s | Existe; falta só a foto do título no jornal (T031) | Falta (plano T030-P1) |
+| E07-05 | Alguém do passado | M | Reencontra um ex-jogador ou rival no pré-jogo | Balão com a lembrança | Existe | Falta (plano T030-P3) |
+| E07-06 | Ex-jogador vira técnico | M | Lê a notícia, e o enfrenta | Capa do jornal | Existe | Falta (planos T029-P2 e T030-P3) |
+| E07-07 | Encerrar a carreira | C | Decide parar, vê a história em 1 minuto e guarda no espaço | Livro fecha, todos acenam | Existe | Falta (plano T030-P2) |
 
 ## E08 Teste aberto no navegador
 
@@ -208,11 +209,12 @@ Posições em `club.md`, "Telas".
 | E08-01 | Carregando | T | Espera, lendo uma frase do Tião | Bola rola conforme o que já baixou | Existe | Pronta |
 | E08-02 | Toque para começar | M | Primeiro clique, que libera o som do navegador | Botão pulsa | Existe | Pronta: o primeiro toque na página libera o som |
 | E08-03 | Dicas da primeira vez | M | Uma frase do Tião na primeira visita a cada tela; "Não mostrar mais" | Balão | Existe | Pronta |
-| E08-04 | Contar um problema | J | Escreve o que houve; versão e save vão junto | Nenhuma | Existe | Falta |
-| E08-05 | Levar ou trazer o save | J | Exporta ou importa um arquivo | Nenhuma | Existe | Falta |
-| E08-06 | Algo deu errado | J | Volta ao último dia salvo, com o relato à mão | Nenhuma | Existe | Falta: save estragado e filme ausente já têm tela; erro inesperado, não |
-| E08-07 | Espaço cheio, aba privada, tela pequena | J | Entende por que não salva ou não cabe | Nenhuma | Existe | Em código: falta de espaço pronta; aba privada e tela pequena, não |
-| E08-08 | Nova versão disponível | M | Atualiza agora ou depois | Nenhuma | Existe | Falta |
+| E08-04 | Contar um problema | J | Escreve o que houve; versão e save vão junto | Nenhuma | Existe | Em código |
+| E08-05 | Levar ou trazer o save | J | Exporta ou importa um arquivo | Nenhuma | Existe | Em código |
+| E08-06 | Algo deu errado | J | Volta ao último dia salvo, com o relato à mão | Nenhuma | Existe | Em código |
+| E08-07 | Espaço cheio, aba privada, tela pequena | J | Entende por que não salva ou não cabe | Nenhuma | Existe | Em código |
+| E08-08 | Nova versão disponível | M | Atualiza agora ou depois | Nenhuma | Existe | Em código: janela pronta, ninguém avisa ainda (plano T032) |
+| E08-09 | Jogar sem internet | M | Nas Configurações do navegador: vê se já está guardado, e instala. No iPhone, a página ensina | Porcentagem sobe | Não pede | Falta (plano T032) |
 
 ## E09 Lançamento
 

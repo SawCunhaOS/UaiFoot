@@ -238,6 +238,8 @@ namespace UaiFoot.Game
             app.Choice.CareerMatch = null;
             app.SaveCareer();
             ShowRound(report);
+            if (report.DebutId >= 0)
+                DebutBanner.Show(app, Root, report.DebutId);
             proceed.SetEnabled(true);
             proceed.Focus();
         }
@@ -302,7 +304,7 @@ namespace UaiFoot.Game
         }
 
         // through or out, across the screen, between the score and the scene
-        private void ShowVerdict(RoundReport report)
+        internal void ShowVerdict(RoundReport report)
         {
             VisualElement verdict = report.Champion
                 ? Ui.Text("Campeão!", "cup-champion j t72")

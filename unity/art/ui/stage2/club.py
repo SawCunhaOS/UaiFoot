@@ -7,7 +7,7 @@ from PIL import Image
 
 import rooms
 from extra.actors import recolour
-from extra.fig import HAIR, SHIRT, SKIN, TRIM
+from extra.fig import HAIR, SHIRT, SHORTS, SKIN, SOCKS, TRIM
 from extra.kit import box, clip, ell, icon, line, outlined, poly, put, rect, speckle, sprite, text
 from season import hair as H
 from season.bust import bust
@@ -15,7 +15,7 @@ from season.people48 import CAST
 
 from . import manifest
 from .common import HAIRS, OUTLINE, SKINS, canvas, col, ellipse_set, paint, rect_set, season_allowed
-from .training import man
+from .training import _cache, man
 
 KEY_SHIRT, KEY_SHIRT2, KEY_TRIM = SHIRT[1], SHIRT[2], TRIM[0]
 CROWD = ('#dd3333', '#1a5189', '#f4f1dc', '#f7c62f', '#3e8a3c', '#6d6a7e', '#b85a36')
@@ -805,27 +805,48 @@ def lockers(level):
 
 # ---------------------------------------------------------------- the people of the works and the sponsors
 def worker(kind, f):
+    """A mason seen from the front: helmet, face, orange vest over a grey shirt, jeans and boots."""
     img = canvas(32, 32)
-    if kind == 'hammer':
-        body = man('idle', 'side', 0, who=3, shirt=('#e98a45', '#d57f24', '#b85e00'))
-    else:
-        body = man('celebrate', 'side', (2, 3, 4, 3, 5, 2)[f], who=3, shirt=('#e98a45', '#d57f24', '#b85e00'))
-    img.alpha_composite(body, (0, 3))
-    top = next(y for y in range(32) if any(img.getpixel((x, y))[3] for x in range(32)))
-    xs = [x for x in range(32) if img.getpixel((x, top + 2))[3]]
-    cx = (xs[0] + xs[-1]) // 2
-    poly(img, [(cx - 6, top + 4), (cx - 4, top), (cx + 4, top), (cx + 6, top + 4)], '#ffd21f', outline=OUTLINE)
-    rect(img, cx - 7, top + 4, 15, 2, '#f7c62f', outline=OUTLINE)
-    if kind == 'hammer':
-        a = math.radians((-110, -80, -40, 10, 20, -60)[f])
-        hand = (cx + 6, top + 16)
-        tip = (hand[0] + 8 * math.cos(a), hand[1] + 8 * math.sin(a))
-        line(img, hand, tip, OUTLINE, 2)
-        line(img, hand, tip, '#a9683a')
-        box(img, int(tip[0]) - 2, int(tip[1]) - 2, 6, 5, '#85828e', hi='#eef4f6')
+    skin = SKINS[2]
+    bob = (0, 0, 1, 1, 0, 0)[f] if kind == 'hammer' else 0
+    for x in (11, 17):                                       # legs and boots
+        rect(img, x, 21, 4, 8, '#1a5189', outline=OUTLINE)
+        box(img, x - 1, 28, 6, 3, '#6f4024', hi='#8a5030')
+    box(img, 10, 13 + bob, 12, 10, '#d57f24', hi='#e98a45', lo='#b85e00')
+    rect(img, 15, 14 + bob, 2, 8, '#9d99aa')                  # the shirt in the open vest
+    rect(img, 10, 19 + bob, 12, 1, '#fbf4d8')
+    box(img, 12, 6 + bob, 9, 8, skin[1], hi=skin[0], lo=skin[2])
+    for x in (14, 18):
+        rect(img, x, 9 + bob, 1, 2, OUTLINE)
+    rect(img, 15, 12 + bob, 3, 1, '#4f2c1e')
+    poly(img, [(11, 7 + bob), (12, 3 + bob), (15, 1 + bob), (18, 1 + bob), (21, 3 + bob), (22, 7 + bob)],
+         '#ffd21f', outline=OUTLINE)
+    rect(img, 9, 7 + bob, 15, 1, OUTLINE)
+    rect(img, 16, 2 + bob, 1, 4, '#fbf4d8')
+
+    def arm(points):
+        for a_, b_ in zip(points, points[1:]):
+            line(img, a_, b_, OUTLINE, 4)
+        for a_, b_ in zip(points, points[1:]):
+            line(img, a_, b_, '#9d99aa', 2)
+        x, y = points[-1]
+        box(img, x - 2, y - 2, 4, 4, skin[1], hi=skin[0])
+
+    if kind == 'wave':
+        arm([(10, 15), (7, 19), (8, 23)])
+        x = (25, 27, 28, 27, 25, 24)[f]
+        arm([(22, 15), (26, 13), (x, 6)])
+    else:                                                    # the hammer goes up and comes down on a nail
+        hand, head = (((24, 9), (27, 4)), ((25, 11), (29, 7)), ((26, 14), (30, 12)), ((26, 18), (28, 23)),
+                      ((26, 18), (28, 23)), ((25, 12), (29, 8)))[f]
+        arm([(10, 15), (8, 19), (11, 21)])
+        line(img, hand, head, OUTLINE, 3)
+        line(img, hand, head, '#c9854c')
+        rect(img, head[0] - 2, head[1] - 2, 4, 4, '#b8ccd6', outline=OUTLINE)
+        arm([(22, 15), (25, 17 if f in (3, 4) else 14), hand])
         if f in (3, 4):
-            for d in ((30, 26), (28, 24), (31, 22)):
-                img.putpixel(d, col('#fbf4d8'))
+            for dx, dy in ((-3, -1), (2, -3), (3, 1)):
+                rect(img, head[0] + dx, head[1] + dy, 1, 1, '#fbf4d8')
     return img
 
 
@@ -840,7 +861,8 @@ def kid(tone, clip_, f):
     img.alpha_composite(part, (max(0, (24 - part.width) // 2), max(0, 23 - part.height)))
     if clip_ == 'kick':
         x = (17, 17, 18, 20, 21, 21)[f]
-        ell(img, x, 20 - (0, 0, 0, 3, 7, 9)[f], 2.4, 2.4, '#f4f1dc', outline=OUTLINE)
+        put(img, sprite('.ooo.\nofwfo\nofkfo\nofffo\n.ooo.', {'o': OUTLINE, 'f': '#f4f1dc', 'w': '#ffffff',
+                                                            'k': '#34313f'}), x - 2, 18 - (0, 0, 0, 3, 7, 9)[f])
     return img
 
 
@@ -862,10 +884,12 @@ def sponsor(name):
             rect(img, x, y + s - 1, s, 1, fg)
             line(img, (x + s - 1, y), (x, y + s - 1), fg)
     elif name == 'boaviagem':                                   # a coffin with wings, off on holiday
-        poly(img, [(13, 3), (19, 3), (21, 6), (18, 13), (14, 13), (11, 6)], fg)
-        for s in (-1, 1):
-            for i in range(3):
-                line(img, (16 + s * 6, 6 + i * 2), (16 + s * (13 - i * 2), 4 + i * 2), fg)
+        for d in (-1, 1):
+            poly(img, [(16 + d * 4, 6), (16 + d * 13, 3), (16 + d * 12, 6), (16 + d * 11, 6), (16 + d * 10, 8),
+                       (16 + d * 8, 8), (16 + d * 7, 10), (16 + d * 4, 10)], '#f4f1dc')
+        poly(img, [(14, 2), (18, 2), (20, 6), (18, 13), (14, 13), (12, 6)], fg, outline=OUTLINE)
+        rect(img, 15, 4, 2, 7, bg)
+        rect(img, 14, 6, 4, 2, bg)
     elif name == 'parafuso':
         rect(img, 5, 4, 6, 9, fg)
         rect(img, 11, 6, 15, 5, fg)
@@ -888,13 +912,15 @@ def sponsor(name):
                 if c == '#':
                     img.putpixel((23 + i, 4 + j), col(fg))
     elif name == 'devagar':                                     # the tractor
-        rect(img, 8, 6, 12, 5, fg)
-        rect(img, 8, 2, 7, 5, fg)
-        rect(img, 10, 3, 3, 3, bg)
-        rect(img, 18, 3, 2, 4, fg)
-        ell(img, 10, 11, 4, 4, fg)
-        ell(img, 10, 11, 1.5, 1.5, bg)
-        ell(img, 22, 12, 3, 2.6, fg)
+        rect(img, 6, 3, 9, 2, fg)                                # cab roof and posts
+        rect(img, 7, 5, 1, 4, fg)
+        rect(img, 13, 5, 1, 4, fg)
+        rect(img, 12, 8, 15, 4, fg)                              # bonnet
+        rect(img, 21, 3, 2, 5, fg)                               # exhaust
+        ell(img, 10, 10, 4.6, 4.6, fg)
+        ell(img, 10, 10, 2, 2, bg)
+        ell(img, 24, 12, 2.6, 2.6, fg)
+        img.putpixel((24, 12), col(bg))
     else:
         for x, y, r in ((9, 9, 5), (19, 10, 4.5), (25, 7, 3.5)):
             ell(img, x, y, r, r * 0.85, '#d57f24', outline=fg)

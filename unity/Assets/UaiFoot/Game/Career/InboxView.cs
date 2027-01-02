@@ -152,6 +152,13 @@ namespace UaiFoot.Game
             {
                 Arrows(message);
             }
+            // the notices of the club lead to it
+            if ((item.EventId == "conversa-mes" || item.EventId == "obra-pronta") && ClubView.Exists(app))
+            {
+                TalkTopic talk = item.EventId == "obra-pronta" ? TalkTopic.WorkDone : Career.Talk;
+                message.Add(CareerUi.Button(app, item.EventId == "obra-pronta" ? "Ver a obra" : "Ver o clube",
+                    () => app.Show(new ClubView(app, talk)), "btn-primary inbox-club", "inbox-club"));
+            }
 
             if (speak && item.Chosen != -1 && !item.Read)
             {

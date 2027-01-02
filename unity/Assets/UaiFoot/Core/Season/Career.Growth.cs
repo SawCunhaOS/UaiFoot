@@ -99,6 +99,7 @@ namespace UaiFoot.Core
             {
                 Grow(p);
             }
+            GrowHouse();
             SyncData();
             foreach (PlayerState p in State.Players)
             {
@@ -228,6 +229,7 @@ namespace UaiFoot.Core
             {
                 return;
             }
+            NoteRetired(p);
             int last = StrengthOf(p.Id);
             if (mine)
             {
@@ -243,6 +245,7 @@ namespace UaiFoot.Core
             p.Growth = Math.Max(-GrowthLimit, Math.Min(GrowthLimit, target - Content.Base.GetPlayer(p.Id).Strength));
             p.Talent = Math.Min(GrowthLimit, p.Growth + rng.RangeInclusive(Market.NewcomerTalent[0], Market.NewcomerTalent[1]));
             p.Name = NewName(rng);
+            p.Homegrown = p.Debuted = false;
             p.Apps = p.RatingSum = p.RatingCount = 0;
             p.InjuredUntil = p.Suspended = p.Yellows = 0;
             if (p.ClubId >= 0)
@@ -261,15 +264,21 @@ namespace UaiFoot.Core
         private string NewName(ChaCha8Rng rng)
         {
             var used = new HashSet<string>();
+            // a borrowed file has a foreign name: not a part of a new one
+            var local = new List<int>(State.Players.Length);
             foreach (PlayerState p in State.Players)
             {
                 used.Add(NameOf(p.Id));
+                if (!Borrowable.Contains(p.Id))
+                {
+                    local.Add(p.Id);
+                }
             }
             string name = null;
             for (int i = 0; i < NameTries && (name == null || used.Contains(name)); i++)
             {
-                string first = Content.Base.GetPlayer(State.Players[(int)rng.Below((uint)State.Players.Length)].Id).Name;
-                string last = Content.Base.GetPlayer(State.Players[(int)rng.Below((uint)State.Players.Length)].Id).Name;
+                string first = Content.Base.GetPlayer(local[(int)rng.Below((uint)local.Count)]).Name;
+                string last = Content.Base.GetPlayer(local[(int)rng.Below((uint)local.Count)]).Name;
                 name = first.Split(' ')[0] + " " + last.Substring(last.LastIndexOf(' ') + 1);
             }
             return name;

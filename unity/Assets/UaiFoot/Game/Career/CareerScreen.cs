@@ -5,7 +5,7 @@ using UnityEngine.UIElements;
 
 namespace UaiFoot.Game
 {
-    public enum CareerPage { Home, Inbox, Squad, League }
+    public enum CareerPage { Home, Inbox, Squad, League, Club = 5 }
 
     /// <summary>The frame of the career: menu, top bar and the "salvo" sign. A page fills the middle.</summary>
     public abstract class CareerScreen : ScreenView
@@ -61,6 +61,8 @@ namespace UaiFoot.Game
             if (MarketUi.Ready)
                 Item("nav-market", "Mercado", "transfers", page == MarketUi.Page, () => app.Show(new MarketView(app)),
                     Career.OpenBids?.Count > 0 ? Career.OpenBids.Count.ToString() : null);
+            if (ClubView.Exists(app))
+                Item("nav-club", "Meu clube", "club", page == CareerPage.Club, () => app.Show(new ClubView(app)));
             Item("nav-league", "Competições", "trophy", page == CareerPage.League, () => app.Show(new LeagueView(app)));
             Item("nav-gallery", "Galeria", "camera", false,
                 () => app.Show(new GalleryView(app, app.Career, () => app.ShowCareer())));

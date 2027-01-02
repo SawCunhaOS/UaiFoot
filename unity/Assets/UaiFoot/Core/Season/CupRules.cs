@@ -16,6 +16,8 @@ namespace UaiFoot.Core
     public sealed class CupRules
     {
         public int StartDaysBefore, WeekDecisions, StepBps;
+        /// <summary>The chance of injury in every career match of a year with cups, as a percent.</summary>
+        public int InjuryPercent;
         public bool CountYellows;
         public CupSpec State, National;
 
@@ -33,6 +35,7 @@ namespace UaiFoot.Core
                 WeekDecisions = Take(root, "weekDecisions"),
                 StepBps = Take(root, "stepBps"),
                 CountYellows = (bool)root.Need("countYellows"),
+                InjuryPercent = Take(root, "injuryPercent"),
             };
             root.Remove("countYellows");
             rules.State = Spec((JObject)root.Need("state"), "daysBefore", false);

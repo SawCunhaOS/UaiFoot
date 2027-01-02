@@ -108,7 +108,7 @@ namespace UaiFoot.Core
         }
 
         /// <summary>By weight, first among those not seen this season, then among those old enough to come back.</summary>
-        private bool DrawEvent(ChaCha8Rng rng, List<int> matchDays)
+        internal bool DrawEvent(ChaCha8Rng rng, List<int> matchDays)
         {
             int seasonStart = State.SeasonStart;
             var fresh = new List<(EventDef Def, List<int> Who)>();
@@ -116,12 +116,17 @@ namespace UaiFoot.Core
             foreach (EventDef def in Content.Events)
             {
                 if (def.Notice || def.Weight <= 0 || (def.NeedsTactics && Data.Plan == null)
-                    || (def.NeedsMarket && Market == null) || !Triggered(def.When)
+                    || (def.NeedsMarket && Market == null) || (def.NeedsClub && ClubData == null) || !Triggered(def.When)
                     || State.Inbox.Any(i => i.Chosen == Unanswered && i.EventId == def.Id))
                 {
                     continue;
                 }
                 List<int> who = def.Subject == "None" ? null : Subjects(def.Subject);
+                // the news of who went up is about him, not about any other of the house
+                if (who != null && def.When == "YouthUp")
+                {
+                    who = who.Where(JustUp).ToList();
+                }
                 // no room for the word: the whole event stays out
                 foreach (EventEffect effect in def.Options.SelectMany(o => o.Outcomes).SelectMany(o => o.Effects))
                 {
@@ -261,9 +266,28 @@ namespace UaiFoot.Core
                 case "StateWeek": return NextFixture?.Cup == Cup.State;
                 case "StateFinal": return NextFixture is Fixture last8 && last8.Cup == Cup.State && IsFinal(last8);
                 case "AfterExtraTime": return CupTieBehind(ExtraTimeDays) is Fixture longer && longer.ExtraTime;
+                case "Building": return Book != null && Book.Building != 0;
+                case "BuildDone": return Book != null && Book.Delivered > 0 && State.Date - Book.Delivered <= ClubNewsDays;
+                case "SponsorOn": return State.Sponsor != null;
+                case "NoSponsor": return ClubData != null && State.Sponsor == null;
+                case "YouthTrial": return State.Candidates.Count > 0;
+                case "YouthUp": return Squad(State.ClubId).Any(JustUp);
+                // the week after a round the board talks about
+                case "MonthReview":
+                    return ClubData != null && last != null && last.Round % ClubData.TalkEveryRounds == 0
+                        && State.Date - last.Date <= ClubNewsDays;
                 case "Chain": return false;
                 default: throw new InvalidOperationException("Unknown trigger: " + when);
             }
+        }
+
+        private const int ClubNewsDays = 7;
+
+        // promoted from the house a few days ago: what a promotion leaves is the date he joined
+        private bool JustUp(int playerId)
+        {
+            PlayerState p = Player(playerId);
+            return p.Homegrown && p.Joined > 0 && State.Date - p.Joined <= ClubNewsDays;
         }
 
         private const int CupNewsDays = 3;
@@ -341,6 +365,7 @@ namespace UaiFoot.Core
                 case "Newcomer":
                     return fit.Where(id => Player(id).Joined >= YearStart && Player(id).Joined > 0
                         && State.Date - Player(id).Joined <= Market.NewcomerDays).ToList();
+                case "Academy": return fit.Where(id => Player(id).Homegrown).ToList();
                 case "OnLoan": return fit.Where(id => Player(id).OwnerId != State.ClubId).ToList();
                 case "Expiring":
                     return fit.Where(id => Player(id).ContractYear <= State.Year && Player(id).OwnerId == State.ClubId)

@@ -101,6 +101,12 @@ namespace UaiFoot.Game
                 row.Add(SlotCard(i));
             if (app.Content == null)
                 body.Add(Ui.Text("Os dados da temporada não puderam ser lidos.", "badge bold"));
+            else
+            {
+                extra = CareerUi.Button(app, "Levar ou trazer o save",
+                    () => app.Show(new TransferView(app, () => app.Show(new CareerStartView(app)))), null, "transfer");
+                Get<Button>("back").parent.Add(extra);
+            }
             Arrive();
         }
 

@@ -42,7 +42,7 @@ flowchart LR
 `cups.json`, chave ausente ou a mais é erro:
 
 ```json
-{"version":1, "startDaysBefore":17, "weekDecisions":1, "stepBps":1500, "countYellows":false,
+{"version":1, "startDaysBefore":17, "weekDecisions":1, "stepBps":1700, "countYellows":false, "injuryPercent":92,
  "state":{"clubs":8, "daysBefore":[11,7,4], "board":[0,0,6], "crowd":[2,4,10], "outCrowd":[-3,-1,0], "reputation":4,
           "prize":[20,40,120]},
  "national":{"clubs":64, "afterSunday":[2,4,6,9,12,15], "board":[1,1,3,3,5,12], "crowd":[3,3,5,5,8,20],
@@ -164,7 +164,7 @@ public enum CupTab { League, National, State }
 public sealed class CupView : CareerScreen { public CupView(App app, Cup cup); }            // T024-P1
 public static class CupTabs { public static VisualElement Build(App app, CupTab current); } // T024-P1, also on LeagueView
 public static class CupUi {                                                                 // T024-P1
-    public static string Title(App app, Fixture tie);        // "Copa do Brasil · Oitavas"
+    public static string Title(App app, Fixture tie);        // "Copa Nacional · Oitavas"
     public static string Score(Fixture tie);                 // "1 x 1 (5 x 4 pên.)"
     public static string Steps(Career career, int clubId);   // "Duas divisões acima"; null when equal
 }

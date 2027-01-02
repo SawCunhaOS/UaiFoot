@@ -202,3 +202,4 @@
 .message-options { flex-shrink: 0; align-items: stretch; }
 .root .message-options .btn { white-space: normal; }
 
+.party-plate { margin: 0; padding: 0; -unity-text-align: middle-center; color: rgb(8, 34, 47); }

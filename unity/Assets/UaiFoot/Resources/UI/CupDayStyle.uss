@@ -1,7 +1,8 @@
 /* the cup night on the way to the pitch and the verdict at full time (docs/design/cups.md) */
 .cup-sky { position: absolute; left: 0; right: 0; top: 0; height: 480px; -unity-background-scale-mode: scale-and-crop; }
 .cup-phase { align-self: center; padding: 4px 24px; margin: 0 16px; color: rgb(235, 217, 153); background-color: rgb(27, 54, 68); }
-.cup-paper { position: absolute; top: 0; }
+/* inside the header only, under its words: over the squads it made the names hard to read */
+.cup-paper { position: absolute; top: 0; bottom: 0; overflow: hidden; }
 .cup-paper-home { left: 0; }
 .cup-paper-away { right: 0; }
 .cup-champion { padding: 4px 48px; color: rgb(235, 217, 153); background-color: rgb(27, 54, 68); }

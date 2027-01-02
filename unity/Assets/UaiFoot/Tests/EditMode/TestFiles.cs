@@ -34,6 +34,22 @@ namespace UaiFoot.Core.Tests
         /// <summary>With the cups, as the game runs. Content leaves them out, for the tests of the league alone.</summary>
         public static SeasonContent WithCups => Cups.Value;
 
+        private static readonly Lazy<SeasonContent> Club = new Lazy<SeasonContent>(() => SeasonContent.Parse(
+            Json.Value, Read("Resources/Data/season.json"), Read("Resources/Data/events.json"), Read("Resources/Data/season-tuning.json"),
+            Read("Resources/Data/tactics.json"), Read("Resources/Data/market.json"), Read("Resources/Data/cups.json"),
+            Read("Resources/Data/club.json")));
+
+        /// <summary>Cups, works, sponsor and youth: everything the game loads.</summary>
+        public static SeasonContent WithClub => Club.Value;
+
+        private static readonly Lazy<SeasonContent> All = new Lazy<SeasonContent>(() => SeasonContent.Parse(
+            Json.Value, Read("Resources/Data/season.json"), Read("Resources/Data/events.json"), Read("Resources/Data/season-tuning.json"),
+            Read("Resources/Data/tactics.json"), Read("Resources/Data/market.json"), Read("Resources/Data/cups.json"),
+            Read("Resources/Data/club.json"), Read("Resources/Data/continental.json"), Read("Resources/Data/career.json")));
+
+        /// <summary>As the game loads it, with the continental cup and the long career.</summary>
+        public static SeasonContent Everything => All.Value;
+
         public static Career NewCareer(ulong seed, int clubId) => Career.Start(Content, seed, "Téc. Uai", clubId);
 
         public static JArray Golden(string name) => JArray.Parse(Read("Tests/EditMode/Golden/" + name));

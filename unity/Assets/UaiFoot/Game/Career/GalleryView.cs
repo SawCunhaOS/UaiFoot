@@ -306,6 +306,16 @@ namespace UaiFoot.Game
             if (won.Count == 0 && knockouts.Count == 0)
                 Note(shelf, Paper.EmptyShelf("club-cups", clubId));
 
+            List<VisualElement> plates = PlaqueWindow.Plates(career, career.State.Books?.Find(b => b.ClubId == clubId),
+                p => spell == null || (p.Year >= spell.FromYear && p.Year <= spell.ToYear));
+            if (plates.Count > 0)
+            {
+                Root.styleSheets.Add(Resources.Load<StyleSheet>("UI/SponsorStyle"));
+                VisualElement works = CareerUi.Card(panel, "Obras", null);
+                foreach (VisualElement plate in plates)
+                    works.Add(plate);
+            }
+
             VisualElement records = CareerUi.Card(panel, "Recordes", null);
             if (spell == null || spell.Games == 0)
                 Note(records, Paper.EmptyShelf("club-records", clubId));

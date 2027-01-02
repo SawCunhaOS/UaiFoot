@@ -80,4 +80,21 @@ namespace UaiFoot.Game
             || (season.Level == old.Level && (season.Position < old.Position
                 || (season.Position == old.Position && season.Points > old.Points)));
     }
+
+    /// <summary>A player who marked the user's career, adding up his stays; Main is the longest one.</summary>
+    public sealed class Remarkable
+    {
+        public Legend Main;
+        public int Apps, Goals, FromYear, ToYear;
+        public RemarkableWhy Why;
+        public int Year, OtherClubId;
+    }
+
+    public enum RemarkableWhy { Coach, Kid, TopScorer, MostApps, Sold, Long, Any }
+
+    public sealed class DivisionRecords
+    {
+        public int Level, MostTitlesClubId, MostTitles, BestPointsClubId, BestPoints, BestPointsYear, ScorerGoals, ScorerYear;
+        public string ScorerName;
+    }
 }

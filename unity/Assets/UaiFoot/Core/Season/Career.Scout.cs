@@ -86,8 +86,8 @@ namespace UaiFoot.Core
             {
                 if (f.Home == clubId || f.Away == clubId)
                 {
-                    DivisionEdge(f, State.ClubId, me);
-                    DivisionEdge(f, clubId, them);
+                    CupAdjust(f, State.ClubId, me);
+                    CupAdjust(f, clubId, them);
                     break;
                 }
             }

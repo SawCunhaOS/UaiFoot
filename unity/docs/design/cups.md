@@ -1,6 +1,6 @@
 # Copas e estadual
 
-summary: desenho de E05, com estadual de três jogos, Copa do Brasil de 64 clubes em jogo único, calendário de 2027, peso de divisão, telas e 20 acontecimentos
+summary: desenho de E05, com estadual de três jogos, Copa Nacional de 64 clubes em jogo único, calendário de 2027, peso de divisão, telas e 20 acontecimentos
 
 Decisões do responsável pelo jogo em 01/01/2027. Números de partida, em `Resources/Data/cups.json`. Referência: `../data/sample/competicoes/copa-do-brasil-2027.ron`, `estadual-*.ron` e `../crates/core/src/competitions/`.
 
@@ -11,7 +11,7 @@ O ano começa com um campeonato curto contra vizinhos e, no meio da liga, uma qu
 | No Rust | Aqui | Motivo |
 |---|---|---|
 | 27 estaduais, cada um com a sua fórmula e até 11 datas | Uma fórmula só: 8 clubes, mata-mata, 1 a 3 jogos | Cabe em 10 minutos, se explica em uma linha e usa a mesma regra da copa |
-| Copa do Brasil com 126 clubes, bye e jogos de ida e volta | 64 clubes, seis fases, jogo único | Cada quarta decide alguma coisa |
+| Copa do país com 126 clubes, bye e jogos de ida e volta | 64 clubes, seis fases, jogo único | Cada quarta decide alguma coisa |
 | Nordeste, Verde, Sul-Sudeste, Supercopa | Fora | Repetem a mesma emoção |
 
 ## Estadual
@@ -24,7 +24,7 @@ O ano começa com um campeonato curto contra vizinhos e, no meio da liga, uma qu
 
 **Mudou em 02/01/2027:** eram dois grupos de quatro. O teto de 3 horas por temporada pediu uma fase só, e a regra de mata-mata passou a servir às duas competições.
 
-## Copa do Brasil
+## Copa Nacional
 - **Quem joga:** os 60 clubes das três séries e os 4 mais fortes da reserva. Potes: 32 mais fortes contra 32 outros, só na primeira fase. Depois, sorteio livre a cada fase, sem chave pronta.
 - **Jogo único.** O sorteio diz quem joga em casa. Empate: prorrogação de 30 minutos e pênaltis, com a tela de pênalti.
 - **Cartões:** amarelo de copa e de estadual não conta para suspensão. Vermelho tira do próximo jogo, seja de qual competição for.
@@ -54,6 +54,10 @@ Solução, só nas copas e no estadual: **por degrau de divisão de diferença, 
 | 19% | 25% | 15% | 40% e 26% |
 
 Com o mando por sorteio, a média de C contra A fica em 24%, dentro dos 10 a 25% do marco, perto do teto. Passou disso quando os elencos mudarem com o mercado, subir para 19%. Medido com 10.000 confrontos por casa e as posturas de E03.
+
+**Medido de novo em 02/01/2027** com o motor das copas, posturas e jeitos de verdade (`Balance --cups --matches 10000 --seed 1`): o peso ficou em **17%** (`stepBps` 1700). Com 15%, C elimina A em 26% (acima da faixa). Com 19%, ficava em 22%, mas o campeão de fora da Série A caía para 13,5% dos anos na Série C. Com 17%: C elimina A em 24%, B elimina A em 36%.
+
+**Lesões:** o ano com copas tem mais jogos, então a chance de lesão de toda partida da carreira é 92% da de antes (`injuryPercent` em `cups.json`). A faixa de 4 a 9 lesões conta só a liga.
 
 ## Calendário de 2027
 | Data | O que é |
@@ -302,4 +306,4 @@ JUCA: Caímos contra eles na copa também! Fui pintar o pano, e ele não aceitou
 - C Pinta uma pomba da paz => 50: Saiu igualzinha ao Ventania, de asas. A cidade já pediu a camiseta. [Crowd+4] / 50: Os vizinhos acharam que era deboche. O elenco achou ótimo que acharam. [Crowd-2, Squad+2]
 
 ## Fora de E05
-Copa do Nordeste e outras regionais, Supercopa, ida e volta, gol fora, fórmula própria de cada estadual, vaga da copa pelo estadual. A Libertadores é E07.
+Copa do Nordeste e outras regionais, Supercopa, ida e volta, gol fora, fórmula própria de cada estadual, vaga da copa pelo estadual. A Taça do Condor, continental, é E07 (`career.md`).

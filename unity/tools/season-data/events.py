@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Writes Assets/UaiFoot/Resources/Data/events.json from docs/design/inbox-events.md and the events of
-docs/design/tactics.md and docs/design/market.md and docs/design/cups.md.
+docs/design/tactics.md, market.md, cups.md and club.md.
 
 The documents are the source: edit the texts there and run this again. Standard library only.
 Anything in the document that does not parse stops the script, so no event is lost in silence.
@@ -15,21 +15,23 @@ SOURCE = ROOT / "docs/design/inbox-events.md"
 TACTICS = ROOT / "docs/design/tactics.md"
 MARKET = ROOT / "docs/design/market.md"
 CUPS = ROOT / "docs/design/cups.md"
+CLUB = ROOT / "docs/design/club.md"
 TARGET = ROOT / "Assets/UaiFoot/Resources/Data/events.json"
 
 OUTCOME = re.compile(r"(\d+): (.+?) \[([^\]]*)\](?: / |$)")
 OPTION = re.compile(r"- ([A-Z])(\*?) (.+?) => (.+)")
 EFFECT = re.compile(
-    r"(Board|Crowd|Squad|Player|FitAll|Fit|Team|Drill|Cash)([+-]\d+)|(Out):(\d+)|(Next):([a-z0-9-]+):(\d+)"
+    r"(Board|Crowd|Squad|Player|FitAll|Fit|Team|Drill|Cash|Works|Youth)([+-]\d+)|(Out):(\d+)|(Next):([a-z0-9-]+):(\d+)"
     r"|(Promise):(starter|place|rest|renew)")
 # what InboxRules.cs knows how to check: an event with anything else would stop the game, so it stops here
 TRIGGERS = {"Any", "Preseason", "AfterWin", "AfterLoss", "AfterBigLoss", "WinStreak", "LossStreak", "DerbyWeek",
             "TopFour", "BottomFour", "LowBoard", "LowCrowd", "HighCrowd", "Chain", "FocusPhysical", "FocusTactical",
             "FocusRest", "SameStyle", "StyleWon", "StyleLost", "WindowOpen", "WindowClosing", "BoughtRecently",
             "SoldRecently", "CashLow", "CashHigh", "FacingFormer", "CupDraw", "CupWeek", "GiantWeek", "CupWon", "CupLost",
-            "CupFinal", "CupDerby", "AwayTrip", "StateWeek", "StateFinal", "AfterExtraTime"}
+            "CupFinal", "CupDerby", "AwayTrip", "StateWeek", "StateFinal", "AfterExtraTime", "Building", "BuildDone",
+            "SponsorOn", "NoSponsor", "YouthTrial", "YouthUp", "MonthReview"}
 SUBJECTS = {"None", "Any", "Starter", "Keeper", "Injured", "Tired", "Booked", "Benched", "Scorer", "LowMorale",
-            "Veteran", "Youngster", "Leader", "Hothead", "Vain", "Homebody", "Partygoer", "Hardworker", "Quiet", "Newcomer", "OnLoan", "Expiring"}
+            "Veteran", "Youngster", "Leader", "Hothead", "Vain", "Homebody", "Partygoer", "Hardworker", "Quiet", "Newcomer", "OnLoan", "Expiring", "Academy"}
 
 
 def fail(message):
@@ -111,7 +113,11 @@ def main():
     events += decisions(MARKET.read_text(encoding="utf-8"), names)
     cups = CUPS.read_text(encoding="utf-8")
     events += decisions(cups, names)
-    for event_id, _, sender, body in table_rows(section(text, "Avisos")) + table_rows(section(cups, "Avisos")):
+    club = CLUB.read_text(encoding="utf-8")
+    # without club.json these stay out of the draw
+    events += [dict(e, club=True) for e in decisions(club, names)]
+    notice_rows = [row for doc in (text, cups, club) for row in table_rows(section(doc, "Avisos"))]
+    for event_id, _, sender, body in notice_rows:
         events.append({"id": event_id, "sender": sender, "senderName": names[sender], "body": body, "notice": True})
 
     ids = [e["id"] for e in events]

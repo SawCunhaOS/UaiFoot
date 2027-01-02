@@ -174,3 +174,46 @@ piece('empty/error', 128, 96, layout={'sign': [66, 18, 52, 30]})       # Ventani
 # ---------------------------------------------------------------- video review at the pitch (E01-12, E05-07)
 piece('video/monitor', 480, 270, layout={'screen': [232, 60, 176, 99]})
 strip('video/screen', (176, 99), 6, 6, True)
+
+
+# ================================================================ second pass over E06 to E08 (additive)
+TARPS = {'stands': (324, 48), 'pitch': (200, 40), 'training': (72, 48), 'house': (72, 48), 'door': (40, 40)}
+for n, (w, h) in TARPS.items():
+    piece(f'club/tarp-{n}', w, h)                      # over the -work layer while the works are stopped
+piece('club/plaque', 24, 16, pivot=[12, 15], at=[92, 100])    # stands in club/scene
+piece('club/plaque-window', 32, 32, (8, 8, 8, 8))
+piece('club/shirt', 64, 64, layout={'brand': [18, 24, 28, 14]})        # club/chest-* goes in 'brand'
+for n in SPONSORS:
+    piece(f'club/chest-{n}', 28, 14)
+    piece(f'club/tag-{n}', 6, 4)                       # on a 32 px match player's chest
+    piece(f'club/board-{n}', 56, 14, pivot=[28, 13])   # pitch side hoarding
+_icons('club/demand-', ('none', 'position', 'wins', 'goals', 'attack', 'homegrown', 'nored', 'cup'), 16)
+for t in (1, 2, 3, 4):
+    strip(f'club/kid-{t}-dribble', (24, 24), 6, 10, True, pivot=[12, 23])
+    strip(f'club/kid-{t}-save', (32, 24), 6, 10, False, pivot=[16, 23])
+    strip(f'club/mother-{t}', (48, 48), 4, 6, True, pivot=[24, 47])    # same tone as kid-t
+piece('club/snack', 32, 32)
+piece('club/handshake', 32, 32)
+strip('props/piggy', (48, 48), 6, 8, True, pivot=[24, 44])             # E04-08
+strip('props/stretcher', (96, 48), 4, 8, True, pivot=[48, 44])         # E01-11, walks right
+RECAP = ('win', 'worst', 'scorer', 'deal', 'newcomer', 'bia')
+for n in RECAP:
+    piece(f'career/photo-{n}', 152, 96)                # the photo slots of career/album-page
+strip('career/record-badge', (24, 24), 6, 8, True)
+for t in (1, 2, 3, 4):
+    strip(f'career/legend-{t}', (80, 112), 6, 8, False, pivot=[40, 108])
+    piece(f'career/ex-coach-{t}', 112, 144, pivot=[56, 138])
+piece('career/photo-excoach', 120, 80)                 # for the newspaper sheet
+strip('career/wave-cast', (480, 56), 4, 6, True, pivot=[240, 55])
+for n in ('argental', 'paraqui', 'uruvia', 'mexara', 'estadana'):
+    piece(f'continent/crest-{n}', 48, 56)
+    piece(f'continent/mini-{n}', 24, 28)
+WINDOWS = ('report', 'save-export', 'save-import', 'private-tab', 'small-screen', 'slot-full', 'update')
+for n in WINDOWS:
+    piece(f'empty/{n}', 96, 72)
+piece('slots/locker-retired', 112, 176, layout={'name': [24, 26, 64, 12], 'info': [24, 108, 64, 40]})
+
+# ---------------------------------------------------------------- T031
+piece('career/bia-notebook', 16, 16)
+piece('empty/records', 96, 72)
+piece('empty/legends', 96, 72)

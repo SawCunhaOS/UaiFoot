@@ -56,11 +56,13 @@ public sealed class ClubBook {                  // one for each club the user ha
     public int ClubId;  public int[] Levels;    // by Work, 0..3
     public int Building;                        // Work + 1; 0 = nothing
     public int RoundsLeft, Owed;  public bool Stopped;
+    public int Delivered;                       // date of the last delivery; 0 = none
     public List<Plaque> Plaques;
 }
 public sealed class Plaque { public Work Work; public int Level, Year; }
 public sealed class SponsorDeal { public int Brand, PerRound, Target, Progress, LastYear; public SponsorKind Kind; public Demand Demand; public bool Met, Failed; }
 public sealed class Youngster { public int PlayerId, Growth, Talent, BornYear; public int Hint; public string Name; }   // Hint 0..2, what Tião says
+// Youngster also has Bonus (growth points owed, paid at the turn); CareerState also has Candidates (the trial of the week)
 public sealed class CareerState {               // added at the end
     public List<ClubBook> Books;  public SponsorDeal Sponsor;  public List<SponsorDeal> SponsorOffers;  public int OffersUntilRound;
     public List<Youngster> House;  public int TrialYear;   // last year with the trial done
@@ -82,6 +84,7 @@ internal int DrillBonusToday();  internal int ConditionBonus();  internal int Mo
 public static IReadOnlyList<Brand> Brands { get; }          // 8: name, art name, code only
 public MarketResult SignSponsor(int index);
 public (int Done, int Target, string Text) SponsorProgress { get; }
+public static string DemandText(Demand demand, int target);   // for the offer cards
 internal void TickSponsor(Fixture fixture, FriendlyMatch match, RoundReport report);
 internal void OfferSponsors();
 
@@ -115,7 +118,7 @@ public TalkTopic Talk { get; }                  // what the board wants to talk 
 ## Garoto sem id novo
 O motor, as folhas de sprite e o save dependem de ids de `friendly.json`. E04 já reaproveita a ficha de quem se aposenta. Na base não há ficha livre, e a saída é **emprestar a de jogadores de ligas de longe**: os clubes `ext-` de `coreal`, `franconia`, `germania`, `iberia`, `japonia`, `lusitana`, `marroca`, `senegala` e `zelandia`. São 39 clubes e 702 jogadores nas escalações dos dados.
 
-- **Nunca** usar `argental`, `paraqui`, `uruvia`, `mexara` e `estadana`: são os adversários da Libertadores (E07). O mesmo id em dois times quebra `MatchState.Performances`.
+- **Nunca** usar `argental`, `paraqui`, `uruvia`, `mexara` e `estadana`: são os adversários da Taça do Condor (E07). O mesmo id em dois times quebra `MatchState.Performances`.
 - `friendly.json` não diz o país. A lista sai do `slug`, e o teste confere que nenhum id serve aos dois usos.
 - Escolha: posição sorteada pela carência do elenco, depois o id ainda sem uso cuja força com `Growth` chega mais perto da desejada. `Growth` fica entre -40 e +40.
 - Ao subir, vira `PlayerState` com `Generation = 1`, `Name`, `BornYear`, `Growth`, `Talent` e `Homegrown`, inserido em ordem de id, por `Move` com `DealKind.Newcomer`.
@@ -126,6 +129,9 @@ O motor, as folhas de sprite e o save dependem de ids de `friendly.json`. E04 j�
 - **Prazo da obra:** conta uma rodada por rodada da liga, e uma por segunda-feira fora dela. Entrega cobra a outra metade; sem caixa, `Stopped`, e tenta de novo a cada rodada.
 - **Inauguração:** `RoundReport.Opened` no jogo, ou aviso `obra-pronta` fora dele. A cena aparece na próxima visita a "Meu clube", por `Plaque` ainda não vista na sessão.
 - **Patrocínio:** 3 propostas no primeiro dia do ano, uma de cada tipo, marcas diferentes. Exigência sorteada entre as possíveis: `HomegrownFive` só com alguém da casa no elenco ou na base, `CupPhaseOne` só se a copa ainda vem. Sem resposta em 2 rodadas, as propostas vão embora, e outras chegam na conversa seguinte.
+- **Exigência por tipo:** "com meta" sorteia entre posição, ataque em casa, base, sem vermelho e copa; "ousado", entre 3 vitórias, 20 gols e posição. A copa da exigência é a Copa Nacional.
+- **Avisos:** `conversa-mes` e `obra-pronta` vêm da tabela de `design/club.md`. A conversa é postada no fechamento da rodada e para o avanço no dia seguinte.
+- **Recados:** os 20 saem do sorteio sem `club.json` (`"club": true` em `events.json`). `Works` mexe nas rodadas que faltam (mínimo 1); `Youth` soma em `Youngster.Bonus`, pago na virada.
 - **Conversa do mês:** ao fechar as rodadas 4, 8, 12 e 16, `PostNotice("conversa-mes")` se `Talk` não for `None`. Ela para o avanço, como `alerta`. No primeiro dia do ano vem a do patrocínio. São 5 por ano.
 - **Peneira:** de quando a rodada 6 fecha até a 7. Candidatos saem da seed do ano e do clube: recarregar não muda ninguém. Não escolher é mandar todos embora.
 - **Estreia:** só em jogo oficial de quem joga. `Debuted` marca para sempre.
@@ -139,7 +145,7 @@ O motor, as folhas de sprite e o save dependem de ids de `friendly.json`. E04 j�
 | Evolução da casa | 45 | 4 | playerId |
 
 ## Save
-Formato **6**, com leitura a partir do menor formato publicado. Um livro tem cerca de 40 bytes; a casa, até 6 x 50. Menos de 2 KB ao todo.
+Formato **6**, sem leitura do 5: saves antigos não precisam abrir (decisão de 02/01/2027). Um livro tem cerca de 40 bytes; a casa, até 6 x 50. Menos de 2 KB ao todo.
 
 ## Telas
 ```csharp

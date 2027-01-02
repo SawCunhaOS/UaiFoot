@@ -122,6 +122,20 @@ namespace UaiFoot.Game
                 else if (app.Current is PresentationView)
                     yield return Press(Visible("presentation-next") != null ? "presentation-next"
                         : Visible("speech-0") != null ? "speech-0" : "presentation-done");
+                else if (app.Current is TrialView)
+                {
+                    // the real peneira: the first one stays
+                    app.Current.Skip();
+                    if (app.Career.Trial.Count > 0)
+                        yield return Press("keep-" + app.Career.Trial[0].PlayerId);
+                    yield return CupShot("trial-real", 0.5f);
+                    yield return Press("trial-confirm");
+                }
+                else if (app.Current is OpeningScene)
+                {
+                    app.Current.Skip();
+                    yield return Press("opening-next");
+                }
                 else
                     yield break;
                 yield return Arrive<ScreenView>();
@@ -234,6 +248,116 @@ namespace UaiFoot.Game
             yield return Tip();
             if (MarketUi.Ready)
                 yield return Market();
+            if (ClubView.Exists(app))
+                yield return ClubPages();
+        }
+
+        // E06: the club empty, with work going on and full, its windows and scenes, written by hand and undone
+        private IEnumerator ClubPages()
+        {
+            CareerState state = app.Career.State;
+            ClubBook book = app.Career.Book;
+            bool added = book == null;
+            if (added)
+                state.Books.Add(book = new ClubBook { ClubId = state.ClubId, Levels = new int[5] });
+            int[] levels = book.Levels;
+            int building = book.Building, left = book.RoundsLeft, owed = book.Owed;
+            var plaques = new System.Collections.Generic.List<Plaque>(book.Plaques);
+            var house = new System.Collections.Generic.List<Youngster>(state.House);
+            var offers = new System.Collections.Generic.List<SponsorDeal>(state.SponsorOffers);
+            SponsorDeal sponsor = state.Sponsor;
+
+            book.Levels = new int[5];
+            book.Building = 0;
+            book.Plaques.Clear();
+            state.House.Clear();
+            state.SponsorOffers.Clear();
+            state.Sponsor = null;
+            yield return ClubPage("club-empty");
+
+            for (int i = 0; i < 3; i++)
+                state.SponsorOffers.Add(new SponsorDeal { Brand = i, PerRound = 4000 + 2000 * i, LastYear = state.Year });
+            yield return ClubPage(null);
+            yield return Press("club-offers");
+            yield return Shot("sponsor", 0.5f);
+            yield return Press("sponsor-later");
+
+            book.Building = (int)Work.Stands + 1;
+            book.RoundsLeft = 2;
+            book.Owed = 20000;
+            yield return ClubPage("club-work");
+
+            book.Building = 0;
+            book.Levels = new[] { 3, 3, 3, 3, 3 };
+            foreach (Work work in new[] { Work.Stands, Work.Pitch, Work.Lockers })
+                book.Plaques.Add(new Plaque { Work = work, Level = 3, Year = state.Year });
+            state.Sponsor = state.SponsorOffers[2];
+            state.SponsorOffers.Clear();
+            var kids = TourKids(app.Content.ClubRules.HouseMax);
+            state.House.AddRange(kids);
+            yield return ClubPage("club-full");
+            yield return Press("club-plaques");
+            yield return Shot("plaques", 0.5f);
+            yield return Press("plaque-close");
+
+            app.Show(new OpeningScene(app, Work.Stands, app.ShowCareer));
+            yield return Arrive<OpeningScene>();
+            yield return Shot("opening", 4.5f);
+
+            state.House.Clear();
+            var trial = TourKids(app.Content.ClubRules.TrialKids);
+            app.Show(new TrialView(app, app.ShowCareer, trial));
+            yield return Arrive<TrialView>();
+            yield return Shot("trial-entering", 1.2f);
+            app.Current.Skip();
+            yield return Shot("trial", 0.5f);
+            state.House.AddRange(kids);
+            app.Show(new TrialView(app, app.ShowCareer, trial));
+            yield return Arrive<TrialView>();
+            app.Current.Skip();
+            yield return Press("keep-" + trial[0].PlayerId);
+            yield return Shot("trial-full", 0.5f);
+
+            book.Levels = levels;
+            book.Building = building;
+            book.RoundsLeft = left;
+            book.Owed = owed;
+            book.Plaques.Clear();
+            book.Plaques.AddRange(plaques);
+            if (added)
+                state.Books.Remove(book);
+            state.House.Clear();
+            state.House.AddRange(house);
+            state.SponsorOffers.Clear();
+            state.SponsorOffers.AddRange(offers);
+            state.Sponsor = sponsor;
+
+            app.Show(new CareerHomeView(app));
+            yield return Arrive<CareerHomeView>();
+            DebutBanner.Show(app, app.Current.Root, state.Lineup.Starters[9].PlayerId);
+            yield return Shot("debut", 0.4f);
+        }
+
+        private IEnumerator ClubPage(string shot)
+        {
+            app.Show(new ClubView(app));
+            yield return Arrive<ClubView>();
+            if (shot != null)
+                yield return Shot(shot, 1.5f);
+        }
+
+        // kids borrow the players of the bench, as the real ones borrow an id of the data
+        private System.Collections.Generic.List<Youngster> TourKids(int count)
+        {
+            var kids = new System.Collections.Generic.List<Youngster>();
+            var bench = app.Career.State.Lineup.Bench;
+            string[] names = { "Juninho Tampinha", "Lucas Canhoto", "Biel da Várzea", "Marquinhos Paçoca", "Rafa Trovão", "Duda Sete" };
+            for (int i = 0; i < count && i < bench.Length; i++)
+                kids.Add(new Youngster
+                {
+                    PlayerId = bench[i], Name = names[i % names.Length], BornYear = app.Career.State.Year - 16 - i % 3, Hint = i % 3,
+                });
+            return kids;
         }
 
         // the clubs that bid are of a division; a cup opponent may not be
@@ -428,6 +552,13 @@ namespace UaiFoot.Game
             {
                 bool through = app.Current.Root.Q("cup-through") != null;
                 yield return CupShot(through ? "cup-through" : "cup-out", 3f);
+                // a season that goes out in its first tie never shows the other banner: it is put up by hand
+                if (!through && !cupShots.Contains("cup-through"))
+                {
+                    app.Current.Root.Q("cup-out")?.parent.RemoveFromHierarchy();
+                    ((FullTimeView)app.Current).ShowVerdict(new RoundReport { Through = true });
+                    yield return CupShot("cup-through", 1f);
+                }
             }
             if (matches <= 2)
             {

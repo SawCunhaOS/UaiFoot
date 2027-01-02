@@ -18,9 +18,6 @@ def portraits(out):
 
 
 def build():
-    if OUT.exists():            # a renamed piece must not leave its old file behind (.meta files stay)
-        for png in OUT.rglob('*.png'):
-            png.unlink()
     out = Out()
     portraits(out)
     coach.build(out)
@@ -31,5 +28,9 @@ def build():
         out.piece(f'scene/{name}', fn())
     anim.build(out)
     days.build(out)
+    names = {entry['name'] for entry in out.pieces + out.strips}
+    for png in OUT.rglob('*.png'):          # stale files go last, so the tree is complete at every moment
+        if png.relative_to(OUT).with_suffix('').as_posix() not in names:
+            png.unlink()
     out.write()
     return len(out.pieces), len(out.strips)

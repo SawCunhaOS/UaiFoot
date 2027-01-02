@@ -84,8 +84,121 @@ namespace UaiFoot.Game
         /// <summary>A match speed just chosen in the settings, for the match that is waiting under them.</summary>
         public int? PickedSpeed;
 
+        /// <summary>The last exception, for the report the player writes.</summary>
+        public string LastError { get; private set; }
+        // an exception is waiting for its window, or the window is up
+        private bool broke, brokenShown;
+        private bool tabWarned, smallWarned;
+        private (string Version, Action Go)? update;
+        // the page is asked once a second, and each version is offered once
+        private string offered;
+        private float pageCheck;
+        private int seasonCounted;
+
+        private void OnLog(string message, string stack, LogType type)
+        {
+            if (type != LogType.Exception)
+                return;
+            LastError = message + "\n" + stack;
+            // one broken screen may throw every frame: counted once
+            if (!Touring && !brokenShown && !broke)
+                TestLog.Count(TestCount.Errors);
+            // the tour counts errors by itself and must see the screen that broke
+            if (!Touring && !brokenShown)
+                broke = true;
+        }
+
+        // the window takes the place of the screen that broke, which may not even leave cleanly
+        private void ShowBroken()
+        {
+            broke = false;
+            brokenShown = true;
+            Drop();
+            Motion.Clear();
+            try
+            {
+                Current?.Dispose();
+                DisposeUnder();
+            }
+            catch (Exception e)
+            {
+                Debug.LogWarning("UaiFoot: the broken screen did not close: " + e.Message);
+                under.Clear();
+            }
+            Current = null;
+            host.Clear();
+            Arrive(ErrorView.Unexpected(this, Career != null));
+        }
+
+        /// <summary>Out of the window of E08-06: back to what was last saved, or to the title screen.</summary>
+        public void Recover(bool home)
+        {
+            brokenShown = false;
+            Choice.CareerMatch = null;
+            papers.Clear();
+            if (!home && Continue(Slot))
+                return;
+            Career = null;
+            Show(new HomeView(this));
+        }
+
+        /// <summary>The hook of E08-08: the window shows at the title screen. Nothing calls it yet.</summary>
+        /// <param name="go">What "Atualizar agora" does; the browser's reload when null.</param>
+        public void OfferUpdate(string version, Action go = null) => update = (version, go ?? Support.Reload);
+
+        // the notices that wait for the title screen
+        private void Notices()
+        {
+            if (Touring || pending != null || !(Current is HomeView))
+                return;
+            if (Display.IsWeb && Time.unscaledTime >= pageCheck)
+            {
+                pageCheck = Time.unscaledTime + 1f;
+                string version = Support.UpdateReady;
+                if (version.Length > 0 && version != offered)
+                {
+                    offered = version;
+                    OfferUpdate(version, () =>
+                    {
+                        Pop();
+                        Support.ApplyUpdate();
+                    });
+                }
+                if (Support.ApplyFailed)
+                {
+                    Push(ErrorView.UpdateFailed(this));
+                    return;
+                }
+            }
+            if (!tabWarned && Support.StorageRefused)
+            {
+                tabWarned = true;
+                Push(ErrorView.PrivateTab(this));
+            }
+            else if (!smallWarned && UiScale.For(Screen.width, Screen.height) < SmallestReadable)
+            {
+                smallWarned = true;
+                Push(ErrorView.SmallScreen(this));
+            }
+            else if (update is (string version, Action go))
+            {
+                update = null;
+                Push(ErrorView.NewVersion(this, version, go));
+            }
+        }
+
+        private const float SmallestReadable = 0.5f;
+
         private void Awake()
         {
+            Application.logMessageReceived += OnLog;
+            if (!Touring)
+            {
+                TestLog.Count(TestCount.Opens);
+                if (!Support.Online)
+                    TestLog.Count(TestCount.OfflineOpens);
+            }
+            Support.ProbeStorage();
             // before anything is drawn, the films included
             if (!Touring)
                 Display.Apply();
@@ -134,12 +247,13 @@ namespace UaiFoot.Game
                 tuning = Resources.Load<TextAsset>("Data/season-tuning"),
                 tactics = Resources.Load<TextAsset>("Data/tactics"),
                 market = Resources.Load<TextAsset>("Data/market"),
-                cups = Resources.Load<TextAsset>("Data/cups");
+                cups = Resources.Load<TextAsset>("Data/cups"),
+                club = Resources.Load<TextAsset>("Data/club");
             if (season != null && events != null && tuning != null)
             {
                 try
                 {
-                    Content = SeasonContent.Parse(json.text, season.text, events.text, tuning.text, tactics?.text, market?.text, cups?.text);
+                    Content = SeasonContent.Parse(json.text, season.text, events.text, tuning.text, tactics?.text, market?.text, cups?.text, club?.text, Resources.Load<TextAsset>("Data/continental")?.text, Resources.Load<TextAsset>("Data/career")?.text);
                 }
                 catch (Exception e)
                 {
@@ -161,8 +275,11 @@ namespace UaiFoot.Game
         // the parties already seen in this run: a party is not saved, and a loaded career does not repeat it
         private readonly HashSet<(int Year, Cup Cup)> celebrated = new HashSet<(int, Cup)>();
 
+        private readonly HashSet<int> trialShown = new HashSet<int>();
+
         public void OpenCareer(Career career, int slot)
         {
+            trialShown.Clear();
             papers.Clear();
             celebrated.Clear();
             foreach (CupState cup in career.Cups)
@@ -179,6 +296,8 @@ namespace UaiFoot.Game
         /// <summary>A career that has just been started: written to its slot at once.</summary>
         public void StartCareer(Career career, int slot)
         {
+            if (!Touring)
+                TestLog.Mark(TestMark.CareerStart);
             Career = career;
             Slot = slot;
             SaveCareer();
@@ -263,6 +382,9 @@ namespace UaiFoot.Game
                 Show(new PresentationView(this));
             else if (DrawToSee())
                 Show(new DrawView(this, ShowCareer));
+            // the trial is shown by itself once; the board's talk brings it back through the club
+            else if (Career.Trial.Count > 0 && trialShown.Add(state.Year))
+                Show(new TrialView(this, ShowCareer));
             else
                 Show(new CareerHomeView(this));
         }
@@ -324,8 +446,24 @@ namespace UaiFoot.Game
             }
             SaveFailed = !saved;
             SavedAt = Time.unscaledTime;
+            if (!Touring)
+            {
+                if (!saved)
+                    TestLog.Count(TestCount.SaveFailures);
+                // the inbox saves only after an answer
+                else if (Current is InboxView)
+                    TestLog.Mark(TestMark.FirstDecision);
+            }
             if (saved)
+            {
                 PlayerPrefs.SetInt("lastSlot", Slot);
+                // once per installation, and only with something to keep: Firefox asks the person
+                if (Display.IsWeb && PlayerPrefs.GetInt("keepAsked") == 0)
+                {
+                    PlayerPrefs.SetInt("keepAsked", 1);
+                    Support.KeepStorage();
+                }
+            }
             return saved;
         }
 
@@ -595,9 +733,33 @@ namespace UaiFoot.Game
         {
             Current = next;
             host.Add(next.Root);
+            Note(next);
             next.Enter();
             Soundscape();
             next.Root.schedule.Execute(() => next.FirstFocus?.Focus());
+        }
+
+        // the test's numbers (docs/technical/web.md): they stay on the device
+        private void Note(ScreenView next)
+        {
+            if (Touring)
+                return;
+            TestLog.Seen(next.GetType().Name);
+            if (next is HomeView)
+                TestLog.Mark(TestMark.Menu);
+            else if (next is MatchScreen || next is QuickMatchView)
+                TestLog.Mark(TestMark.FirstMatchStart);
+            else if (next is FullTimeView)
+            {
+                TestLog.Mark(TestMark.FirstMatchEnd);
+                TestLog.Count(TestCount.Matches);
+            }
+            else if (next is SeasonEndView && Career != null && seasonCounted != Career.State.Year)
+            {
+                seasonCounted = Career.State.Year;
+                TestLog.Mark(TestMark.SeasonEnd);
+                TestLog.Count(TestCount.Seasons);
+            }
         }
 
         /// <summary>The end of the films: Home appears under their last picture, which dissolves.</summary>
@@ -643,6 +805,8 @@ namespace UaiFoot.Game
                 Current?.Resume();
             }
             float dt = Time.unscaledDeltaTime;
+            if (!Touring)
+                TestLog.Play(Mathf.Min(dt, 0.1f));
             if (crowdSwell > 0f)
             {
                 crowdSwell = Mathf.Max(0f, crowdSwell - dt / CrowdSettle);
@@ -651,6 +815,9 @@ namespace UaiFoot.Game
             // a hitch (window drag, first frame) must not swallow a whole animation
             transition.Tick(Mathf.Min(dt, 0.1f));
             Motion.Tick(Mathf.Min(dt, 0.1f));
+            if (broke)
+                ShowBroken();
+            Notices();
             // the screen that is leaving stands still
             if (pending == null)
                 Current?.Update(dt);
@@ -792,6 +959,7 @@ namespace UaiFoot.Game
 
         private void OnDestroy()
         {
+            Application.logMessageReceived -= OnLog;
             arriving?.Dispose();
             DisposeUnder();
             Current?.Dispose();

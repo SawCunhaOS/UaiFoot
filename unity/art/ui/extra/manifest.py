@@ -80,6 +80,7 @@ piece('paper/headline-rule', 16, 5, (4, 0, 4, 0))
 piece('paper/coffee-stain', 56, 52)
 for p in PHOTOS:
     piece(f'paper/photo-{p}', 120, 80)
+piece('paper/photo-continent', 120, 80)       # the shirt keys stay over the sepia print (T031)
 strip('paper/spin', (300, 225), 6, 12, False, pivot=[150, 112])      # the last frame is paper/sheet itself
 strip('paper/boy', (80, 64), 6, 10, True, pivot=[40, 62])
 

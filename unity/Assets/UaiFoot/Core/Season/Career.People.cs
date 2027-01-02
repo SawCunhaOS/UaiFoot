@@ -612,7 +612,7 @@ namespace UaiFoot.Core
                     copy.Condition = origin.Condition;
                     copy.Morale = origin.Morale;
                     copy.Streak = origin.Streak;
-                    copy.Attributes = origin.Attributes;
+                    copy.Attributes = ForeignAttributes(clubId, origin.Attributes);
                     copy.Strength = origin.Strength;
                     copy.Name = origin.Name;
                 }

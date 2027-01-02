@@ -90,6 +90,7 @@ namespace UaiFoot.Core
             {
                 return;
             }
+            BuildContinental();
             string home = Data.GetClub(State.ClubId).State;
             int[] neighbours = CupDraw.StateClubs(Data, home, State.ClubId, Rules.State.Clubs);
             if (neighbours.Length == Rules.State.Clubs)
@@ -157,6 +158,18 @@ namespace UaiFoot.Core
         /// <summary>Who goes through, what it is worth, the next draw or the champion. Ties of one cup and phase.</summary>
         internal void CloseCupDay(IReadOnlyList<Fixture> ties, RoundReport report)
         {
+            var abroad = new List<Fixture>();
+            foreach (Fixture f in ties)
+            {
+                if (f.Cup == Cup.Continental)
+                {
+                    abroad.Add(f);
+                }
+            }
+            if (abroad.Count > 0)
+            {
+                CloseContinentalDay(abroad, report);
+            }
             foreach (Cup kind in new[] { Cup.State, Cup.National })
             {
                 CupState cup = FindCup(kind);
@@ -215,7 +228,7 @@ namespace UaiFoot.Core
             int level = LevelOf(f.Home);
             if (level != 0)
             {
-                Spend(f.Home, -Gate(f.Home, level, f.Home == State.ClubId ? State.Crowd : UsualCrowd));
+                Spend(f.Home, -Gate(f.Home, level, f.Home == State.ClubId ? State.Crowd : UsualCrowd) * GatePercent(f.Home) / 100);
             }
             if (LevelOf(winner) != 0)
             {

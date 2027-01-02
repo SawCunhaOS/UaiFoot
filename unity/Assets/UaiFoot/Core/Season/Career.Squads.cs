@@ -198,6 +198,11 @@ namespace UaiFoot.Core
             if (State.ClubId >= 0 && from == State.ClubId && kind == DealKind.Transfer)
             {
                 Remember(MemoryKind.Sold, toClub, playerId, price);
+                // the stands do not like to see one of the house go
+                if (ClubData != null && FindPlayer(playerId).Homegrown)
+                {
+                    State.Crowd = Bar(State.Crowd + ClubData.SellHomegrownCrowd);
+                }
             }
             else if (State.ClubId >= 0 && toClub == State.ClubId
                 && (kind == DealKind.Transfer || kind == DealKind.Loan || kind == DealKind.Free))

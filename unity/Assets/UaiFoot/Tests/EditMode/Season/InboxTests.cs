@@ -30,10 +30,16 @@ namespace UaiFoot.Core.Tests
             .Where(l => l.StartsWith("|")).Skip(2)
             .Select(l => l.Trim().Trim('|').Split('|').Select(c => c.Trim()).ToArray()).ToList();
 
-        // the season's events, then the ones of the tactics, market and cups designs, as tools/season-data/events.py reads them
+        private static string ClubDocument => File.ReadAllText(TestFiles.PathOf("../../docs/design/club.md"));
+
+        private static List<string[]> ClubRows(string title) => Section(title, ClubDocument).Split('\n')
+            .Where(l => l.StartsWith("|")).Skip(2)
+            .Select(l => l.Trim().Trim('|').Split('|').Select(c => c.Trim()).ToArray()).ToList();
+
+        // the season's events, then the ones of the tactics, market, cups and club designs, as tools/season-data/events.py reads them
         private static string[] Blocks() =>
             new[] { Document, File.ReadAllText(TestFiles.PathOf("../../docs/design/tactics.md")),
-                    File.ReadAllText(TestFiles.PathOf("../../docs/design/market.md")), CupDocument }
+                    File.ReadAllText(TestFiles.PathOf("../../docs/design/market.md")), CupDocument, ClubDocument }
                 .SelectMany(d => Regex.Split(Section("Acontecimentos", d), "^### ", RegexOptions.Multiline).Skip(1)).ToArray();
 
         /// <summary>The event as the document writes it, rebuilt from the data.</summary>
@@ -65,7 +71,7 @@ namespace UaiFoot.Core.Tests
             EventDef[] decisions = Content.Events.Where(e => !e.Notice).ToArray();
             string[] blocks = Blocks();
 
-            Assert.AreEqual(48 + 22 + 22 + 20, blocks.Length);
+            Assert.AreEqual(48 + 22 + 22 + 20 + 20, blocks.Length);
             Assert.AreEqual(blocks.Length, decisions.Length, "run tools/season-data/events.py");
             for (int i = 0; i < blocks.Length; i++)
             {
@@ -79,9 +85,9 @@ namespace UaiFoot.Core.Tests
         public void Notices_SayWhatTheDocumentSays()
         {
             EventDef[] notices = Content.Events.Where(e => e.Notice).ToArray();
-            List<string[]> rows = TableRows("Avisos").Concat(CupRows("Avisos")).ToList();
+            List<string[]> rows = TableRows("Avisos").Concat(CupRows("Avisos")).Concat(ClubRows("Avisos")).ToList();
 
-            Assert.AreEqual(15, rows.Count);
+            Assert.AreEqual(17, rows.Count);
             CollectionAssert.AreEqual(rows.Select(r => $"{r[0]} | {r[2]} | {r[3]}"), notices.Select(e => $"{e.Id} | {e.Sender} | {e.Body}"));
         }
 

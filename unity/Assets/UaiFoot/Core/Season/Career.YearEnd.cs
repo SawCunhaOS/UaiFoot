@@ -49,6 +49,7 @@ namespace UaiFoot.Core
         /// <summary>Takes over today, or next season after SeasonOver.</summary>
         public void AcceptOffer(int clubId)
         {
+            StillWorking();
             if (Array.IndexOf(State.OfferClubIds, clubId) < 0)
             {
                 throw new InvalidOperationException("No offer from club " + clubId);
@@ -59,6 +60,10 @@ namespace UaiFoot.Core
             State.Doors.Clear();
             State.Listings.Clear();
             State.RoundsInRed = 0;
+            if (State.ClubId != clubId)
+            {
+                LeaveClub();
+            }
             State.ClubId = clubId;
             State.OfferClubIds = Array.Empty<int>();
             // StartNextSeason does the rest
@@ -78,6 +83,10 @@ namespace UaiFoot.Core
             State.Goal = Confidence.Goal(Tuning, StrengthRank(State.Divisions, clubId));
             State.Lineup = DefaultChoice();
             StartWeeks();
+            if (ClubData != null)
+            {
+                OpenBook();
+            }
             PostNotice("bem-vindo", -1, State.Goal);
         }
 
@@ -115,6 +124,7 @@ namespace UaiFoot.Core
             }
             SeasonRecord record = State.History[State.History.Count - 1];
             Next next = NextSeason();
+            ContinentalPlaces();
             TurnYear();
             State.Divisions = next.Divisions;
             State.Pool = next.Pool;
@@ -173,10 +183,12 @@ namespace UaiFoot.Core
             {
                 Print(NewPage(PageKind.Opening, Front.SeasonOpening, State.ClubId));
             }
+            AppointCoaches();
             if (!stayed)
             {
                 PostNotice("bem-vindo", -1, State.Goal);
             }
+            StartClubYear();
             AnnounceStateCup();
         }
 
@@ -226,6 +238,7 @@ namespace UaiFoot.Core
             if (record.Sacked || dropped)
             {
                 CurrentSpell().Ended = true;
+                LeaveClub();
                 State.ClubId = -1;
             }
         }
@@ -247,6 +260,7 @@ namespace UaiFoot.Core
             PostNotice("demissao");
             RecordSacking(record);
             State.OfferClubIds = DrawOffers(OfferRng(), State.Divisions, LevelsByReputation(), Tuning.OffersWhenSacked);
+            LeaveClub();
             State.ClubId = -1;
             State.Phase = CareerPhase.Unemployed;
             State.Pressure = BoardPressure.None;

@@ -92,7 +92,12 @@ namespace UaiFoot.Core
         internal int MoraleTargetFor(int clubId)
         {
             int target = Tuning.MoraleTarget;
-            if (Data.Plan == null || clubId != State.ClubId)
+            if (clubId != State.ClubId)
+            {
+                return target;
+            }
+            target += MoraleBonus();
+            if (Data.Plan == null)
             {
                 return target;
             }

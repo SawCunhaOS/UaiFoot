@@ -137,7 +137,11 @@ namespace UaiFoot.Game
             stage.Dispose();
             var wall = new Image { scaleMode = ScaleMode.StretchToFill, pickingMode = PickingMode.Ignore };
             wall.AddToClassList("locker-wall");
-            var lockers = Resources.Load<Texture2D>("UI16/lockers");
+            // the room as the works left it; without a level it is the old one
+            int level = Career.WorkLevel(Career.State.ClubId, Work.Lockers);
+            if (level > 0)
+                wall.image = SeasonArt.Texture("club/lockers-" + level, ActorStage.Colors(MyClub.Kits[0], 0));
+            var lockers = wall.image == null ? Resources.Load<Texture2D>("UI16/lockers") : null;
             if (lockers != null && lockers.isReadable)
             {
                 // drawn in the key colours: painted with the club's kit

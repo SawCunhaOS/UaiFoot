@@ -27,3 +27,10 @@
 .error-words { white-space: normal; -unity-text-align: middle-center; margin: 16px 0 32px 0; }
 .empty-state { align-items: center; flex-shrink: 0; padding: 24px; }
 .empty-words { white-space: normal; -unity-text-align: middle-center; margin: 8px 0; }
+
+/* ---- report and save transfer ---- */
+.report-words { width: 800px; height: 240px; flex-shrink: 0; white-space: normal; }
+.report-words .unity-base-text-field__input { white-space: normal; -unity-text-align: upper-left; }
+.transfer-panel { width: 1040px; }
+.transfer-line { flex-direction: row; align-items: center; align-self: stretch; }
+.transfer-files { align-self: stretch; max-height: 360px; }

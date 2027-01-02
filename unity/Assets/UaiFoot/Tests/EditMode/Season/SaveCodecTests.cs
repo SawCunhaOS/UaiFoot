@@ -142,7 +142,8 @@ namespace UaiFoot.Core.Tests
 
         private static SaveSummary Summary() => new SaveSummary
         {
-            CoachName = "Zé Uai", ClubId = 52, Level = 3, Position = 7, Year = 2027, Date = 20900, Round = 9,
+            CoachName = "Zé Uai", ClubId = 52, Level = 3, Position = 7, Year = 2027, Date = 20900, Round = 9, Retired = true, Titles = 3,
+            FirstYear = 2027,
         };
 
         /// <summary>Every field with a value that is not what a new object has.</summary>
@@ -160,7 +161,7 @@ namespace UaiFoot.Core.Tests
                 LastPlayed = 20899, Apps = 12, Goals = 5, Assists = 4, RatingSum = 90, RatingCount = 12, UnusedInRow = 1,
                 LastGoals = 2, LastRating = 7, OnLeave = true, ClubId = 52, OwnerId = 61, Wage = 12, ContractYear = 2028,
                 Growth = -3, Talent = 9, Generation = 1, BornYear = 2010, Name = "Garoto Novo", Joined = 20880, PaidPrice = 580,
-                CupGoals = 3, UncountedApps = 2, UncountedGoals = 1,
+                CupGoals = 3, UncountedApps = 2, UncountedGoals = 1, Homegrown = true, Debuted = true,
             };
             return new CareerState
             {
@@ -184,7 +185,12 @@ namespace UaiFoot.Core.Tests
                     new InboxItem
                     {
                         Id = 3, EventId = "vaca", PlayerId = -1, OpponentId = 61, Created = 20898, Deadline = 20901,
-                        Chosen = -2, Outcome = 14, Read = true,
+                        Chosen = -2, Outcome = 14, Read = true, PastLine = 4,
+                        Past = new Memory
+                        {
+                            Kind = MemoryKind.Sold, Date = 20500, Year = 2026, ClubId = 52, OtherClubId = 61, PlayerId = 7,
+                            A = 3, B = 1, PlayerName = "Ronto",
+                        },
                     },
                 },
                 Scheduled = new List<Scheduled> { new Scheduled { EventId = "promessa", Date = 20905, PlayerId = 7 } },
@@ -301,8 +307,80 @@ namespace UaiFoot.Core.Tests
                         A = 2, B = 1, PlayerName = "Ronto",
                     },
                 },
+                Books = new List<ClubBook>
+                {
+                    new ClubBook
+                    {
+                        ClubId = 52, Levels = new[] { 1, 2, 3, 1, 2 }, Building = 3, RoundsLeft = 2, Owed = 225, Stopped = true, Delivered = 20890,
+                        Plaques = new List<Plaque> { new Plaque { Work = Work.Training, Level = 2, Year = 2028 } },
+                    },
+                },
+                Sponsor = Deal(1),
+                SponsorOffers = new List<SponsorDeal> { Deal(2), Deal(3), Deal(4) },
+                OffersUntilRound = 6,
+                House = Enumerable.Range(1, 6).Select(i => new Youngster
+                {
+                    PlayerId = 900 + i, Growth = -12, Talent = 15, BornYear = 2011, Hint = 2, Name = "Menino " + i, Bonus = -3,
+                }).ToList(),
+                TrialYear = 2028,
+                Candidates = new List<Youngster>
+                {
+                    new Youngster { PlayerId = 950, Growth = 1, Talent = 9, BornYear = 2010, Hint = 1, Name = "Candidato", Bonus = 2 },
+                },
+                Coaches = new List<ExCoach>
+                {
+                    new ExCoach
+                    {
+                        ClubId = 61, PlayerId = 7, Generation = 1, Since = 2028, Look = 33, Apps = 80, Goals = 12,
+                        Name = "Ronto",
+                    },
+                },
             };
         }
+
+        [Test]
+        public void AFormatSixSave_Opens_PlaysARound_AndSavesInSeven()
+        {
+            byte[] old = System.IO.File.ReadAllBytes(TestFiles.PathOf("Tests/EditMode/Saves/format6.bytes"));
+            Assert.AreEqual(6, BitConverter.ToInt32(old, 4));
+
+            Assert.AreEqual(LoadError.None, SaveCodec.ReadSummary(old, out SaveSummary summary));
+            Assert.AreEqual((false, 0, 0), (summary.Retired, summary.Titles, summary.FirstYear));
+            Assert.AreEqual(LoadError.None, SaveCodec.Read(old, out CareerState state));
+            Assert.AreEqual(0, state.Coaches.Count);
+            Assert.IsTrue(state.Inbox.All(i => i.Past == null && i.PastLine == -1));
+            Assert.IsTrue(state.Inbox.Any(i => i.Chosen == -1), "the file was written with messages open");
+
+            Career career = Career.Resume(TestFiles.Everything, state);
+            int played = career.State.Divisions[2].Fixtures.Count(f => f.Played);
+            for (int day = 0; career.State.Divisions[2].Fixtures.Count(f => f.Played) == played; day++)
+            {
+                Assert.Less(day, 30);
+                Assert.IsTrue(SeasonDay.Live(career, i => SeasonDay.AnyOption(career, i)));
+            }
+
+            byte[] now = SaveCodec.Write(career.State, summary);
+            Assert.AreEqual(7, BitConverter.ToInt32(now, 4));
+            Assert.AreEqual(LoadError.None, SaveCodec.Read(now, out _));
+        }
+
+        [Test]
+        public void ARetiredCareer_DoesNotGoOn()
+        {
+            Career career = TestFiles.NewCareer(1, TestFiles.Content.Divisions[2].ClubIds[0]);
+            career.State.Phase = CareerPhase.Retired;
+
+            Assert.Throws<InvalidOperationException>(() => career.AdvanceDay());
+            Assert.Throws<InvalidOperationException>(() => career.AcceptOffer(career.State.ClubId));
+            Assert.Throws<InvalidOperationException>(() => career.StartNextSeason());
+            Assert.Throws<InvalidOperationException>(() => career.Retire());
+        }
+
+        private static SponsorDeal Deal(int brand) => new SponsorDeal
+        {
+            Brand = brand, PerRound = 24, Target = 20, Progress = 7, LastYear = 2028, Kind = SponsorKind.Bold,
+            Demand = Demand.TwentyGoalsByRound12, Met = true, Failed = true,
+        };
 
         private static bool IsLeaf(Type type) => type.IsPrimitive || type.IsEnum || type == typeof(string);
 

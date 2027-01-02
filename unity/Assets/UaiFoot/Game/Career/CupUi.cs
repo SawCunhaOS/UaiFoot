@@ -7,7 +7,7 @@ namespace UaiFoot.Game
     /// <summary>The words of the cups, the same on every screen (docs/design/cups.md).</summary>
     public static class CupUi
     {
-        public static string Name(Cup cup) => cup == Cup.State ? "Estadual" : "Copa do Brasil";
+        public static string Name(Cup cup) => cup == Cup.State ? "Estadual" : "Copa Nacional";
 
         /// <summary>The phase in one word where it has one: "Oitavas", "Quartas", "1ª fase".</summary>
         public static string Phase(Cup cup, int phase)
@@ -17,7 +17,7 @@ namespace UaiFoot.Game
             return of < 0 ? name : name.Substring(0, of);
         }
 
-        /// <summary>"Copa do Brasil · Oitavas".</summary>
+        /// <summary>"Copa Nacional · Oitavas".</summary>
         public static string Title(App app, Fixture tie) => Name(tie.Cup) + " · " + Phase(tie.Cup, tie.Round);
 
         /// <summary>"2 x 1", "1 x 1 (5 x 4 pên.)"; "x" while it has not been played.</summary>

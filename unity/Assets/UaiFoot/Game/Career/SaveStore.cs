@@ -31,10 +31,50 @@ namespace UaiFoot.Game
             FromEither(slot, SaveCodec.Read, out state, out fromBackup);
 
         /// <summary>False: could not write; the previous file stays.</summary>
-        public bool Save(int slot, Career career)
+        public bool Save(int slot, Career career) => Write(slot, SaveCodec.Write(career.State, SummaryOf(career)));
+
+        /// <summary>The file of a slot as it would be opened, the backup when it has to be; null when neither opens.</summary>
+        public byte[] Bytes(int slot)
+        {
+            foreach (string path in new[] { PathOf(slot), PathOf(slot) + ".bak" })
+            {
+                if (!File.Exists(path))
+                    continue;
+                byte[] bytes = File.ReadAllBytes(path);
+                if (SaveCodec.Read(bytes, out _) == LoadError.None)
+                    return bytes;
+            }
+            return null;
+        }
+
+        /// <summary>Whether a file brought from outside opens as a career of this game.</summary>
+        public static LoadError Check(SeasonContent content, byte[] bytes)
+        {
+            if (content == null)
+                return LoadError.Damaged;
+            LoadError error = SaveCodec.Read(bytes, out CareerState state);
+            if (error != LoadError.None)
+                return error;
+            try
+            {
+                // a file can be whole and still name a club or a player this game does not have
+                SummaryOf(Career.Resume(content, state));
+                return LoadError.None;
+            }
+            catch (Exception e)
+            {
+                Debug.LogWarning("UaiFoot: the file does not open as a career: " + e.Message);
+                return LoadError.Damaged;
+            }
+        }
+
+        /// <summary>Puts a checked file in a slot. What was there stays as the backup. False: nothing changed.</summary>
+        public bool Import(int slot, byte[] bytes) =>
+            SaveCodec.ReadSummary(bytes, out _) == LoadError.None && Write(slot, bytes);
+
+        private bool Write(int slot, byte[] bytes)
         {
             string path = PathOf(slot);
-            byte[] bytes = SaveCodec.Write(career.State, SummaryOf(career));
             try
             {
                 Directory.CreateDirectory(_folder);

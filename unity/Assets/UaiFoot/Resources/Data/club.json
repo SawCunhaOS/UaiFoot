@@ -1,0 +1,12 @@
+{"version":1, "costLevelPercent":[160,120,100],
+ "works":{"Stands":{"cost":[300,700,1500],"rounds":[5,8,12]}, "Pitch":{"cost":[120,260,500],"rounds":[2,3,4]},
+          "Training":{"cost":[200,450,900],"rounds":[4,6,9]}, "Academy":{"cost":[180,400,800],"rounds":[4,6,9]},
+          "Lockers":{"cost":[100,220,400],"rounds":[2,3,4]}},
+ "startLevels":[[7,11],[4,7],[1,3]], "aiYearsPerLevel":3, "idleWeekRounds":1,
+ "gatePerStands":12, "gateWhileBuilding":-15, "injuryPerPitch":-10, "moralePerLockers":1,
+ "drillEveryDays":[0,2,1,1], "trainingConditionLevel":3,
+ "sponsorPay":[15,24,36], "sponsorLevelPercent":[200,130,100], "sponsorReputationFrom":20, "sponsorOfferRounds":2,
+ "missedPayPercent":50, "boldBoard":-4, "cidaSquad":2,
+ "talkEveryRounds":4, "trialAfterRound":6, "trialKids":3, "trialPicks":2, "houseMax":6, "kidAge":[16,18],
+ "kidBelow":[10,18], "kidTalent":[8,22], "hintRightPercent":75, "kidWage":1, "kidYears":3, "leaveAge":19,
+ "sellHomegrownCrowd":-5}

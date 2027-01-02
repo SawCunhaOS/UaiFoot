@@ -1,0 +1,4 @@
+{"version":1, "recallPercent":[0,0,20,35,45], "recallEventPercent":50,
+ "recapWinBy":2, "recapScorerGoals":3, "recapNewcomerAge":21, "recapNewcomerGames":10,
+ "legendMinGames":15, "legendGoal":2, "legendKid":20, "legendsShown":11,
+ "coachMinGames":50, "coachPercent":50, "coachPerYear":1, "coachMax":6, "coachYears":8}

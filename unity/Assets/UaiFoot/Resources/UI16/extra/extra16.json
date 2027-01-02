@@ -25,6 +25,7 @@
   {"name":"paper/photo-mimosa","w":120,"h":80,"slice":[0,0,0,0]},
   {"name":"paper/photo-ribbon","w":120,"h":80,"slice":[0,0,0,0]},
   {"name":"paper/photo-empty-stadium","w":120,"h":80,"slice":[0,0,0,0]},
+  {"name":"paper/photo-continent","w":120,"h":80,"slice":[0,0,0,0],"keyed":true},
   {"name":"presentation/press-room","w":480,"h":270,"slice":[0,0,0,0],"keyed":true,"layout":{"coach":[240,174],"president":[320,174],"handshake":[240,190]}},
   {"name":"presentation/table","w":400,"h":104,"slice":[0,0,0,0],"keyed":true,"on":[{"scene":"presentation/press-room","x":40,"y":132}]},
   {"name":"presentation/shirt-up","w":128,"h":128,"slice":[0,0,0,0],"keyed":true,"layout":{"name":[38,52,52,11],"number":[46,66,36,30]}},

@@ -15,7 +15,7 @@ namespace UaiFoot.Core
         private const int Leaders = 2;
         private const int Hotheads = 3;
 
-        private static readonly string[] EffectKinds = { "Board", "Crowd", "Squad", "Player", "FitAll", "Fit", "Team", "Out", "Next", "Drill", "Promise", "Cash" };
+        private static readonly string[] EffectKinds = { "Board", "Crowd", "Squad", "Player", "FitAll", "Fit", "Team", "Out", "Next", "Drill", "Promise", "Cash", "Works", "Youth" };
         private static readonly string[] PromiseWords = { "starter", "place", "rest", "renew" };
 
         private static readonly string[] CupTriggers =
@@ -61,8 +61,14 @@ namespace UaiFoot.Core
         public bool IsDerby(int clubA, int clubB) => _rivals.Contains((Math.Min(clubA, clubB), Math.Max(clubA, clubB)));
 
         /// <summary>One per player, for good: nothing of it is saved.</summary>
-        internal Trait TraitOf(int playerId) =>
-            _traits.TryGetValue(playerId, out Trait trait) ? trait : throw new KeyNotFoundException("No trait: " + playerId);
+        internal Trait TraitOf(int playerId) => _traits.TryGetValue(playerId, out Trait trait) ? trait : DrawnTrait(playerId);
+
+        // who is in no squad of the season (a kid of the house with a borrowed id): never a leader nor a hothead
+        private static Trait DrawnTrait(int playerId)
+        {
+            uint draw = unchecked((uint)playerId * 2654435761u >> 16);
+            return Trait.Vain + (int)(draw % (uint)(Trait.Quiet - Trait.Vain + 1));
+        }
 
         /// <summary>Decision or notice; null if unknown.</summary>
         public EventDef FindEvent(string id) => id != null && _eventsById.TryGetValue(id, out EventDef e) ? e : null;
@@ -73,9 +79,19 @@ namespace UaiFoot.Core
 
         public MarketRules Market { get; private set; }
 
+        /// <summary>Null without club.json: no works, sponsor or youth.</summary>
+        public ClubRules ClubRules { get; private set; }
+
+        /// <summary>Null without continental.json: no Taça do Condor.</summary>
+        public ContinentalRules ContinentalRules { get; private set; }
+
+        /// <summary>Null without career.json: nothing is recalled and no former player coaches.</summary>
+        public CareerRules CareerRules { get; private set; }
+
         /// <param name="tacticsJson">tactics.json; null = no approaches, no focus, no promises.</param>
         public static SeasonContent Parse(string friendlyJson, string seasonJson, string eventsJson, string tuningJson,
-            string tacticsJson = null, string marketJson = null, string cupsJson = null)
+            string tacticsJson = null, string marketJson = null, string cupsJson = null, string clubJson = null,
+            string continentalJson = null, string careerJson = null)
         {
             if (seasonJson == null)
             {
@@ -94,6 +110,9 @@ namespace UaiFoot.Core
             content.ParseEvents(JArray.Parse(eventsJson));
             content.Market = marketJson == null ? null : MarketRules.Parse(marketJson);
             content.Cups = cupsJson == null ? null : CupRules.Parse(cupsJson);
+            content.ClubRules = clubJson == null ? null : ClubRules.Parse(clubJson);
+            content.ContinentalRules = continentalJson == null ? null : ContinentalRules.Parse(continentalJson);
+            content.CareerRules = careerJson == null ? null : CareerRules.Parse(careerJson);
             if (tacticsJson != null)
             {
                 content.Base.UsePlan(tacticsJson);
@@ -210,8 +229,7 @@ namespace UaiFoot.Core
                 Trait.Hothead);
             foreach (Player p in players)
             {
-                uint draw = unchecked((uint)p.Id * 2654435761u >> 16);
-                _traits[p.Id] = Trait.Vain + (int)(draw % (uint)(Trait.Quiet - Trait.Vain + 1));
+                _traits[p.Id] = DrawnTrait(p.Id);
             }
         }
 
@@ -231,6 +249,7 @@ namespace UaiFoot.Core
                     Subject = (string)e["subject"] ?? "None",
                     Weight = (int?)e["weight"] ?? 0,
                     Notice = (bool?)e["notice"] ?? false,
+                    NeedsClub = (bool?)e["club"] ?? false,
                 };
                 var options = new List<EventOption>();
                 if (e["options"] != null)

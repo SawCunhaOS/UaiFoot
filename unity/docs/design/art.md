@@ -65,3 +65,17 @@ Fonte em `art/ui/`, saída em `Assets/UaiFoot/Resources/UI16/`. PNG em pixel de 
 - **Cenário:** `sky` (480x120), `cloud-1`, `cloud-2`, `lights` (refletor), `dither-h`, `dither-v`, `grass-band`, `tunnel` (480x270, túnel do estádio com o campo ao fundo), `lockers` (480x120, vestiário), `office` (480x120), `sign`, `medbag`, `logo` (UaiFoot, cerca de 200x56) e tira `logo-shine`.
 - **Tiras:** `confetti`, `spark`, `star-spin`, `curtain` (pontilhado, 8 quadros de 16x16), `ball-roll` (16x16, 8 quadros), `card-yellow`, `card-red` (16x24, 6 quadros), `dust`.
 - **Jogador:** `Resources/Sprites/player.png` ganha os clipes `breathe` (down, 4), `talk` (down, 4), `walk` (side, 6), `juggle` (down, 8), `sit` (down, 2), `jump` (down, 6), `clap` (down, 4), no fim da folha, sem mexer nas linhas que já existem.
+
+## Conjuntos de arte
+Tudo é desenhado à mão por código (`art/ui/`, Python e Pillow), sem IA generativa; `art/ui/build.py` refaz tudo e cada pasta com nome próprio tem seu `check.py`.
+
+| Fonte | Saída em `UI16/` | Lista | Conteúdo |
+|---|---|---|---|
+| `art/ui/` | raiz | `ui16.json` | Peças da interface |
+| `art/ui/season/` | `season/` | `season16.json` | Retratos, técnicos, mascotes, taças, cenas da primeira temporada |
+| `art/ui/extra/` | `extra/` | `extra16.json` | Pênalti, jornal, apresentação, demissão, galeria |
+| `art/ui/stage2/` | `stage2/` | `stage2.json` | Treino, mercado, copas, estádio e base, carreira longa, avisos do teste aberto |
+| `art/ui/appicon.py` | `icon/` | nenhuma | Ícone do jogo, 16 a 1024 px |
+| `art/ui/webicon.py` | `tools/web-page/` (fora de `UI16/`) | nenhuma | Ícones da página instalada no celular: 192, 512, 512 recortável e 180 da Apple |
+
+Peça com `"keyed": true` usa cores-chave (camisa, detalhe, calção, meia, pele, cabelo) que o jogo troca na hora. Meninos da peneira, mães, lendas e ex-jogadores técnicos vêm em 4 tipos de pele e cabelo.

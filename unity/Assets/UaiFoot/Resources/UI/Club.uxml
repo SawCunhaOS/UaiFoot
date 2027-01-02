@@ -1,0 +1,10 @@
+<ui:UXML xmlns:ui="UnityEngine.UIElements">
+    <ui:VisualElement class="club-page">
+        <ui:VisualElement name="scene" class="club-frame" />
+        <ui:VisualElement class="club-panels">
+            <ui:VisualElement name="work" class="panel club-panel club-work" />
+            <ui:VisualElement name="sponsor" class="panel club-panel club-sponsor" />
+            <ui:VisualElement name="house" class="panel club-panel club-house" />
+        </ui:VisualElement>
+    </ui:VisualElement>
+</ui:UXML>

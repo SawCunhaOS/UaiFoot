@@ -2,15 +2,15 @@
 .cup-header { flex-direction: row; align-items: center; flex-shrink: 0; height: 72px; margin: 8px 0; padding: 0 16px; }
 .cup-header > * { margin-right: 16px; }
 .cup-next { flex-grow: 1; flex-shrink: 1; min-width: 0; }
-.cup-banner { flex-shrink: 0; width: 384px; height: 48px; align-items: center; justify-content: center; }
-.cup-banner > .cup-banner-art { position: absolute; left: 0; top: 0; }
-.cup-banner > Label { color: rgb(251, 244, 216); }
+.cup-banner { flex-shrink: 0; }
+.cup-champion { flex-shrink: 0; max-width: 480px; }
 .cup-body { flex-grow: 1; min-height: 0; padding: 8px; overflow: hidden; }
 
 .cup-empty { flex-grow: 1; align-items: center; justify-content: center; }
 .cup-empty > Label { margin-top: 16px; white-space: normal; }
 
 .cup-column-title { position: absolute; top: 0; height: 28px; -unity-text-align: middle-center; }
+.cup-column-later { top: 32px; }
 .cup-card { position: absolute; height: 64px; padding: 3px 12px; justify-content: center; overflow: hidden; background-image: resource("UI16/stage2/cup/bracket-slot"); -unity-slice-left: 6; -unity-slice-top: 6; -unity-slice-right: 6; -unity-slice-bottom: 6; -unity-slice-scale: 2px; }
 .cup-card-user { background-image: resource("UI16/stage2/cup/bracket-slot-user"); }
 .cup-card-champion { background-image: resource("UI16/stage2/cup/bracket-slot-winner"); }
@@ -28,6 +28,7 @@
 .cup-list { flex-direction: row; flex-wrap: wrap; justify-content: space-between; }
 .root .btn.cup-row { flex-direction: row; align-items: center; width: 49%; min-height: 40px; margin: 0 0 2px 0; padding: 0 8px 4px 8px; }
 .cup-row > Label { margin: 0; font-size: 20px; }
+.root .btn.cup-row.btn-on > Label { color: rgb(251, 244, 216); }
 .cup-row-home { flex-grow: 1; flex-basis: 0; min-width: 0; -unity-text-align: middle-right; }
 .cup-row-away { flex-grow: 1; flex-basis: 0; min-width: 0; -unity-text-align: middle-left; }
 .cup-row-score { width: 200px; flex-shrink: 0; -unity-text-align: middle-center; }

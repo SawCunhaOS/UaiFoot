@@ -45,7 +45,8 @@ namespace UaiFoot.Game
         /// <summary>Over a match the match's sound goes on.</summary>
         public override bool InMatch { get; }
 
-        private Button webFullscreen;
+        private Button webFullscreen, install;
+        private Label offline;
         private string focusBeforeBox;
 
         private bool BoxOpen => !box.ClassListContains("hidden");
@@ -87,7 +88,8 @@ namespace UaiFoot.Game
                 tabs[i].EnableInClassList("tab-on", i == index);
             // a rebuild must not throw the keyboard focus away
             string focused = Focused();
-            webFullscreen = null;
+            webFullscreen = install = null;
+            offline = null;
             body.Clear();
             switch (index)
             {
@@ -159,6 +161,7 @@ namespace UaiFoot.Game
             if (Display.IsWeb)
             {
                 body.Add(Row("Tela cheia", WebFullscreen()));
+                body.Add(Row("Sem internet", Offline()));
                 return;
             }
             bool full = Settings.Fullscreen;
@@ -171,6 +174,33 @@ namespace UaiFoot.Game
                 Settings.VSync = value;
                 QualitySettings.vSyncCount = value ? 1 : 0;
             }));
+        }
+
+        // E08-09: whether this device already keeps the game, and the way to install it
+        private VisualElement[] Offline()
+        {
+            offline = Ui.Text("", "bold t24");
+            install = Ui.Button("Instalar", () =>
+            {
+                app.Play("clique");
+                Support.AskInstall();
+            });
+            install.name = "install";
+            ShowOffline();
+            return new VisualElement[] { offline, install };
+        }
+
+        // the copy goes on while the page is read
+        private void ShowOffline()
+        {
+            if (offline == null)
+                return;
+            int state = Support.Offline;
+            offline.text = state >= 100 ? "Pronto: abre sem internet"
+                : state >= 0 ? "Baixando " + state + "%"
+                : state == -2 ? "Não coube" : "Este navegador não guarda";
+            int way = Support.Install;
+            install.style.display = way == 1 || way == 2 ? DisplayStyle.Flex : DisplayStyle.None;
         }
 
         // Browsers only grant full screen from a press, and Unity asks on the next input event
@@ -326,6 +356,13 @@ namespace UaiFoot.Game
                 }));
             }
             body.Add(Row("Velocidade da partida", speeds.ToArray()));
+            Button report = Ui.Button("Contar um problema", () =>
+            {
+                app.Play("clique");
+                app.Push(new ReportView(app));
+            });
+            report.name = "report";
+            body.Add(Row("Algo errado?", report));
             var papers = new List<Button>();
             string[] whens = { "Sempre", "Só os importantes", "Nunca" };
             for (int i = 0; i < whens.Length; i++)
@@ -408,6 +445,7 @@ namespace UaiFoot.Game
         public override void Update(float dt)
         {
             ShowFullscreen();
+            ShowOffline();
             if (countdown == null)
                 return;
             countdown.Tick(dt);

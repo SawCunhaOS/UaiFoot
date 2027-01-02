@@ -212,6 +212,42 @@ namespace UaiFoot.Game
                 app.Pop();
                 yield return Arrive<HomeView>();
             }
+            yield return SaveAndReportWindows();
+        }
+
+        // E08-04 to E08-08, each opened by hand: nothing here breaks, picks a file or looks for a version
+        private IEnumerator SaveAndReportWindows()
+        {
+            app.Push(new ReportView(app));
+            yield return Arrive<ReportView>();
+            yield return Shot("report");
+            app.Pop();
+            yield return Arrive<HomeView>();
+            app.Show(new TransferView(app, () => app.Show(new HomeView(app))));
+            yield return Arrive<TransferView>();
+            yield return Shot("transfer");
+            if (!Display.IsWeb)
+            {
+                yield return Press("import-1");
+                yield return Shot("transfer-files");
+                yield return Press("files-back");
+            }
+            ((TransferView)app.Current).Take(1, new byte[] { 1, 2, 3 });
+            yield return Shot("transfer-refused");
+            yield return Press("transfer-back");
+            yield return Arrive<HomeView>();
+            foreach ((string name, ErrorView view) in new[]
+            {
+                ("error-unexpected", ErrorView.Unexpected(app, true)), ("notice-private-tab", ErrorView.PrivateTab(app)),
+                ("notice-small-screen", ErrorView.SmallScreen(app)), ("notice-update", ErrorView.NewVersion(app, "1.1", () => { })),
+            })
+            {
+                app.Push(view);
+                yield return Arrive<ErrorView>();
+                yield return Shot(name);
+                app.Pop();
+                yield return Arrive<HomeView>();
+            }
         }
 
         // A light club with the longest name there is: dark letters, two-line plates, and every box.

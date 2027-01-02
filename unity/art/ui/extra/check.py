@@ -70,7 +70,8 @@ def main():
         if name.startswith(OPAQUE) and name != 'paper/photo-frame':
             check(all(c[3] for c in used), f'{name}: holes in a full picture')
         if name.startswith('paper/photo-') and name != 'paper/photo-frame':
-            check(solid <= sepia, f'{name}: a photograph prints only in sepia')
+            shirt = {rgb(c) for k in ('shirt', 'trim') for c in KEYS[k]} if name == 'paper/photo-continent' else set()
+            check(solid <= sepia | shirt, f'{name}: a photograph prints only in sepia')
         if name in pieces:
             check(img.size == (entry['w'], entry['h']), f'{name}: size differs from json')
             left, top, right, bottom = entry['slice']

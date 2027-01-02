@@ -115,6 +115,10 @@ namespace UaiFoot.Core
             {
                 FriendlyMatch match = f == user ? _userMatch : _results[f.Id];
                 Score(f, match);
+                if (f == user)
+                {
+                    report.DebutId = DebutIn(match);
+                }
                 ApplyMatch(f, match, report);
             }
             // a day is either of the league or of the cups
@@ -122,6 +126,12 @@ namespace UaiFoot.Core
             if (!cup)
             {
                 PayRound(today);
+                TickWorks(report);
+                if (user != null)
+                {
+                    TickSponsor(user, _userMatch, report);
+                    TickTrial(user.Round);
+                }
             }
             YearChanges = Array.Empty<YearChange>();
             FriendlyMatch played = _userMatch;

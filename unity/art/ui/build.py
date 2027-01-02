@@ -10,6 +10,7 @@ sys.path.insert(0, str(HERE))
 sys.path.insert(0, str(HERE.parent))
 
 import appicon  # noqa: E402
+import webicon  # noqa: E402
 import frames  # noqa: E402
 import icons  # noqa: E402
 import people  # noqa: E402
@@ -54,6 +55,7 @@ def build():
     screens.build()         # penalty, newspaper, presentation, farewell, gallery: extra16.json
     stages.build()          # training, tactics, market, stadium, cup draw: stage2.json
     appicon.build()         # the app icon, 16 to 1024 px
+    webicon.build()         # the installable web page's icons, in tools/web-page
     return len(pieces), len(strip_list)
 
 

@@ -100,7 +100,7 @@ namespace UaiFoot.Game
                 paper.pickingMode = PickingMode.Ignore;
                 for (int i = 0; i < 2; i++)
                     paper.Add(Night("cup/confetti", Art.Pixel));
-                Root.Add(paper);
+                Root.Q(className: "versus").Insert(0, paper);
             }
         }
 

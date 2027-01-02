@@ -1,0 +1,4 @@
+{"version":1, "leagues":["argental","paraqui","uruvia"], "perLeague":4, "fromStrongest":8,
+ "strengthTop":66, "strengthStep":1, "leaguePlaces":3, "afterSunday":[1,5,8,10,13], "weekDecisions":0,
+ "board":[1,1,1,6,15], "crowd":[2,2,2,10,25], "outCrowd":-2, "throughBoard":4, "throughCrowd":6, "reputation":15,
+ "prize":[100,100,100,600,1500], "throughPrize":300}

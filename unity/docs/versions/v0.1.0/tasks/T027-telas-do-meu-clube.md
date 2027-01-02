@@ -24,6 +24,6 @@ Documentos e decisões que valem aqui: `docs/design/club.md` (Telas), `docs/desi
 2. P3 por último.
 
 ## Fora desta tarefa
-Libertadores e recordes (E07).
+Taça do Condor e recordes (E07).
 
 ## Evidência

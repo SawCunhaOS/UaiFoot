@@ -6,7 +6,7 @@ from PIL import Image
 from . import manifest
 from .common import OUT, canvas, keyed
 
-MODULES = ('training', 'club', 'cup', 'ceremony', 'travel', 'career', 'system')
+MODULES = ('training', 'club', 'cup', 'ceremony', 'travel', 'career', 'system', 'later')
 
 
 def painters():
@@ -44,15 +44,14 @@ def placeholder(w, h, n=0):
 
 def build():
     paint, extras = painters()
-    if OUT.exists():            # a renamed piece must not leave its old file behind (.meta files stay)
-        for png in OUT.rglob('*.png'):
-            png.unlink()
     pieces, strips = [], []
 
     def save(name, img):
         path = OUT / f'{name}.png'
         path.parent.mkdir(parents=True, exist_ok=True)
-        img.save(path)
+        part = path.with_suffix('.tmp')     # the tree is committed at any moment: never a half written file
+        img.save(part, format='PNG')
+        part.replace(path)
 
     for name, (w, h), slices, extra in manifest.PIECES:
         img = paint[name]() if name in paint else placeholder(w, h)
@@ -82,5 +81,9 @@ def build():
     def rows(items):
         return ',\n'.join('  ' + json.dumps(i, separators=(',', ':'), ensure_ascii=False) for i in items)
 
+    names = {name for name, *_ in manifest.PIECES} | {name for name, *_ in manifest.STRIPS}
+    for png in OUT.rglob('*.png'):          # a renamed piece must not leave its old file behind (.meta files stay)
+        if png.relative_to(OUT).with_suffix('').as_posix() not in names:
+            png.unlink()
     (OUT / 'stage2.json').write_text(f'{{"pieces":[\n{rows(pieces)}\n],\n"strips":[\n{rows(strips)}\n]}}\n')
     return len(pieces), len(strips)

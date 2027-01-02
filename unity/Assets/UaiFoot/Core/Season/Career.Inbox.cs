@@ -116,9 +116,12 @@ namespace UaiFoot.Core
             {
                 return AdvanceStop.Decision;
             }
-            // only the board's warnings and the protest stop the calendar; injuries just wait in the box
-            bool stops = State.Inbox.Any(i => i.Chosen == NoticeMark && i.Created == State.Date
-                && (i.EventId == "alerta" || i.EventId == "ultimato" || i.EventId == "protesto"));
+            // only the board's warnings, the protest and the monthly talk stop the calendar; injuries wait in the box.
+            // The talk is posted when the round closes, so it stops the day that follows.
+            bool stops = State.Inbox.Any(i => i.Chosen == NoticeMark
+                && (i.Created == State.Date
+                    && (i.EventId == "alerta" || i.EventId == "ultimato" || i.EventId == "protesto")
+                    || i.EventId == "conversa-mes" && !i.Read && i.Created >= State.Date - 1));
             return stops ? AdvanceStop.Notice : AdvanceStop.None;
         }
 
@@ -248,6 +251,23 @@ namespace UaiFoot.Core
                             int amount = n < 0 ? -Math.Min(-n, Math.Max(0, Cash)) : n;
                             Spend(State.ClubId, -amount);
                             result.Cash += amount;
+                        }
+                        break;
+                    case "Works":
+                        // plus brings the delivery closer, never below one round; a job waiting for money has none left
+                        ClubBook book = Book;
+                        if (book != null && book.Building != 0 && book.RoundsLeft > 0)
+                        {
+                            int left = book.RoundsLeft;
+                            book.RoundsLeft = Math.Max(1, Math.Min(byte.MaxValue, left - n));
+                            result.Works += left - book.RoundsLeft;
+                        }
+                        break;
+                    case "Youth":
+                        if (State.House.Count > 0)
+                        {
+                            Youngster kid = State.House[(int)rng.Below((uint)State.House.Count)];
+                            result.Youth += Move(ref kid.Bonus, n, -GrowthLimit, GrowthLimit);
                         }
                         break;
                     case "Promise":

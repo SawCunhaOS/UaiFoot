@@ -142,7 +142,7 @@ namespace UaiFoot.Core
                     }
                     break;
                 case Focus.Tactical:
-                    Rehearse(State.FocusApproach, Worth(plan.RehearsalTraining));
+                    Rehearse(State.FocusApproach, Worth(plan.RehearsalTraining) + DrillBonusToday());
                     State.RehearsedWeek |= 1 << (int)State.FocusApproach;
                     if (Every(plan.FocusCohesionEveryDays))
                     {
@@ -179,6 +179,11 @@ namespace UaiFoot.Core
                         Rehearse((Approach)best, -1);
                     }
                     break;
+            }
+            int extra = UserFixtureToday() == null ? ConditionBonus() : 0;
+            foreach (PlayerState p in squad)
+            {
+                p.Condition = Bar(p.Condition + extra);
             }
         }
 
@@ -223,10 +228,11 @@ namespace UaiFoot.Core
                     Main = State.Lineup.Approach,
                     Rehearsals = (int[])State.Rehearsal.Clone(),
                     Fits = fits,
-                    InjuryBps = State.PhysicalDays >= plan.PhysicalDaysForInjury ? plan.PhysicalInjuryBps : 10000,
+                    InjuryBps = (State.PhysicalDays >= plan.PhysicalDaysForInjury ? plan.PhysicalInjuryBps : 10000)
+                        * InjuryPercent(fixture, clubId) / 100,
                 };
                 mine.Use(State.Lineup.Approach);
-                DivisionEdge(fixture, clubId, mine);
+                CupAdjust(fixture, clubId, mine);
                 return mine;
             }
             int[] usual = UsualFits(clubId);
@@ -248,14 +254,20 @@ namespace UaiFoot.Core
                 Rehearsal = plan.RehearsalAi[chosen == main ? 0 : 1],
                 FitBps = usual[(int)chosen],
             };
-            DivisionEdge(fixture, clubId, theirs);
+            CupAdjust(fixture, clubId, theirs);
             return theirs;
         }
 
-        // in a cup, each division of difference helps the side above and costs the one below (docs/design/cups.md)
-        private void DivisionEdge(Fixture fixture, int clubId, SidePlan side)
+        // with cups: fewer injuries everywhere; and in a cup, each division of difference helps the side above and costs the one below (docs/design/cups.md)
+        private void CupAdjust(Fixture fixture, int clubId, SidePlan side)
         {
-            if (fixture.Cup == Cup.None || Rules == null)
+            if (Rules == null)
+            {
+                return;
+            }
+            // more matches in the year, so each one hurts less: the season keeps its number of injuries
+            side.InjuryBps = side.InjuryBps * Rules.InjuryPercent / 100;
+            if (fixture.Cup == Cup.None)
             {
                 return;
             }

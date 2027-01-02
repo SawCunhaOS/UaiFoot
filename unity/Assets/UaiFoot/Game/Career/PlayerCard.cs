@@ -74,6 +74,9 @@ namespace UaiFoot.Game
                 Ui.Element("card-trait", ApproachUi.Piece(TraitIcon(trait), 3), Ui.Text(TraitName(trait), "bold t24")),
                 Ui.Text(Effects[(int)trait], "card-text"));
 
+            if (state.Homegrown)
+                left.Add(Ui.Element("card-trait", ApproachUi.Piece("club/mini-homegrown", 3), Ui.Text("Da casa", "bold t24")));
+
             var right = Ui.Element("card-right-side", Ui.Text("Força por posição", "j t28"));
             foreach (Position position in BestPositions(career, player))
             {

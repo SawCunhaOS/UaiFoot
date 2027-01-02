@@ -1,0 +1,50 @@
+/* My club (E06-01): 1304x788 at the smallest panel, 1600x900. The ground is 324x117 art px at 4. */
+.club-page { flex-grow: 1; min-height: 0; }
+.club-frame { flex-shrink: 0; height: 472px; border-left-width: 4px; border-right-width: 4px; border-top-width: 2px; border-bottom-width: 2px; border-color: rgb(8, 34, 47); }
+.stadium { width: 1296px; height: 468px; flex-shrink: 0; }
+.stadium-ground { position: absolute; left: 0; top: 0; right: 0; bottom: 0; overflow: hidden; }
+.root .btn.stadium-place { margin: 0; padding: 0; min-height: 0; min-width: 0; background-image: none; background-color: transparent; border-width: 4px; border-color: transparent; }
+.root .btn.stadium-place:hover, .root .btn.stadium-place:focus { border-color: rgb(255, 210, 31); background-color: rgba(255, 210, 31, 0.12); }
+.stadium-fan { width: 8px; height: 20px; }
+.stadium-fan-head { height: 8px; background-color: rgb(196, 132, 92); }
+.stadium-fan-body { height: 12px; }
+.root .btn.club-plaques { position: absolute; right: 8px; top: 8px; min-height: 48px; margin: 0; }
+
+.club-panels { flex-direction: row; flex-shrink: 0; height: 308px; margin-top: 8px; }
+.club-panel { padding: 4px 8px; overflow: hidden; }
+.club-work { width: 640px; flex-shrink: 0; margin-right: 8px; }
+.club-sponsor { width: 324px; flex-shrink: 0; margin-right: 8px; align-items: center; }
+.club-house { flex-grow: 1; flex-basis: 0; min-width: 0; align-items: center; }
+.club-head { flex-direction: row; align-items: center; align-self: stretch; flex-shrink: 0; height: 36px; }
+.club-head > Label { margin: 0; padding: 0; }
+.club-refusal { flex-grow: 1; flex-shrink: 1; min-width: 0; margin-left: 16px; color: rgb(143, 14, 36); -unity-text-align: middle-right; }
+.club-centre { white-space: normal; -unity-text-align: middle-center; flex-shrink: 0; margin: 0 0 2px 0; font-size: 20px; }
+.club-warn { color: rgb(143, 14, 36); white-space: normal; }
+
+.root .btn.club-row { flex-direction: row; align-items: center; flex-shrink: 0; height: 48px; min-height: 48px; margin: 0; padding: 0 8px 4px 8px; }
+.club-row > Label { margin: 0; padding: 0; font-size: 20px; }
+.club-row-name { width: 150px; flex-shrink: 0; -unity-text-align: middle-left; }
+.club-row-effect { flex-grow: 1; flex-shrink: 1; min-width: 0; -unity-text-align: middle-left; }
+.club-row-cost { width: 132px; flex-shrink: 0; -unity-text-align: middle-right; }
+.club-levels { flex-direction: row; flex-shrink: 0; width: 72px; margin-right: 8px; }
+.club-level { width: 20px; height: 20px; margin-right: 4px; border-width: 2px; border-color: rgb(8, 34, 47); }
+.club-level-on { background-color: rgb(184, 91, 0); }
+
+.club-building { flex-direction: row; align-items: center; flex-shrink: 0; margin-top: 16px; }
+.club-building-words { flex-grow: 1; flex-shrink: 1; min-width: 0; margin-left: 16px; }
+.club-bar { height: 28px; margin: 8px 0; border-width: 4px; border-color: rgb(8, 34, 47); background-color: rgb(229, 206, 158); }
+.club-bar-fill { height: 100%; background-color: rgb(46, 110, 44); }
+.club-about { margin-top: 24px; }
+
+.club-sponsor > .btn { margin-top: 8px; min-height: 52px; flex-shrink: 0; }
+.club-sponsor > .unity-image { flex-shrink: 0; margin-bottom: 4px; }
+
+.club-kids { flex-direction: row; flex-wrap: wrap; justify-content: center; flex-shrink: 0; width: 296px; }
+.root .btn.club-kid { width: 92px; height: 92px; min-height: 0; margin: 2px; padding: 0 0 4px 0; align-items: center; justify-content: flex-start; }
+.club-face { width: 72px; height: 64px; overflow: hidden; align-items: center; }
+.club-face > .unity-image { flex-shrink: 0; margin-top: -10px; }
+.club-kid > Label { margin: 0; padding: 0; font-size: 20px; }
+.club-kid-line { flex-direction: row; align-items: center; align-self: stretch; flex-shrink: 0; height: 56px; }
+.club-kid-words { flex-grow: 1; flex-shrink: 1; min-width: 0; white-space: normal; margin: 0; font-size: 20px; }
+.root .btn.club-up { flex-shrink: 0; min-height: 48px; margin: 0; }
+.root .btn.club-trial { flex-shrink: 0; min-height: 48px; margin: 0 0 4px 0; }

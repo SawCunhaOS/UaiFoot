@@ -9,7 +9,7 @@ namespace UaiFoot.Game
     /// <summary>The way to a cup (E05-01 and E05-03): the list of a big phase, the bracket from the last sixteen on.</summary>
     public sealed class CupView : CareerScreen
     {
-        private const float Width = 1288f, Top = 32f, Height = 596f, Card = 64f, SlideTime = 0.3f;
+        private const float Margin = 12f, Width = 1288f - 2f * Margin, Top = 32f, Height = 596f, Card = 64f, SlideTime = 0.3f;
 
         // ties already seen played: a winner slides into the next column only the first time
         private static readonly HashSet<int> seen = new HashSet<int>();
@@ -76,24 +76,19 @@ namespace UaiFoot.Game
             }
             header.Add(Ui.Text(next, "semi t24 cup-next one-line"));
             if (cup.ChampionId >= 0)
-                header.Add(Banner("cup/banner-through", cup.ChampionId == Career.State.ClubId ? "É campeão!"
-                    : "Campeão: " + app.Data.GetClub(cup.ChampionId).Name));
+                header.Add(Ui.Text(cup.ChampionId == Career.State.ClubId ? "É campeão!"
+                    : "Campeão: " + app.Data.GetClub(cup.ChampionId).Name, "badge bold t24 one-line cup-champion"));
             else if (!Career.AliveIn(kind) && WasIn())
-                header.Add(Banner("cup/banner-out", "Paramos aqui"));
+            {
+                // the drawing has its own words
+                VisualElement banner = ApproachUi.Piece("cup/banner-out", 2);
+                banner.AddToClassList("cup-banner");
+                header.Add(banner);
+            }
         }
 
         private bool WasIn() =>
             Array.Exists(cup.Ties, f => f.Home == Career.State.ClubId || f.Away == Career.State.ClubId);
-
-        private static VisualElement Banner(string art, string words)
-        {
-            var banner = Ui.Element("cup-banner");
-            VisualElement back = ApproachUi.Piece(art, 2);
-            back.AddToClassList("cup-banner-art");
-            banner.Add(back);
-            banner.Add(Ui.Text(words, "bold t24 one-line"));
-            return banner;
-        }
 
         private void Empty() =>
             body.Add(Ui.Element("cup-empty",
@@ -145,6 +140,7 @@ namespace UaiFoot.Game
             float width = kind == Cup.State ? 400f : 300f;
             float gap = (Width - columns.Length * width) / (columns.Length - 1);
             var area = Ui.Element("grow");
+            area.style.marginLeft = area.style.marginRight = Margin;
             body.Add(area);
             for (int c = 0; c < columns.Length; c++)
             {
@@ -154,6 +150,14 @@ namespace UaiFoot.Game
                 title.style.left = x;
                 title.style.width = width;
                 area.Add(title);
+                // the national cup draws each phase: who meets whom is unknown until then, so no lines yet
+                if (kind == Cup.National && c > 0 && columns[c].Length == 0 && columns[c - 1].Length > 0)
+                {
+                    Label later = Ui.Text("Sai no sorteio", "semi cup-column-title cup-column-later");
+                    later.style.left = x;
+                    later.style.width = width;
+                    area.Add(later);
+                }
                 for (int i = 0; i < games; i++)
                 {
                     Fixture tie = i < columns[c].Length ? columns[c][i] : null;

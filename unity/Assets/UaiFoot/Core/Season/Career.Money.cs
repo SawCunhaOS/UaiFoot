@@ -73,7 +73,7 @@ namespace UaiFoot.Core
                 var line = new MoneyLine
                 {
                     Tv = Market.Tv[level - 1],
-                    Gate = home ? Gate(clubId, level, clubId == State.ClubId ? State.Crowd : UsualCrowd) : 0,
+                    Gate = home ? Gate(clubId, level, clubId == State.ClubId ? State.Crowd : UsualCrowd) * GatePercent(clubId) / 100 : 0,
                     WinBonus = won ? Market.WinBonus[level - 1] : 0,
                     Wages = WageBill(clubId),
                 };

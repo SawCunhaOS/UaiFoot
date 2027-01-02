@@ -12,7 +12,12 @@ namespace UaiFoot.Core
 
     // ---- state: everything below is saved ----
 
-    public enum CareerPhase { Preseason, InSeason, SeasonOver, Unemployed }
+    public enum CareerPhase
+    {
+        Preseason, InSeason, SeasonOver, Unemployed,
+        /// <summary>The career is over: it can be looked at, not played.</summary>
+        Retired,
+    }
 
     public enum BoardPressure { None, Alert, Ultimatum }
 
@@ -103,6 +108,117 @@ namespace UaiFoot.Core
         public List<LeagueSummary> Leagues = new List<LeagueSummary>();
         public List<Legend> Legends = new List<Legend>();
         public List<Memory> Memories = new List<Memory>();
+        /// <summary>One for each club the user has coached, with club.json.</summary>
+        public List<ClubBook> Books = new List<ClubBook>();
+        /// <summary>Null when there is none.</summary>
+        public SponsorDeal Sponsor;
+        public List<SponsorDeal> SponsorOffers = new List<SponsorDeal>();
+        /// <summary>Last league round the offers wait for.</summary>
+        public int OffersUntilRound;
+        public List<Youngster> House = new List<Youngster>();
+        /// <summary>Last year with the trial done.</summary>
+        public int TrialYear;
+        /// <summary>Who came to the trial of this week.</summary>
+        public List<Youngster> Candidates = new List<Youngster>();
+        /// <summary>Former players of the user who coach other clubs.</summary>
+        public List<ExCoach> Coaches = new List<ExCoach>();
+    }
+
+    // saved: new ones go at the end
+    public enum Work { Stands, Pitch, Training, Academy, Lockers }
+
+    public enum SponsorKind { Calm, Goal, Bold }
+
+    public enum Demand
+    {
+        None, PositionByRound10, ThreeWinsInARow, TwentyGoalsByRound12, AttackAtHome, HomegrownFive, NoRedFiveRounds,
+        CupPhaseOne,
+    }
+
+    /// <summary>The works of a club the user has coached.</summary>
+    public sealed class ClubBook
+    {
+        public int ClubId;
+        /// <summary>By Work, 0..3.</summary>
+        public int[] Levels;
+        /// <summary>Work + 1; 0 = nothing.</summary>
+        public int Building;
+        /// <summary>Owed is the half paid on delivery.</summary>
+        public int RoundsLeft, Owed;
+        /// <summary>Delivered but the second half could not be paid.</summary>
+        public bool Stopped;
+        /// <summary>Date of the last delivery; 0 = none.</summary>
+        public int Delivered;
+        public List<Plaque> Plaques = new List<Plaque>();
+    }
+
+    public sealed class Plaque
+    {
+        public Work Work;
+        public int Level, Year;
+    }
+
+    public sealed class SponsorDeal
+    {
+        /// <summary>Index in Career.Brands.</summary>
+        public int Brand;
+        public int PerRound, Target, Progress, LastYear;
+        public SponsorKind Kind;
+        public Demand Demand;
+        public bool Met, Failed;
+    }
+
+    /// <summary>A kid of the house: not in State.Players until promoted. PlayerId is a borrowed one.</summary>
+    public sealed class Youngster
+    {
+        public int PlayerId, Growth, Talent, BornYear;
+        /// <summary>0..2, what Tião says.</summary>
+        public int Hint;
+        public string Name;
+        /// <summary>Growth points owed by what happened, paid at the turn of the year.</summary>
+        public int Bonus;
+    }
+
+    public sealed class Brand
+    {
+        public string Name;
+        /// <summary>Resources/UI16/stage2/club/sponsor-{Art}.</summary>
+        public string Art;
+    }
+
+    /// <summary>A former player who coaches now: everything as it was the day he stopped.</summary>
+    public sealed class ExCoach
+    {
+        public int ClubId, PlayerId, Generation, Since, Look, Apps, Goals;
+        public string Name;
+    }
+
+    // ---- what the long career tells: facts, never sentences (not saved) ----
+
+    public enum RecapKind
+    {
+        Win, Worst, Scorer, Deal, Newcomer, BiaTitle, BiaUp, BiaGood, BiaMissed, BiaDown, BiaSacked, First, Best, BestRun,
+        Fall, FallGame, Star, Last, Numbers, Close,
+    }
+
+    public sealed class RecapPage
+    {
+        public RecapKind Kind;
+        public int Year, Date, ClubId = -1, OpponentId = -1, GoalsFor, GoalsAgainst, Price, Goals, Apps;
+        /// <summary>Of the player; null = none.</summary>
+        public string Name;
+        public int Look;
+        public Cup Cup;
+        public int Level, Position, Seasons, Games, Wins, Titles;
+    }
+
+    public enum MeetingKind { Coach, Sacked, Sold, Home, Giant, Beaten }
+
+    public sealed class Meeting
+    {
+        public MeetingKind Kind;
+        public int ClubId, Year, Look;
+        public string Name;
     }
 
     /// <summary>One stay at a club.</summary>
@@ -138,7 +254,7 @@ namespace UaiFoot.Core
         public int Date, ClubId;
     }
 
-    public enum PageKind { Round, SeasonEnd, Presentation, Sacked, Opening, Cup }
+    public enum PageKind { Round, SeasonEnd, Presentation, Sacked, Opening, Cup, Retirement }
 
     /// <summary>
     /// The situations of docs/design/newspaper.md, "Situações", in the order of the table: the first one that holds
@@ -150,6 +266,7 @@ namespace UaiFoot.Core
         LossStreak5, HatTrick, Comeback, LateWinner, OwnGoalWon, OwnGoalLost, KeeperHero, OutOfZone, Bottom,
         WinStreak3, LossStreak3, BigWin, BigLoss, RedCard, Goalless, Win, TightWin, Draw, Loss, Title, Promotion,
         Relegation, SeasonEnd, Presentation, Sacking, SeasonOpening, GiantKilled, CupTitle, StateTitle, CupOut, CupThrough,
+        ContinentTitle, ContinentThrough, ContinentOut, ContinentNight, ExPlayerCoach, Retirement,
     }
 
     public enum Speech { Board, Crowd, Squad }
@@ -312,6 +429,8 @@ namespace UaiFoot.Core
         public int CupGoals;
         /// <summary>Apps and goals of the season that are not to be counted again in the legends.</summary>
         public int UncountedApps, UncountedGoals;
+        /// <summary>Came from the house; has played an official match for the user.</summary>
+        public bool Homegrown, Debuted;
     }
 
     public sealed class MoneyLine
@@ -385,6 +504,10 @@ namespace UaiFoot.Core
         public int Chosen;
         public int Outcome;
         public bool Read;
+        /// <summary>What the message recalls; null = nothing.</summary>
+        public Memory Past;
+        /// <summary>-1 = the event itself tells it; else the line of Bia's notebook.</summary>
+        public int PastLine = -1;
     }
 
     public sealed class Scheduled
@@ -453,6 +576,15 @@ namespace UaiFoot.Core
         /// <summary>Of that approach, before and after the match.</summary>
         public int RehearsalBefore, RehearsalAfter;
         public IReadOnlyList<Promise> Kept = System.Array.Empty<Promise>(), Broken = System.Array.Empty<Promise>();
+        /// <summary>Thousands the sponsor paid.</summary>
+        public int Sponsor;
+        /// <summary>The work delivered in this round.</summary>
+        public Work? Opened;
+        /// <summary>Who played for the first time; -1 when none.</summary>
+        public int DebutId = -1;
+        /// <summary>A group game that settled nothing for the user yet; out = a cup tie, not InGroup and not Through.</summary>
+        public bool InGroup;
+        public int GroupPosition;
     }
 
     public sealed class SeasonSummary
@@ -473,6 +605,8 @@ namespace UaiFoot.Core
         /// <summary>Null while open.</summary>
         public string Reply;
         public int Default;
+        /// <summary>Bia's line under the text; null = none.</summary>
+        public string Notebook;
     }
 
     /// <summary>What moved, for the arrows.</summary>
@@ -484,6 +618,8 @@ namespace UaiFoot.Core
         public int Drill;
         /// <summary>Thousands of reais that came in or went out.</summary>
         public int Cash;
+        /// <summary>Rounds the work got closer (negative = later) and growth points owed to a kid of the house.</summary>
+        public int Works, Youth;
         public PromiseKind? Promise;
     }
 
@@ -530,6 +666,8 @@ namespace UaiFoot.Core
         /// <summary>Talks about focus, approach, personality or promise: out of the draw without tactics.json.</summary>
         internal bool NeedsTactics;
         internal bool NeedsMarket;
+        /// <summary>Of docs/design/club.md.</summary>
+        internal bool NeedsClub;
         /// <summary>Its trigger is one of docs/design/cups.md.</summary>
         internal bool AboutCups;
     }
@@ -564,5 +702,7 @@ namespace UaiFoot.Core
     {
         public string CoachName;
         public int ClubId, Level, Position, Year, Date, Round;
+        public bool Retired;
+        public int Titles, FirstYear;
     }
 }

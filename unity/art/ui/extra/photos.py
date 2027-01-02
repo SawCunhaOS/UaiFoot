@@ -10,8 +10,9 @@ from season.people48 import CAST, COACHES
 from season import trophies
 
 from . import keeper
-from .actors import recolour, walker
+from .actors import front_person, recolour, walker
 from .balls import ball_image
+from .kit import line, poly
 from .common import HAIRS, OUTLINE, SKINS, canvas, col, edge, ellipse_set, paint, rect_set
 from .fig import HAIR, SHIRT, SHORTS, SKIN, SOCKS, TRIM, capsule, polygon, scale2x
 
@@ -394,10 +395,51 @@ def empty_stadium():
     return img
 
 
+def continent():
+    """The night of the title: the captain lifts the cup, the condor overhead. The shirt is printed last, in the
+    key colours, so that the game paints it with the club's."""
+    img = backdrop('#556b80')
+    crowd(img, 38, 62, 31)
+    grass(img, 62)
+    for x, y in ((12, 9), (26, 4), (100, 14), (110, 5), (18, 24), (96, 30)):
+        rect(img, x - 1, y, 3, 1, '#f4f1dc')
+        rect(img, x, y - 1, 1, 3, '#f4f1dc')
+    for d in (-1, 1):                                          # the condor, wings wide
+        polygon_ = [(90, 10), (90 + d * 7, 7), (90 + d * 17, 5), (90 + d * 23, 1), (90 + d * 22, 5),
+                    (90 + d * 26, 4), (90 + d * 22, 9), (90 + d * 24, 10), (90 + d * 17, 12), (90 + d * 7, 13),
+                    (90, 18)]
+        poly(img, polygon_, '#17121f')
+        rect(img, 90 + d * 8 - 3, 9, 7, 2, '#f4f1dc')
+    rect(img, 88, 8, 4, 4, '#f4f1dc')
+    rect(img, 89, 6, 3, 3, '#6f5842')
+    arms = (((-17, -56), (-9, -72), (1, -1), 'fist'), ((17, -56), (9, -72), (-1, -1), 'fist'))
+    man_ = front_person((80, 112), (40, 108), 0.72, coat=None, kit=True, skin=1, hair=0, face='joy', arms=arms)
+    recolour(man_, {SHORTS: LIGHT_KIT[SHORTS], SOCKS: LIGHT_KIT[SOCKS]})
+    sprite(img, man_, 16, -30)
+    gold, shade = '#f7c62f', '#d57f24'
+    poly(img, [(45, 2), (67, 2), (65, 13), (59, 18), (53, 18), (47, 13)], gold, outline=OUTLINE)
+    for d, x in ((-1, 45), (1, 67)):
+        for a, b in (((x, 4), (x + d * 5, 5)), ((x + d * 5, 5), (x + d * 1, 12))):
+            line(img, a, b, gold, 2)
+    rect(img, 54, 18, 5, 5, shade)
+    rect(img, 50, 23, 13, 3, gold)
+    rect(img, 49, 2, 3, 10, '#fbf4d8')
+    out = print_(img)
+    # the shirt: back to the keys wherever the captain's cloth is what shows
+    keys = {col(c) for c in SHIRT + TRIM}
+    src, dst = img.load(), out.load()
+    for y in range(58):                                        # above the waist: the shirt only
+        for x in range(W):
+            if src[x, y] in keys:
+                dst[x, y] = src[x, y]
+    return out
+
+
 SHOTS = {'goal': goal, 'own-goal': own_goal, 'save': save, 'bench': bench, 'crowd': crowd_photo,
          'red-card': red_card, 'rain': rain, 'trophy': trophy, 'signing': signing, 'farewell': farewell,
          'ventania': ventania, 'mimosa': mimosa, 'ribbon': ribbon, 'empty-stadium': empty_stadium}
 PAINT = {f'paper/photo-{name}': (lambda f=fn: print_(f())) for name, fn in SHOTS.items()}
+PAINT['paper/photo-continent'] = continent
 for _n in range(1, 9):
     PAINT[f'paper/photo-farewell-coach-{_n}'] = lambda n=_n: print_(farewell(n))
     PAINT[f'paper/photo-signing-coach-{_n}'] = lambda n=_n: print_(signing(n))

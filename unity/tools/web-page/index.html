@@ -4,6 +4,9 @@
 <meta charset="utf-8">
 <title>UaiFoot</title>
 <meta name="claude:search" content="UaiFoot, jogo de técnico de futebol em pixel art 16 bits. Escolha um clube, jogue amistosos ou uma carreira, decida a escalação, leia o jornal e veja a partida ao vivo com sprites. Football manager game that runs in the browser.">
+<meta name="theme-color" content="#1b3644">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <style>
 :root{color-scheme:dark;--slate:#1b3644;--deep:#0c1f28;--ivory:#ebd999;--sienna:#b85e00}
@@ -28,6 +31,7 @@ canvas{position:fixed;inset:0;width:100%;height:100%;display:block;outline:0;ima
   <p id="say">O Ventania foi buscar o jogo. Ele vem vindo.</p>
 </div>
 <p id="turn">Vire o celular de lado para jogar.</p>
+<script src="offline.js"></script>
 <script src="Build/Web.loader.js"></script>
 <script>
 {
@@ -99,7 +103,11 @@ else Promise.all([bring('data'), bring('wasm')]).then(([data, wasm]) => createUn
 }, p => {
   show(80 + Math.round(p * 20));
   if (p > .5) say.textContent = 'Chegou. Está limpando os pés.';
-})).then(made => { player = made; document.getElementById('load').remove(); canvas.focus(); }, e => fail(e && e.message || e));
+})).then(made => {
+  player = made; document.getElementById('load').remove(); canvas.focus();
+  // offline.js starts keeping the game only now
+  dispatchEvent(new Event('uaifoot:open'));
+}, e => fail(e && e.message || e));
 }
 </script>
 </body>
