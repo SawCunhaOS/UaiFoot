@@ -40,13 +40,14 @@ namespace UaiFoot.Game
             0x00ffff, 0x00c0c0, 0x008080,
         };
 
-        private static readonly string[][] Skins =
+        // replaced by people.json (UsePeople); these first four are the fallback and match it
+        private static string[][] Skins =
         {
             new[] { "#f6c9a0", "#e0a57d", "#ad705a" }, new[] { "#dfa272", "#bd7f55", "#8a5540" },
             new[] { "#b0754c", "#8c5938", "#633b2c" }, new[] { "#85543a", "#684029", "#472a22" },
         };
 
-        private static readonly string[][] Hairs =
+        private static string[][] Hairs =
         {
             new[] { "#4d4658", "#2c2635", "#17131f" }, new[] { "#8a5632", "#653b22", "#3f2218" },
             new[] { "#4d4658", "#2c2635", "#17131f" }, new[] { "#f6d878", "#d3a844", "#99702c" },
@@ -56,6 +57,26 @@ namespace UaiFoot.Game
         {
             "#f2a21b", "#36c08a", "#e8702a", "#7b3fa0", "#e8e337", "#e86aa6",
         };
+
+        /// <summary>Reads the skin and hair ramps of Resources/Sprites/people.json.</summary>
+        public static void UsePeople(string json)
+        {
+            var people = Newtonsoft.Json.JsonConvert.DeserializeObject<People>(json);
+            if (people?.skins != null && people.skins.Length > 0)
+                Skins = people.skins;
+            if (people?.hairs != null && people.hairs.Length > 0)
+                Hairs = people.hairs;
+        }
+
+        // lower case: the names of the file
+        [UnityEngine.Scripting.Preserve]
+        private sealed class People
+        {
+#pragma warning disable 0649
+            [UnityEngine.Scripting.Preserve] public string[][] skins;
+            [UnityEngine.Scripting.Preserve] public string[][] hairs;
+#pragma warning restore 0649
+        }
 
         private readonly Color32[] source;
         private readonly int width, height;

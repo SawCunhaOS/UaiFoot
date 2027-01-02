@@ -1,20 +1,32 @@
 <ui:UXML xmlns:ui="UnityEngine.UIElements">
     <ui:VisualElement class="screen">
-        <ui:Label text="Fim de jogo" class="title text-center" />
-        <ui:VisualElement class="row center">
-            <ui:VisualElement name="head-home" class="row grow" style="justify-content: flex-end;" />
-            <ui:Label name="score" class="final-score" />
-            <ui:VisualElement name="head-away" class="row grow" />
+        <ui:VisualElement name="ground" class="fill" picking-mode="Ignore" />
+        <ui:VisualElement class="topbar">
+            <ui:Label text="Fim de jogo" class="screen-title n t72" />
+            <ui:Button name="rematch" text="Revanche" class="btn btn-primary" />
+            <ui:Button name="new" text="Novo jogo" class="btn" />
         </ui:VisualElement>
-        <ui:Label name="shootout" class="text-center bold" />
-        <ui:VisualElement class="row grow" style="margin: 12px 0; align-items: stretch;">
-            <ui:ScrollView name="ratings-home" class="card column" />
-            <ui:ScrollView name="summary" class="card column" />
-            <ui:ScrollView name="ratings-away" class="card column" />
+        <ui:VisualElement name="result" class="panel result">
+            <ui:VisualElement class="result-row">
+                <ui:VisualElement name="head-home" class="result-head result-head-home" />
+                <ui:Label name="score-home" class="score-tile n t72" />
+                <ui:Label text="×" class="versus-x-dark n t72" />
+                <ui:Label name="score-away" class="score-tile n t72" />
+                <ui:VisualElement name="head-away" class="result-head" />
+            </ui:VisualElement>
+            <ui:Label name="shootout" class="shootout bold" />
         </ui:VisualElement>
-        <ui:VisualElement class="row center">
-            <ui:Button name="rematch" text="Revanche" class="btn btn-big" />
-            <ui:Button name="new" text="Novo jogo" class="btn btn-primary btn-big" />
+        <ui:VisualElement name="scene" class="scene" />
+        <ui:VisualElement class="columns">
+            <ui:VisualElement name="panel-home" class="panel column">
+                <ui:ScrollView name="ratings-home" class="grow" />
+            </ui:VisualElement>
+            <ui:VisualElement name="panel-summary" class="panel column">
+                <ui:ScrollView name="summary" class="grow" />
+            </ui:VisualElement>
+            <ui:VisualElement name="panel-away" class="panel column">
+                <ui:ScrollView name="ratings-away" class="grow" />
+            </ui:VisualElement>
         </ui:VisualElement>
     </ui:VisualElement>
 </ui:UXML>

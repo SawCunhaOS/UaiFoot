@@ -1,0 +1,247 @@
+using System.Collections.Generic;
+using System.IO;
+using UnityEngine;
+using UnityEngine.UIElements;
+using UnityEngine.Video;
+
+namespace UaiFoot.Game
+{
+    /// <summary>
+    /// The opening films, from StreamingAssets/Video. Anything wrong with them (no file, an error,
+    /// four seconds without a picture) just leads to Home.
+    /// </summary>
+    public sealed class IntroView : ScreenView
+    {
+        private const float SkipAfter = 0.5f, FirstFrameTimeout = 4f;
+
+        private readonly Queue<string> films = new Queue<string>();
+        private readonly Queue<string> formats = new Queue<string>();
+        private readonly Button tap;
+        private readonly Label hint;
+        private readonly Image screen;
+        private VideoPlayer player;
+        private RenderTexture picture;
+        private readonly bool replay;
+        private string film;
+        private float elapsed;
+        private bool waiting, frameSeen, failed, ended;
+
+        public override VisualElement FirstFocus => waiting ? tap : null;
+
+        /// <summary>The film on screen; null before the first and after the last.</summary>
+        public string Film => ended ? null : film;
+
+        /// <param name="askTap">Browsers only play sound after a gesture.</param>
+        /// <param name="replay">Opened from a menu: return there at the end, not to a new Home.</param>
+        public IntroView(App app, bool askTap, bool replay) : base(app, "Intro")
+        {
+            this.replay = replay;
+            films.Enqueue("vinheta");
+            films.Enqueue("abertura");
+            screen = new Image { scaleMode = ScaleMode.ScaleToFit, pickingMode = PickingMode.Ignore };
+            screen.AddToClassList("fill");
+            Get<VisualElement>("film").Add(screen);
+            hint = Get<Label>("hint");
+            tap = Bind("tap", Begin);
+            waiting = askTap;
+            tap.EnableInClassList("hidden", !askTap);
+            hint.AddToClassList("hidden");
+            Root.RegisterCallback<PointerDownEvent>(_ => Press());
+        }
+
+        public override void Enter()
+        {
+            if (!waiting)
+                Next();
+        }
+
+        // the films are not interface motion: a key does not "finish" them
+        public override void Skip() { }
+
+        public override bool Key(KeyCode key)
+        {
+            Press();
+            return true;
+        }
+
+        private void Press()
+        {
+            if (waiting)
+                Begin();
+            else if (elapsed >= SkipAfter)
+                SkipFilm();
+        }
+
+        /// <summary>On to the next film, or out of the opening.</summary>
+        public void SkipFilm()
+        {
+            if (!ended && !waiting)
+                Next();
+        }
+
+        private void Begin()
+        {
+            if (!waiting)
+                return;
+            waiting = false;
+            tap.AddToClassList("hidden");
+            Next();
+        }
+
+        private void Next()
+        {
+            if (films.Count == 0)
+            {
+                // the picture stays: it dissolves into Home
+                bool shown = frameSeen;
+                StopPlayer();
+                Leave(shown);
+                return;
+            }
+            Stop();
+            film = films.Dequeue();
+            formats.Clear();
+            bool linux = Application.platform == RuntimePlatform.LinuxPlayer || Application.platform == RuntimePlatform.LinuxEditor;
+            formats.Enqueue(linux ? "webm" : "mp4");
+            formats.Enqueue(linux ? "mp4" : "webm");
+            Open();
+        }
+
+        private void Open()
+        {
+            elapsed = 0f;
+            frameSeen = failed = false;
+            hint.AddToClassList("hidden");
+            string url = null;
+            while (url == null && formats.Count > 0)
+            {
+                // a URL in the browser, a folder everywhere else
+                string path = Application.streamingAssetsPath + "/Video/" + film + "." + formats.Dequeue();
+                if (Application.platform == RuntimePlatform.WebGLPlayer || File.Exists(path))
+                    url = path;
+            }
+            if (url == null)
+            {
+                Leave(false);
+                return;
+            }
+
+            if (picture == null)
+            {
+                picture = new RenderTexture(1920, 1080, 0) { filterMode = FilterMode.Point };
+                picture.Create();
+            }
+            player = new GameObject("IntroPlayer").AddComponent<VideoPlayer>();
+            player.playOnAwake = false;
+            player.source = VideoSource.Url;
+            player.url = url;
+            player.renderMode = VideoRenderMode.RenderTexture;
+            player.targetTexture = picture;
+            player.audioOutputMode = VideoAudioOutputMode.Direct;
+            player.isLooping = false;
+            player.waitForFirstFrame = true;
+            player.sendFrameReadyEvents = true;
+            player.frameReady += OnFrame;
+            player.prepareCompleted += OnPrepared;
+            player.loopPointReached += OnEnd;
+            player.errorReceived += OnError;
+            player.Prepare();
+        }
+
+        private void OnPrepared(VideoPlayer source)
+        {
+            source.SetDirectAudioVolume(0, Settings.Volume(Settings.MaxVolume));
+            source.Play();
+        }
+
+        private void OnFrame(VideoPlayer source, long frame)
+        {
+            frameSeen = true;
+            screen.image = picture;
+            screen.MarkDirtyRepaint();
+            // only needed to know that it started
+            source.sendFrameReadyEvents = false;
+        }
+
+        // the player is not destroyed from inside its own callbacks
+        private void OnEnd(VideoPlayer source) => Root.schedule.Execute(Next);
+
+        private void OnError(VideoPlayer source, string message)
+        {
+            Debug.LogWarning("UaiFoot: video " + source.url + ": " + message);
+            failed = true;
+        }
+
+        private void Stop()
+        {
+            screen.image = null;
+            StopPlayer();
+        }
+
+        private void StopPlayer()
+        {
+            if (player != null)
+            {
+                player.Stop();
+                Object.Destroy(player.gameObject);
+                player = null;
+            }
+        }
+
+        private void Leave(bool keepPicture)
+        {
+            if (ended)
+                return;
+            ended = true;
+            // not from inside Enter: the app is still mounting this screen
+            Root.schedule.Execute(() =>
+            {
+                if (replay)
+                {
+                    app.Pop();
+                    return;
+                }
+                RenderTexture last = keepPicture ? picture : null;
+                if (last != null)
+                    picture = null;
+                app.EndIntro(last);
+            });
+        }
+
+        public override void Update(float dt)
+        {
+            if (player == null || ended)
+                return;
+            // a long first frame must not count as the whole wait
+            elapsed += Mathf.Min(dt, 0.1f);
+            if (failed)
+            {
+                Stop();
+                Open();
+            }
+            else if (!frameSeen && elapsed > FirstFrameTimeout)
+            {
+                Stop();
+                Leave(false);
+            }
+            else if (frameSeen)
+            {
+                if (elapsed >= SkipAfter)
+                    hint.RemoveFromClassList("hidden");
+                // the picture lives in a texture: ask the panel to draw it again
+                screen.MarkDirtyRepaint();
+            }
+        }
+
+        public override void Dispose()
+        {
+            Stop();
+            if (picture != null)
+            {
+                picture.Release();
+                Object.Destroy(picture);
+                picture = null;
+            }
+        }
+    }
+}

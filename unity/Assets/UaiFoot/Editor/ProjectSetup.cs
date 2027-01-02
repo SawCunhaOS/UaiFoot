@@ -28,10 +28,13 @@ namespace UaiFoot.EditorTools
             Apply();
         }
 
-        // sprites imported before SpriteImportRules was compiled get its settings now
-        private static void ImportSprites() =>
-            AssetDatabase.ImportAsset("Assets/UaiFoot/Resources/Sprites",
-                ImportAssetOptions.ImportRecursive | ImportAssetOptions.ForceUpdate);
+        // art imported before SpriteImportRules was compiled gets its settings now
+        private static void ImportSprites()
+        {
+            const ImportAssetOptions again = ImportAssetOptions.ImportRecursive | ImportAssetOptions.ForceUpdate;
+            AssetDatabase.ImportAsset("Assets/UaiFoot/Resources/Sprites", again);
+            AssetDatabase.ImportAsset("Assets/UaiFoot/Resources/UI16", again);
+        }
 
         public static void Apply()
         {
@@ -100,7 +103,7 @@ namespace UaiFoot.EditorTools
             PlayerSettings.runInBackground = true;
             PlayerSettings.defaultScreenWidth = 1280;
             PlayerSettings.defaultScreenHeight = 720;
-            PlayerSettings.fullScreenMode = FullScreenMode.Windowed;
+            PlayerSettings.fullScreenMode = FullScreenMode.FullScreenWindow;
             PlayerSettings.resizableWindow = true;
             PlayerSettings.defaultWebScreenWidth = 1280;
             PlayerSettings.defaultWebScreenHeight = 720;

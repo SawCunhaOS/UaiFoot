@@ -1,19 +1,24 @@
 <ui:UXML xmlns:ui="UnityEngine.UIElements">
     <ui:VisualElement class="screen">
-        <ui:VisualElement class="row spread">
-            <ui:VisualElement name="head-home" class="row grow" />
-            <ui:Label text="x" class="title soft" style="margin: 0 30px;" />
-            <ui:VisualElement name="head-away" class="row grow" />
+        <ui:VisualElement name="ground" class="fill" picking-mode="Ignore" />
+        <ui:VisualElement class="topbar versus">
+            <ui:VisualElement name="head-home" class="head" />
+            <ui:Label text="×" class="versus-x n t72" />
+            <ui:VisualElement name="head-away" class="head head-away" />
         </ui:VisualElement>
-        <ui:VisualElement class="row grow" style="margin: 18px 0; align-items: stretch;">
-            <ui:ScrollView name="squad-home" class="card squad" />
+        <ui:VisualElement class="board-body">
+            <ui:VisualElement name="squad-home-panel" class="panel squad">
+                <ui:ScrollView name="squad-home" class="grow" />
+            </ui:VisualElement>
             <ui:VisualElement name="pitch" class="mini-pitch" />
-            <ui:ScrollView name="squad-away" class="card squad" />
+            <ui:VisualElement name="squad-away-panel" class="panel squad">
+                <ui:ScrollView name="squad-away" class="grow" />
+            </ui:VisualElement>
         </ui:VisualElement>
-        <ui:VisualElement class="row spread">
+        <ui:VisualElement class="bottombar">
             <ui:Button name="back" text="Voltar (Esc)" class="btn" />
             <ui:Toggle name="knockout" label="Mata-mata (empate vai à prorrogação e aos pênaltis)" />
-            <ui:Button name="start" text="Apitar o jogo" class="btn btn-primary btn-big" />
+            <ui:Button name="start" text="Apitar o jogo" class="btn btn-primary t36" />
         </ui:VisualElement>
     </ui:VisualElement>
 </ui:UXML>

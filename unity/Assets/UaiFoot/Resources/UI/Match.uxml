@@ -1,58 +1,82 @@
 <ui:UXML xmlns:ui="UnityEngine.UIElements">
-    <ui:VisualElement class="match">
-        <ui:VisualElement class="board">
+    <ui:VisualElement class="match" picking-mode="Ignore">
+        <ui:VisualElement name="board" class="board">
+            <ui:VisualElement class="board-info">
+                <ui:Label text="Amistoso" class="j t36 on-dark" />
+                <ui:Label name="ground-name" class="on-dark one-line" />
+            </ui:VisualElement>
             <ui:VisualElement class="board-side board-side-home">
-                <ui:Label name="name-home" class="board-name one-line" />
-                <ui:VisualElement name="crest-home" style="margin-left: 16px;" />
-                <ui:Label name="score-home" class="board-score" />
+                <ui:VisualElement class="board-team board-team-home">
+                    <ui:Label name="name-home" class="name-plate j t36 one-line" />
+                    <ui:Label name="role-home" class="on-dark one-line" />
+                </ui:VisualElement>
+                <ui:VisualElement name="crest-home" />
+                <ui:Label name="score-home" text="0" class="score-tile n t72" />
             </ui:VisualElement>
             <ui:VisualElement class="board-mid">
-                <ui:Label name="clock" class="clock" />
-                <ui:Label name="phase" class="s" />
+                <ui:Label name="clock" class="clock n t72" />
+                <ui:Label name="phase" class="on-dark bold" />
             </ui:VisualElement>
             <ui:VisualElement class="board-side">
-                <ui:Label name="score-away" class="board-score" />
-                <ui:VisualElement name="crest-away" style="margin-left: 4px;" />
-                <ui:Label name="name-away" class="board-name one-line" />
+                <ui:Label name="score-away" text="0" class="score-tile n t72" />
+                <ui:VisualElement name="crest-away" />
+                <ui:VisualElement class="board-team">
+                    <ui:Label name="name-away" class="name-plate j t36 one-line" />
+                    <ui:Label name="role-away" class="on-dark one-line" />
+                </ui:VisualElement>
             </ui:VisualElement>
+            <ui:VisualElement class="board-info" />
         </ui:VisualElement>
-        <ui:VisualElement class="match-body">
-            <ui:VisualElement name="pitch-area" class="pitch-area" picking-mode="Ignore" />
-            <ui:VisualElement class="side">
+        <ui:VisualElement class="match-body" picking-mode="Ignore">
+            <ui:VisualElement name="pitch-area" class="pitch-area" picking-mode="Ignore">
+                <ui:VisualElement name="toast" class="toast hidden" picking-mode="Ignore">
+                    <ui:Label name="toast-text" class="j t36" />
+                </ui:VisualElement>
+                <ui:VisualElement name="talk-box" class="talk-box">
+                    <ui:Label text="Intervalo" class="locker-title n t72" />
+                    <ui:VisualElement name="talk-bubble" class="bubble talk-answer">
+                        <ui:Label name="talk-result" class="bubble-text bold t24" />
+                    </ui:VisualElement>
+                    <ui:VisualElement name="talks" class="talks" />
+                    <ui:Button name="resume" text="Voltar para o 2º tempo" class="btn btn-primary t36" />
+                </ui:VisualElement>
+                <ui:VisualElement name="pause-box" class="pause-box hidden" picking-mode="Ignore">
+                    <ui:VisualElement class="panel pause-panel">
+                        <ui:Label text="Jogo pausado" class="n t72" />
+                        <ui:Label text="Esc de novo abandona a partida." class="bold" />
+                        <ui:VisualElement class="row">
+                            <ui:Button name="continue" text="Continuar" class="btn btn-primary" />
+                            <ui:Button name="settings" text="Configurações" class="btn" />
+                        </ui:VisualElement>
+                    </ui:VisualElement>
+                </ui:VisualElement>
+            </ui:VisualElement>
+            <ui:VisualElement name="side" class="side">
                 <ui:VisualElement class="tabs">
-                    <ui:Button name="tab-feed" text="Lances" class="btn" />
-                    <ui:Button name="tab-bench" text="Trocas" class="btn" />
-                    <ui:Button name="tab-stats" text="Números" class="btn" />
+                    <ui:Button name="tab-feed" text="Lances" class="btn tab" />
+                    <ui:Button name="tab-bench" text="Trocas" class="btn tab" />
+                    <ui:Button name="tab-stats" text="Números" class="btn tab" />
                 </ui:VisualElement>
-                <ui:ScrollView name="feed" class="grow" />
-                <ui:VisualElement name="bench" class="grow">
-                    <ui:Label name="bench-info" class="s bold" />
-                    <ui:ScrollView name="bench-list" class="grow" />
+                <ui:VisualElement class="panel side-panel">
+                    <ui:ScrollView name="feed" class="grow" />
+                    <ui:VisualElement name="bench" class="grow">
+                        <ui:Label name="bench-info" class="bench-info bold" />
+                        <ui:ScrollView name="bench-list" class="grow" />
+                    </ui:VisualElement>
+                    <ui:VisualElement name="stats" class="grow" />
                 </ui:VisualElement>
-                <ui:VisualElement name="stats" class="grow" />
             </ui:VisualElement>
         </ui:VisualElement>
-        <ui:VisualElement class="controls">
-            <ui:VisualElement class="row">
-                <ui:Button name="pause" text="Pausar" class="btn" style="width: 170px;" />
+        <ui:VisualElement name="controls" class="controls">
+            <ui:VisualElement class="control-row">
+                <ui:Button name="pause" text="Pausar" class="btn pause" />
                 <ui:Button name="speed-1" text="1x" class="btn" />
                 <ui:Button name="speed-2" text="2x" class="btn" />
                 <ui:Button name="speed-4" text="4x" class="btn" />
                 <ui:Button name="skip" text="Ir pro fim" class="btn" />
-                <ui:Button name="camera" class="btn" style="width: 190px;" />
+                <ui:Button name="camera" class="btn camera" />
             </ui:VisualElement>
-            <ui:VisualElement name="posture" class="row" />
-        </ui:VisualElement>
-        <ui:VisualElement name="banner" class="banner hidden" picking-mode="Ignore">
-            <ui:Label name="banner-text" />
-        </ui:VisualElement>
-        <ui:VisualElement name="modal" class="modal hidden">
-            <ui:VisualElement class="card">
-                <ui:Label text="Intervalo" class="title" />
-                <ui:Label name="talk-result" text="O que você fala no vestiário?" class="text-center" style="margin: 12px 0;" />
-                <ui:VisualElement name="talks" class="row" />
-                <ui:Button name="resume" text="Voltar para o 2º tempo" class="btn btn-primary btn-big" />
-            </ui:VisualElement>
+            <ui:VisualElement name="posture" class="control-row" />
         </ui:VisualElement>
     </ui:VisualElement>
 </ui:UXML>

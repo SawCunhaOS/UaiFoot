@@ -19,49 +19,119 @@ namespace UaiFoot.Game
         public static ulong NewSeed() => unchecked((ulong)DateTime.Now.Ticks);
     }
 
-    /// <summary>Owns the UI panel, the sounds and the screen on display.</summary>
+    /// <summary>Owns the UI panel, the clock of the animations, the sounds and the screen on display.</summary>
     public sealed class App : MonoBehaviour
     {
+        /// <summary>The screen tour drives the game: films always, and the window as the command line set it.</summary>
+        public static bool Touring;
+
         private readonly Dictionary<string, AudioClip> clips = new Dictionary<string, AudioClip>();
-        private AudioSource audioSource;
+        private readonly Motion transition = new Motion();
+        private AudioSource audioSource, music, crowd;
         private PanelSettings panel;
-        private VisualElement root;
-        private ScreenView current;
-        private int spaceFrame = -1;
+        private VisualElement root, host;
+        private Curtain curtain;
+        private FocusRing ring;
+        private Action pending;
+        private ScreenView arriving;
+        // screens waiting under the current one, with what had the focus
+        private readonly Stack<(ScreenView View, Focusable Focus)> under = new Stack<(ScreenView, Focusable)>();
+        private RenderTexture veilFrame;
+        private VisualElement veil;
+        private bool fullScreen;
+        private int spaceFrame = -1, swallowFrame = -1;
+        private Vector2Int size;
 
         public FriendlyData Data { get; private set; }
         public MatchChoice Choice { get; } = new MatchChoice();
+        /// <summary>Tweens of the screen on display; cleared when it leaves.</summary>
+        public Motion Motion { get; } = new Motion();
+        public ScreenView Current { get; private set; }
+        public bool Still => Motion.Reduced;
 
         private void Awake()
         {
+            // before anything is drawn, the films included
+            if (!Touring)
+                Display.Apply();
+            fullScreen = Screen.fullScreen;
             SetUpCamera();
-            audioSource = gameObject.AddComponent<AudioSource>();
-            audioSource.playOnAwake = false;
+            audioSource = AddSource(false);
+            music = AddSource(true);
+            crowd = AddSource(true);
+            music.clip = Resources.Load<AudioClip>("UI/Music/title");
+            crowd.clip = Resources.Load<AudioClip>("UI/Sfx/torcida");
+            ApplyVolumes();
             SetUpPanel();
+            ApplyMotionSetting();
 
             var json = Resources.Load<TextAsset>("Data/friendly");
             if (json == null)
                 Debug.LogError("UaiFoot: Resources/Data/friendly.json is missing.");
             else
                 Data = FriendlyData.Parse(json.text);
+            var people = Resources.Load<TextAsset>("Sprites/people");
+            if (people != null)
+                KitPainter.UsePeople(people.text);
         }
 
         private void Start()
         {
             // on the panel root, so keys arrive even when nothing has focus
             VisualElement top = root.panel.visualTree;
+            // the dropdown list opens outside the document: it needs the sheet too
+            var style = Resources.Load<StyleSheet>("UI/UaiFoot");
+            if (style != null)
+                top.styleSheets.Add(style);
+            else
+                Debug.LogError("UaiFoot: Resources/UI/UaiFoot.uss is missing.");
             top.RegisterCallback<KeyDownEvent>(OnKey, TrickleDown.TrickleDown);
+            top.RegisterCallback<PointerDownEvent>(OnPointer, TrickleDown.TrickleDown);
             // space is also "submit": on screens that use it, it must not press the focused button too
             top.RegisterCallback<NavigationSubmitEvent>(e =>
             {
-                if (spaceFrame == Time.frameCount)
+                if (spaceFrame == Time.frameCount || swallowFrame == Time.frameCount)
                     e.StopPropagation();
             }, TrickleDown.TrickleDown);
 
+            // nothing of Home exists until the films are over
             if (Data == null)
-                root.Add(new Label("Não foi possível carregar os clubes (Data/friendly.json)."));
+                host.Add(new Label("Não foi possível carregar os clubes (Data/friendly.json)."));
+            else if (Touring || Settings.ShowIntro)
+                Show(new IntroView(this, Display.IsWeb, false));
             else
                 Show(new HomeView(this));
+        }
+
+        private AudioSource AddSource(bool loop)
+        {
+            var source = gameObject.AddComponent<AudioSource>();
+            source.playOnAwake = false;
+            source.loop = loop;
+            return source;
+        }
+
+        public void ApplyVolumes()
+        {
+            music.volume = Settings.Volume(Settings.Music);
+            crowd.volume = Settings.Volume(Settings.Crowd);
+        }
+
+        // Music in the menus, the crowd in the match, silence under the films.
+        private void Soundscape()
+        {
+            Loop(music, Current != null && !Current.InMatch && !(Current is IntroView));
+            Loop(crowd, Current != null && Current.InMatch);
+        }
+
+        private static void Loop(AudioSource source, bool wanted)
+        {
+            if (source.clip == null || source.isPlaying == wanted)
+                return;
+            if (wanted)
+                source.Play();
+            else
+                source.Stop();
         }
 
         // Clears the screen behind the panel; the match adds its own camera for the pitch.
@@ -78,7 +148,7 @@ namespace UaiFoot.Game
             camera.depth = -10f;
             camera.cullingMask = 0;
             camera.clearFlags = CameraClearFlags.SolidColor;
-            camera.backgroundColor = new Color32(22, 44, 32, 255);
+            camera.backgroundColor = new Color32(12, 31, 41, 255);
             if (FindAnyObjectByType<AudioListener>() == null)
                 camera.gameObject.AddComponent<AudioListener>();
         }
@@ -92,53 +162,247 @@ namespace UaiFoot.Game
             if (theme == null)
                 Debug.LogError("UaiFoot: Resources/UI/UaiFootTheme.tss is missing.");
             panel.themeStyleSheet = theme;
-            panel.scaleMode = PanelScaleMode.ScaleWithScreenSize;
-            panel.referenceResolution = new Vector2Int(1920, 1080);
-            panel.screenMatchMode = PanelScreenMatchMode.MatchWidthOrHeight;
-            panel.match = 0.5f;
+            // the scale follows UiScale, set while running
+            panel.scaleMode = PanelScaleMode.ConstantPixelSize;
+            panel.scale = 1f;
         }
 
         private void SetUpPanel()
         {
             // The asset made by ProjectSetup keeps the UI shaders and text data in player builds.
-            panel = Resources.Load<PanelSettings>(PanelResource);
-            if (panel == null)
-            {
-                panel = ScriptableObject.CreateInstance<PanelSettings>();
-                Configure(panel);
-            }
+            // A copy: the scale changes while running and must not be written back to the asset.
+            var asset = Resources.Load<PanelSettings>(PanelResource);
+            panel = asset != null ? Instantiate(asset) : ScriptableObject.CreateInstance<PanelSettings>();
+            Configure(panel);
+            Rescale();
 
-            var host = new GameObject("UI");
-            host.transform.SetParent(transform, false);
+            var ui = new GameObject("UI");
+            ui.transform.SetParent(transform, false);
             // the document builds its root when enabled, so the panel is assigned first
-            host.SetActive(false);
-            var document = host.AddComponent<UIDocument>();
+            ui.SetActive(false);
+            var document = ui.AddComponent<UIDocument>();
             document.panelSettings = panel;
-            host.SetActive(true);
+            ui.SetActive(true);
 
             root = document.rootVisualElement;
             root.AddToClassList("root");
-            var style = Resources.Load<StyleSheet>("UI/UaiFoot");
-            if (style != null)
-                root.styleSheets.Add(style);
+            host = Ui.Element("host");
+            host.pickingMode = PickingMode.Ignore;
+            root.Add(host);
+            ring = new FocusRing();
+            root.Add(ring);
+            curtain = new Curtain();
+            root.Add(curtain);
         }
 
-        public void Show(ScreenView next)
+        private void Rescale()
         {
-            current?.Dispose();
-            current = next;
-            root.Clear();
-            root.Add(next.Root);
+            size = new Vector2Int(Screen.width, Screen.height);
+            panel.scale = PixelType.Scale = UiScale.For(size.x, size.y);
+        }
+
+        public void ApplyMotionSetting()
+        {
+            Motion.Reduced = transition.Reduced = Settings.ReducedMotion;
+        }
+
+        /// <summary>Changes the screen behind the curtain. With reduced motion it is a plain cut.</summary>
+        public void Show(ScreenView next) => Change(() => Mount(next), next);
+
+        /// <summary>Puts a screen over the current one, which waits, as it is, for <see cref="Pop"/>.</summary>
+        public void Push(ScreenView over) => Change(() => Cover(over), over);
+
+        public void Pop() => Change(Uncover, null);
+
+        private void Change(Action swap, ScreenView view)
+        {
+            if (Current == null || transition.Reduced)
+            {
+                Drop();
+                swap();
+                return;
+            }
+            if (pending != null)
+            {
+                // still covering: the last request wins
+                arriving?.Dispose();
+                pending = swap;
+                arriving = view;
+                return;
+            }
+            transition.Clear();
+            ClearVeil();
+            pending = swap;
+            arriving = view;
+            transition.Tween(0.35f, t =>
+            {
+                curtain.Show(t);
+                if (t >= 0.5f && pending != null)
+                {
+                    Action now = pending;
+                    pending = null;
+                    arriving = null;
+                    now();
+                }
+            });
+        }
+
+        private void Drop()
+        {
+            transition.Clear();
+            ClearVeil();
+            curtain.Show(1f);
+            arriving?.Dispose();
+            arriving = null;
+            pending = null;
+        }
+
+        private void Mount(ScreenView next)
+        {
+            Motion.Clear();
+            Current?.Dispose();
+            DisposeUnder();
+            host.Clear();
+            Arrive(next);
+        }
+
+        private void Cover(ScreenView over)
+        {
+            Focusable focused = root.focusController?.focusedElement;
+            Current.Skip();
+            Motion.Clear();
+            under.Push((Current, focused));
+            Current.Root.style.display = DisplayStyle.None;
+            Arrive(over);
+        }
+
+        private void Uncover()
+        {
+            if (under.Count == 0)
+                return;
+            Motion.Clear();
+            Current.Dispose();
+            Current.Root.RemoveFromHierarchy();
+            (ScreenView view, Focusable back) = under.Pop();
+            Current = view;
+            Current.Root.style.display = DisplayStyle.Flex;
+            Current.Resume();
+            Soundscape();
+            Current.Root.schedule.Execute(() => (back ?? Current.FirstFocus)?.Focus());
+        }
+
+        private void DisposeUnder()
+        {
+            while (under.Count > 0)
+                under.Pop().View.Dispose();
+        }
+
+        private void Arrive(ScreenView next)
+        {
+            Current = next;
+            host.Add(next.Root);
+            next.Enter();
+            Soundscape();
             next.Root.schedule.Execute(() => next.FirstFocus?.Focus());
         }
 
-        private void Update() => current?.Update(Time.unscaledDeltaTime);
+        /// <summary>The end of the films: Home appears under their last picture, which dissolves.</summary>
+        /// <param name="frame">Handed over: released when it has faded.</param>
+        public void EndIntro(RenderTexture frame)
+        {
+            Drop();
+            Mount(new HomeView(this, frame != null));
+            if (frame == null)
+                return;
+            veilFrame = frame;
+            veil = new Image { image = frame, scaleMode = ScaleMode.ScaleToFit };
+            veil.AddToClassList("veil");
+            root.Add(veil);
+            transition.Tween(0.9f, t => { if (veil != null) veil.style.opacity = 1f - Motion.Quantize(t, 8); }, 0f, ClearVeil);
+        }
+
+        private void ClearVeil()
+        {
+            veil?.RemoveFromHierarchy();
+            veil = null;
+            if (veilFrame != null)
+            {
+                veilFrame.Release();
+                Destroy(veilFrame);
+                veilFrame = null;
+            }
+        }
+
+        private void Update()
+        {
+            if (size.x != Screen.width || size.y != Screen.height)
+            {
+                Rescale();
+                root.schedule.Execute(() => PixelType.ApplyAll(root));
+            }
+            // Alt+Enter is the player's: the option follows it
+            if (fullScreen != Screen.fullScreen)
+            {
+                fullScreen = Screen.fullScreen;
+                if (!Display.IsWeb && !Touring)
+                    Settings.Fullscreen = fullScreen;
+                Current?.Resume();
+            }
+            float dt = Time.unscaledDeltaTime;
+            // a hitch (window drag, first frame) must not swallow a whole animation
+            transition.Tick(Mathf.Min(dt, 0.1f));
+            Motion.Tick(Mathf.Min(dt, 0.1f));
+            // the screen that is leaving stands still
+            if (pending == null)
+                Current?.Update(dt);
+        }
+
+        // after the animations have moved things
+        private void LateUpdate() => ring.Follow(root, root.focusController?.focusedElement);
+
+        // While the curtain is up, a key or a click only finishes it: nothing unseen gets pressed.
+        private bool FinishTransition()
+        {
+            if (!transition.Busy)
+                return false;
+            transition.Finish();
+            swallowFrame = Time.frameCount;
+            return true;
+        }
+
+        private void OnPointer(PointerDownEvent e)
+        {
+            if (FinishTransition())
+                e.StopImmediatePropagation();
+            else
+                Current?.Skip();
+        }
 
         private void OnKey(KeyDownEvent e)
         {
-            if (current == null || e.keyCode == KeyCode.None)
+            if (Current == null || e.keyCode == KeyCode.None)
                 return;
-            if (!current.Key(e.keyCode))
+            // Alt+Enter toggles the window: it must not press the focused button too
+            if (e.altKey && (e.keyCode == KeyCode.Return || e.keyCode == KeyCode.KeypadEnter))
+            {
+                swallowFrame = Time.frameCount;
+                e.StopPropagation();
+                return;
+            }
+            if (FinishTransition())
+            {
+                e.StopPropagation();
+                return;
+            }
+            bool cutscene = Current.Cutscene;
+            Current.Skip();
+            if (cutscene)
+            {
+                swallowFrame = Time.frameCount;
+                e.StopPropagation();
+                return;
+            }
+            if (!Current.Key(e.keyCode))
                 return;
             if (e.keyCode == KeyCode.Space)
                 spaceFrame = Time.frameCount;
@@ -154,12 +418,15 @@ namespace UaiFoot.Game
                     Debug.LogError("UaiFoot: missing sound Resources/UI/Sfx/" + sound);
             }
             if (clip != null)
-                audioSource.PlayOneShot(clip);
+                audioSource.PlayOneShot(clip, Settings.Volume(Settings.Effects));
         }
 
         private void OnDestroy()
         {
-            current?.Dispose();
+            arriving?.Dispose();
+            DisposeUnder();
+            Current?.Dispose();
+            ClearVeil();
         }
     }
 }

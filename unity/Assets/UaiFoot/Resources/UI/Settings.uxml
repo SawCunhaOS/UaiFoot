@@ -1,0 +1,30 @@
+<ui:UXML xmlns:ui="UnityEngine.UIElements">
+    <ui:VisualElement class="screen">
+        <ui:VisualElement name="ground" class="fill" picking-mode="Ignore" />
+        <ui:VisualElement name="page" class="page">
+            <ui:VisualElement class="topbar">
+                <ui:Label text="Configurações" class="screen-title n t72" />
+                <ui:Button name="restore" text="Restaurar padrão" class="btn" />
+                <ui:Button name="back" text="Voltar (Esc)" class="btn btn-primary" />
+            </ui:VisualElement>
+            <ui:VisualElement name="panel" class="settings">
+                <ui:VisualElement name="tabs" class="tabs" />
+                <ui:VisualElement class="panel settings-panel">
+                    <ui:ScrollView class="grow">
+                        <ui:VisualElement name="body" class="settings-body" />
+                    </ui:ScrollView>
+                </ui:VisualElement>
+            </ui:VisualElement>
+        </ui:VisualElement>
+        <ui:VisualElement name="box" class="confirm hidden">
+            <ui:VisualElement class="panel confirm-box">
+                <ui:Label name="box-title" class="n t72" />
+                <ui:Label name="box-text" class="t24 bold" />
+                <ui:VisualElement class="row">
+                    <ui:Button name="box-yes" class="btn btn-primary" />
+                    <ui:Button name="box-no" class="btn" />
+                </ui:VisualElement>
+            </ui:VisualElement>
+        </ui:VisualElement>
+    </ui:VisualElement>
+</ui:UXML>

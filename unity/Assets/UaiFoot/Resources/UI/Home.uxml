@@ -1,13 +1,13 @@
 <ui:UXML xmlns:ui="UnityEngine.UIElements">
     <ui:VisualElement class="screen home">
-        <ui:Label text="UaiFoot" class="hero" />
-        <ui:VisualElement class="hero-band" />
-        <ui:VisualElement class="hero-band-brick" />
-        <ui:Label text="Escolha dois clubes, entre em campo e comande o banco." class="home-lead" />
-        <ui:VisualElement class="home-actions">
-            <ui:Button name="play" text="Jogar amistoso" class="btn btn-big btn-on" />
-            <ui:Button name="quit" text="Sair" class="btn btn-big" />
+        <ui:VisualElement name="scene" class="fill" picking-mode="Ignore" />
+        <ui:VisualElement name="logo" class="home-logo" picking-mode="Ignore" />
+        <ui:VisualElement name="menu" class="panel home-menu">
+            <ui:Button name="play" text="Jogar amistoso" class="btn btn-primary t36" />
+            <ui:Button name="settings" text="Configurações" class="btn" />
+            <ui:Button name="intro" text="Ver abertura" class="btn" />
+            <ui:Button name="quit" text="Sair" class="btn" />
         </ui:VisualElement>
-        <ui:Label name="foot" class="home-foot s" />
+        <ui:Label name="foot" class="home-foot" picking-mode="Ignore" />
     </ui:VisualElement>
 </ui:UXML>

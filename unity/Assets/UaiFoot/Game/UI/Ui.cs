@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Text;
 using UaiFoot.Core;
 using UnityEngine;
@@ -9,6 +10,10 @@ namespace UaiFoot.Game
 {
     public static class Ui
     {
+        public static readonly Color Ink = (Color)new Color32(8, 34, 47, 255);
+        public static readonly Color Ivory = (Color)new Color32(235, 217, 153, 255);
+        public static readonly Color Cream = (Color)new Color32(247, 238, 200, 255);
+
         public static VisualElement Element(string classes, params VisualElement[] children)
         {
             var element = new VisualElement();
@@ -20,8 +25,10 @@ namespace UaiFoot.Game
 
         public static Label Text(string text, string classes = null)
         {
-            var label = new Label(text);
+            var label = new Label(text) { enableRichText = false };
             AddClasses(label, classes);
+            if (label.ClassListContains("n") || label.ClassListContains("j"))
+                PixelType.Watch(label);
             return label;
         }
 
@@ -30,7 +37,41 @@ namespace UaiFoot.Game
             var button = new Button(click) { text = text };
             button.AddToClassList("btn");
             AddClasses(button, classes);
+            PixelType.Watch(button);
             return button;
+        }
+
+        // a check drawn in 4 px blocks: x, y pairs
+        private static readonly int[] CheckBlocks = { 0, 2, 1, 3, 2, 4, 3, 3, 4, 2, 5, 1, 6, 0 };
+
+        /// <summary>
+        /// A chosen button (class "btn-on") carries a check besides its colour. Drawn, not added: a
+        /// text element with a child stops measuring its own text.
+        /// </summary>
+        public static void Markable(Button button)
+        {
+            button.AddToClassList("markable");
+            button.generateVisualContent += context =>
+            {
+                if (!button.ClassListContains("btn-on"))
+                    return;
+                Painter2D painter = context.painter2D;
+                painter.fillColor = Cream;
+                float top = Motion.Snap(button.layout.height / 2f - 16f);
+                for (int i = 0; i < CheckBlocks.Length; i += 2)
+                    Block(painter, 16f + CheckBlocks[i] * 4f, top + CheckBlocks[i + 1] * 4f, 4f, 8f);
+            };
+        }
+
+        public static void Block(Painter2D painter, float x, float y, float width, float height)
+        {
+            painter.BeginPath();
+            painter.MoveTo(new Vector2(x, y));
+            painter.LineTo(new Vector2(x + width, y));
+            painter.LineTo(new Vector2(x + width, y + height));
+            painter.LineTo(new Vector2(x, y + height));
+            painter.ClosePath();
+            painter.Fill();
         }
 
         private static void AddClasses(VisualElement element, string classes)
@@ -43,30 +84,96 @@ namespace UaiFoot.Game
 
         public static Color Color(string hex) => (Color)KitPainter.Hex(hex);
 
-        /// <summary>Black or white, whichever reads better on the colour.</summary>
+        /// <summary>Dark ink or cream, whichever reads better on the colour.</summary>
         public static Color On(Color background) =>
-            background.r * 0.299f + background.g * 0.587f + background.b * 0.114f > 0.55f
-                ? (Color)new Color32(42, 30, 24, 255)
-                : (Color)new Color32(253, 247, 232, 255);
+            background.r * 0.299f + background.g * 0.587f + background.b * 0.114f > 0.55f ? Ink : Cream;
 
-        public static void Border(VisualElement element, Color color)
+        /// <summary>The club's name on a plate of its own colour.</summary>
+        public static Label NamePlate(Club club, string classes = "j t36")
         {
-            element.style.borderTopColor = color;
-            element.style.borderBottomColor = color;
-            element.style.borderLeftColor = color;
-            element.style.borderRightColor = color;
+            Label plate = Text(club.Name, "name-plate one-line " + classes);
+            Plate(plate, club);
+            return plate;
         }
 
-        public static VisualElement Crest(Club club)
+        /// <summary>Tints the white frame of a name plate with the club's colour.</summary>
+        public static void Plate(VisualElement element, Club club)
         {
             Color primary = Color(club.PrimaryColor);
+            element.style.unityBackgroundImageTintColor = primary;
+            element.style.color = On(primary);
+        }
+
+        public static void Paint(VisualElement element, Club club)
+        {
+            Color primary = Color(club.PrimaryColor);
+            element.style.backgroundColor = primary;
+            element.style.color = On(primary);
+        }
+
+        /// <summary>The shield in three layers: field in the first colour, border in the second, shine.</summary>
+        public static VisualElement Crest(Club club, int scale = 3)
+        {
             var crest = Element("crest");
-            crest.style.backgroundColor = primary;
-            Border(crest, Color(club.SecondaryColor));
-            var initials = Text(Initials(club.Name));
-            initials.style.color = On(primary);
+            crest.pickingMode = PickingMode.Ignore;
+            crest.style.width = 24 * scale;
+            crest.style.height = 28 * scale;
+            crest.Add(Layer("crest-field", Color(club.PrimaryColor)));
+            crest.Add(Layer("crest-border", Color(club.SecondaryColor)));
+            crest.Add(Layer("crest-shine", new Color(1f, 1f, 1f, 0.45f)));
+            var initials = Text(Initials(club.Name), "n");
+            initials.style.color = On(Color(club.PrimaryColor));
+            initials.style.fontSize = 10 * scale;
             crest.Add(initials);
             return crest;
+        }
+
+        private static VisualElement Layer(string piece, Color tint)
+        {
+            VisualElement layer = Element("layer");
+            layer.style.backgroundImage = Art.Texture(piece);
+            layer.style.unityBackgroundImageTintColor = tint;
+            return layer;
+        }
+
+        /// <summary>Ten cells, the first ones lit: strength and volume.</summary>
+        public static VisualElement Meter(int lit)
+        {
+            var meter = Element("meter");
+            for (int i = 0; i < 10; i++)
+                meter.Add(Element("meter-cell"));
+            SetMeter(meter, lit);
+            return meter;
+        }
+
+        public static void SetMeter(VisualElement meter, int lit)
+        {
+            for (int i = 0; i < meter.childCount; i++)
+                meter[i].EnableInClassList("meter-on", i < lit);
+        }
+
+        /// <summary>The striped olive ground behind the menus.</summary>
+        public static VisualElement Stripes() => Bands("stripes", "#58771e", "#506c1b", 128);
+
+        private static readonly Dictionary<string, Texture2D> bands = new Dictionary<string, Texture2D>();
+
+        /// <summary>Upright bands of two colours, each <paramref name="width"/> panel px wide.</summary>
+        public static VisualElement Bands(string classes, string first, string second, int width)
+        {
+            if (!bands.TryGetValue(first + second, out Texture2D texture) || texture == null)
+            {
+                texture = new Texture2D(2, 1, TextureFormat.RGBA32, false) { filterMode = FilterMode.Point };
+                texture.SetPixels32(new[] { KitPainter.Hex(first), KitPainter.Hex(second) });
+                texture.Apply(false, true);
+                bands[first + second] = texture;
+            }
+            var ground = Element(classes);
+            ground.pickingMode = PickingMode.Ignore;
+            ground.style.backgroundImage = texture;
+            // tall tiles: few of them cover the screen
+            ground.style.backgroundSize = new BackgroundSize(width * 2, 1440);
+            ground.style.backgroundRepeat = new BackgroundRepeat(Repeat.Repeat, Repeat.Repeat);
+            return ground;
         }
 
         public static string Initials(string name)

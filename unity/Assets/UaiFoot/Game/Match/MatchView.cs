@@ -23,6 +23,10 @@ namespace UaiFoot.Game
 
         private SpriteRenderer[] bodies;
         private SpriteRenderer[] shadows;
+        private SpriteRenderer[] rings;
+        // side drawn with a light ring underneath, when its kit melts into the grass; -1 none
+        private int ringSide = -1;
+        private Texture2D ringTexture;
         private Sprite[][] bodySprites;
         private int[] bodyPlayer;
         private bool[] bodyKeeper;
@@ -56,7 +60,10 @@ namespace UaiFoot.Game
             director = session.Director;
 
             Club home = data.GetClub(homeClubId), away = data.GetClub(awayClubId);
-            Kit homeKit = home.Kits[session.Match.KitIndex(0)], awayKit = away.Kits[session.Match.KitIndex(1)];
+            // the interface picks the kits that read best; the same pair everywhere on screen
+            KitChoice.Picked picked = KitChoice.Pick(home.Kits, away.Kits);
+            ringSide = picked.Ring;
+            Kit homeKit = home.Kits[picked.Home], awayKit = away.Kits[picked.Away];
             teamKit[0] = KitPainter.Team(homeKit.Shirt, homeKit.Shorts, homeKit.Socks);
             teamKit[1] = KitPainter.Team(awayKit.Shirt, awayKit.Shorts, awayKit.Socks);
             for (int side = 0; side < 2; side++)
@@ -106,18 +113,42 @@ namespace UaiFoot.Game
             int count = director.Actors.Count;
             bodies = new SpriteRenderer[count];
             shadows = new SpriteRenderer[count];
+            rings = new SpriteRenderer[count];
+            Sprite ring = Own(Whole(Ring(), new Vector2(0.5f, 0.5f)));
             bodySprites = new Sprite[count][];
             bodyPlayer = new int[count];
             bodyKeeper = new bool[count];
             for (int i = 0; i < count; i++)
             {
                 shadows[i] = Renderer("shadow", shadow, -60);
+                rings[i] = Renderer("ring", ring, -55);
                 bodies[i] = Renderer("actor", null, 0);
                 bodyPlayer[i] = int.MinValue;
             }
 
             if (missing.Count > 0)
                 Debug.LogError("UaiFoot: missing sprite files in Resources/Sprites: " + string.Join(", ", missing));
+        }
+
+        // a thin light ellipse, drawn here rather than kept as a file
+        private Texture2D Ring()
+        {
+            const int width = 18, height = 9;
+            ringTexture = new Texture2D(width, height, TextureFormat.RGBA32, false) { filterMode = FilterMode.Point };
+            var pixels = new Color32[width * height];
+            for (int y = 0; y < height; y++)
+            {
+                for (int x = 0; x < width; x++)
+                {
+                    float dx = (x + 0.5f) / width * 2f - 1f, dy = (y + 0.5f) / height * 2f - 1f;
+                    float d = dx * dx + dy * dy;
+                    if (d <= 1f && d > 0.5f)
+                        pixels[y * width + x] = new Color32(247, 238, 200, 230);
+                }
+            }
+            ringTexture.SetPixels32(pixels);
+            ringTexture.Apply(false, true);
+            return ringTexture;
         }
 
         private Texture2D Load(string name)
@@ -232,6 +263,7 @@ namespace UaiFoot.Game
                 bool visible = actor.Visible;
                 bodies[i].enabled = visible;
                 shadows[i].enabled = visible;
+                rings[i].enabled = visible && actor.Side == ringSide && !actor.Keeper;
                 if (!visible)
                     continue;
                 // The painted sheet only changes when someone else takes the slot.
@@ -248,6 +280,7 @@ namespace UaiFoot.Game
                 Vector3 position = World(actor.Pos);
                 bodies[i].transform.position = position;
                 shadows[i].transform.position = position;
+                rings[i].transform.position = position;
             }
 
             Ball state = director.Ball;
@@ -279,17 +312,14 @@ namespace UaiFoot.Game
             float height = Mathf.Max(1f, Screen.height * Viewport.height);
             float artHeight = PitchSpec.Height - ArtTop;
 
-            // Screen pixels per art pixel: a whole number while following keeps the pixel art crisp.
+            // Screen pixels per art pixel: a whole number keeps the pixel art crisp.
             float scale = WholePitch
-                ? Mathf.Min(width / PitchSpec.Width, height / artHeight)
+                ? WholeScale(width, height, artHeight)
                 : Mathf.Max(Mathf.Max(2f, Mathf.Round(height / 320f)), Mathf.Ceil(Mathf.Max(width / PitchSpec.Width, height / artHeight)));
-            // just under 1x would drop pixel rows: lose a strip of the margin instead
-            if (WholePitch && scale > 0.9f && scale < 1f)
-                scale = 1f;
             float halfWidth = width / scale / 2f, halfHeight = height / scale / 2f;
 
             focus = Vector2.Lerp(focus, ballPosition, 1f - Mathf.Exp(-3f * dt));
-            Vector2 center = WholePitch ? new Vector2(PitchSpec.MidX, ArtTop + artHeight / 2f) : focus;
+            Vector2 center = WholePitch ? new Vector2(PitchSpec.MidX, PitchSpec.MidY) : focus;
             center.x = Inside(center.x, halfWidth, 0f, PitchSpec.Width);
             center.y = Inside(center.y, halfHeight, ArtTop, PitchSpec.Height);
 
@@ -300,6 +330,16 @@ namespace UaiFoot.Game
             pitchCamera.transform.position = World(center) + new Vector3(0f, 0f, -10f);
         }
 
+        // The largest whole scale that fits. The pitch lines fit in 864x504, so the margin around
+        // them can be cut to keep 1x; only a smaller area than that shrinks the art.
+        private static float WholeScale(float width, float height, float artHeight)
+        {
+            float fit = Mathf.Min(width / PitchSpec.Width, height / artHeight);
+            if (fit >= 1f)
+                return Mathf.Floor(fit);
+            return width >= PitchSpec.Right - PitchSpec.Left && height >= PitchSpec.Bottom - PitchSpec.Top ? 1f : fit;
+        }
+
         private static float Inside(float value, float half, float min, float max) =>
             max - min <= half * 2f ? (min + max) / 2f : Mathf.Clamp(value, min + half, max - half);
 
@@ -308,6 +348,8 @@ namespace UaiFoot.Game
             foreach (Sprite sprite in owned)
                 Destroy(sprite);
             owned.Clear();
+            if (ringTexture != null)
+                Destroy(ringTexture);
             painter?.Dispose();
             standsPainter?.Dispose();
         }

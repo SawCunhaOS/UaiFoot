@@ -1,0 +1,9 @@
+<ui:UXML xmlns:ui="UnityEngine.UIElements">
+    <ui:VisualElement class="screen intro">
+        <ui:VisualElement name="film" class="fill" />
+        <ui:VisualElement class="center-column" picking-mode="Ignore">
+            <ui:Button name="tap" text="Toque para começar" class="btn btn-primary t48" />
+        </ui:VisualElement>
+        <ui:Label name="hint" text="Pular: qualquer tecla" class="intro-hint semi" picking-mode="Ignore" />
+    </ui:VisualElement>
+</ui:UXML>

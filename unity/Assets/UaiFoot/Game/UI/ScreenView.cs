@@ -11,6 +11,7 @@ namespace UaiFoot.Game
 
         public VisualElement Root { get; }
         public virtual VisualElement FirstFocus => null;
+        protected Motion Motion => app.Motion;
 
         protected ScreenView(App app, string layout)
         {
@@ -20,7 +21,23 @@ namespace UaiFoot.Game
                 Debug.LogError("UaiFoot: missing layout Resources/UI/" + layout);
             Root = asset != null ? asset.Instantiate() : new VisualElement();
             Root.style.flexGrow = 1f;
+            PixelType.WatchAll(Root);
         }
+
+        /// <summary>The screen has just been mounted: its arrival animations start here.</summary>
+        public virtual void Enter() { }
+
+        /// <summary>A key or a click: whatever is moving ends now.</summary>
+        public virtual void Skip() => app.Motion.Finish();
+
+        /// <summary>Back on top, or the window changed: show what may be stale.</summary>
+        public virtual void Resume() { }
+
+        /// <summary>A scene covers the screen: a key only ends it and presses nothing behind.</summary>
+        public virtual bool Cutscene => false;
+
+        /// <summary>The match keeps its own sounds.</summary>
+        public virtual bool InMatch => false;
 
         public virtual void Update(float dt) { }
 

@@ -1,29 +1,28 @@
 <ui:UXML xmlns:ui="UnityEngine.UIElements">
     <ui:VisualElement class="screen">
-        <ui:VisualElement class="row spread">
-            <ui:Label text="Quem vai jogar?" class="title" />
-            <ui:VisualElement class="row">
-                <ui:Button name="back" text="Voltar (Esc)" class="btn" />
-                <ui:Button name="random" text="Sortear adversário" class="btn" />
-                <ui:Button name="next" text="Continuar" class="btn btn-primary" />
+        <ui:VisualElement name="ground" class="fill" picking-mode="Ignore" />
+        <ui:VisualElement class="topbar">
+            <ui:Label text="Quem vai jogar?" class="screen-title n t72" />
+            <ui:Button name="back" text="Voltar (Esc)" class="btn" />
+            <ui:Button name="random" text="Sortear adversário" class="btn" />
+            <ui:Button name="next" text="Continuar" class="btn btn-primary" />
+        </ui:VisualElement>
+        <ui:VisualElement class="select-body">
+            <ui:VisualElement class="slots">
+                <ui:Button name="slot-home" class="btn slot plain" />
+                <ui:Button name="slot-away" class="btn slot plain" />
+            </ui:VisualElement>
+            <ui:VisualElement name="filters" class="panel filters">
+                <ui:Label text="Você comanda" class="bold" />
+                <ui:Button name="coach-home" text="Mandante" class="btn" />
+                <ui:Button name="coach-away" text="Visitante" class="btn" />
+                <ui:Button name="coach-none" text="Só assistir" class="btn" />
+                <ui:TextField name="search" class="search" />
+                <ui:DropdownField name="state" class="state" />
+            </ui:VisualElement>
+            <ui:VisualElement name="list-panel" class="panel list-panel">
+                <ui:ScrollView name="list" class="grow" />
             </ui:VisualElement>
         </ui:VisualElement>
-        <ui:VisualElement class="row filters">
-            <ui:Button name="slot-home" class="btn card slot" />
-            <ui:Button name="slot-away" class="btn card slot" />
-            <ui:VisualElement class="grow">
-                <ui:Label text="Você comanda" class="s bold" />
-                <ui:VisualElement class="row">
-                    <ui:Button name="coach-home" text="Mandante" class="btn" />
-                    <ui:Button name="coach-away" text="Visitante" class="btn" />
-                    <ui:Button name="coach-none" text="Só assistir" class="btn" />
-                </ui:VisualElement>
-            </ui:VisualElement>
-        </ui:VisualElement>
-        <ui:VisualElement class="row">
-            <ui:TextField name="search" class="grow" />
-            <ui:DropdownField name="state" style="width: 420px;" />
-        </ui:VisualElement>
-        <ui:ScrollView name="list" class="grow" />
     </ui:VisualElement>
 </ui:UXML>

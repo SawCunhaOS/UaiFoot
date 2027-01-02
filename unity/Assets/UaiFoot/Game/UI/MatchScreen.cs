@@ -13,11 +13,16 @@ namespace UaiFoot.Game
         private readonly MatchSession session;
         private readonly MatchView view;
         private readonly Club[] clubs = new Club[2];
+        private readonly Kit[] kits = new Kit[2];
         private readonly int[] shootout = new int[2];
         private readonly int[] score = new int[2];
+        private readonly Motion play = new Motion();
+        private readonly MatchOverlays overlays;
+        private readonly StatBlock statBlock;
+        private readonly Strip[] covers = new Strip[2];
 
-        private readonly Label clock, phase, scoreHome, scoreAway, bannerText, benchInfo, talkResult;
-        private readonly VisualElement pitchArea, banner, modal, bench, stats;
+        private readonly Label clock, phase, scoreHome, scoreAway, toastText, benchInfo, talkResult;
+        private readonly VisualElement pitchArea, toast, talkBox, pauseBox, bench, stats;
         private readonly ScrollView feed, benchList;
         private readonly Button pause, camera, resume, talkFirst;
         private readonly Button[] speeds = new Button[3];
@@ -27,18 +32,22 @@ namespace UaiFoot.Game
         private readonly Func<int, string> playerName, clubName;
         private Posture posture;
         private MatchPhase shownPhase = (MatchPhase)(-1);
-        private float bannerLeft;
         private int selectedOut = -1;
         private int tab;
+        private int toasts;
         private string benchShown;
 
-        public override VisualElement FirstFocus => pause;
+        public override VisualElement FirstFocus => overlays.RoomOpen ? talkFirst : pause;
+        public override bool InMatch => true;
 
         public MatchScreen(App app, FriendlyMatch match) : base(app, "Match")
         {
             MatchChoice choice = app.Choice;
             clubs[0] = app.Data.GetClub(choice.Home);
             clubs[1] = app.Data.GetClub(choice.Away);
+            KitChoice.Picked picked = KitChoice.Pick(clubs[0].Kits, clubs[1].Kits);
+            kits[0] = clubs[0].Kits[picked.Home];
+            kits[1] = clubs[1].Kits[picked.Away];
             playerName = id => app.Data.GetPlayer(id).Name;
             clubName = id => app.Data.GetClub(id).Name;
 
@@ -53,46 +62,74 @@ namespace UaiFoot.Game
             phase = Get<Label>("phase");
             scoreHome = Get<Label>("score-home");
             scoreAway = Get<Label>("score-away");
-            Get<Label>("name-home").text = clubs[0].Name;
-            Get<Label>("name-away").text = clubs[1].Name;
-            Get<VisualElement>("crest-home").Add(Ui.Crest(clubs[0]));
-            Get<VisualElement>("crest-away").Add(Ui.Crest(clubs[1]));
+            for (int side = 0; side < 2; side++)
+            {
+                string end = side == 0 ? "-home" : "-away";
+                Label name = Get<Label>("name" + end);
+                name.text = clubs[side].Name;
+                Ui.Plate(name, clubs[side]);
+                Get<VisualElement>("crest" + end).Add(Ui.Crest(clubs[side]));
+                Get<Label>("role" + end).text =
+                    (side == 0 ? "Mandante" : "Visitante") + (session.UserSide == side ? " · você" : "");
+            }
+            Get<Label>("ground-name").text = clubs[0].StadiumName;
 
             pitchArea = Get<VisualElement>("pitch-area");
-            banner = Get<VisualElement>("banner");
-            bannerText = Get<Label>("banner-text");
-            modal = Get<VisualElement>("modal");
+            toast = Get<VisualElement>("toast");
+            toastText = Get<Label>("toast-text");
+            talkBox = Get<VisualElement>("talk-box");
+            talkBox.RemoveFromHierarchy();
+            pauseBox = Get<VisualElement>("pause-box");
             bench = Get<VisualElement>("bench");
             benchInfo = Get<Label>("bench-info");
             benchList = Get<ScrollView>("bench-list");
             stats = Get<VisualElement>("stats");
             feed = Get<ScrollView>("feed");
-            talkResult = Get<Label>("talk-result");
+            talkResult = talkBox.Q<Label>("talk-result");
+            talkBox.Q<VisualElement>("talk-bubble").Add(MatchOverlays.Tail());
+            statBlock = new StatBlock(clubs[0], clubs[1]);
+            stats.Add(statBlock);
+            overlays = new MatchOverlays(pitchArea, play, playerName, kits[0]);
+            covers[0] = Cover(scoreHome);
+            covers[1] = Cover(scoreAway);
+            toast.BringToFront();
+            pauseBox.BringToFront();
 
             pause = Bind("pause", TogglePause);
             speeds[0] = Bind("speed-1", () => SetSpeed(1f));
             speeds[1] = Bind("speed-2", () => SetSpeed(2f));
             speeds[2] = Bind("speed-4", () => SetSpeed(4f));
-            Bind("skip", Skip);
+            foreach (Button speed in speeds)
+                Ui.Markable(speed);
+            Bind("skip", Skip2End);
             camera = Bind("camera", ToggleCamera);
             camera.text = "Campo todo";
             tabs[0] = Bind("tab-feed", () => ShowTab(0));
             tabs[1] = Bind("tab-bench", () => ShowTab(1));
             tabs[2] = Bind("tab-stats", () => ShowTab(2));
-            resume = Bind("resume", () =>
+            Bind("continue", () =>
             {
-                modal.AddToClassList("hidden");
+                TogglePause();
+                pause.Focus();
+            });
+            Bind("settings", () => app.Push(new SettingsView(app)));
+            // it left the tree with the locker room: bound by hand
+            resume = talkBox.Q<Button>("resume");
+            resume.clicked += () =>
+            {
+                app.Play("clique");
+                overlays.CloseRoom();
                 if (session.Paused)
                     TogglePause();
                 session.StartSecondHalf();
                 pause.Focus();
-            });
+            };
 
             BuildPostures();
             talkFirst = BuildTalks();
-            SetSpeed(1f);
+            SetSpeed(Settings.MatchSpeed);
             ShowTab(0);
-            AddLine("", "Times em campo. Vai começar!", false);
+            AddLine("", "Times em campo. Vai começar!", null, null);
             app.Play("apito");
             Refresh();
         }
@@ -102,12 +139,13 @@ namespace UaiFoot.Game
             VisualElement row = Get<VisualElement>("posture");
             if (session.UserSide < 0)
             {
-                row.Add(Ui.Text("Você está só assistindo", "s soft"));
+                row.Add(Ui.Text("Você está só assistindo", "semi"));
                 return;
             }
             foreach (Posture value in (Posture[])Enum.GetValues(typeof(Posture)))
             {
                 Button button = Ui.Button(Ui.PostureName(value), () => ChangePosture(value));
+                Ui.Markable(button);
                 postures.Add(button);
                 row.Add(button);
             }
@@ -117,7 +155,7 @@ namespace UaiFoot.Game
         private Button BuildTalks()
         {
             string[] labels = { "Elogiar", "Cobrar mais", "Pedir calma" };
-            VisualElement row = Get<VisualElement>("talks");
+            VisualElement row = talkBox.Q<VisualElement>("talks");
             Button first = null;
             var values = (TeamTalk[])Enum.GetValues(typeof(TeamTalk));
             for (int i = 0; i < values.Length; i++)
@@ -127,7 +165,11 @@ namespace UaiFoot.Game
                 {
                     CommandResult result = session.TeamTalk(talk);
                     talkResult.text = result.Ok ? "Recado dado. O time ouviu." : result.Reason;
-                });
+                    app.Play(result.Ok ? "clique" : "erro");
+                    if (result.Ok)
+                        overlays.Answer();
+                    Fx.Pop(Motion, talkResult.parent);
+                }, "talk");
                 first = first ?? button;
                 row.Add(button);
             }
@@ -141,11 +183,11 @@ namespace UaiFoot.Game
             {
                 posture = value;
                 MarkPosture();
-                AddLine(ClockText(), "Postura do time: " + Ui.PostureName(value) + ".", false);
+                AddLine(ClockText(), "Postura do time: " + Ui.PostureName(value) + ".", null, null);
             }
             else
             {
-                Banner(result.Reason, false, 2.5f);
+                Toast(result.Reason, false, 2.5f);
                 app.Play("erro");
             }
         }
@@ -161,6 +203,11 @@ namespace UaiFoot.Game
             session.Paused = !session.Paused;
             pause.text = session.Paused ? "Continuar" : "Pausar";
             pause.EnableInClassList("btn-on", session.Paused);
+            // the locker room already has the screen at half time
+            bool box = session.Paused && !session.AtHalfTime;
+            pauseBox.EnableInClassList("hidden", !box);
+            if (box)
+                Fx.Slide(Motion, pauseBox.ElementAt(0), 0f, 40f, 0.2f);
         }
 
         private void SetSpeed(float speed)
@@ -176,7 +223,7 @@ namespace UaiFoot.Game
             camera.text = view.WholePitch ? "Seguir a bola" : "Campo todo";
         }
 
-        private void Skip()
+        private void Skip2End()
         {
             session.SkipToEnd();
         }
@@ -188,7 +235,7 @@ namespace UaiFoot.Game
             bench.EnableInClassList("hidden", index != 1);
             stats.EnableInClassList("hidden", index != 2);
             for (int i = 0; i < tabs.Length; i++)
-                tabs[i].EnableInClassList("btn-on", i == index);
+                tabs[i].EnableInClassList("tab-on", i == index);
             if (index == 1)
                 RefreshBench();
             if (index == 2)
@@ -202,46 +249,51 @@ namespace UaiFoot.Game
         {
             clock.text = session.Phase == MatchPhase.PenaltyShootout ? $"{shootout[0]} x {shootout[1]}" : ClockText();
             phase.text = Narration.Phase(session.Phase);
-            scoreHome.text = score[0].ToString();
-            scoreAway.text = score[1].ToString();
 
             if (shownPhase != session.Phase)
             {
                 if (session.Phase == MatchPhase.HalfTime)
                 {
                     app.Play("intervalo");
-                    AddLine(ClockText(), "Intervalo.", false);
+                    AddLine(ClockText(), "Intervalo.", null, null);
                 }
                 else if ((int)shownPhase >= 0)
                 {
                     app.Play("apito");
-                    AddLine(ClockText(), "Bola rolando: " + Narration.Phase(session.Phase) + ".", false);
+                    AddLine(ClockText(), "Bola rolando: " + Narration.Phase(session.Phase) + ".", null, null);
                 }
                 shownPhase = session.Phase;
             }
 
-            if (session.AtHalfTime && modal.ClassListContains("hidden"))
-            {
-                modal.RemoveFromClassList("hidden");
-                talkResult.text = "O que você fala no vestiário?";
-                talkFirst?.Focus();
-            }
+            if (session.AtHalfTime && !overlays.RoomOpen)
+                OpenRoom();
             if (tab == 1)
                 RefreshBench();
             if (tab == 2)
                 RefreshStats();
         }
 
+        private void OpenRoom()
+        {
+            var eleven = new List<int>();
+            foreach (PitchPlayer player in session.Match.OnPitch(session.UserSide))
+                eleven.Add(player.PlayerId);
+            talkResult.text = "O que você fala no vestiário?";
+            overlays.OpenRoom(talkBox, kits[session.UserSide], eleven, Motion);
+            talkFirst?.Focus();
+        }
+
         private void OnCue(MatchEvent e)
         {
-            score[0] = e.HomeScore;
-            score[1] = e.AwayScore;
-            scoreHome.text = score[0].ToString();
-            scoreAway.text = score[1].ToString();
-
             string text = Narration.Text(e, playerName, clubName);
-            bool goal = e.Kind == MatchEventKind.Goal || e.Kind == MatchEventKind.OwnGoal;
-            AddLine(e.Stoppage > 0 ? $"{e.Minute}+{e.Stoppage}'" : $"{e.Minute}'", text, goal);
+            string minute = e.Stoppage > 0 ? $"{e.Minute}+{e.Stoppage}'" : $"{e.Minute}'";
+            int side = e.ClubId == clubs[0].Id ? 0 : e.ClubId == clubs[1].Id ? 1 : -1;
+            AddLine(minute, text, Tag(e.Kind), side < 0 ? null : clubs[side]);
+
+            if (e.HomeScore != score[0])
+                Flip(scoreHome, 0, e.HomeScore);
+            if (e.AwayScore != score[1])
+                Flip(scoreAway, 1, e.AwayScore);
 
             switch (e.Kind)
             {
@@ -249,61 +301,158 @@ namespace UaiFoot.Game
                 case MatchEventKind.OwnGoal:
                     int scorer = e.Kind == MatchEventKind.Goal ? session.Director.SideOfClub(e.ClubId) : 1 - session.Director.SideOfClub(e.ClubId);
                     app.Play(session.UserSide >= 0 && scorer != session.UserSide ? "gol-adversario" : "gol");
-                    Banner(text, false, 3f);
+                    ShowGoal(scorer, e.PlayerId, minute, e.Kind == MatchEventKind.OwnGoal, e.HomeScore, e.AwayScore);
                     break;
                 case MatchEventKind.YellowCard:
+                    app.Play("cartao");
+                    overlays.Card(false, playerName(e.PlayerId), session.Speed);
+                    break;
                 case MatchEventKind.StaffCard:
                     app.Play("cartao");
                     break;
                 case MatchEventKind.RedCard:
                     app.Play("cartao-vermelho");
-                    Banner(text, false, 2.5f);
+                    overlays.Card(true, playerName(e.PlayerId), session.Speed);
                     break;
                 case MatchEventKind.Injury:
                     app.Play("lesao");
-                    Banner(text, false, 2.5f);
+                    Toast(text, false, 2.5f);
                     break;
                 case MatchEventKind.Substitution:
                     app.Play("substituicao");
+                    if (side >= 0 && e.OtherPlayerId >= 0)
+                        overlays.Substitution(kits[side], e.PlayerId, e.OtherPlayerId, session.Speed);
                     if (tab == 1)
                         RefreshBench();
                     break;
                 case MatchEventKind.PenaltyAwarded:
                     app.Play("apito");
-                    Banner(text, false, 2.5f);
+                    Toast(text, false, 2.5f);
                     break;
                 case MatchEventKind.DecisionReviewed:
-                    Banner(text, true, 2.5f);
+                    Toast(text, true, 2.5f);
                     break;
                 case MatchEventKind.ShootoutKick:
                     if (e.Detail == (int)ShootoutOutcome.Scored)
                         shootout[session.Director.SideOfClub(e.ClubId)]++;
                     clock.text = $"{shootout[0]} x {shootout[1]}";
-                    Banner(text, false, 2f);
+                    Toast(text, false, 2f);
                     break;
                 case MatchEventKind.Walkover:
                 case MatchEventKind.ExtraTimeStarted:
                 case MatchEventKind.ShootoutEnded:
-                    Banner(text, false, 3f);
+                    Toast(text, false, 3f);
                     break;
             }
         }
 
-        private void AddLine(string minute, string text, bool goal)
+        // the blank tile that turns over the number while it changes
+        private static Strip Cover(Label plate)
         {
-            var line = Ui.Element(goal ? "feed-line feed-goal" : "feed-line",
-                Ui.Text(minute, "feed-min"), Ui.Text(text, "feed-text"));
+            var cover = new Strip("score-flip");
+            cover.AddToClassList("score-cover");
+            cover.style.visibility = Visibility.Hidden;
+            plate.Add(cover);
+            return cover;
+        }
+
+        private void Flip(Label plate, int side, int value)
+        {
+            score[side] = value;
+            Fx.Flip(play, covers[side], () => plate.text = value.ToString());
+        }
+
+        private static string Tag(MatchEventKind kind)
+        {
+            switch (kind)
+            {
+                case MatchEventKind.Goal:
+                case MatchEventKind.OwnGoal: return "Gol";
+                case MatchEventKind.YellowCard: return "Amarelo";
+                case MatchEventKind.RedCard: return "Vermelho";
+                case MatchEventKind.Injury: return "Lesão";
+                case MatchEventKind.Substitution: return "Troca";
+                case MatchEventKind.DifficultSave: return "Defesa";
+                default: return null;
+            }
+        }
+
+        private static string TagClass(string tag)
+        {
+            switch (tag)
+            {
+                case "Gol": return "tag-goal";
+                case "Amarelo": return "tag-yellow";
+                case "Vermelho":
+                case "Lesão": return "tag-red";
+                default: return "tag-plain";
+            }
+        }
+
+        private void ShowGoal(int side, int playerId, string minute, bool own, int home, int away)
+        {
+            var mates = new List<int>();
+            if (!own)
+                mates.Add(playerId);
+            IReadOnlyList<PitchPlayer> on = session.Match.OnPitch(side);
+            // the forwards are at the end of the eleven
+            for (int i = on.Count - 1; i >= 0 && mates.Count < 3; i--)
+            {
+                if (on[i].PlayerId != playerId && on[i].Row >= 0)
+                    mates.Add(on[i].PlayerId);
+            }
+            if (mates.Count == 0)
+                mates.Add(playerId);
+            string cheer = session.UserSide < 0 ? ""
+                : session.UserSide == side ? $"É nosso, chefe!\n{(side == 0 ? home : away)} a {(side == 0 ? away : home)}!"
+                : "Levanta a cabeça,\ntime!";
+            string line = app.Data.GetPlayer(playerId).ShirtNumber + " " + playerName(playerId)
+                + (own ? " (contra) · " : " · ") + minute;
+            overlays.Goal(kits[side], clubs[side], mates, line, $"{clubs[0].Name} {home} × {away} {clubs[1].Name}",
+                cheer, session.Speed);
+        }
+
+        /// <summary>The banner without a goal, so the screen tour always has it to photograph.</summary>
+        public void PreviewGoal()
+        {
+            IReadOnlyList<PitchPlayer> on = session.Match.OnPitch(0);
+            ShowGoal(0, on[on.Count - 1].PlayerId, ClockText(), false, score[0] + 1, score[1]);
+        }
+
+        private void AddLine(string minute, string text, string tag, Club club)
+        {
+            var body = Ui.Element("feed-body");
+            if (tag != null)
+            {
+                var tags = Ui.Element("feed-tags", Ui.Text(tag, "feed-tag bold " + TagClass(tag)));
+                if (club != null)
+                {
+                    Label initials = Ui.Text(Ui.Initials(club.Name), "feed-tag bold");
+                    Ui.Paint(initials, club);
+                    tags.Add(initials);
+                }
+                body.Add(tags);
+            }
+            body.Add(Ui.Text(text, "feed-text"));
+            var line = Ui.Element(tag == "Gol" ? "feed-line feed-goal" : "feed-line", Ui.Text(minute, "feed-min n t36"), body);
             feed.Insert(0, line);
             if (feed.childCount > FeedLimit)
                 feed.RemoveAt(feed.childCount - 1);
+            Fx.Slide(Motion, line, 48f, 0f, 0.2f);
         }
 
-        private void Banner(string text, bool review, float seconds)
+        private void Toast(string text, bool review, float seconds)
         {
-            bannerText.text = text;
-            banner.EnableInClassList("banner-var", review);
-            banner.RemoveFromClassList("hidden");
-            bannerLeft = seconds;
+            int number = ++toasts;
+            toastText.text = text;
+            toast.EnableInClassList("toast-var", review);
+            toast.RemoveFromClassList("hidden");
+            // stands while the match is paused
+            play.After(seconds, () =>
+            {
+                if (number == toasts)
+                    toast.AddToClassList("hidden");
+            });
         }
 
         // Rebuilt only when something changed, so keyboard focus survives the running match.
@@ -330,7 +479,7 @@ namespace UaiFoot.Game
             benchShown = shown;
             benchList.Clear();
 
-            benchList.Add(Ui.Text("Em campo", "bold"));
+            benchList.Add(Ui.Text("Em campo", "list-head bold"));
             IReadOnlyList<PitchPlayer> on = match.OnPitch(side);
             for (int i = 0; i < on.Count; i++)
             {
@@ -344,7 +493,7 @@ namespace UaiFoot.Game
                 benchList.Add(row);
             }
 
-            benchList.Add(Ui.Text("Banco", "bold"));
+            benchList.Add(Ui.Text("Banco", "list-head bold"));
             IReadOnlyList<int> reserves = match.Bench(side);
             for (int i = 0; i < reserves.Count; i++)
             {
@@ -356,9 +505,9 @@ namespace UaiFoot.Game
         private Button Pick(int playerId, string position, Action click)
         {
             Player player = app.Data.GetPlayer(playerId);
-            Button row = Ui.Button("", click, "pick");
-            row.Add(Ui.Text(player.ShirtNumber.ToString(), "num"));
-            row.Add(Ui.Text(position, "pos"));
+            Button row = Ui.Button("", click, "pick plain");
+            row.Add(Ui.Text(player.ShirtNumber.ToString(), "num bold"));
+            row.Add(Ui.Text(position, "pos bold"));
             row.Add(Ui.Text(player.Name, "squad-name one-line"));
             row.Add(Ui.Text(player.Strength.ToString(), "squad-value bold"));
             return row;
@@ -382,33 +531,22 @@ namespace UaiFoot.Game
             RefreshBench();
         }
 
-        private void RefreshStats()
+        private void RefreshStats() => statBlock.Set(session.Match.Stats(0), session.Match.Stats(1), Motion);
+
+        public override void Enter()
         {
-            stats.Clear();
-            StatRows(stats, session.Match.Stats(0), session.Match.Stats(1));
+            play.Reduced = app.Still;
+            Fx.Slide(Motion, Get<VisualElement>("board"), 0f, -120f, 0.25f);
+            Fx.Slide(Motion, Get<VisualElement>("side"), 480f, 0f, 0.25f, 0.04f);
+            Fx.Slide(Motion, Get<VisualElement>("controls"), 0f, 112f, 0.25f, 0.08f);
         }
 
-        public static void StatRows(VisualElement into, TeamStats home, TeamStats away)
-        {
-            Stat(into, "Posse de bola (%)", home.PossessionPercent, away.PossessionPercent);
-            Stat(into, "Finalizações", home.Shots, away.Shots);
-            Stat(into, "No gol", home.OnTarget, away.OnTarget);
-            Stat(into, "Escanteios", home.Corners, away.Corners);
-            Stat(into, "Faltas", home.Fouls, away.Fouls);
-            Stat(into, "Impedimentos", home.Offsides, away.Offsides);
-            Stat(into, "Amarelos", home.Yellows, away.Yellows);
-            Stat(into, "Vermelhos", home.Reds, away.Reds);
-        }
+        public override void Resume() => play.Reduced = app.Still;
 
-        private static void Stat(VisualElement into, string name, int home, int away)
+        public override void Skip()
         {
-            var left = Ui.Element("stat-home");
-            var right = Ui.Element("stat-away");
-            left.style.width = Length.Percent(home + away == 0 ? 50f : 100f * home / (home + away));
-            right.style.flexGrow = home + away == 0 ? 0f : 1f;
-            into.Add(Ui.Element("stat",
-                Ui.Element("stat-values", Ui.Text(home.ToString(), "bold"), Ui.Text(name, "s"), Ui.Text(away.ToString(), "bold")),
-                Ui.Element("stat-track", left, right)));
+            base.Skip();
+            play.Finish();
         }
 
         public override void Update(float dt)
@@ -419,12 +557,9 @@ namespace UaiFoot.Game
                 view.Viewport = new Rect(area.x / screen.width, 1f - area.yMax / screen.height,
                     area.width / screen.width, area.height / screen.height);
 
-            if (bannerLeft > 0f && !session.Paused)
-            {
-                bannerLeft -= dt * session.Speed;
-                if (bannerLeft <= 0f)
-                    banner.AddToClassList("hidden");
-            }
+            if (!session.Paused)
+                play.Tick(Mathf.Min(dt, 0.1f));
+            overlays.Update(Motion.Time, app.Still);
 
             session.Update(dt);
             if (session.Over)
@@ -467,7 +602,6 @@ namespace UaiFoot.Game
                     else
                     {
                         TogglePause();
-                        Banner("Jogo pausado. Esc de novo abandona a partida.", false, 4f);
                     }
                     return true;
                 default: return false;
@@ -478,6 +612,7 @@ namespace UaiFoot.Game
         {
             session.Director.Cue -= OnCue;
             session.Stepped -= Refresh;
+            overlays.Dispose();
             if (view != null)
                 UnityEngine.Object.Destroy(view.gameObject);
         }
