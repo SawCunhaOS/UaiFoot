@@ -142,11 +142,12 @@ namespace UaiFoot.Game
                 Ui.Text(fixture.Round + "ª rodada · " + (check.Ok ? "Escalação válida" : "Escalação com problema"), "semi check-line")));
             body.Add(Ui.Element("row",
                 CareerUi.Button(app, "Ajustar tática", () => app.Show(new SquadView(app)), null, "adjust")));
+            body.Add(LockerRoomView.FocusLine(app));
         }
 
         private static VisualElement Side(Club club, string where) =>
             Ui.Element("versus-side",
-                Ui.Crest(club, 4),
+                Ui.Crest(club, 3),
                 Ui.Text(club.Name, "bold t24 versus-name"),
                 Ui.Text(where, "semi"));
 
@@ -214,7 +215,7 @@ namespace UaiFoot.Game
                     stand.Add(bag);
                 }
                 spot.Add(stand);
-                spot.Add(Ui.Text(player.ShirtNumber + " " + CareerUi.LastName(player.Name), "home-name one-line semi"));
+                spot.Add(PlayerCard.NameButton(app, Root, player.Id));
                 row.Add(spot);
             }
             mascot = Mascot.Create();

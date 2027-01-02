@@ -275,7 +275,7 @@ namespace UaiFoot.Game
                 float artWidth = stage.style.width.value.value / Base, artHeight = stage.style.height.value.value / Base;
                 int scale = Mathf.CeilToInt(Mathf.Max(width / artWidth, height / artHeight) - 0.001f);
                 float factor = scale / (float)Base;
-                stage.transform.scale = new Vector3(factor, factor, 1f);
+                stage.style.scale = new Scale(new Vector3(factor, factor, 1f));
                 stage.style.left = Mathf.Round((width - artWidth * scale) * alignX);
                 stage.style.top = Mathf.Round((height - artHeight * scale) * alignY);
             });

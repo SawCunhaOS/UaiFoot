@@ -46,7 +46,7 @@
 
 /* ---- home: scene on top, three columns under it ---- */
 .home-grid { flex-grow: 1; min-height: 0; }
-.home-upper { flex-direction: row; height: 384px; flex-shrink: 0; }
+.home-upper { flex-direction: row; height: 416px; flex-shrink: 0; }
 .home-next { position: absolute; left: 8px; top: 8px; bottom: 8px; width: 440px; }
 .home-scene { flex-grow: 1; min-width: 0; overflow: hidden; border-width: 4px; border-color: rgb(8, 34, 47); background-color: rgb(70, 150, 63); }
 .scene-sky { position: absolute; left: 0; right: 0; top: -208px; }
@@ -83,7 +83,7 @@
 .scene-spot:first-child .speech { margin-left: -74px; }
 .scene-spot:last-child .speech { margin-left: -154px; }
 
-.versus-pair { align-items: flex-start; margin: 8px 0; }
+.versus-pair { align-items: flex-start; margin: 0 0 4px 0; }
 .versus-side { width: 180px; align-items: center; }
 .versus-name { -unity-text-align: middle-center; }
 .versus-mark { margin: 16px 8px; }

@@ -107,6 +107,33 @@ def named(prefix):
     return [n for n in list(PIECES) + list(STRIPS) if n.startswith(prefix)]
 
 
+def trip(i):
+    """The bus on the road: every layer moved by its own speed over four seconds."""
+    img = get('travel/sky')
+    layout = PIECES['travel/sky']['layout']
+    for name in ('clouds', 'hills', 'road'):
+        layer = get(f'travel/{name}')
+        dx = -int(PIECES[f'travel/{name}']['scroll'] * i / 10) % layer.width
+        x, y = layout[name]
+        for at in (x + dx - layer.width, x + dx):
+            img.paste(layer, (at, y), layer)
+    img.alpha_composite(get('travel/bus', i), tuple(layout['bus']))
+    return img
+
+
+def later_stages():
+    """E05 to E09: one sheet per folder, whole pictures at 1x, the rest at 2x."""
+    for folder in ('ceremony', 'travel', 'career', 'slots', 'loading', 'tips', 'credits', 'empty', 'video'):
+        names = named(f'{folder}/') + (named('continent/') if folder == 'ceremony' else [])
+        big = [n for n in names if n in PIECES and get(n).size == (480, 270)]
+        if big:
+            grid([get(n) for n in big], 2, 2, f'stage2-{folder}-scenes.png')
+        rest = [n for n in names if n not in big]
+        if rest:
+            sheet(rest, max(960, max(get(n).width for n in rest) + 8), 2, f'stage2-{folder}.png')
+    gif('stage2-travel.gif', [trip(i) for i in range(40)], 100)
+
+
 def main():
     EVIDENCE.mkdir(parents=True, exist_ok=True)
     first, second = ('finishing', 'passing', 'physical', 'setpiece'), ('rest', 'setpiece', 'finishing', 'passing')
@@ -134,6 +161,8 @@ def main():
     gif('stage2-cup.gif', [draw_scene(i) for i in range(16)], 110)
     sheet([n for n in named('cup/') if n not in ('cup/stage', 'cup/curtain', 'cup/night-sky', 'cup/confetti')], 520, 3,
           'stage2-cup-pieces.png')
+
+    later_stages()
 
 
 if __name__ == '__main__':

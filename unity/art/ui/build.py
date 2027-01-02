@@ -9,6 +9,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 sys.path.insert(0, str(HERE.parent))
 
+import appicon  # noqa: E402
 import frames  # noqa: E402
 import icons  # noqa: E402
 import people  # noqa: E402
@@ -52,6 +53,7 @@ def build():
     season.build()          # the first season, with its own season16.json
     screens.build()         # penalty, newspaper, presentation, farewell, gallery: extra16.json
     stages.build()          # training, tactics, market, stadium, cup draw: stage2.json
+    appicon.build()         # the app icon, 16 to 1024 px
     return len(pieces), len(strip_list)
 
 

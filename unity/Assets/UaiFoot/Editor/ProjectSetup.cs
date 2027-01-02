@@ -1,6 +1,8 @@
+using System.Collections.Generic;
 using System.IO;
 using UaiFoot.Game;
 using UnityEditor;
+using UnityEditor.Build;
 using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.UIElements;
@@ -13,11 +15,20 @@ namespace UaiFoot.EditorTools
     {
         public const string ScenePath = "Assets/UaiFoot/Scenes/Main.unity";
         private const string PanelPath = "Assets/UaiFoot/Resources/" + App.PanelResource + ".asset";
+        // icon-<size>.png, written by art/ui/appicon.py
+        private const string IconFolder = "Assets/UaiFoot/Resources/UI16/icon/";
+        private static readonly int[] IconSizes = { 16, 24, 32, 48, 64, 128, 256, 512, 1024 };
 
         static ProjectSetup() => EditorApplication.delayCall += () =>
         {
-            if (!EditorApplication.isPlayingOrWillChangePlaymode && (!File.Exists(ScenePath) || !File.Exists(PanelPath)))
+            if (EditorApplication.isPlayingOrWillChangePlaymode)
+                return;
+            if (!File.Exists(ScenePath) || !File.Exists(PanelPath))
                 Apply();
+            // the icon may be drawn after the scene exists
+            else if (PlayerSettings.GetIcons(NamedBuildTarget.Unknown, IconKind.Any) is var icons
+                && (icons.Length == 0 || icons[0] == null) && ApplyIcon())
+                AssetDatabase.SaveAssets();
         };
 
         [MenuItem("UaiFoot/Setup Project")]
@@ -48,7 +59,35 @@ namespace UaiFoot.EditorTools
             }
             if (EditorBuildSettings.scenes.Length != 1 || EditorBuildSettings.scenes[0].path != ScenePath)
                 EditorBuildSettings.scenes = new[] { new EditorBuildSettingsScene(ScenePath, true) };
+            ApplyIcon();
             AssetDatabase.SaveAssets();
+        }
+
+        /// <summary>The app icon of the builds; false while the art is not there.</summary>
+        public static bool ApplyIcon()
+        {
+            var drawn = new List<(int Size, Texture2D Art)>();
+            foreach (int size in IconSizes)
+            {
+                var art = AssetDatabase.LoadAssetAtPath<Texture2D>(IconFolder + "icon-" + size + ".png");
+                if (art != null)
+                    drawn.Add((size, art));
+            }
+            if (drawn.Count == 0)
+                return false;
+            // the default of every platform without its own
+            PlayerSettings.SetIcons(NamedBuildTarget.Unknown, new[] { drawn[drawn.Count - 1].Art }, IconKind.Any);
+
+            int[] wanted = PlayerSettings.GetIconSizes(NamedBuildTarget.Standalone, IconKind.Application);
+            var chosen = new Texture2D[wanted.Length];
+            for (int i = 0; i < wanted.Length; i++)
+            {
+                // the drawing of that size, or else the next one up
+                int at = drawn.FindIndex(icon => icon.Size >= wanted[i]);
+                chosen[i] = drawn[at < 0 ? drawn.Count - 1 : at].Art;
+            }
+            PlayerSettings.SetIcons(NamedBuildTarget.Standalone, chosen, IconKind.Application);
+            return true;
         }
 
         private static void CreatePanel()
