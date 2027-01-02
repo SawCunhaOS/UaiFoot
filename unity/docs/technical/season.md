@@ -324,7 +324,7 @@ sequenceDiagram
 
 **Navegador:** o arquivo fica em memória até `FS.syncfs(false, ...)`. `SaveSync.jslib` expõe `UaiFootSyncSaves()`, chamado no fim de `Save` e `Delete`. Uma gravação por vez: pedido durante outra roda de novo no fim. Não usar `autoSyncPersistentDataPath`: a opção já derrubou o início do jogo em algumas versões, e a chamada direta diz se deu certo.
 
-A pasta do navegador depende do endereço da página (documentação da Unity 6000.7): **mudar o endereço faz o save sumir**. O teste aberto (E03) precisa de endereço fixo, e do botão de exportar.
+A pasta do navegador depende do endereço da página (documentação da Unity 6000.7): **mudar o endereço faz o save sumir**. O teste aberto (E08) precisa de endereço fixo, e do botão de exportar.
 
 ## Tempo e memória
 Medido em 01/01/2027, .NET 10 em Linux, com partidas de verdade: **0,35 a 0,59 ms por partida**, e 173 ms para ler `friendly.json`.

@@ -1,9 +1,9 @@
 ---
-id: E07
+id: E06
 status: backlog
 created: 2027-01-01
 ---
-# E07 Meu clube
+# E06 Meu clube
 
 ## O que dá para jogar no fim
 Deixar uma marca no clube: uma obra por vez no estádio, um patrocinador com exigência, uma garotada da base que sobe.

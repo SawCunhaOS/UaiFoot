@@ -1,12 +1,12 @@
 ---
-id: E03
+id: E08
 status: backlog
 created: 2027-01-01
 ---
-# E03 Teste aberto no navegador
+# E08 Teste aberto no navegador
 
 ## O que dá para jogar no fim
-Abrir um endereço no navegador e jogar a primeira temporada, sem instalar nada e sem ninguém explicar.
+Abrir um endereço no navegador e jogar uma carreira, sem instalar nada e sem ninguém explicar.
 
 **Por que é divertido:** o primeiro jogo começa em menos de 3 minutos, e quem testa manda no que vem depois.
 
@@ -19,8 +19,10 @@ Abrir um endereço no navegador e jogar a primeira temporada, sem instalar nada 
 
 **Fora desta entrega:** celular (a tela é de 1600x900 para cima), contas, placar na internet.
 
+Não trava nenhuma etapa anterior: decisão do Saw em 01/01/2027.
+
 ## Tarefas
-Detalhar quando E02 fechar: dicas da primeira hora, botão de relato com exportar e importar save, página do teste, rodada de observação e ajuste dos números. Pôr o endereço no ar é decisão do Saw.
+Detalhar quando E07 fechar: dicas da primeira hora, botão de relato com exportar e importar save, página do teste, rodada de observação e ajuste dos números. Pôr o endereço no ar é decisão do Saw.
 
 ## Fechamento
 Funcionou:

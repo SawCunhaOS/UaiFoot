@@ -54,3 +54,5 @@ Decisões do responsável pelo jogo. Detalhe em `design/season.md` e nos marcos.
 | 2027-01-01 | Demissão só depois de um ultimato de 4 pontos em 3 jogos, ou na avaliação do fim do ano | Perder sem aviso é injusto |
 | 2027-01-01 | Sem dinheiro em E02: prêmio é troféu, reputação e confiança | Dinheiro sem mercado é número solto |
 | 2027-01-01 | Uma carreira por espaço de save, 3 espaços, salva sozinho | Ninguém perde progresso |
+- **Decidido pelo Saw (01/01/2027):** o teste aberto fica logo antes do lançamento (E08) e não trava as etapas anteriores.
+- Textos da caixa de entrada (48 decisões, 11 avisos e elenco) aprovados pelo responsável do jogo.

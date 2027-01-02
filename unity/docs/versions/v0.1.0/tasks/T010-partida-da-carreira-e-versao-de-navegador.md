@@ -25,6 +25,6 @@ Documentos e decisões que valem aqui: `docs/design/season.md` (Partidas), `docs
 2. Fechar E02 com uma pessoa jogando uma temporada inteira.
 
 ## Fora desta tarefa
-Pôr o build no ar: é decisão do Saw, em E03.
+Pôr o build no ar: é decisão do Saw, em E08.
 
 ## Evidência

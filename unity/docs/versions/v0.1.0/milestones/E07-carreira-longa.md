@@ -1,9 +1,9 @@
 ---
-id: E08
+id: E07
 status: backlog
 created: 2027-01-01
 ---
-# E08 Carreira longa
+# E07 Carreira longa
 
 ## O que dá para jogar no fim
 Jogar dez temporadas: propostas melhores, rivais que voltam, recordes, sala de troféus e a Libertadores.

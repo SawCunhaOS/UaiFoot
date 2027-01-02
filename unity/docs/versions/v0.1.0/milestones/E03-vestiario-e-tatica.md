@@ -1,9 +1,9 @@
 ---
-id: E04
+id: E03
 status: backlog
 created: 2027-01-01
 ---
-# E04 Vestiário e tática
+# E03 Vestiário e tática
 
 ## O que dá para jogar no fim
 Montar um jeito de jogar e sentir a diferença: posturas e estilos que ganham de uns e perdem de outros, um foco de treino por semana, jogadores com personalidade que cobram promessa.

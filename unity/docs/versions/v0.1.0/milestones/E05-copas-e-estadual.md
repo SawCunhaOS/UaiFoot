@@ -1,9 +1,9 @@
 ---
-id: E06
+id: E05
 status: backlog
 created: 2027-01-01
 ---
-# E06 Copas e estadual
+# E05 Copas e estadual
 
 ## O que dá para jogar no fim
 Começar o ano no estadual e disputar a Copa do Brasil em mata-mata, com prorrogação, pênaltis e zebra, no meio da liga.

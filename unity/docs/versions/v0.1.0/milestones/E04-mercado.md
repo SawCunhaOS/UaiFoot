@@ -1,9 +1,9 @@
 ---
-id: E05
+id: E04
 status: backlog
 created: 2027-01-01
 ---
-# E05 Mercado da bola
+# E04 Mercado da bola
 
 ## O que dá para jogar no fim
 Comprar, vender, emprestar e renovar em duas janelas, com um caixa só e negociação em poucas falas. O elenco envelhece e os novos crescem de um ano para o outro.

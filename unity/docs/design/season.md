@@ -23,11 +23,11 @@ Os participantes vêm de `../data/sample/competicoes/`: `serie-a.ron` e `serie-b
 |---|---|
 | Três divisões jogáveis (A, B, C) com **20 clubes** cada, 60 no total | A e B já são assim. Na C entram os 20 primeiros da lista; os 4 últimos (Maranhense, Gamado, Nacionalino, Goiatubense) vão para a reserva |
 | **19 rodadas, turno único** | Todos contra todos uma vez. Com 38 rodadas uma temporada passaria de 4 horas. A Série C de verdade já começa em turno único |
-| Sobem 4 e caem 4, direto | Regra que se explica em uma linha. O mata-mata de acesso da Série B volta em E06 |
+| Sobem 4 e caem 4, direto | Regra que se explica em uma linha. O mata-mata de acesso da Série B volta em E05 |
 | Série D não é jogada: é a reserva de 100 clubes | 4 sobem por sorteio entre os 12 mais fortes da reserva |
 | Quem treina começa pela Série C nas propostas, mas pode escolher qualquer clube | História de subida por padrão, clube do coração para quem quer |
 
-O gerador de rodadas já recebe o número de turnos (1 ou 2). A opção de 38 rodadas só aparece na tela se o teste aberto (E03) pedir.
+O gerador de rodadas já recebe o número de turnos (1 ou 2). A opção de 38 rodadas só aparece na tela se o teste aberto (E08) pedir.
 
 ## Calendário
 - Cada rodada é jogada no mesmo dia pelas três divisões. A primeira é o **primeiro domingo de abril**: em 2027, 04/04.
@@ -58,7 +58,7 @@ Um acontecimento não se repete na mesma temporada enquanto houver outro que cai
 - Escolhe-se formação, postura (as cinco que já existem) e quem joga. Trocar é tocar em um e no outro. "Escalar melhor time" faz o auxiliar montar pela força no lugar, descontado o cansaço.
 - A tela mostra por jogador: força no lugar, condição, moral, amarelos e situação. Fora do lugar aparece com aviso e a força já corrigida.
 - Com alguém indisponível entre os titulares, o botão do jogo vira "Arrumar escalação", que abre a tela com a troca sugerida. Um toque aceita.
-- Estilos, funções e instruções ficam de fora: E04.
+- Estilos, funções e instruções ficam de fora: E03.
 
 ## Condição, lesão e cartão
 | Regra | Valor inicial | Faixa para ajustar |
@@ -150,7 +150,7 @@ Só vale a linha mais alta da tabela que couber. Propostas: reputação abaixo d
 
 Clube de quem treina caiu da Série C: ele sai do campeonato, e a pessoa recebe 3 propostas de clubes da C. Ninguém fica preso em uma divisão que não se joga.
 
-Na virada: condição 95, moral volta a 55, entrosamento 50, cartões e números da temporada zerados. Elenco igual: evolução e contratações são E05.
+Na virada: condição 95, moral volta a 55, entrosamento 50, cartões e números da temporada zerados. Elenco igual: evolução e contratações são E04.
 
 ## Tela inicial da carreira
 Segue `.skills-jogo/evidence/ui16-home.png`, com o que existe em E02:
@@ -186,7 +186,7 @@ A ferramenta roda 200 temporadas e reprova fora da faixa. "Hoje" foi medido em 0
 | Pontos a mais do cuidadoso | não medido | 4 a 9 |
 | Jogador disponível no pior dia, por clube | não medido | 14 ou mais em 99% dos dias |
 
-**Achado que pesa no desenho:** as cinco posturas dão quase os mesmos pontos (1,19 a 1,30 por jogo), e o parâmetro de caos não muda nada que se veja. Em E02 quem decide são condição, moral e entrosamento. Fazer a tática valer é a razão de E04.
+**Achado que pesa no desenho:** as cinco posturas dão quase os mesmos pontos (1,19 a 1,30 por jogo), e o parâmetro de caos não muda nada que se veja. Em E02 quem decide são condição, moral e entrosamento. Fazer a tática valer é a razão de E03.
 
 ## Casos difíceis
 | Caso | Regra |
