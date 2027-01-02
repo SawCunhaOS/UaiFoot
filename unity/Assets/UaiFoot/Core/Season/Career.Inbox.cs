@@ -30,6 +30,7 @@ namespace UaiFoot.Core
                 Options = def.Options.Select(o => o.Label).ToList(),
                 Reply = chosen == null ? null : Fill(chosen.Outcomes[item.Outcome].Reply, item),
                 Default = Array.FindIndex(def.Options, o => o.IsDefault),
+                Notebook = NotebookLine(item),
             };
         }
 
@@ -318,6 +319,21 @@ namespace UaiFoot.Core
             if (text.IndexOf('{') < 0)
             {
                 return text;
+            }
+            // of the memory: the names of that day, whoever owns the file now
+            if (item.Past != null)
+            {
+                Memory past = item.Past;
+                text = text.Replace("{year}", past.Year.ToString(CultureInfo.InvariantCulture))
+                    .Replace("{who}", past.PlayerName ?? "");
+                if (past.ClubId >= 0)
+                {
+                    text = text.Replace("{was}", Data.GetClub(past.ClubId).Name);
+                }
+                if (past.OtherClubId >= 0)
+                {
+                    text = text.Replace("{them}", Data.GetClub(past.OtherClubId).Name);
+                }
             }
             if (item.PlayerId >= 0)
             {

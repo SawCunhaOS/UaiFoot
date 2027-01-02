@@ -160,6 +160,8 @@ Internas que outro pacote chama. **P1 cria todas, já chamadas no lugar certo, c
 ## Álbum, história e reencontro
 - **`Recap`:** de `MyMatches()`, das fichas do elenco, de `Deals`, `Memories` do ano e do último `SeasonRecord`. Chamar antes de `StartNextSeason`: a virada apaga tudo isso. Demitido no fim do ano, usa `record.ClubId`, porque `State.ClubId` já é -1: `MyMatches` e `Squad` recebem o clube por parâmetro.
 - **Linha da Bia,** a primeira que valer: `Sacked`, `Champion` ou copa ganha, `Promoted`, `Relegated`, `Position <= Goal`, resto.
+- **"A maior conquista"** do livro, nesta ordem: Condor, Série A, Copa Nacional, Série B, Série C, estadual. A queda pesa mais que a demissão; entre iguais, a da série mais alta. Sem queda nem demissão, vale o pior jogo.
+- **Chance do técnico:** cada candidato sorteia a sua, do que mais jogou ao que menos jogou; o primeiro que passa ocupa a vaga do ano.
 - **`MeetingFor`:** só Liga, copas e Condor, a partir do segundo ano. Ordem de `MeetingKind`. `Sold` exige a mesma `Generation` e `ClubOf == adversário`: a `Memory` não tem geração, então compara `PlayerName` com o nome de hoje.
 - **Técnico:** `NoteRetired` junta candidatos do ano (não salvo, vive dentro de `StartNextSeason`). `Apps` somam todas as `Legends` da mesma ficha e geração. Sem mercado ninguém se aposenta.
 - **O que ele faz:** em `PlanFor`, contra `CoachOf(clubId) != null`, o hábito é o último de `RecentApproaches`, e não só o repetido. Uma linha.

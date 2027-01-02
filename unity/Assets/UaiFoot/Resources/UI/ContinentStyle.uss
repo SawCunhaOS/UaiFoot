@@ -1,0 +1,27 @@
+/* The Taça do Condor: 1288x648 under the header at the smallest panel, 1600x900. */
+.cup-body.groups-body { padding: 0; }
+.groups { flex-direction: row; flex-wrap: wrap; justify-content: space-between; align-content: space-between; flex-grow: 1; }
+.panel.group { width: 644px; height: 316px; padding: 4px 8px; overflow: hidden; }
+.group > Label { margin: 0; padding: 0; flex-shrink: 0; }
+.group-title { height: 28px; }
+.group-head, .group-row { flex-direction: row; align-items: center; flex-shrink: 0; border-left-width: 6px; border-color: transparent; }
+.group-head { height: 24px; }
+.group-row { height: 32px; }
+.group-leader { border-color: rgb(46, 110, 44); }
+.group-mine { background-color: rgb(255, 210, 31); }
+.group-badge { width: 32px; height: 28px; flex-shrink: 0; margin-left: 4px; align-items: center; justify-content: center; }
+.group-head > Label, .group-row > Label { margin: 0; padding: 0; font-size: 20px; }
+.group-club { flex-grow: 1; flex-shrink: 1; min-width: 0; margin-left: 8px; }
+.group-value { width: 48px; flex-shrink: 0; -unity-text-align: middle-right; }
+.group-through { width: 72px; flex-shrink: 0; -unity-text-align: middle-right; color: rgb(46, 110, 44); }
+.group-game { flex-direction: row; align-items: center; flex-shrink: 0; height: 28px; }
+.group-game > Label { margin: 0; padding: 0; font-size: 20px; }
+.group-date { width: 64px; flex-shrink: 0; }
+.group-home { flex-grow: 1; flex-basis: 0; min-width: 0; -unity-text-align: middle-right; }
+.group-score { width: 200px; flex-shrink: 0; -unity-text-align: middle-center; }
+.group-away { flex-grow: 1; flex-basis: 0; min-width: 0; }
+
+.root .btn.cup-swap { flex-shrink: 0; min-width: 240px; min-height: 48px; margin: 0; }
+
+.league-continent { flex-direction: row; align-items: center; justify-content: center; flex-shrink: 0; height: 32px; border-top-width: 4px; border-color: rgb(46, 110, 44); }
+.league-continent > Label { margin-left: 8px; font-size: 20px; }

@@ -4,6 +4,8 @@
 //   [--csv FILE] [--posture Ofensiva]
 //   dotnet run -c Release --project tools/dotnet/Balance -- --matrix --matches 10000 --seed 1
 //   dotnet run -c Release --project tools/dotnet/Balance -- --market --years 10 --seeds 20 --level 3 [--pilot flipper]
+//   dotnet run -c Release --project tools/dotnet/Balance -- --club --years 20 --seeds 20 --level 3 (--market has E06 on; --no-club)
+//   dotnet run -c Release --project tools/dotnet/Balance -- --career --years 10 --seeds 20 --level 1|3 (CareerRun.cs)
 //   dotnet run -c Release --project tools/dotnet/Balance -- --cups --matches 10000 --seed 1 | --cups --seasons 200 --level 3
 // --matrix measures the tactics and --market the market (MarketRun.cs) instead. --no-plan leaves tactics.json out of either mode: the old engine.
 using System;
@@ -24,11 +26,11 @@ string only = null, csv = null;
 Posture? posture = null;
 int perCell = 10000;
 // the two switches take no value
-bool matrix = args.Contains("--matrix"), noPlan = args.Contains("--no-plan"), market = args.Contains("--market"), cups = args.Contains("--cups");
+bool matrix = args.Contains("--matrix"), noPlan = args.Contains("--no-plan"), market = args.Contains("--market"), club = args.Contains("--club"), noClub = args.Contains("--no-club"), cups = args.Contains("--cups"), career = args.Contains("--career");
 // --cups takes the table of ties or whole years, by which of the two counts was asked for
 bool ties = args.Contains("--matches");
 int years = 10, seeds = 20;
-args = args.Where(a => a != "--matrix" && a != "--no-plan" && a != "--market" && a != "--cups").ToArray();
+args = args.Where(a => a != "--matrix" && a != "--no-plan" && a != "--market" && a != "--cups" && a != "--club" && a != "--no-club" && a != "--career").ToArray();
 for (int i = 0; i + 1 < args.Length; i += 2)
 {
     string value = args[i + 1];
@@ -47,15 +49,24 @@ for (int i = 0; i + 1 < args.Length; i += 2)
     }
 }
 if (args.Length % 2 != 0 || level < 1 || level > 3 || seasons < 1 || years < 1 || seeds < 1
-    || (only != null && only != "careful" && only != "careless" && !(market && only == "flipper")))
+    || (only != null && only != "careful" && only != "careless" && !(market && only == "flipper") && !(club && (only == "builder" || only == "buyer"))))
 {
     Console.Error.WriteLine("Usage: --seasons N --seed S --level 1|2|3 [--pilot careful|careless] [--csv FILE] [--posture P]"
         + " | --matrix --matches N --seed S | --market --years N --seeds S --level L | --cups --matches N --seed S | --cups --seasons N --level L; --no-plan in all");
     return 2;
 }
+if (career)
+{
+    return CareerRun.Measure(Load(!noPlan, true, true), years, seeds, seed, level);
+}
+if (club)
+{
+    return ClubRun.Measure(Load(!noPlan, true), years, seeds, seed, level, only);
+}
 if (market)
 {
-    return MarketRun.Measure(Load(!noPlan), years, seeds, seed, level, only);
+    // E04 is measured again with the club of E06 on, unless asked otherwise
+    return MarketRun.Measure(Load(!noPlan, !noClub), years, seeds, seed, level, only);
 }
 if (cups)
 {
@@ -173,7 +184,7 @@ static double Share(IEnumerable<Result> runs, List<int> ranked, (int From, int T
 // per 19 games: a coach sacked half way is not charged for the games he did not get
 static double Points(Result[] runs) => runs.Average(r => r.Games == 0 ? 0 : r.Points * 19.0 / r.Games);
 
-static SeasonContent Load(bool plan)
+static SeasonContent Load(bool plan, bool withClub = false, bool everything = false)
 {
     foreach (string start in new[] { Directory.GetCurrentDirectory(), AppContext.BaseDirectory })
     {
@@ -184,7 +195,8 @@ static SeasonContent Load(bool plan)
             {
                 string Read(string name) => File.ReadAllText(Path.Combine(data, name));
                 return SeasonContent.Parse(Read("friendly.json"), Read("season.json"), Read("events.json"), Read("season-tuning.json"),
-                    plan ? Read("tactics.json") : null, Read("market.json"), Read("cups.json"));
+                    plan ? Read("tactics.json") : null, Read("market.json"), Read("cups.json"), withClub ? Read("club.json") : null,
+                    everything ? Read("continental.json") : null, everything ? Read("career.json") : null);
             }
         }
     }

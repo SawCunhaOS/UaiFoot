@@ -25,6 +25,7 @@ namespace UaiFoot.Core
         /// <summary>Throws if the lineup is not valid.</summary>
         public FriendlyMatch CreateUserMatch()
         {
+            StillWorking();
             Fixture fixture = UserFixtureToday();
             if (fixture == null || _userFinished)
             {
@@ -393,7 +394,9 @@ namespace UaiFoot.Core
                 Limit = SubstitutionLimit.Oficial,
                 Referee = FriendlyMatch.ChooseReferee(Data, State.Seed, fixture.Id),
                 Tiebreak = fixture.Cup == Cup.None ? TiebreakMode.None
-                    : fixture.Cup == Cup.State ? TiebreakMode.PenaltiesOnly : TiebreakMode.ExtraTimeThenPenalties,
+                    : fixture.Cup == Cup.State ? TiebreakMode.PenaltiesOnly
+                    // a group game may end level
+                    : IsGroupPhase(fixture.Cup, fixture.Round) ? TiebreakMode.None : TiebreakMode.ExtraTimeThenPenalties,
             };
             // after the lineups: the emergency release may change who is in the user's one
             input.HomePlan = PlanFor(fixture, fixture.Home);

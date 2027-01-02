@@ -16,7 +16,7 @@ namespace UaiFoot.Core
             int opponent = home ? tie.Away : tie.Home;
             int goalsFor = home ? tie.HomeGoals : tie.AwayGoals, goalsAgainst = home ? tie.AwayGoals : tie.HomeGoals;
             int steps = StepsAbove(opponent);
-            if (!report.Through || report.Champion)
+            if (!report.InGroup && (!report.Through || report.Champion))
             {
                 State.CupHistory.Add(new CupRecord
                 {
@@ -40,7 +40,10 @@ namespace UaiFoot.Core
                 return;
             }
             // a final won over a club of a division above is the title's page, not the giant's
-            Front front = report.Through && !report.Champion && steps > 0 ? Front.GiantKilled
+            Front front = tie.Cup == Cup.Continental
+                ? report.Champion ? Front.ContinentTitle : report.Through ? Front.ContinentThrough
+                    : report.InGroup ? Front.ContinentNight : Front.ContinentOut
+                : report.Through && !report.Champion && steps > 0 ? Front.GiantKilled
                 : report.Champion ? tie.Cup == Cup.National ? Front.CupTitle : Front.StateTitle
                 : !report.Through ? Front.CupOut
                 : Front.CupThrough;

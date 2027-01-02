@@ -31,12 +31,13 @@ namespace UaiFoot.Game
 
         private Career Career => app.Career;
 
-        public DrawView(App app, Action then) : base(app, "Stage")
+        /// <param name="tie">The user's game of the draw.</param>
+        public DrawView(App app, Fixture tie, Action then) : base(app, "Stage")
         {
             this.then = then;
             foreach (string sheet in new[] { "UI/Career", "UI/Story", "UI/DrawStyle" })
                 Root.styleSheets.Add(Resources.Load<StyleSheet>(sheet));
-            tie = Career.UserTie(Cup.National);
+            this.tie = tie;
             other = app.Data.GetClub(tie.Home == Career.State.ClubId ? tie.Away : tie.Home);
 
             var cover = new CoverStage("cup/stage", 0.5f, 0.5f);
@@ -95,7 +96,7 @@ namespace UaiFoot.Game
 
         // the first list that fits, in the order of the design
         private string[] Verdict() =>
-            tie.Round == 6 ? CupLines.Final
+            tie.Round == UaiFoot.Core.Career.PhaseCount(tie.Cup) ? CupLines.Final
             : app.Content.IsDerby(Career.State.ClubId, other.Id) ? CupLines.Derby
             : Career.StepsAbove(other.Id) > 0 ? CupLines.Giant
             : Career.StepsAbove(other.Id) < 0 ? CupLines.Lower

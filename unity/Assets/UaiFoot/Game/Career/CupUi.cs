@@ -7,11 +7,77 @@ namespace UaiFoot.Game
     /// <summary>The words of the cups, the same on every screen (docs/design/cups.md).</summary>
     public static class CupUi
     {
-        public static string Name(Cup cup) => cup == Cup.State ? "Estadual" : "Copa Nacional";
+        public static string Name(Cup cup) =>
+            cup == Cup.State ? "Estadual" : cup == Cup.Continental ? "Taça do Condor" : "Copa Nacional";
+
+        /// <summary>Of the tab and the buttons' names.</summary>
+        public static string Key(Cup cup) => cup == Cup.State ? "state" : cup == Cup.Continental ? "continental" : "national";
+
+        /// <summary>The one word of the tab.</summary>
+        public static string Short(Cup cup) => cup == Cup.State ? "Estadual" : cup == Cup.Continental ? "Condor" : "Copa";
+
+        public static string Icon(Cup cup) =>
+            cup == Cup.State ? "cup/icon-state" : cup == Cup.Continental ? "continent/icon" : "cup/icon-cup";
+
+        public static string Stage(Cup cup) =>
+            cup == Cup.State ? "ceremony/stage-state" : cup == Cup.Continental ? "ceremony/stage-continent" : "ceremony/stage-cup";
+
+        public static string Lift(Cup cup) =>
+            cup == Cup.State ? "ceremony/lift-state" : cup == Cup.Continental ? "ceremony/lift-continent" : "ceremony/lift-cup";
+
+        /// <summary>What the captain does with it, after the club's name.</summary>
+        public static string Raises(Cup cup) =>
+            cup == Cup.State ? "ergue a jarra!" : cup == Cup.Continental ? "ergue o Condor!" : "ergue a copa!";
+
+        /// <summary>
+        /// When the phase of a tie was drawn: the day the one before it was played; the groups of the continent at the
+        /// start of the year, and the first phase of a knockout soon after.
+        /// </summary>
+        public static int DrawnOn(CupState cup, Fixture tie)
+        {
+            if (UaiFoot.Core.Career.IsGroupPhase(cup.Cup, tie.Round))
+                return 0;
+            int date = 1;
+            foreach (Fixture f in cup.Ties)
+            {
+                if (f.Played && f.Round < tie.Round)
+                    date = Math.Max(date, f.Date);
+            }
+            return date;
+        }
+
+        /// <summary>
+        /// The tie of the draw still to be watched: the user's next one in the cup drawn last. Null when that was the
+        /// state's, which comes ready, or there is none.
+        /// </summary>
+        public static Fixture Drawn(Career career)
+        {
+            Fixture last = null;
+            int when = -1;
+            foreach (Cup kind in new[] { Cup.National, Cup.Continental, Cup.State })
+            {
+                Fixture tie = career.UserTie(kind);
+                if (tie == null || tie.Played)
+                    continue;
+                int date = DrawnOn(career.FindCup(kind), tie);
+                if (date > when)
+                {
+                    last = tie;
+                    when = date;
+                }
+            }
+            return last == null || last.Cup == Cup.State ? null : last;
+        }
+
+        public static string GroupName(int group) => "Grupo " + (char)('A' + group);
 
         /// <summary>The phase in one word where it has one: "Oitavas", "Quartas", "1ª fase".</summary>
         public static string Phase(Cup cup, int phase)
         {
+            if (UaiFoot.Core.Career.IsGroupPhase(cup, phase))
+                return "Grupo, " + phase + "ª rodada";
+            if (cup == Cup.Continental)
+                return phase == ContinentalRules.Phases ? "Final" : "Semifinal";
             string name = UaiFoot.Core.Career.PhaseName(cup, phase);
             int of = name.IndexOf(" de final", StringComparison.Ordinal);
             return of < 0 ? name : name.Substring(0, of);

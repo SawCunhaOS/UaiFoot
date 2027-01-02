@@ -1,0 +1,31 @@
+/* the records, the wall and who is met again (docs/design/career.md, E07-02, 03, 05 and 06) */
+.gallery-retire { margin-right: auto; }
+
+.records { position: absolute; left: 64px; right: 64px; top: 96px; bottom: 8px; }
+.records-parts { flex-shrink: 0; margin-bottom: 8px; }
+.records-panel { flex-grow: 1; min-height: 0; padding: 12px; }
+.records-line { flex-direction: row; align-items: center; height: 56px; flex-shrink: 0; padding: 0 8px; }
+.records-badge { width: 56px; flex-shrink: 0; }
+.records-name { width: 400px; flex-shrink: 0; }
+.records-value { width: 360px; flex-shrink: 0; }
+.records-with { flex-grow: 1; min-width: 0; }
+.records-head { flex-shrink: 0; margin-top: 12px; }
+.records-empty { align-items: center; margin-top: 32px; }
+.records-none { white-space: normal; -unity-text-align: middle-center; align-self: center; margin-top: 16px; }
+
+.legends { position: absolute; left: 0; right: 0; top: 0; bottom: 0; align-items: center; justify-content: center; }
+.legend { margin: 0; padding: 0; border-width: 0; background-color: rgba(0, 0, 0, 0); }
+.legend:focus { border-width: 4px; border-color: rgb(255, 210, 31); }
+.legend-picture { width: 100%; height: 100%; overflow: hidden; }
+.legend-name { -unity-text-align: middle-center; overflow: hidden; text-overflow: ellipsis; color: rgb(8, 34, 47); }
+.legends-empty { position: absolute; bottom: 16px; align-items: center; padding: 16px 32px; max-width: 900px; }
+.legend-detail { position: absolute; right: 8px; top: 96px; bottom: 8px; width: 480px; padding: 16px; background-color: rgba(8, 34, 47, 0.92); }
+.legend-detail-left { right: auto; left: 8px; }
+.legend-detail Label { color: rgb(235, 217, 153); white-space: normal; flex-shrink: 0; }
+
+/* a full-width line over the lower half of the pitch, clear of the buttons under it */
+.meeting-place { position: absolute; left: 0; right: 0; bottom: 330px; align-items: center; }
+.meeting { flex-direction: row; align-items: center; width: 640px; min-height: 120px; padding: 8px 16px; }
+.meeting-words { flex-grow: 1; flex-shrink: 1; min-width: 0; margin-left: 16px; }
+.meeting-fact { white-space: normal; }
+.meeting-coach { width: 96px; height: 104px; overflow: hidden; align-items: center; flex-shrink: 0; }

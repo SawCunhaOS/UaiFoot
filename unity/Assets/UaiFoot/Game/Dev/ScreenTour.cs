@@ -40,6 +40,7 @@ namespace UaiFoot.Game
             if (at < 0 || at + 1 >= args.Length)
                 return;
             App.Touring = true;
+            Ui.Forced = Array.IndexOf(args, "-tour-touch") >= 0;
             var host = new GameObject("ScreenTour");
             DontDestroyOnLoad(host);
             var tour = host.AddComponent<ScreenTour>();

@@ -95,7 +95,8 @@ namespace UaiFoot.Core
             var rng = SeedTree.Stream(State.Seed, InboxTag, DrawPurpose, monday, 0, null);
             int count = Content.Tuning.DecisionsPerWeek + (rng.Below(100) < Content.Tuning.ExtraDecisionChance ? 1 : 0);
             // a week with a cup tie of ours has less talk
-            count = CupWeekFrom(monday) ? Rules.WeekDecisions : count;
+            count = !CupWeekFrom(monday) ? count
+                : ContinentalWeekFrom(monday) ? Content.ContinentalRules.WeekDecisions : Rules.WeekDecisions;
             var drawn = new List<int>();
             while (drawn.Count < count && days.Count > 0)
             {
@@ -110,6 +111,11 @@ namespace UaiFoot.Core
         /// <summary>By weight, first among those not seen this season, then among those old enough to come back.</summary>
         internal bool DrawEvent(ChaCha8Rng rng, List<int> matchDays)
         {
+            ChaCha8Rng back = Recalls();
+            if (back != null && DrawPastEvent(back, matchDays))
+            {
+                return true;
+            }
             int seasonStart = State.SeasonStart;
             var fresh = new List<(EventDef Def, List<int> Who)>();
             var again = new List<(EventDef Def, List<int> Who)>();
@@ -169,11 +175,16 @@ namespace UaiFoot.Core
                 pick++;
             }
             List<int> subjects = pool[pick].Who;
-            Deliver(pool[pick].Def, subjects == null ? -1 : subjects[(int)rng.Below((uint)subjects.Count)], matchDays);
+            InboxItem item = Deliver(pool[pick].Def, subjects == null ? -1 : subjects[(int)rng.Below((uint)subjects.Count)],
+                matchDays);
+            if (back != null)
+            {
+                Recall(item, back);
+            }
             return true;
         }
 
-        private void Deliver(EventDef def, int playerId, List<int> matchDays)
+        private InboxItem Deliver(EventDef def, int playerId, List<int> matchDays)
         {
             // the deadline is some days ahead, and never past the eve of the next match
             int deadline = State.Date + Content.Tuning.DecisionDays;
@@ -182,14 +193,15 @@ namespace UaiFoot.Core
             {
                 deadline = Math.Min(deadline, next - 1);
             }
-            AddItem(new InboxItem
+            var item = new InboxItem
             {
                 EventId = def.Id,
                 PlayerId = playerId,
                 OpponentId = NextOpponent(),
                 Deadline = deadline,
                 Chosen = Unanswered,
-            });
+            };
+            AddItem(item);
             Seen seen = State.Seen.Find(s => s.EventId == def.Id);
             if (seen == null)
             {
@@ -199,6 +211,7 @@ namespace UaiFoot.Core
             {
                 seen.Date = State.Date;
             }
+            return item;
         }
 
         private int NextOpponent()
@@ -276,8 +289,18 @@ namespace UaiFoot.Core
                 case "MonthReview":
                     return ClubData != null && last != null && last.Round % ClubData.TalkEveryRounds == 0
                         && State.Date - last.Date <= ClubNewsDays;
+                case "ContinentSoon":
+                    return MyContinental().Any(f => !f.Played && f.Date - State.Date <= ContinentSoonDays);
+                case "ContinentWon": return ContinentalBehind() is Fixture abroad && abroad.Winner == State.ClubId;
+                // a drawn group game is neither
+                case "ContinentLost":
+                    return ContinentalBehind() is Fixture beaten && beaten.Winner >= 0 && beaten.Winner != State.ClubId;
                 case "Chain": return false;
-                default: throw new InvalidOperationException("Unknown trigger: " + when);
+                default:
+                    // those that look back come out through the memory alone
+                    return PastTriggers.ContainsKey(when)
+                        ? false
+                        : throw new InvalidOperationException("Unknown trigger: " + when);
             }
         }
 
@@ -293,6 +316,8 @@ namespace UaiFoot.Core
         private const int CupNewsDays = 3;
         private const int ExtraTimeDays = 2;
         private const int CupWeekDays = 6;
+        private const int ContinentSoonDays = 13;
+        private const int ContinentNewsDays = 6;
 
         private int Other(Fixture f) => f.Home == State.ClubId ? f.Away : f.Home;
 
@@ -302,10 +327,16 @@ namespace UaiFoot.Core
 
         private IEnumerable<Fixture> MyTies() => State.Cups.SelectMany(c => c.Ties).Where(Mine);
 
-        private Fixture CupTieAhead() => MyTies().Where(f => !f.Played).OrderBy(f => f.Date).FirstOrDefault();
+        // what is said of "the cup" is not about the continental one, which has triggers of its own
+        private Fixture CupTieAhead() => MyTies().Where(f => f.Cup != Cup.Continental && !f.Played).OrderBy(f => f.Date).FirstOrDefault();
 
         private Fixture CupTieBehind(int days) =>
-            MyTies().Where(f => f.Played && State.Date - f.Date <= days).OrderBy(f => f.Date).LastOrDefault();
+            MyTies().Where(f => f.Cup != Cup.Continental && f.Played && State.Date - f.Date <= days).OrderBy(f => f.Date).LastOrDefault();
+
+        private IEnumerable<Fixture> MyContinental() => MyTies().Where(f => f.Cup == Cup.Continental);
+
+        private Fixture ContinentalBehind() =>
+            MyContinental().Where(f => f.Played && State.Date - f.Date <= ContinentNewsDays).OrderBy(f => f.Date).LastOrDefault();
 
         // the day the phase being played was drawn: the first at the first league round, the others when one ends
         private int NationalDrawDate()
@@ -320,6 +351,9 @@ namespace UaiFoot.Core
 
         // whether the week that begins on this day has a cup tie of ours
         private bool CupWeekFrom(int monday) => MyTies().Any(f => f.Date >= monday && f.Date < monday + 7);
+
+        private bool ContinentalWeekFrom(int monday) =>
+            MyTies().Any(f => f.Cup == Cup.Continental && f.Date >= monday && f.Date < monday + 7);
 
         // a signing or a sale of the last days; renewals and the year turning are not one
         private bool Recent(Func<Deal, bool> which) =>

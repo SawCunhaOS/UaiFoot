@@ -121,7 +121,8 @@ namespace UaiFoot.Game
             headline.name = "paper-headline";
 
             RectInt photo = sheet.Box("photo", 17, 92, 120, 80);
-            SeasonStrip picture = SeasonArt.Picture("paper/" + Photo(), Scale);
+            // a photo of the long career that is not there leaves the place to the usual one
+            SeasonStrip picture = LongPhoto() ?? SeasonArt.Picture("paper/" + Photo(), Scale);
             if (picture != null)
                 sheet.Put(picture, photo.x, photo.y);
             Words(sheet.Box("caption", 14, 176, 126, 10), Score(), 24, "bold paper-centre one-line");
@@ -202,17 +203,34 @@ namespace UaiFoot.Game
             return Club(home).Name + " " + first + " x " + second + " " + Club(away).Name;
         }
 
+        private SeasonStrip LongPhoto()
+        {
+            switch (page.Front)
+            {
+                case Front.ContinentTitle:
+                    return SeasonArt.Picture("paper/photo-continent", Scale);
+                case Front.ExPlayerCoach:
+                    return SeasonArt.Picture("career/photo-excoach", Scale);
+                case Front.Retirement:
+                    return SeasonArt.Picture("paper/photo-farewell-coach-" + CoachFace.Of(career.State), Scale);
+                default:
+                    return null;
+            }
+        }
+
         private string Photo()
         {
             switch (page.Front)
             {
                 case Front.Title:
                 case Front.Promotion:
+                case Front.ContinentTitle:
                     return "photo-trophy";
                 case Front.Relegation:
                 case Front.LossStreak5:
                     return "photo-rain";
                 case Front.Sacking:
+                case Front.Retirement:
                     return "photo-farewell";
                 case Front.Presentation:
                     return "photo-signing";

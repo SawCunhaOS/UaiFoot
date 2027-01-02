@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Writes Assets/UaiFoot/Resources/Data/events.json from docs/design/inbox-events.md and the events of
-docs/design/tactics.md, market.md, cups.md and club.md.
+docs/design/tactics.md, market.md, cups.md, club.md and career.md.
 
 The documents are the source: edit the texts there and run this again. Standard library only.
 Anything in the document that does not parse stops the script, so no event is lost in silence.
@@ -16,6 +16,7 @@ TACTICS = ROOT / "docs/design/tactics.md"
 MARKET = ROOT / "docs/design/market.md"
 CUPS = ROOT / "docs/design/cups.md"
 CLUB = ROOT / "docs/design/club.md"
+CAREER = ROOT / "docs/design/career.md"
 TARGET = ROOT / "Assets/UaiFoot/Resources/Data/events.json"
 
 OUTCOME = re.compile(r"(\d+): (.+?) \[([^\]]*)\](?: / |$)")
@@ -29,7 +30,14 @@ TRIGGERS = {"Any", "Preseason", "AfterWin", "AfterLoss", "AfterBigLoss", "WinStr
             "FocusRest", "SameStyle", "StyleWon", "StyleLost", "WindowOpen", "WindowClosing", "BoughtRecently",
             "SoldRecently", "CashLow", "CashHigh", "FacingFormer", "CupDraw", "CupWeek", "GiantWeek", "CupWon", "CupLost",
             "CupFinal", "CupDerby", "AwayTrip", "StateWeek", "StateFinal", "AfterExtraTime", "Building", "BuildDone",
-            "SponsorOn", "NoSponsor", "YouthTrial", "YouthUp", "MonthReview"}
+            "SponsorOn", "NoSponsor", "YouthTrial", "YouthUp", "MonthReview", "ContinentSoon", "ContinentWon", "ContinentLost",
+            "PastTitle", "PastCup", "PastUp", "PastDown", "PastSack", "PastGiant", "PastDerby", "PastWin", "PastLoss",
+            "PastSale", "PastKid", "PastPromise"}
+# a line of Bia's notebook -> the MemoryKind it tells, as the engine writes it
+NOTEBOOK = {"PastTitle": "title", "PastCup": "cuptitle", "PastUp": "promotion", "PastDown": "relegation",
+            "PastSack": "sacking", "PastGiant": "giantkilled", "PastDerby": "derbywin", "PastWin": "bigwin",
+            "PastLoss": "bigloss", "PastSale": "sold", "PastSigned": "signed", "PastKid": "youthdebut",
+            "PastPromise": "promisebroken"}
 SUBJECTS = {"None", "Any", "Starter", "Keeper", "Injured", "Tired", "Booked", "Benched", "Scorer", "LowMorale",
             "Veteran", "Youngster", "Leader", "Hothead", "Vain", "Homebody", "Partygoer", "Hardworker", "Quiet", "Newcomer", "OnLoan", "Expiring", "Academy"}
 
@@ -105,6 +113,15 @@ def decisions(text, names):
     return events
 
 
+def notebook(text, names):
+    """One notice per line, caderno-<memory kind>-<n>."""
+    rows = table_rows(section(text, "Linhas do caderno"))
+    if [row[0] for row in rows] != list(NOTEBOOK):
+        fail("Linhas do caderno: one row per memory, in the order of the script")
+    return [{"id": f"caderno-{NOTEBOOK[when]}-{n}", "sender": "BIA", "senderName": names["BIA"], "body": line,
+             "notice": True} for when, lines in rows for n, line in enumerate(lines.split(" // "), 1)]
+
+
 def main():
     text = SOURCE.read_text(encoding="utf-8")
     names = {row[0]: row[1].split(",")[0] for row in table_rows(section(text, "Quem escreve"))}
@@ -116,9 +133,13 @@ def main():
     club = CLUB.read_text(encoding="utf-8")
     # without club.json these stay out of the draw
     events += [dict(e, club=True) for e in decisions(club, names)]
-    notice_rows = [row for doc in (text, cups, club) for row in table_rows(section(doc, "Avisos"))]
+    career = CAREER.read_text(encoding="utf-8")
+    # the ones that recall only come out through the memory, the continental ones by their own triggers
+    events += decisions(career, names)
+    notice_rows = [row for doc in (text, cups, club, career) for row in table_rows(section(doc, "Avisos"))]
     for event_id, _, sender, body in notice_rows:
         events.append({"id": event_id, "sender": sender, "senderName": names[sender], "body": body, "notice": True})
+    events += notebook(career, names)
 
     ids = [e["id"] for e in events]
     if len(ids) != len(set(ids)):

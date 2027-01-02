@@ -135,6 +135,8 @@ namespace UaiFoot.Game
             string words = reply ?? text.Body;
             Label body = Ui.Text(words, "t24 message-text");
             message.Add(Ui.Element("bubble message-bubble", body));
+            if (!string.IsNullOrEmpty(text.Notebook))
+                message.Add(Notebook(text.Notebook));
 
             if (item.Chosen == -1)
             {
@@ -171,6 +173,27 @@ namespace UaiFoot.Game
             }
             if (speak && entered)
                 Speak(body, words);
+        }
+
+        // what Bia wrote down about it, under the message
+        private static VisualElement Notebook(string words)
+        {
+            Label line = Ui.Text(words, "t24");
+            line.style.unityFontStyleAndWeight = FontStyle.Italic;
+            line.style.whiteSpace = WhiteSpace.Normal;
+            line.style.flexGrow = 1;
+            line.style.flexShrink = 1;
+            var row = Ui.Element("message-notebook", line);
+            row.style.flexDirection = FlexDirection.Row;
+            row.style.alignItems = Align.Center;
+            SeasonStrip icon = SeasonArt.Picture("career/bia-notebook", 3) ?? SeasonArt.Picture("portrait/bia-neutral", 1);
+            if (icon != null)
+            {
+                icon.style.flexShrink = 0;
+                icon.style.marginRight = 8;
+                row.Insert(0, icon);
+            }
+            return row;
         }
 
         private string Code(InboxItem item) => (app.Content.FindEvent(item.EventId)?.Sender ?? "").ToLowerInvariant();

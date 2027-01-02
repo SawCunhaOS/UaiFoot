@@ -69,6 +69,14 @@ namespace UaiFoot.Game
                 next.Focus();
                 return;
             }
+            if (RecapView.Due(Career))
+                app.Show(new RecapView(app, Proceed, () => app.Show(new SeasonEndView(app))));
+            else
+                Proceed();
+        }
+
+        private void Proceed()
+        {
             if (Career.State.FarewellDue)
             {
                 app.Show(new FarewellView(app));

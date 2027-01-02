@@ -5,6 +5,12 @@ mergeInto(LibraryManager.library, {
         return window.matchMedia && matchMedia("(pointer: coarse)").matches ? 1 : 0;
     },
 
+    // device pixels of the game per css pixel of the page, zoom included
+    UaiFootPixelRatio: function () {
+        var shown = Module.canvas.getBoundingClientRect().width;
+        return shown > 0 ? Module.canvas.width / shown : 1;
+    },
+
     UaiFootAsk: function (labelPointer, textPointer, max, multiline) {
         if (Module.uaiFootAsk) {
             Module.uaiFootAsk.remove();
@@ -59,6 +65,15 @@ mergeInto(LibraryManager.library, {
                     close(2);
                 }
             });
+        });
+        // a tap on the dark around the box would take the focus, and the keyboard with it
+        ["touchend", "mousedown"].forEach(function (type) {
+            cover.addEventListener(type, function (event) {
+                if (event.target === cover) {
+                    event.preventDefault();
+                    input.focus();
+                }
+            }, { passive: false });
         });
         box.append(label, input, ok, cancel);
         cover.appendChild(box);

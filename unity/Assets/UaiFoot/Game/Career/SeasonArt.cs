@@ -22,6 +22,8 @@ namespace UaiFoot.Game
         {
             public int Width, Height, Count = 1;
             public float Fps = 1f;
+            /// <summary>Art pixels a second of a layer that moves by itself.</summary>
+            public float Scroll;
             /// <summary>Where a strip stands, in art pixels; null for the middle of its foot.</summary>
             public Vector2Int? Pivot;
             public string Folder;
@@ -59,6 +61,7 @@ namespace UaiFoot.Game
                 pieces[(string)item["name"]] = new Info
                 {
                     Width = (int)item["w"], Height = (int)item["h"], Folder = folder, Layout = item["layout"] as JObject,
+                    Scroll = (float?)item["scroll"] ?? 0f,
                     On = Places(item["on"]),
                 };
             }

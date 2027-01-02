@@ -39,6 +39,15 @@ namespace UaiFoot.Tests
         }
 
         [Test]
+        public void TheContinentSaysItsGroupRounds()
+        {
+            Assert.That(CupUi.Name(Cup.Continental) + " · " + CupUi.Phase(Cup.Continental, 2), Is.EqualTo("Taça do Condor · Grupo, 2ª rodada"));
+            Assert.That(CupUi.Phase(Cup.Continental, 4), Is.EqualTo("Semifinal"));
+            Assert.That(CupUi.Phase(Cup.Continental, 5), Is.EqualTo("Final"));
+            Assert.That(CupUi.GroupName(1), Is.EqualTo("Grupo B"));
+        }
+
+        [Test]
         public void TheTwoGamesThatFeedATieStandTogether()
         {
             Fixture Tie(int id, int round, int home, int away) =>

@@ -1,4 +1,4 @@
-// The state cup and the national cup: ties, phases, rewards and the days that go by without the user
+// The cups of the year (the continental one has most of its own in Career.Continental.cs): ties, phases, rewards and the days that go by without the user
 // (docs/design/cups.md, docs/technical/cups.md).
 using System;
 using System.Collections.Generic;
@@ -35,6 +35,10 @@ namespace UaiFoot.Core
 
         public static string PhaseName(Cup cup, int phase)
         {
+            if (cup == Cup.Continental)
+            {
+                return phase == ContinentalRules.Phases ? "Final" : phase == SemiPhase ? "Semifinal" : phase + "ª rodada";
+            }
             int games = (cup == Cup.State ? 8 : 64) >> phase;
             return games == 1 ? "Final" : games == 2 ? "Semifinal" : games == 4 ? "Quartas de final"
                 : games == 8 ? "Oitavas de final" : phase + "ª fase";
@@ -45,33 +49,49 @@ namespace UaiFoot.Core
 
         private int Depth(int clubId)
         {
+            // a club from abroad is as good as one of the first division
+            if (IsForeign(clubId))
+            {
+                return 1;
+            }
             int level = LevelOf(clubId);
             return level == 0 ? State.Divisions.Length + 1 : level;
         }
 
-        /// <summary>The last one drawn with the user's club; null if it is out.</summary>
+        /// <summary>The next one of the user's club, or else the last it played; null if it is out.</summary>
         public Fixture UserTie(Cup cup)
         {
             if (!AliveIn(cup))
             {
                 return null;
             }
-            Fixture[] ties = FindCup(cup).Ties;
-            for (int i = ties.Length - 1; i >= 0; i--)
+            // the groups are drawn with all their games: the next one comes first
+            Fixture last = null;
+            foreach (Fixture f in FindCup(cup).Ties)
             {
-                if (ties[i].Home == State.ClubId || ties[i].Away == State.ClubId)
+                if (f.Home != State.ClubId && f.Away != State.ClubId)
                 {
-                    return ties[i];
+                    continue;
                 }
+                if (!f.Played)
+                {
+                    return f;
+                }
+                last = f;
             }
-            return null;
+            return last;
         }
 
         public void SeeDraw() => State.DrawDue = false;
 
-        /// <summary>The first day of the year, with the state cup already drawn.</summary>
+        /// <summary>The first day of the year, with the state and the continental cups already drawn.</summary>
         private void AnnounceStateCup()
         {
+            Fixture abroad = UserTie(Cup.Continental);
+            if (abroad != null && Content.FindEvent("condor-grupo") != null)
+            {
+                PostNotice("condor-grupo", opponent: Other(abroad));
+            }
             Fixture tie = UserTie(Cup.State);
             if (tie != null)
             {
@@ -93,7 +113,8 @@ namespace UaiFoot.Core
             BuildContinental();
             string home = Data.GetClub(State.ClubId).State;
             int[] neighbours = CupDraw.StateClubs(Data, home, State.ClubId, Rules.State.Clubs);
-            if (neighbours.Length == Rules.State.Clubs)
+            // who plays the continental cup has no state cup that year
+            if (neighbours.Length == Rules.State.Clubs && ContinentalGroupOf(State.ClubId) < 0)
             {
                 int date = Schedule.CupDates(State.Year, Rules, Cup.State)[0];
                 Fixture[] ties = CupDraw.StateQuarters(State.Year, neighbours, id => Data.GetClub(id).Strength, date,
@@ -191,7 +212,7 @@ namespace UaiFoot.Core
                 {
                     int winner = f.Winner, loser = winner == f.Home ? f.Away : f.Home;
                     alive.Remove(loser);
-                    PayTie(f, spec, winner);
+                    PayTie(f, spec.Prize[f.Round - 1], winner);
                     if (f.Home == State.ClubId || f.Away == State.ClubId)
                     {
                         Reward(f, spec, winner == State.ClubId, report);
@@ -219,7 +240,7 @@ namespace UaiFoot.Core
         }
 
         // the host keeps the takings and who goes through gets the prize; a club without a file gets nothing
-        private void PayTie(Fixture f, CupSpec spec, int winner)
+        private void PayTie(Fixture f, int prize, int winner)
         {
             if (Market == null)
             {
@@ -232,7 +253,7 @@ namespace UaiFoot.Core
             }
             if (LevelOf(winner) != 0)
             {
-                Spend(winner, -spec.Prize[f.Round - 1]);
+                Spend(winner, -prize);
             }
         }
 
@@ -289,7 +310,8 @@ namespace UaiFoot.Core
             {
                 while (cup.ChampionId < 0 && cup.Phase > 0)
                 {
-                    PlaySilently(new List<Fixture>(Array.FindAll(cup.Ties, f => !f.Played)));
+                    // one phase at a time: the groups have the games of three days drawn
+                    PlaySilently(new List<Fixture>(Array.FindAll(cup.Ties, f => !f.Played && f.Round == cup.Phase)));
                 }
             }
         }

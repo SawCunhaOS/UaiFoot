@@ -18,6 +18,9 @@ namespace UaiFoot.Game
         };
 
         private readonly VisualElement body;
+        private bool naming;
+
+        public override int PhoneHeight => naming ? UiScale.PhoneMinHeight : UiScale.MinHeight;
         private readonly Label title;
         private Action back;
         private VisualElement first;
@@ -74,6 +77,7 @@ namespace UaiFoot.Game
             backdrop = CareerUi.Backdrop(Get<VisualElement>("ground"), place, null);
             body.Clear();
             body.RemoveFromClassList("top");
+            naming = false;
             extra?.RemoveFromHierarchy();
             extra = null;
             title.text = heading;
@@ -128,7 +132,13 @@ namespace UaiFoot.Game
 
             Button main;
             bool content = app.Content != null;
-            if (error == LoadError.None && content)
+            if (error == LoadError.None && content && summary.Retired)
+            {
+                card.Add(Retired(summary));
+                card.Add(Ui.Text("Téc. " + summary.CoachName.Replace("Téc. ", ""), "bold offer-line"));
+                main = CareerUi.Button(app, "Rever", () => Gallery(index), "btn-primary", "slot-gallery-" + index);
+            }
+            else if (error == LoadError.None && content)
             {
                 Club club = app.Content.Base.GetClub(summary.ClubId < 0 ? app.Content.Base.Clubs[0].Id : summary.ClubId);
                 if (summary.ClubId >= 0)
@@ -186,6 +196,18 @@ namespace UaiFoot.Game
             return card;
         }
 
+        // the locker of who has stopped, with the years and the cups written on it
+        private VisualElement Retired(SaveSummary summary)
+        {
+            Root.styleSheets.Add(Resources.Load<StyleSheet>("UI/BookStyle"));
+            string words = summary.FirstYear + " a " + summary.Year + " · "
+                + (summary.Titles == 1 ? "1 taça" : summary.Titles + " taças");
+            var locker = new ArtStage("slots/locker-retired", 2);
+            locker.AddToClassList("slot-locker");
+            locker.Fit(Ui.Text(words, "bold retired-info"), locker.Box("info", 24, 108, 64, 40));
+            return locker;
+        }
+
         private void Gallery(int index)
         {
             try
@@ -215,6 +237,7 @@ namespace UaiFoot.Game
         private void Name()
         {
             Step("Seu nome", Slots, "president-congrats");
+            naming = true;
             var field = new TextField { maxLength = NameMax, name = "coach-name", value = coach == DefaultName ? "" : coach };
             field.AddToClassList("coach-field");
             var panel = Ui.Element("panel name-panel arrive",

@@ -17,12 +17,20 @@ namespace UaiFoot.Game
             choice.Home = fixture.Home;
             choice.Away = fixture.Away;
             choice.UserSide = fixture.Home == career.State.ClubId ? 0 : 1;
-            choice.Knockout = fixture.Cup != Cup.None;
+            choice.Knockout = fixture.Cup != Cup.None && !Career.IsGroupPhase(fixture.Cup, fixture.Round);
             choice.CareerMatch = match;
-            if (live)
-                app.Show(new PreMatchView(app));
+            void Arrive()
+            {
+                if (live)
+                    app.Show(new PreMatchView(app));
+                else
+                    app.Show(new QuickMatchView(app, match));
+            }
+            // only the trips of the continent are long enough to be told
+            if (fixture.Cup == Cup.Continental && fixture.Away == career.State.ClubId)
+                app.Show(new TripView(app, fixture.Home, Arrive));
             else
-                app.Show(new QuickMatchView(app, match));
+                Arrive();
         }
 
         /// <summary>Back to the week with the match still to play: it starts again from the kick-off.</summary>

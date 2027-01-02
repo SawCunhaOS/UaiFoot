@@ -39,7 +39,8 @@ namespace UaiFoot.Core
             };
             root.Done();
             // each group takes one club of each league and one from home
-            if (rules.PerLeague != Groups || rules.FromStrongest < rules.PerLeague || rules.Leagues.Length != Groups - 1)
+            if (rules.PerLeague != Groups || rules.FromStrongest < rules.PerLeague || rules.Leagues.Length != Groups - 1
+                || rules.LeaguePlaces != Groups - 1)
             {
                 throw new FormatException("continental.json does not fill four groups of four.");
             }

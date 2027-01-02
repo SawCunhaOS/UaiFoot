@@ -103,6 +103,8 @@ namespace UaiFoot.Game
             {
                 if (app.Current is NewspaperView)
                     yield return Press("paper-next");
+                else if (app.Current is RecapView)
+                    yield return Press("recap-skip");
                 else if (app.Current is FarewellView)
                     yield return Press("farewell-next");
                 else if (app.Current is YearChangesView)
@@ -508,6 +510,7 @@ namespace UaiFoot.Game
                 yield return Shot("career-pre-match", 3f);
                 if (cup)
                     yield return CupShot("cup-night", 0.2f);
+                yield return Meetings();
                 yield return Press("change-approach");
                 yield return Shot("prematch-approach", 0.5f);
                 yield return Press("quick-approach-" + (int)app.Career.State.Lineup.Approach);
@@ -664,6 +667,9 @@ namespace UaiFoot.Game
             yield return Ceremonies();
             yield return QuickCupTimes();
             yield return Sacked();
+            yield return Condor();
+            yield return Albums();
+            yield return Halls();
             yield return Press("nav-exit");
             yield return Arrive<HomeView>();
         }
@@ -826,6 +832,241 @@ namespace UaiFoot.Game
             app.ShowCareer();
             yield return PassStory();
             yield return Arrive<CareerHomeView>();
+        }
+
+        // E07-05 and 06: the two balloons of the day, whatever this match has to tell
+        private IEnumerator Meetings()
+        {
+            var view = (PreMatchView)app.Current;
+            CareerState state = app.Career.State;
+            view.Meet(new Meeting { Kind = MeetingKind.Sacked, ClubId = state.ClubId, Year = state.Year }, null);
+            yield return Shot("meeting", 0.8f);
+            view.Meet(null, new ExCoach
+            {
+                ClubId = NextOpponent(), PlayerId = state.Lineup.Bench[0], Name = "Rafa Trovão",
+            });
+            yield return Shot("meeting-ex-coach", 0.8f);
+        }
+
+        // the continental cup written by hand over whatever the year drew, and taken out again
+        private IEnumerator Condor()
+        {
+            CareerState state = app.Career.State;
+            var real = state.Cups.FindAll(c => c.Cup == Cup.Continental);
+            state.Cups.RemoveAll(real.Contains);
+            bool drawDue = state.DrawDue;
+
+            var home = new System.Collections.Generic.List<int> { state.ClubId };
+            foreach (int id in state.Divisions[0].ClubIds)
+                if (id != state.ClubId && home.Count < ContinentalRules.Groups)
+                    home.Add(id);
+            var abroad = new System.Collections.Generic.List<int>();
+            foreach (Club club in app.Career.Data.Clubs)
+                if (app.Career.IsForeign(club.Id) && abroad.Count < 3 * ContinentalRules.Groups)
+                    abroad.Add(club.Id);
+            if (abroad.Count < 3 * ContinentalRules.Groups)
+            {
+                Debug.LogError("ScreenTour: not enough clubs from abroad for the continental pictures");
+                state.Cups.AddRange(real);
+                yield break;
+            }
+            var groups = new int[ContinentalRules.Groups * 4];
+            for (int g = 0; g < ContinentalRules.Groups; g++)
+            {
+                groups[g * 4] = home[g];
+                for (int i = 1; i < 4; i++)
+                    groups[g * 4 + i] = abroad[g * 3 + i - 1];
+            }
+
+            var ties = new System.Collections.Generic.List<Fixture>();
+            void Tie(int phase, int a, int b, bool played)
+            {
+                ties.Add(new Fixture
+                {
+                    Id = 900000 + ties.Count, Cup = Cup.Continental, Round = phase, Date = state.Date + phase, Home = a, Away = b,
+                    HomeGoals = played ? 1 + ties.Count % 3 : -1, AwayGoals = played ? ties.Count % 2 : -1,
+                });
+            }
+            int[][] pairs = { new[] { 0, 1, 2, 3 }, new[] { 2, 0, 3, 1 }, new[] { 0, 3, 1, 2 } };
+            for (int round = 1; round <= pairs.Length; round++)
+                for (int g = 0; g < ContinentalRules.Groups; g++)
+                    for (int i = 0; i < 4; i += 2)
+                        Tie(round, groups[g * 4 + pairs[round - 1][i]], groups[g * 4 + pairs[round - 1][i + 1]], round == 1);
+            var cup = new CupState
+            {
+                Cup = Cup.Continental, State = "", Phase = 2, Groups = groups, Alive = (int[])groups.Clone(),
+                Ties = ties.FindAll(f => f.Round <= 2).ToArray(),
+            };
+            System.Array.Sort(cup.Alive);
+            state.Cups.Add(cup);
+
+            app.Show(new DrawView(app, cup.Ties[0], app.ShowCareer));
+            yield return Arrive<DrawView>();
+            yield return WaitFor("draw-next", StepTimeout);
+            yield return Shot("condor-draw", 0.5f);
+            app.Show(new CupView(app, Cup.Continental));
+            yield return Arrive<CupView>();
+            yield return Shot("condor-groups", 1.5f);
+
+            foreach (Fixture tie in ties)
+            {
+                tie.HomeGoals = 2;
+                tie.AwayGoals = tie.Id % 2;
+            }
+            Tie(4, groups[0], groups[4], true);
+            Tie(4, groups[8], groups[12], true);
+            Tie(5, groups[0], groups[8], false);
+            cup.Phase = 5;
+            cup.Ties = ties.ToArray();
+            cup.Alive = new[] { groups[0], groups[8] };
+            System.Array.Sort(cup.Alive);
+            app.Show(new CupView(app, Cup.Continental));
+            yield return Arrive<CupView>();
+            yield return Shot("condor-bracket", 1.5f);
+
+            app.Show(new TripView(app, home[1], app.ShowCareer));
+            yield return Arrive<TripView>();
+            yield return Shot("condor-bus", 1.5f);
+            app.Show(new TripView(app, abroad[0], app.ShowCareer));
+            yield return Arrive<TripView>();
+            yield return Shot("condor-plane", 1.5f);
+
+            app.Show(new CeremonyView(app, Cup.Continental, app.ShowCareer));
+            yield return Arrive<CeremonyView>();
+            yield return WaitFor("ceremony-next", StepTimeout);
+            yield return Shot("condor-title", 0.5f);
+
+            state.Cups.Remove(cup);
+            state.Cups.AddRange(real);
+            state.DrawDue = drawDue;
+            yield return Home();
+        }
+
+        private IEnumerator Home()
+        {
+            app.ShowCareer();
+            yield return PassStory();
+            yield return Arrive<CareerHomeView>();
+        }
+
+        // E07-01 and 07: the album with one, three and six photos, the book of the end and the locker left behind
+        private IEnumerator Albums()
+        {
+            CareerState state = app.Career.State;
+            RecapPage Page(RecapKind kind) => new RecapPage
+            {
+                Kind = kind, Year = state.Year, Date = state.Date, ClubId = state.ClubId, OpponentId = NextOpponent(),
+                GoalsFor = 3, GoalsAgainst = 1, Goals = 17, Apps = 31, Price = 250000, Name = "Juninho Tampinha",
+                Level = 1, Position = 2, Seasons = 10, Games = 380, Wins = 190, Titles = 4,
+            };
+            var album = new[]
+            {
+                Page(RecapKind.Win), Page(RecapKind.Worst), Page(RecapKind.Scorer), Page(RecapKind.Deal),
+                Page(RecapKind.Newcomer), Page(RecapKind.BiaGood),
+            };
+            foreach (int count in new[] { 6, 3, 1 })
+            {
+                app.Show(new RecapView(app, app.ShowCareer, app.ShowCareer, new System.ArraySegment<RecapPage>(album, 0, count)));
+                yield return Arrive<RecapView>();
+                yield return Shot("recap-" + count, 1.5f);
+            }
+
+            app.Show(new RetireView(app, new[] { Page(RecapKind.First), Page(RecapKind.Numbers), Page(RecapKind.Close) }));
+            yield return Arrive<RetireView>();
+            yield return Shot("retire-book", 3f);
+            app.Current.Skip();
+            yield return Shot("retire-field", 1.5f);
+
+            // the second slot is empty in the tour; the career stays as it was
+            CareerPhase phase = state.Phase;
+            state.Phase = CareerPhase.Retired;
+            app.Saves.Save(2, app.Career);
+            state.Phase = phase;
+            app.Show(new CareerStartView(app));
+            yield return Arrive<CareerStartView>();
+            yield return Shot("locker-retired", 1f);
+            app.Saves.Delete(2);
+            yield return Home();
+        }
+
+        // E07-02 and 03: the records of 1, 10 and 30 years and the wall with 0, 1, 7 and 11 frames
+        private IEnumerator Halls()
+        {
+            CareerState state = app.Career.State;
+            var history = new System.Collections.Generic.List<SeasonRecord>(state.History);
+            var spells = new System.Collections.Generic.List<Spell>(state.Spells);
+            var leagues = new System.Collections.Generic.List<LeagueSummary>(state.Leagues);
+            var legends = new System.Collections.Generic.List<Legend>(state.Legends);
+            int club = state.ClubId, rival = NextOpponent();
+
+            foreach (int years in new[] { 1, 10, 30 })
+            {
+                state.History.Clear();
+                state.Spells.Clear();
+                state.Leagues.Clear();
+                int first = state.Year - years, last = state.Year - 1;
+                for (int year = first; year <= last; year++)
+                {
+                    state.History.Add(new SeasonRecord
+                    {
+                        Year = year, Level = 1, ClubId = club, Position = 1 + (last - year) % 5, Champion = year % 5 == 0,
+                    });
+                    state.Leagues.Add(new LeagueSummary
+                    {
+                        Year = year, Level = 1, ChampionId = year % 2 == 0 ? club : rival, Points = 40 + year % 7,
+                        ScorerClubId = club, ScorerGoals = 15 + year % 9, ScorerName = "Juninho Tampinha",
+                    });
+                }
+                state.Spells.Add(new Spell
+                {
+                    ClubId = club, FromYear = first, ToYear = last, Games = 38 * years, Wins = 19 * years, Draws = 9 * years,
+                    Losses = 10 * years, BestWinRun = 9, BestUnbeaten = 17,
+                    BestWin = new MatchMark { OpponentId = rival, Year = last, GoalsFor = 6 },
+                    WorstLoss = new MatchMark { OpponentId = rival, Year = first, GoalsAgainst = 4 },
+                    ScorerId = state.Lineup.Starters[9].PlayerId, ScorerGoals = 28, ScorerYear = last, ScorerName = "Lucas Canhoto",
+                });
+                app.Show(new GalleryView(app, app.Career, app.ShowCareer, GalleryTab.Records));
+                yield return Arrive<GalleryView>();
+                yield return Shot("records-" + years, 1f);
+            }
+            yield return Press("records-career");
+            yield return Shot("records-career", 0.5f);
+            yield return Press("records-series");
+            yield return Shot("records-series", 0.5f);
+            // the button that ends the career sits with the coach
+            yield return Press("gallery-coach");
+            yield return Shot("gallery-retire", 1f);
+
+            string[] names =
+            {
+                "Juninho Tampinha", "Lucas Canhoto", "Biel da Várzea", "Marquinhos Paçoca", "Rafa Trovão", "Duda Sete",
+                "Zé Carretel", "Neném Barriga", "Tonho Foguete", "Carlão Muralha", "Serginho Maravilha",
+            };
+            foreach (int count in new[] { 0, 1, 7, 11 })
+            {
+                state.Legends.Clear();
+                for (int i = 0; i < count; i++)
+                    state.Legends.Add(new Legend
+                    {
+                        PlayerId = i + 1, ClubId = club, FromYear = state.Year - 8, ToYear = state.Year - 1 - i % 3,
+                        Apps = 200 - 9 * i, Goals = 60 - 5 * i, Name = names[i],
+                    });
+                app.Show(new GalleryView(app, app.Career, app.ShowCareer, GalleryTab.Legends));
+                yield return Arrive<GalleryView>();
+                yield return Shot("hall-" + count, 1f);
+            }
+            yield return Press("legend-0");
+            yield return Shot("hall-open", 0.5f);
+
+            state.History.Clear();
+            state.History.AddRange(history);
+            state.Spells.Clear();
+            state.Spells.AddRange(spells);
+            state.Leagues.Clear();
+            state.Leagues.AddRange(leagues);
+            state.Legends.Clear();
+            state.Legends.AddRange(legends);
+            yield return Home();
         }
 
         private IEnumerator Arrive<T>() where T : ScreenView

@@ -44,14 +44,20 @@ namespace UaiFoot.Game
             }
             body.Add(row);
 
+            // the gallery is also where a career can be ended
+            Button gallery = CareerUi.Button(app, "Galeria",
+                () => app.Show(new GalleryView(app, Career, () => app.Show(new OffersView(app)))), null, "offers-gallery");
             if (!sacked)
             {
                 first = CareerUi.Button(app, "Ficar no clube", Stay, "btn-primary t36", "stay");
-                body.Add(Ui.Element("row", first));
+                body.Add(Ui.Element("row", first, gallery));
             }
-            else if (offers.Count == 0)
+            else
             {
-                body.Add(History());
+                if (offers.Count == 0)
+                    body.Add(History());
+                body.Add(Ui.Element("row", gallery));
+                first = first ?? gallery;
             }
         }
 

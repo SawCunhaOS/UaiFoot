@@ -86,14 +86,12 @@ namespace UaiFoot.Game
                 Root.styleSheets.Add(Resources.Load<StyleSheet>(sheet));
             Career career = app.Career;
             Club club = app.Data.GetClub(career.State.ClubId);
-            bool state = cup == Cup.State;
-            party = new Party(app, club, state ? "ceremony/stage-state" : "ceremony/stage-cup",
-                state ? "ceremony/lift-state" : "ceremony/lift-cup");
+            party = new Party(app, club, CupUi.Stage(cup), CupUi.Lift(cup));
             var body = Get<VisualElement>("body");
             Get<VisualElement>("ground").Add(party);
-            body.Add(Ui.Text(club.Name + (state ? " ergue a jarra!" : " ergue a copa!"), "story-plate ceremony-band j t48 one-line"));
+            body.Add(Ui.Text(club.Name + " " + CupUi.Raises(cup), "story-plate ceremony-band j t48 one-line"));
 
-            (string Code, string Words)[] lines = state ? CupLines.StateParty : CupLines.NationalParty;
+            (string Code, string Words)[] lines = cup == Cup.State ? CupLines.StateParty : CupLines.NationalParty;
             (string code, string said) = lines[(career.State.Year + club.Id) % lines.Length];
             string who = Speaker(code);
             body.Add(Ui.Element("draw-talk",

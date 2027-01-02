@@ -240,7 +240,14 @@ namespace UaiFoot.Core
             Approach chosen = SeedTree.Stream(State.Seed, TacticsTag, AiDraw, fixture.Date, (uint)clubId, null).Below(100)
                 < (uint)plan.AiMainPercent ? main : second;
             // who plays the user reads their habit: it beats the draw
-            Approach? habit = fixture.Home == State.ClubId || fixture.Away == State.ClubId ? KnownWay() : null;
+            bool meetsUser = fixture.Home == State.ClubId || fixture.Away == State.ClubId;
+            Approach? habit = meetsUser ? KnownWay() : null;
+            // a former player of the user needs only the last match to know what is coming
+            int lastWay = State.RecentApproaches[State.RecentApproaches.Length - 1];
+            if (meetsUser && lastWay >= 0 && CoachOf(clubId) != null)
+            {
+                habit = (Approach)lastWay;
+            }
             if (habit.HasValue)
             {
                 chosen = Approaches.Duel(main, habit.Value) == DuelResult.Won ? main

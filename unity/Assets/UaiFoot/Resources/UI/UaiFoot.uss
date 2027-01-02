@@ -648,3 +648,6 @@ Label { color: rgb(8, 34, 47); margin: 0; padding: 0; white-space: normal; }
 .root.small .tool-row .btn.tool, .root.small .btn.pitch-card, .root.small .pitch-card > Label,
 .root.small .col-name > Label, .root.small .player-head > Label { font-size: 24px; }
 .root.small .locker-tag, .root.small .locker-name { font-size: 24px; height: 32px; }
+
+/* a phone on a shrunk panel: the buttons of the bars reach a finger's size */
+.root.phone-scale .topbar .btn, .root.phone-scale .bottombar .btn, .root.phone-scale .controls .btn { min-height: 84px; }

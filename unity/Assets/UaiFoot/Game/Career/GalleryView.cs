@@ -6,11 +6,12 @@ using UnityEngine.UIElements;
 
 namespace UaiFoot.Game
 {
-    public enum GalleryTab { Coach, Club, Cuttings }
+    public enum GalleryTab { Coach, Club, Records, Legends, Cuttings }
 
     /// <summary>
-    /// The room with three corners, the whole screen of it: the coach (cups on the shelves, medals on the green board,
-    /// details in a panel that opens on focus), the club of the current spell and the cuttings of the paper.
+    /// The room with five corners, the whole screen of it: the coach (cups on the shelves, medals on the green board,
+    /// details in a panel that opens on focus), the club of the current spell, the records, the wall of who marked the
+    /// career and the cuttings of the paper.
     /// </summary>
     public sealed class GalleryView : ScreenView
     {
@@ -22,6 +23,8 @@ namespace UaiFoot.Game
         private readonly List<Button> tabs = new List<Button>();
         private readonly List<SeasonStrip> shining = new List<SeasonStrip>();
         private GalleryTab tab;
+        private readonly Button retire;
+        private Action<float> tick;
 
         public override VisualElement FirstFocus => tabs[(int)tab];
 
@@ -34,7 +37,15 @@ namespace UaiFoot.Game
             screen = Get<VisualElement>("body");
             screen.AddToClassList("gallery");
             var top = Ui.Element("gallery-top");
-            string[] names = { "Técnico", "Clube", "Recortes" };
+            // the book is closed from the coach's own corner, and only of the career being played
+            if (career == app.Career && career.State.Phase != CareerPhase.Retired && career.State.History.Count > 0)
+            {
+                retire = CareerUi.Button(app, career.CanRetire ? "Encerrar a carreira" : "Termine a temporada antes",
+                    () => RetireView.Ask(app, Root), "gallery-retire", "gallery-retire");
+                retire.SetEnabled(career.CanRetire);
+                top.Add(retire);
+            }
+            string[] names = { "Técnico", "Clube", "Recordes", "Marcantes", "Recortes" };
             for (int i = 0; i < names.Length; i++)
             {
                 var pick = (GalleryTab)i;
@@ -70,6 +81,7 @@ namespace UaiFoot.Game
             float time = app.Still ? 0f : Motion.Time;
             foreach (SeasonStrip strip in shining)
                 strip.Loop(time);
+            tick?.Invoke(Mathf.Min(dt, 0.1f));
         }
 
         private void Show(GalleryTab next)
@@ -82,6 +94,9 @@ namespace UaiFoot.Game
             }
             body.Clear();
             shining.Clear();
+            tick = null;
+            if (retire != null)
+                retire.style.display = tab == GalleryTab.Coach ? DisplayStyle.Flex : DisplayStyle.None;
             head.Clear();
             head.Add(Ui.Text("Galeria", "story-plate j t48"));
             room?.RemoveFromHierarchy();
@@ -92,6 +107,20 @@ namespace UaiFoot.Game
                 Coach();
             else if (tab == GalleryTab.Club)
                 ClubCorner();
+            else if (tab == GalleryTab.Records)
+            {
+                Shade();
+                var records = new RecordsTab(app, career);
+                tick = records.Tick;
+                body.Add(records);
+            }
+            else if (tab == GalleryTab.Legends)
+            {
+                Shade();
+                var legends = new LegendsTab(app, career);
+                tick = legends.Tick;
+                body.Add(legends);
+            }
             else
                 Cuttings();
             if (body.panel != null)
@@ -109,7 +138,8 @@ namespace UaiFoot.Game
 
         private static string SeriesArt(int level) => "gallery/trophy-serie-" + (level == 1 ? "a" : level == 2 ? "b" : "c");
 
-        private static string CupArt(Cup cup) => "gallery/trophy-" + (cup == Cup.State ? "estadual" : "copa-nacional");
+        private static string CupArt(Cup cup) =>
+            "gallery/trophy-" + (cup == Cup.State ? "estadual" : cup == Cup.Continental ? "continental" : "copa-nacional");
 
         private void Coach()
         {
@@ -205,7 +235,7 @@ namespace UaiFoot.Game
                 if (!history.Exists(r => r.Champion && r.Level == level))
                     cups.Add((SeriesArt(level) + "-locked", false));
             }
-            foreach (Cup kind in new[] { Cup.National, Cup.State })
+            foreach (Cup kind in new[] { Cup.National, Cup.Continental, Cup.State })
             {
                 if (!knockouts.Exists(r => r.Cup == kind))
                     cups.Add((CupArt(kind) + "-locked", false));
@@ -373,7 +403,8 @@ namespace UaiFoot.Game
             Own("Vitórias em fila", spell.BestWinRun.ToString());
             Own("Jogos sem perder", spell.BestUnbeaten.ToString());
             if (spell.ScorerId >= 0)
-                Own("Artilheiro", career.Content.Base.GetPlayer(spell.ScorerId).Name + " · " + spell.ScorerGoals + " em " + spell.ScorerYear);
+                // the name of the day: the file may belong to somebody else by now
+                Own("Artilheiro", spell.ScorerName + " · " + spell.ScorerGoals + " em " + spell.ScorerYear);
         }
 
         private IEnumerable<Fixture> ThisSeason(int clubId)
@@ -388,11 +419,16 @@ namespace UaiFoot.Game
             }
         }
 
-        private void Cuttings()
+        private void Shade()
         {
             var shade = Ui.Element("cover shade");
             shade.pickingMode = PickingMode.Ignore;
             room.Add(shade);
+        }
+
+        private void Cuttings()
+        {
+            Shade();
             var list = new ScrollView { horizontalScrollerVisibility = ScrollerVisibility.Hidden };
             list.AddToClassList("gallery-side");
             list.AddToClassList("arrive");

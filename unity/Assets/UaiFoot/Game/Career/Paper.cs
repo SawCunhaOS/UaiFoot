@@ -56,6 +56,9 @@ namespace UaiFoot.Game
 
         public static JToken Situation(Front front) => ById(Root["situations"], Id(front.ToString()));
 
+        /// <summary>The words of the long career, for Tales.</summary>
+        internal static JToken Tale(string group, string id) => Root["career"]?[group]?[id];
+
         public static (string Headline, string Subtitle) Story(SeasonContent content, Clipping page, string coach)
         {
             var stories = Situation(page.Front)?["stories"] as JArray;
@@ -70,7 +73,8 @@ namespace UaiFoot.Game
             if (string.IsNullOrEmpty(text) || text.IndexOf('{') < 0)
                 return text ?? "";
             string Club(int id) => id < 0 ? "" : content.Base.GetClub(id).Name;
-            string player = page.PlayerId < 0 ? "" : content.Base.GetPlayer(page.PlayerId).Name;
+            // the name of the day it was printed: the file may have another owner now
+            string player = page.PlayerName ?? (page.PlayerId < 0 ? "" : content.Base.GetPlayer(page.PlayerId).Name);
             string minute = page.Stoppage > 0 ? page.Minute + "+" + page.Stoppage : page.Minute.ToString(CultureInfo.InvariantCulture);
             return text
                 .Replace("{club}", Club(page.ClubId))

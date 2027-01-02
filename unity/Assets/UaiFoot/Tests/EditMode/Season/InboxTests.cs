@@ -36,10 +36,12 @@ namespace UaiFoot.Core.Tests
             .Where(l => l.StartsWith("|")).Skip(2)
             .Select(l => l.Trim().Trim('|').Split('|').Select(c => c.Trim()).ToArray()).ToList();
 
-        // the season's events, then the ones of the tactics, market, cups and club designs, as tools/season-data/events.py reads them
+        private static string CareerDocument => File.ReadAllText(TestFiles.PathOf("../../docs/design/career.md"));
+
+        // the season's events, then the ones of the tactics, market, cups, club and career designs, as tools/season-data/events.py reads them
         private static string[] Blocks() =>
             new[] { Document, File.ReadAllText(TestFiles.PathOf("../../docs/design/tactics.md")),
-                    File.ReadAllText(TestFiles.PathOf("../../docs/design/market.md")), CupDocument, ClubDocument }
+                    File.ReadAllText(TestFiles.PathOf("../../docs/design/market.md")), CupDocument, ClubDocument, CareerDocument }
                 .SelectMany(d => Regex.Split(Section("Acontecimentos", d), "^### ", RegexOptions.Multiline).Skip(1)).ToArray();
 
         /// <summary>The event as the document writes it, rebuilt from the data.</summary>
@@ -71,7 +73,7 @@ namespace UaiFoot.Core.Tests
             EventDef[] decisions = Content.Events.Where(e => !e.Notice).ToArray();
             string[] blocks = Blocks();
 
-            Assert.AreEqual(48 + 22 + 22 + 20 + 20, blocks.Length);
+            Assert.AreEqual(48 + 22 + 22 + 20 + 20 + 17, blocks.Length);
             Assert.AreEqual(blocks.Length, decisions.Length, "run tools/season-data/events.py");
             for (int i = 0; i < blocks.Length; i++)
             {
@@ -85,10 +87,19 @@ namespace UaiFoot.Core.Tests
         public void Notices_SayWhatTheDocumentSays()
         {
             EventDef[] notices = Content.Events.Where(e => e.Notice).ToArray();
-            List<string[]> rows = TableRows("Avisos").Concat(CupRows("Avisos")).Concat(ClubRows("Avisos")).ToList();
+            List<string[]> rows = TableRows("Avisos").Concat(CupRows("Avisos")).Concat(ClubRows("Avisos"))
+                .Concat(Section("Avisos", CareerDocument).Split('\n').Where(l => l.StartsWith("|")).Skip(2)
+                    .Select(l => l.Trim().Trim('|').Split('|').Select(c => c.Trim()).ToArray())).ToList();
+            // then the notebook, one notice per line
+            string[] lines = Section("Linhas do caderno", CareerDocument).Split('\n').Where(l => l.StartsWith("|")).Skip(2)
+                .SelectMany(l => l.Trim().Trim('|').Split('|')[1].Trim().Split(new[] { " // " }, StringSplitOptions.None))
+                .ToArray();
 
-            Assert.AreEqual(17, rows.Count);
-            CollectionAssert.AreEqual(rows.Select(r => $"{r[0]} | {r[2]} | {r[3]}"), notices.Select(e => $"{e.Id} | {e.Sender} | {e.Body}"));
+            Assert.AreEqual(19, rows.Count);
+            Assert.AreEqual(39, lines.Length);
+            CollectionAssert.AreEqual(rows.Select(r => $"{r[0]} | {r[2]} | {r[3]}"),
+                notices.Take(rows.Count).Select(e => $"{e.Id} | {e.Sender} | {e.Body}"));
+            CollectionAssert.AreEqual(lines, notices.Skip(rows.Count).Select(e => e.Body));
         }
 
         [Test]

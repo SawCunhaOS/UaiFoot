@@ -4,7 +4,7 @@ using UnityEngine.UIElements;
 
 namespace UaiFoot.Game
 {
-    public enum CupTab { League, National, State }
+    public enum CupTab { League, National, State, Continental }
 
     /// <summary>"Competições": the league and the cups of the year. A cup that is not played has no tab.</summary>
     public static class CupTabs
@@ -22,10 +22,13 @@ namespace UaiFoot.Game
                 row.Add(button);
             }
             Tab(CupTab.League, "Série", () => new LeagueView(app));
-            if (app.Career.FindCup(Cup.National) != null)
-                Tab(CupTab.National, "Copa", () => new CupView(app, Cup.National));
-            if (app.Career.FindCup(Cup.State) != null)
-                Tab(CupTab.State, "Estadual", () => new CupView(app, Cup.State));
+            foreach ((CupTab tab, Cup cup) in new[]
+                { (CupTab.National, Cup.National), (CupTab.Continental, Cup.Continental), (CupTab.State, Cup.State) })
+            {
+                Cup kind = cup;
+                if (app.Career.FindCup(kind) != null)
+                    Tab(tab, CupUi.Short(kind), () => new CupView(app, kind));
+            }
             return row;
         }
     }

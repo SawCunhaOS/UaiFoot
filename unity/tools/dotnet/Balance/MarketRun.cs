@@ -11,7 +11,7 @@ internal static class MarketRun
     private static readonly string[] Pilots = { "careful", "careless", "flipper" };
     private const int SigningsPerWindow = 3;
 
-    private sealed class Run
+    internal sealed class Run
     {
         public int Broken, RedDays, ClubDays, UserSignings, UserSales;
         public List<int> Windows = new();
@@ -89,6 +89,12 @@ internal static class MarketRun
                     career.AcceptOffer(career.Offers[0].ClubId);
                 }
                 AdvanceStop stop = career.AdvanceDay();
+                // with E06 on, the money of the sponsor with a goal is part of the cash
+                int sponsor = career.State.SponsorOffers.FindIndex(o => o.Kind == SponsorKind.Goal);
+                if (career.State.Sponsor == null && sponsor >= 0)
+                {
+                    career.SignSponsor(sponsor);
+                }
                 if (career.Window.Open)
                 {
                     if (!open)
@@ -172,7 +178,7 @@ internal static class MarketRun
         result.Broken += broken ? 1 : 0;
     }
 
-    private static void PlayRound(Career career)
+    internal static void PlayRound(Career career)
     {
         LineupChoice usual = career.State.Lineup;
         LineupChoice choice = career.AutoLineup(usual.Formation, usual.Posture);
@@ -193,7 +199,7 @@ internal static class MarketRun
         career.CloseRound();
     }
 
-    private static void Trade(Career career, string pilot, Random random, Run result, ref int signed)
+    internal static void Trade(Career career, string pilot, Random random, Run result, ref int signed)
     {
         foreach (Bid bid in career.OpenBids.ToList())
         {

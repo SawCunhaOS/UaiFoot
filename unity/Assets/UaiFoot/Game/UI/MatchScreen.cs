@@ -56,6 +56,8 @@ namespace UaiFoot.Game
             order != null ? order.FirstFocus : overlays.RoomOpen ? talkFirst : pause;
         public override bool InMatch => true;
         // during the shootout the keys reach Key(): Esc takes the kicks left at once
+        // the penalty, the kickers and the locker room are drawn for the whole height
+        public override int PhoneHeight => penalty != null || order != null || overlays.RoomOpen ? UiScale.MinHeight : UiScale.PhoneMinHeight;
         public override bool Cutscene => penalty != null && !penalty.InShootout;
         /// <summary>The penalty on screen, or null.</summary>
         public PenaltyScene Penalty => penalty;

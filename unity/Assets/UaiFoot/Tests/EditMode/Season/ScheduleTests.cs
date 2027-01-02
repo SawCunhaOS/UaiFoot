@@ -100,5 +100,26 @@ namespace UaiFoot.Core.Tests
             Assert.AreEqual(Draw(7), Draw(7));
             Assert.AreNotEqual(Draw(7), Draw(8));
         }
+
+        [Test]
+        public void From2027To2056_NoClubPlaysTwiceInLessThanThreeDays()
+        {
+            CupRules cups = TestFiles.Everything.Cups;
+            for (int year = 2027; year <= 2056; year++)
+            {
+                int[] league = Schedule.Dates(year, 19);
+                int[] national = Schedule.CupDates(year, cups, Cup.National);
+                // a year with the state cup has no continental one, and the other way round
+                foreach (int[] extra in new[]
+                    { Schedule.CupDates(year, cups, Cup.State), Schedule.CupDates(year, TestFiles.Everything.ContinentalRules) })
+                {
+                    int[] all = league.Concat(national).Concat(extra).OrderBy(d => d).ToArray();
+                    for (int i = 1; i < all.Length; i++)
+                    {
+                        Assert.GreaterOrEqual(all[i] - all[i - 1], 3, "year " + year);
+                    }
+                }
+            }
+        }
     }
 }

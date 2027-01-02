@@ -160,6 +160,45 @@ namespace UaiFoot.Tests
             Assert.AreEqual(LoadError.Empty, store.Load(1, out _, out _));
         }
 
+        private static Career EndedCareer()
+        {
+            Career career = NewCareer("Ana");
+            foreach (int year in new[] { 2027, 2028 })
+            {
+                career.State.History.Add(new SeasonRecord
+                {
+                    Year = year, ClubId = career.State.ClubId, Level = 3, Position = 1, Champion = year == 2028,
+                });
+            }
+            career.State.Phase = CareerPhase.Retired;
+            return career;
+        }
+
+        [Test]
+        public void AnEndedCareer_SaysItsYearsAndCups_AndIsNotContinued()
+        {
+            store.Save(1, EndedCareer());
+            store.Save(2, NewCareer("Bia"));
+
+            Assert.AreEqual(LoadError.None, store.Summary(1, out SaveSummary ended, out _));
+            Assert.IsTrue(ended.Retired);
+            Assert.AreEqual(2027, ended.FirstYear);
+            Assert.AreEqual(2028, ended.Year);
+            Assert.AreEqual(1, ended.Titles);
+            Assert.AreEqual(2, store.Newest(1, out SaveSummary newest));
+            Assert.AreEqual("Bia", newest.CoachName);
+        }
+
+        [Test]
+        public void WithEveryCareerEnded_ThereIsNothingToContinue()
+        {
+            for (int slot = 1; slot <= SaveStore.Slots; slot++)
+                store.Save(slot, EndedCareer());
+
+            Assert.AreEqual(-1, store.Newest(2, out SaveSummary summary));
+            Assert.IsNull(summary);
+        }
+
         [Test]
         public void SlotOutOfRange_IsAProgrammingError()
         {

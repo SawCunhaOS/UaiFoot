@@ -42,6 +42,9 @@ namespace UaiFoot.Game
         /// <summary>The match keeps its own sounds.</summary>
         public virtual bool InMatch => false;
 
+        /// <summary>The smallest panel height this screen holds on a phone: less of it makes everything bigger.</summary>
+        public virtual int PhoneHeight => UiScale.MinHeight;
+
         public virtual void Update(float dt) { }
 
         /// <summary>True when the key was used.</summary>

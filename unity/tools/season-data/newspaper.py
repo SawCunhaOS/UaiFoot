@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Writes Assets/UaiFoot/Resources/Data/newspaper.json from docs/design/newspaper.md.
+"""Writes Assets/UaiFoot/Resources/Data/newspaper.json from docs/design/newspaper.md and the fronts and the
+words of the long career of docs/design/career.md.
 
 The document is the source: edit the texts there and run this again. Standard library only.
 It stops, and writes nothing, on any text that does not parse, is too long with the longest names, or uses a token,
@@ -14,23 +15,34 @@ ROOT = Path(__file__).resolve().parents[2]
 DATA = ROOT / "Assets/UaiFoot/Resources/Data"
 SOURCE = ROOT / "docs/design/newspaper.md"
 TARGET = DATA / "newspaper.json"
+CAREER = ROOT / "docs/design/career.md"
 
 HEADLINE, SUBTITLE, NOTE, PLAQUE = 46, 90, 110, 60
 PRESIDENT, QUESTION, LABEL, SPEECH, REACTION, QUOTE = 170, 120, 24, 110, 120, 40
 CAPTAIN, ZE, LETTER = 120, 120, 320
 NAME, DESCRIPTION, EMPTY_SHELF, RECORD = 24, 80, 90, 30
+MEETING, CAPTION, STORY, LEGEND, PAGE_TITLE = 90, 90, 120, 90, 30
 MIN_STORIES, MIN_NOTES, ACHIEVEMENTS = 5, 40, 20
 STYLES = ["humble", "ambitious", "funny"]
-MOMENTS = {"AfterRound", "AfterTie", "SeasonEnd", "Sacked", "Arrival", "NewSeason"}
+MOMENTS = {"AfterRound", "AfterTie", "SeasonEnd", "Sacked", "Arrival", "NewSeason", "Retirement"}
 CUPS = "Copas e estadual"
 CLUB_TOKENS = {"club", "coach"}
 MATCH_TOKENS = CLUB_TOKENS | {"opp", "score", "pos", "round"}
 MOMENT_TOKENS = {"AfterRound": MATCH_TOKENS, "SeasonEnd": CLUB_TOKENS | {"pos", "year"}, "Sacked": CLUB_TOKENS | {"pos", "year"},
-                 "Arrival": CLUB_TOKENS | {"speech"}, "NewSeason": CLUB_TOKENS | {"year"},
+                 "Arrival": CLUB_TOKENS | {"speech"}, "NewSeason": CLUB_TOKENS | {"year"}, "Retirement": CLUB_TOKENS,
                  "AfterTie": CLUB_TOKENS | {"opp", "score", "pos", "phase", "steps", "year"}}
-EXTRA_TOKENS = {"late-winner": {"minute"}, "hat-trick": {"goals"}}
+EXTRA_TOKENS = {"late-winner": {"minute"}, "hat-trick": {"goals"}, "ex-player-coach": {"p", "opp"}}
 PLAQUE_TOKENS = {"club", "coach", "p", "pos", "year", "division", "points"}
 EFFECTS = ("Board", "Crowd", "Squad")
+
+# the kinds of the engine (SeasonTypes.cs) and of CareerRecords.cs: every one has words
+MEETINGS = ["Coach", "Sacked", "Sold", "Home", "Giant", "Beaten"]
+PHOTOS = ["Win", "Worst", "Scorer", "Deal", "Newcomer", "BiaTitle", "BiaUp", "BiaGood", "BiaMissed", "BiaDown", "BiaSacked"]
+PAGES = ["First", "Best", "BestRun", "Fall", "FallGame", "Star", "Last", "Numbers", "Close"]
+REMARKABLE = ["Coach", "Kid", "TopScorer", "MostApps", "Sold", "Long", "Any"]
+# the longest each word of Tales can be
+TALE_WIDTHS = {"score": 7, "goals": 3, "value": 9, "apps": 4, "games": 4, "wins": 4, "seasons": 3, "titles": 3,
+               "year": 4, "from": 4, "to": 4}
 
 # clubs are masculine and feminine, and the coach has no gender
 ARTICLE = re.compile(r"\b(o|a|os|as|do|da|dos|das|no|na|ao|à|pelo|pela|um|uma)\s+\{(club|opp|coach)\}", re.I)
@@ -107,13 +119,18 @@ def read_paper(text, widths):
     return paper
 
 
-def read_situations(text, widths, facts):
+def read_situations(text, career, widths, facts):
     cups = section(text, CUPS)
     covers = list(blocks(section(text, "Capas"))) + list(blocks(section(cups, "Capas das copas", 3), 4))
     # the order of the tables is the order of Front in the engine: the cups come after the rest
     table = tables(section(text, "Situações"))[0]
     # the table of the cups also names the Front, and has no player
     table += [[name, moment, when, "-"] for name, _, moment, when in tables(section(cups, "Situações das copas", 3))[0]]
+    # the ones of the long career: the continental cup, the former player who coaches and the end
+    long = section(career, "Situações do jornal")
+    covers += list(blocks(long, 4))
+    table += [[name, moment, when if moment == "AfterTie" else "sempre", "p" if name == "ex-player-coach" else "-"]
+              for name, _, moment, when in tables(long)[0]]
     stories = {head.partition(" · ")[0]: (head.partition(" · ")[2], lines) for head, lines in covers}
     for name in set(stories) ^ {row[0] for row in table}:
         fail(f"{name}: needs a line in the table of situations and a section in Capas")
@@ -138,6 +155,33 @@ def read_situations(text, widths, facts):
         situations.append({"id": name, "title": title, "moment": moment, "when": condition(name, when, facts),
                            "player": None if player == "-" else player, "stories": found})
     return situations
+
+
+def read_tales(career, widths):
+    """The words of Tales: the album, the story, the remarkable ones and what is said before a match."""
+    widths = {**widths, **TALE_WIDTHS}
+    widths.update({"who": widths["p"], "them": widths["opp"]})
+
+    def words(where, text, limit):
+        return check(where, text, limit, widths, set(widths))
+
+    def rows(title, kinds):
+        found = {row[0].replace("Top scorer", "TopScorer").replace("Most apps", "MostApps"): row[1:]
+                 for row in tables(section(career, title))[0]}
+        if list(found) != kinds:
+            fail(f"{title}: needs one line for each of {', '.join(kinds)}, in this order")
+        return found
+
+    meeting = {kind: words(f"meeting {kind}", line, MEETING)
+               for kind, (line,) in rows("Falas do reencontro", MEETINGS).items()}
+    recap = {kind: {"title": words(f"photo {kind}", title, PAGE_TITLE),
+                    "texts": [words(f"photo {kind}", line, CAPTION) for line in lines.split(" // ")]}
+             for kind, (title, lines) in rows("Legendas da retrospectiva", PHOTOS).items()}
+    story = {kind: {"title": words(f"story {kind}", title, PAGE_TITLE), "texts": [words(f"story {kind}", line, STORY)]}
+             for kind, (title, line) in rows("História da carreira", PAGES).items()}
+    legend = {kind: words(f"legend {kind}", line, LEGEND)
+              for kind, (line,) in rows("História do jogador marcante", REMARKABLE).items()}
+    return {"meeting": meeting, "recap": {**recap, **story}, "legend": legend}
 
 
 def read_notes(text, widths, events):
@@ -280,7 +324,8 @@ def main():
     tokens = tables(section(text, "Como ler"))[0] + tables(section(cups, "Trocas novas", 3))[0]
     widths = {row[0].strip("{}"): int(row[2]) for row in tokens}
     fact_rows = tables(section(text, "Fatos"))[0] + tables(section(cups, "Fatos novos", 3))[0]
-    facts = {name.strip() for row in fact_rows for name in row[0].split(",")} | {"National", "State"}
+    facts = {name.strip() for row in fact_rows for name in row[0].split(",")} | {"National", "State", "Continental", "Out"}
+    career = CAREER.read_text(encoding="utf-8")
 
     # a club or a player longer than the limits assume would break the page in silence
     friendly = json.loads((DATA / "friendly.json").read_text(encoding="utf-8"))
@@ -292,9 +337,10 @@ def main():
         if len(longest) > widths[token]:
             fail(f"{{{token}}} counts {widths[token]} and there is {longest!r}")
 
-    paper = {"version": 1, "paper": read_paper(text, widths), "situations": read_situations(text, widths, facts),
+    paper = {"version": 1, "paper": read_paper(text, widths), "situations": read_situations(text, career, widths, facts),
              "notes": read_notes(text, widths, events), "presentation": read_presentation(text, widths),
-             "sacking": read_sacking(text, widths), "gallery": read_gallery(text, widths)}
+             "sacking": read_sacking(text, widths), "gallery": read_gallery(text, widths),
+             "career": read_tales(career, widths)}
     if errors:
         sys.exit("\n".join(f"{SOURCE.name}: {e}" for e in errors))
 
@@ -318,7 +364,7 @@ def render(paper):
 
     parts = []
     for key, item in paper.items():
-        if key == "gallery":
+        if key in ("gallery", "career"):
             item = "{\n" + ",\n".join(f'"{k}":{value(v)}' for k, v in item.items()) + "\n}"
         else:
             item = value(item)

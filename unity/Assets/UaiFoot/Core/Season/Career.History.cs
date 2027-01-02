@@ -463,7 +463,7 @@ namespace UaiFoot.Core
         private void Print(Clipping page)
         {
             // kept as text: the file may go to a youngster later
-            page.PlayerName = page.PlayerId < 0 ? null : NameOf(page.PlayerId);
+            page.PlayerName = page.PlayerName ?? (page.PlayerId < 0 ? null : NameOf(page.PlayerId));
             _newPages.Add(page);
             if (!IsImportant(page))
             {

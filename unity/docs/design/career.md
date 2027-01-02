@@ -356,8 +356,8 @@ Até 90 letras. `{score}` é o placar, `{goals}` e `{value}` já vêm escritos.
 
 | Foto | Título | Legendas |
 |---|---|---|
-| Win | O melhor dia | {club} {score} {opp}. O Tião dormiu com a súmula. // {score} no {opp}. A cidade buzinou até quem não tem carro. |
-| Worst | O dia de esquecer | {opp}, {score}. A gente lembra só para não repetir. // {score} contra o {opp}. Dona Cida fez pudim, e ajudou. |
+| Win | O melhor dia | {club} {score} {opp}. O Tião dormiu com a súmula. // {score} em cima de {opp}. A cidade buzinou até quem não tem carro. |
+| Worst | O dia de esquecer | {opp}, {score}. A gente lembra só para não repetir. // {score} contra {opp}. Dona Cida fez pudim, e ajudou. |
 | Scorer | Quem fez os gols | {who}, {goals} gols. A rede já conhece pelo passo. // {goals} vezes {who}. O Zé trocou a chuteira duas. |
 | Deal | A conta do ano | {who}, por {value}. Astolfo assinou olhando para o outro lado. // {value} por {who}. O porquinho ficou sem dormir. |
 | Newcomer | Quem apareceu | {who}. Chegou pedindo licença e ficou. // {who}. No começo do ano ninguém sabia escrever o nome. |
@@ -369,30 +369,30 @@ Até 90 letras. `{score}` é o placar, `{goals}` e `{value}` já vêm escritos.
 | BiaSacked | A linha da Bia | Vou guardar sua página com um clipe. Clipe é para voltar. |
 
 ## História da carreira
-Uma linha por página do livro, até 120 letras.
+Uma linha por página do livro, até 120 letras. O título vai na legenda da foto, até 30.
 
-| Página | Texto |
-|---|---|
-| First | Começou em {year}, no {club}. Tinha um café, um jabuti e muita vontade. |
-| Best | {year}, {club}. A maior taça foi esta. O resto do mundo ficou do tamanho de uma praça. |
-| BestRun | {year}, {club}. Sem taça, e com a melhor campanha. A cidade contou como se fosse. |
-| Fall | {year}, {club}. O pior tombo. Levantar também está na foto, é só olhar o canto. |
-| FallGame | {year}, contra o {opp}. O pior dia. No outro teve treino, e todo mundo foi. |
-| Star | {who}: {apps} jogos e {goals} gols com você. Ele ainda conta para os netos dos outros. |
-| Last | {year}, {club}. O último banco. Ficou a marca do casaco na cadeira. |
-| Numbers | {seasons} temporadas, {games} jogos, {wins} vitórias, {titles} taças. E um jabuti, até onde se sabe. |
-| Close | A luz do vestiário fica acesa. O Zé disse que apaga depois. |
+| Página | Título | Texto |
+|---|---|---|
+| First | O começo | Começou em {year}, com {club}. Tinha um café, um jabuti e muita vontade. |
+| Best | A maior taça | {year}, {club}. A maior taça foi esta. O resto do mundo ficou do tamanho de uma praça. |
+| BestRun | A melhor campanha | {year}, {club}. Sem taça, e com a melhor campanha. A cidade contou como se fosse. |
+| Fall | O pior tombo | {year}, {club}. O pior tombo. Levantar também está na foto, é só olhar o canto. |
+| FallGame | O pior dia | {year}, contra {opp}. O pior dia. No outro teve treino, e todo mundo foi. |
+| Star | O craque | {who}: {apps} jogos e {goals} gols com você. Ele ainda conta para os netos dos outros. |
+| Last | O último banco | {year}, {club}. O último banco. Ficou a marca do casaco na cadeira. |
+| Numbers | Os números | {seasons} temporadas, {games} jogos, {wins} vitórias, {titles} taças. E um jabuti, até onde se sabe. |
+| Close | Fim do livro | A luz do vestiário fica acesa. O Zé disse que apaga depois. |
 
 ## História do jogador marcante
 A primeira que valer, até 90 letras.
 
 | Vale se | Texto |
 |---|---|
-| Coach | Hoje manda no banco do {them}. Aprendeu a gritar com você. |
+| Coach | Hoje manda no banco de {them}. Aprendeu a gritar com você. |
 | Kid | Estreou com você em {year}. A mãe dele tem o ingresso até hoje. |
 | Top scorer | Ninguém fez mais gols com você: {goals}. |
 | Most apps | Ninguém jogou mais com você: {apps} vezes. |
-| Sold | Foi para o {them} em {year}. Manda postal, e Dona Cida responde. |
+| Sold | Foi para {them} em {year}. Manda postal, e Dona Cida responde. |
 | Long | {apps} jogos, de {from} a {to}. O armário ainda tem o adesivo dele. |
 | Any | {apps} jogos e {goals} gols. Na dúvida, ele estava lá. |
 
@@ -402,11 +402,11 @@ Quem fala: Tião; em `Coach`, o próprio ex-jogador. Até 90 letras.
 | Vale se | Texto |
 |---|---|
 | Coach | Chefe! Anotei tudo naquele tempo. Até o que você faz quando está nervoso. |
-| Sacked | O {them}. Mandaram a gente embora em {year}. Pus a gravata boa. |
+| Sacked | {them}. Mandaram a gente embora em {year}. Pus a gravata boa. |
 | Sold | Olha lá {who}, com a camisa deles. Deu tchau. Dei também, escondido. |
-| Home | Já foi a nossa casa, o {them}. O cafezinho de lá continua ralo. |
-| Giant | Em {year} a gente derrubou o {them}. Eles lembram: trocaram a fechadura. |
-| Beaten | O {them}, de {year}. Não vou dizer o placar. Vou dizer: hoje, não. |
+| Home | {them} já foi a nossa casa. O cafezinho de lá continua ralo. |
+| Giant | Em {year} a gente derrubou {them}. Eles lembram: trocaram a fechadura. |
+| Beaten | {them}, de {year}. Não vou dizer o placar. Vou dizer: hoje, não. |
 
 ## Situações do jornal
 Formato de `newspaper.md`, seção "Copas e estadual". A primeira que valer, antes das da copa. `{p}` só em `ex-player-coach` e vem do texto guardado na página.
@@ -445,7 +445,7 @@ Formato de `newspaper.md`, seção "Copas e estadual". A primeira que valer, ant
 - Noite comprida contra {opp} | Ficou {score}. Aqui já era tarde, e ninguém foi dormir.
 - {club} no Condor | {score} contra {opp}. O rádio chiou, e a cidade chiou junto.
 - {opp}, {score} | O Tavinho pronunciou todos os nomes certos. Foi a maior surpresa.
-- O grupo ainda respira | {score}. Com ou sem ar, o {club} terminou de pé.
+- O grupo ainda respira | {score}. Com ou sem ar, {club} terminou de pé.
 - Quarta-feira de longe | {club} e {opp} ficaram em {score}. Domingo é logo ali.
 
 #### ex-player-coach · De chuteira a prancheta
@@ -457,7 +457,7 @@ Formato de `newspaper.md`, seção "Copas e estadual". A primeira que valer, ant
 
 #### retirement · O livro fecha
 - {coach} fecha o livro | A cidade pediu mais uma página. Ganhou um aceno, e serviu.
-- Obrigado, {coach} | A redação inteira assinou. A Adalgisa não cortou nem uma palavra.
+- Muito obrigado, {coach} | A redação inteira assinou. A Adalgisa não cortou nem uma palavra.
 - {coach} pendura a prancheta | O Zé pôs no prego ao lado da chuteira do título.
 - Domingo sem {coach} | Ninguém sabe ainda como se faz. O jabuti saiu cedo para procurar.
 - O último a sair foi {coach} | Apagou a luz, voltou e acendeu de novo. Ficou acesa.

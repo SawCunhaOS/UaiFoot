@@ -19,9 +19,6 @@ namespace UaiFoot.Tests
             int club = career.State.ClubId;
             foreach (Front front in (Front[])Enum.GetValues(typeof(Front)))
             {
-                // the fronts of the long career get their stories with its texts (T029)
-                if (front >= Front.ContinentTitle)
-                    continue;
                 var stories = Paper.Situation(front)?["stories"] as JArray;
                 Assert.IsNotNull(stories, front.ToString());
                 for (int variant = 0; variant < stories.Count; variant++)
@@ -70,6 +67,45 @@ namespace UaiFoot.Tests
                     Assert.LessOrEqual(subtitle.Length, 90, subtitle);
                 }
             }
+        }
+
+        [Test]
+        public void TheFrontsOfTheLongCareer_NameTheExPlayerOfThatDay_AndFitTheSheet()
+        {
+            Career career = SeasonFiles.OnMatchDay();
+            Club longest = null;
+            foreach (Club club in career.Content.Base.Clubs)
+            {
+                if (longest == null || club.Name.Length > longest.Name.Length)
+                    longest = club;
+            }
+            var named = false;
+            foreach (Front front in new[]
+                {
+                    Front.ContinentTitle, Front.ContinentThrough, Front.ContinentOut, Front.ContinentNight,
+                    Front.ExPlayerCoach, Front.Retirement,
+                })
+            {
+                var stories = (JArray)Paper.Situation(front)["stories"];
+                Assert.GreaterOrEqual(stories.Count, 5, front.ToString());
+                for (int variant = 0; variant < stories.Count; variant++)
+                {
+                    var page = new Clipping
+                    {
+                        Kind = PageKind.Cup, Front = front, Variant = variant, ClubId = longest.Id, OpponentId = longest.Id,
+                        PlayerId = career.State.Lineup.Starters[1].PlayerId, PlayerName = "Nome Daquele Dia",
+                        Cup = Cup.Continental, Round = 3, GoalsFor = 2, GoalsAgainst = 1, Year = 2030,
+                    };
+                    (string headline, string subtitle) = Paper.Story(career.Content, page, "Teste");
+                    Assert.IsNotEmpty(headline, front.ToString());
+                    Assert.IsNotEmpty(subtitle, front.ToString());
+                    StringAssert.DoesNotContain("{", headline + subtitle);
+                    Assert.LessOrEqual(headline.Length, 46, headline);
+                    Assert.LessOrEqual(subtitle.Length, 90, subtitle);
+                    named |= (headline + subtitle).Contains("Nome Daquele Dia");
+                }
+            }
+            Assert.IsTrue(named);
         }
 
         [Test]

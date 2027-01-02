@@ -18,7 +18,6 @@ namespace UaiFoot.Game
         // the finger is up by then
         private const long TapMs = 150;
 
-        [DllImport("__Internal")] private static extern int UaiFootTouch();
         [DllImport("__Internal")] private static extern void UaiFootAsk(string label, string text, int max, int multiline);
         [DllImport("__Internal")] private static extern int UaiFootAskState();
         [DllImport("__Internal")] private static extern string UaiFootAskText();
@@ -28,8 +27,9 @@ namespace UaiFoot.Game
 
         public static void Watch(VisualElement root)
         {
-            if (UaiFootTouch() == 0)
+            if (!Ui.Touch)
                 return;
+            NearTap.Watch(root);
             // on the way down: a text box captures the pointer, so the root never hears it go up
             root.RegisterCallback<PointerDownEvent>(e =>
             {

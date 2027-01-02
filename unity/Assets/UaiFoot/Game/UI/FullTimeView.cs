@@ -30,6 +30,7 @@ namespace UaiFoot.Game
 
         private const long FrameBudgetMs = 8;
 
+        public override int PhoneHeight => UiScale.PhoneMinHeight;
         public override VisualElement FirstFocus => career ? proceed : rematch;
 
         public FullTimeView(App app, FriendlyMatch match) : base(app, "FullTime")
@@ -306,11 +307,14 @@ namespace UaiFoot.Game
         // through or out, across the screen, between the score and the scene
         internal void ShowVerdict(RoundReport report)
         {
-            VisualElement verdict = report.Champion
+            // a group game settles nothing: where the club stands says it
+            VisualElement verdict = report.InGroup
+                ? Ui.Text(report.GroupPosition + "º no grupo", "cup-group j t72")
+                : report.Champion
                 ? Ui.Text("Campeão!", "cup-champion j t72")
                 : (VisualElement)SeasonArt.Picture(report.Through ? "cup/banner-through" : "cup/banner-out", Art.Pixel)
                 ?? Ui.Text(report.Through ? "Classificado!" : "Fim da linha", "j t72");
-            verdict.name = report.Through ? "cup-through" : "cup-out";
+            verdict.name = report.InGroup ? "cup-group" : report.Through ? "cup-through" : "cup-out";
             var row = Ui.Element("cup-verdict", verdict);
             VisualElement scene = Get<VisualElement>("scene");
             scene.parent.Insert(scene.parent.IndexOf(scene), row);

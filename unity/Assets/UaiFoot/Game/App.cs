@@ -331,12 +331,8 @@ namespace UaiFoot.Game
                 return -1;
             try
             {
-                for (int i = 0; i < SaveStore.Slots; i++)
-                {
-                    int slot = (LastSlot - 1 + i) % SaveStore.Slots + 1;
-                    if (Saves.Summary(slot, out summary, out _) == LoadError.None)
-                        return slot;
-                }
+                // a closed book is not continued
+                return Saves.Newest(LastSlot, out summary);
             }
             catch (Exception e)
             {
@@ -351,6 +347,12 @@ namespace UaiFoot.Game
         /// </summary>
         public void ShowCareer()
         {
+            // an ended career is only looked at
+            if (Career.State.Phase == CareerPhase.Retired)
+            {
+                Show(new GalleryView(this, Career, LeaveCareer));
+                return;
+            }
             // the arrival and the sacking show their own pages
             foreach (Clipping page in Career.TakePages())
             {
@@ -380,8 +382,8 @@ namespace UaiFoot.Game
                 Show(new OffersView(this));
             else if (state.PresentationDue)
                 Show(new PresentationView(this));
-            else if (DrawToSee())
-                Show(new DrawView(this, ShowCareer));
+            else if (DrawToSee() is Fixture drawn)
+                Show(new DrawView(this, drawn, ShowCareer));
             // the trial is shown by itself once; the board's talk brings it back through the club
             else if (Career.Trial.Count > 0 && trialShown.Add(state.Year))
                 Show(new TrialView(this, ShowCareer));
@@ -389,16 +391,15 @@ namespace UaiFoot.Game
                 Show(new CareerHomeView(this));
         }
 
-        // only the national cup is drawn on stage: the state's bracket comes ready
-        private bool DrawToSee()
+        // the national and the continental cups are drawn on stage: the state's bracket comes ready
+        private Fixture DrawToSee()
         {
             if (!Career.State.DrawDue)
-                return false;
-            Fixture tie = Career.UserTie(Cup.National);
-            if (tie != null && !tie.Played)
-                return true;
-            Career.SeeDraw();
-            return false;
+                return null;
+            Fixture tie = CupUi.Drawn(Career);
+            if (tie == null)
+                Career.SeeDraw();
+            return tie;
         }
 
         /// <summary>The front page if the settings want it, and then what comes next.</summary>
@@ -623,7 +624,19 @@ namespace UaiFoot.Game
         private void Rescale()
         {
             size = new Vector2Int(Screen.width, Screen.height);
-            panel.scale = PixelType.Scale = UiScale.For(size.x, size.y);
+            Fit();
+        }
+
+        // a phone shrinks the panel where the screen allows it: everything on it grows
+        private void Fit()
+        {
+            int height = Ui.Touch && Current != null ? Current.PhoneHeight : UiScale.MinHeight;
+            float scale = UiScale.For(size.x, size.y, height);
+            root?.EnableInClassList("phone-scale", scale > UiScale.For(size.x, size.y));
+            if (panel.scale == scale && PixelType.Scale == scale)
+                return;
+            panel.scale = PixelType.Scale = scale;
+            root?.schedule.Execute(() => PixelType.ApplyAll(root));
         }
 
         public void ApplyMotionSetting()
@@ -718,6 +731,7 @@ namespace UaiFoot.Game
             (ScreenView view, Focusable back) = under.Pop();
             Current = view;
             Current.Root.style.display = DisplayStyle.Flex;
+            Fit();
             Current.Resume();
             Soundscape();
             Current.Root.schedule.Execute(() => (back ?? Current.FirstFocus)?.Focus());
@@ -733,6 +747,7 @@ namespace UaiFoot.Game
         {
             Current = next;
             host.Add(next.Root);
+            Fit();
             Note(next);
             next.Enter();
             Soundscape();
@@ -796,6 +811,8 @@ namespace UaiFoot.Game
                 Rescale();
                 root.schedule.Execute(() => PixelType.ApplyAll(root));
             }
+            else
+                Fit();
             // Alt+Enter is the player's: the option follows it
             if (fullScreen != Screen.fullScreen)
             {

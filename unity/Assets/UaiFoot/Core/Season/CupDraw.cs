@@ -95,9 +95,51 @@ namespace UaiFoot.Core
             return ties;
         }
 
-        /// <summary>The league takes 0 to 589 of a year; the state cup 600 on, the national one 700 to 762.</summary>
+        // of the four of a group, home and away of the two games of each round
+        private static readonly int[][] GroupRounds =
+        {
+            new[] { 0, 1, 2, 3 }, new[] { 2, 0, 3, 1 }, new[] { 0, 3, 1, 2 },
+        };
+
+        /// <summary>The three rounds of four groups of four, in the order the clubs were drawn; dates by phase.</summary>
+        public static Fixture[] Groups(int year, int[] groups, int[] dates)
+        {
+            var games = new List<Fixture>();
+            for (int r = 0; r < GroupRounds.Length; r++)
+            {
+                for (int g = 0; g < groups.Length / 4; g++)
+                {
+                    for (int k = 0; k < 2; k++)
+                    {
+                        games.Add(Tie(year, Cup.Continental, r + 1, g * 2 + k, dates[r],
+                            groups[g * 4 + GroupRounds[r][k * 2]], groups[g * 4 + GroupRounds[r][k * 2 + 1]]));
+                    }
+                }
+            }
+            return games.ToArray();
+        }
+
+        /// <summary>A phase of the continental one after the groups: the pairs are set, the host is drawn.</summary>
+        public static Fixture[] Bracket(int year, int phase, int[] pairs, int date, ChaCha8Rng rng)
+        {
+            var ties = new Fixture[pairs.Length / 2];
+            for (int i = 0; i < ties.Length; i++)
+            {
+                bool hosts = rng.Below(2) == 0;
+                int a = pairs[2 * i], b = pairs[2 * i + 1];
+                ties[i] = Tie(year, Cup.Continental, phase, i, date, hosts ? a : b, hosts ? b : a);
+            }
+            return ties;
+        }
+
+        /// <summary>
+        /// The league takes 0 to 589 of a year; the state cup 600 on, the national one 700 to 762, the continental one
+        /// 800 to 826.
+        /// </summary>
         public static int Id(int year, Cup cup, int phase, int index) =>
-            year * 1000 + (cup == Cup.State ? 600 + (phase - 1) * 10 : 700 + 64 - (64 >> (phase - 1))) + index;
+            year * 1000 + index + (cup == Cup.State ? 600 + (phase - 1) * 10
+                : cup == Cup.National ? 700 + 64 - (64 >> (phase - 1))
+                : phase <= 4 ? 800 + (phase - 1) * 8 : 826);
 
         private static Fixture Tie(int year, Cup cup, int phase, int index, int date, int home, int away) => new Fixture
         {
@@ -122,7 +164,7 @@ namespace UaiFoot.Core
             return slice;
         }
 
-        private static void Shuffle(int[] items, ChaCha8Rng rng)
+        public static void Shuffle(int[] items, ChaCha8Rng rng)
         {
             for (int i = items.Length - 1; i > 0; i--)
             {

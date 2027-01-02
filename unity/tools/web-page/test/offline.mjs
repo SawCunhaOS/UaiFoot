@@ -29,6 +29,7 @@ const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '
 let server = null, folder = source, sent = 0, cut = null;
 const outside = [];
 function start() {
+  stop();
   server = createServer((request, answer) => {
     const path = new URL(request.url, base).pathname;
     if (!path.startsWith('/uaifoot/')) { outside.push(path); answer.writeHead(404).end(); return; }

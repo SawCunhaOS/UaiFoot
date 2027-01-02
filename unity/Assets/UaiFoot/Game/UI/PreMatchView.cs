@@ -27,6 +27,10 @@ namespace UaiFoot.Game
         private readonly List<(SpriteActor Actor, int Order, int Row)> walkers = new List<(SpriteActor, int, int)>();
         private FriendlyMatch match;
         private VisualElement strip;
+        // who is met again, waiting for the board; then how long it has been up
+        private VisualElement meeting;
+        private float met;
+        private const float MeetingTime = 5f;
         // the cup night's floodlights and paper, looping
         private readonly List<SeasonStrip> night = new List<SeasonStrip>();
 
@@ -67,6 +71,59 @@ namespace UaiFoot.Game
             BuildStrip();
             Root.Add(tunnel);
             BuildCupNight();
+            Fixture next = Choice.CareerMatch == null ? null : app.Career.NextFixture;
+            if (next != null)
+            {
+                int opponent = Choice.UserSide == 0 ? next.Away : next.Home;
+                Meet(app.Career.MeetingFor(next), app.Career.CoachOf(opponent));
+            }
+        }
+
+        /// <summary>
+        /// The balloon of E07-05: one true thing about the other side, or their coach who played for the user. It takes
+        /// no focus and no click.
+        /// </summary>
+        public void Meet(Meeting fact, ExCoach coach)
+        {
+            meeting?.RemoveFromHierarchy();
+            meeting = null;
+            if (fact == null && coach == null)
+                return;
+            Root.styleSheets.Add(Resources.Load<StyleSheet>("UI/HallStyle"));
+            VisualElement face = coach == null ? SeasonArt.Portrait("tiao", "Tião", "neutral", 3) : CoachFigure(coach);
+            var words = Ui.Element("meeting-words");
+            if (coach != null)
+            {
+                words.Add(Ui.Text(coach.Name, "bold t24 one-line"));
+                words.Add(Ui.Text("Ele conhece o seu último jeito", "bold"));
+            }
+            // his own greeting, when the meeting is with him
+            if (fact != null && (coach == null || fact.Kind == MeetingKind.Coach))
+                words.Add(Ui.Text(Tales.Of(app.Content, fact), "t24 meeting-fact"));
+            var balloon = Ui.Element("panel meeting", face, words);
+            balloon.name = "meeting";
+            meeting = Ui.Element("meeting-place", balloon);
+            meeting.pickingMode = balloon.pickingMode = words.pickingMode = PickingMode.Ignore;
+            met = 0f;
+            Root.Add(meeting);
+            // under the tunnel until the board shows
+            tunnel.BringToFront();
+            PixelType.ApplyAll(meeting);
+        }
+
+        private VisualElement CoachFigure(ExCoach coach)
+        {
+            var frame = Ui.Element("meeting-coach");
+            string name = "career/ex-coach-" + (coach.PlayerId % 4 + 1);
+            Club club = app.Data.GetClub(coach.ClubId);
+            Texture2D texture = SeasonArt.Texture(name, ActorStage.Colors(club.Kits[0], coach.Look));
+            if (texture == null)
+                return frame;
+            var figure = new SeasonStrip(texture, SeasonArt.Find(name), 2);
+            // the drawing starts 52 art px down its 112x144 canvas; the frame shows head and shoulders
+            figure.style.marginTop = -100;
+            frame.Add(figure);
+            return frame;
         }
 
         // a cup tie of the career is played at night, and the smaller side's crowd brings the paper
@@ -361,6 +418,11 @@ namespace UaiFoot.Game
             shine.Update(Motion.Time, app.Still);
             foreach (SeasonStrip piece in night)
                 piece.Loop(app.Still ? 0f : Motion.Time);
+            if (meeting != null && tunnel.style.display == DisplayStyle.None && (met += dt) >= MeetingTime)
+            {
+                meeting.RemoveFromHierarchy();
+                meeting = null;
+            }
         }
 
         public override void Dispose()

@@ -7,3 +7,4 @@
 .cup-paper-away { right: 0; }
 .cup-champion { padding: 4px 48px; color: rgb(235, 217, 153); background-color: rgb(27, 54, 68); }
 .cup-verdict { flex-shrink: 0; flex-direction: row; justify-content: center; margin-top: 8px; }
+.cup-group { padding: 4px 48px; color: rgb(235, 217, 153); background-color: rgb(27, 54, 68); }

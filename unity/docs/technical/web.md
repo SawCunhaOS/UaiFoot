@@ -72,7 +72,7 @@ A página guarda o estado em `window.uaifoot`; `Files.jslib` só lê.
 ```js
 window.uaifoot = {
   version,                       // of the page now running
-  offline,                       // -1 not possible, 0..99 downloading, 100 ready
+  offline,                       // -2 did not fit, -1 not possible, 0..99 downloading, 100 ready
   update,                        // "" or the version waiting
   install,                       // 0 cannot, 1 the browser offers it, 2 iPhone: show how, 3 already installed
   ask(),                         // opens the install window of the page, with a real button

@@ -118,6 +118,7 @@ namespace UaiFoot.Core
         /// <summary>Throws if the user was sacked and has no club.</summary>
         public void StartNextSeason()
         {
+            StillWorking();
             if (State.Phase != CareerPhase.SeasonOver || State.ClubId < 0)
             {
                 throw new InvalidOperationException("No next season to start.");

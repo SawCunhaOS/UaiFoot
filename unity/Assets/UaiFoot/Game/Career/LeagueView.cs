@@ -26,6 +26,7 @@ namespace UaiFoot.Game
         public LeagueView(App app, int tab = 0) : base(app, CareerPage.League, "League")
         {
             Root.styleSheets.Add(Resources.Load<StyleSheet>("UI/LeagueStyle"));
+            Root.styleSheets.Add(Resources.Load<StyleSheet>("UI/ContinentStyle"));
             if (!ReferenceEquals(seenCareer, Career))
             {
                 seenCareer = Career;
@@ -127,6 +128,9 @@ namespace UaiFoot.Game
                     line.AddToClassList("mine");
                 }
                 list.Add(line);
+                if (level == 1 && i == app.Content.ContinentalRules?.LeaguePlaces - 1)
+                    list.Add(Ui.Element("league-continent", ApproachUi.Piece("continent/icon", 2),
+                        Ui.Text("Vaga no Condor", "semi")));
             }
             if (started && new List<TableRow>(rows).Exists(r => r.ByLot))
                 list.Add(Ui.Text("* Posição definida no sorteio.", "semi league-note"));

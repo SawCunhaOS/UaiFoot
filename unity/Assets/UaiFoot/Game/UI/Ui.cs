@@ -24,7 +24,19 @@ namespace UaiFoot.Game
         }
 
         /// <summary>A phone or a tablet, their browsers included: there are no keys to name.</summary>
-        public static bool Touch => Application.isMobilePlatform;
+        public static bool Touch => Forced || Device;
+
+        /// <summary>The screen tour on a desktop, showing what a phone shows (-tour-touch).</summary>
+        public static bool Forced { get; set; }
+
+#if UNITY_WEBGL && !UNITY_EDITOR
+        [System.Runtime.InteropServices.DllImport("__Internal")] private static extern int UaiFootTouch();
+        private static bool? finger;
+        // the browser knows a coarse pointer better than the player's user agent does
+        private static bool Device => finger ?? (finger = UaiFootTouch() != 0).Value;
+#else
+        private static bool Device => Application.isMobilePlatform;
+#endif
 
         public static string Words(string keys, string touch) => Touch ? touch : keys;
 

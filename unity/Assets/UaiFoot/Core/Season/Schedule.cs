@@ -48,6 +48,13 @@ namespace UaiFoot.Core
             return dates;
         }
 
+        /// <summary>The Wednesdays of the continental cup, one per phase.</summary>
+        public static int[] CupDates(int year, ContinentalRules rules)
+        {
+            int sunday = Dates(year, 1)[0];
+            return Array.ConvertAll(rules.AfterSunday, s => sunday + 7 * (s - 1) + 3);
+        }
+
         /// <summary>The first day of the year.</summary>
         public static int StartOf(int year, CupRules rules) => Dates(year, 1)[0] - (rules?.StartDaysBefore ?? PreseasonDays);
 

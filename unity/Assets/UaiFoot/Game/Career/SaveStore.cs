@@ -1,6 +1,7 @@
 // The save slots on disk, or on IndexedDB in the browser (T008-P2). The rule: what cannot be read is never deleted,
 // and the last good file survives any write that fails half way.
 using System;
+using System.Collections.Generic;
 using System.IO;
 #if UNITY_WEBGL && !UNITY_EDITOR
 using System.Runtime.InteropServices;
@@ -25,6 +26,21 @@ namespace UaiFoot.Game
         /// <param name="fromBackup">The .sav is missing or unreadable and the answer comes from the .bak.</param>
         public LoadError Summary(int slot, out SaveSummary summary, out bool fromBackup) =>
             FromEither(slot, SaveCodec.ReadSummary, out summary, out fromBackup);
+
+        /// <summary>
+        /// The slot "Continuar" opens: from the last one played, the first with a career still going; -1 = none.
+        /// </summary>
+        public int Newest(int last, out SaveSummary summary)
+        {
+            for (int i = 0; i < Slots; i++)
+            {
+                int slot = (last - 1 + i) % Slots + 1;
+                if (Summary(slot, out summary, out _) == LoadError.None && !summary.Retired)
+                    return slot;
+            }
+            summary = null;
+            return -1;
+        }
 
         /// <param name="fromBackup">The .sav is missing or unreadable and the answer comes from the .bak.</param>
         public LoadError Load(int slot, out CareerState state, out bool fromBackup) =>
@@ -181,6 +197,15 @@ namespace UaiFoot.Game
                 // 0 once there is no match left to play
                 Round = NextLeagueRound(career),
             };
+            IReadOnlyList<SeasonRecord> history = state.History;
+            summary.Retired = state.Phase == CareerPhase.Retired;
+            summary.Titles = CareerRecords.CupsWon(state).Count;
+            foreach (SeasonRecord record in history)
+                summary.Titles += record.Champion ? 1 : 0;
+            summary.FirstYear = history.Count > 0 ? history[0].Year : state.Year;
+            // a book that is closed ends with its last whole year
+            if (summary.Retired && history.Count > 0)
+                summary.Year = history[history.Count - 1].Year;
             if (summary.Level > 0)
             {
                 foreach (TableRow row in career.Table(summary.Level))
