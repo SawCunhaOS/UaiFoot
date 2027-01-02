@@ -1,6 +1,6 @@
 # Copas e estadual
 
-summary: desenho de E05, com estadual de cinco jogos, Copa do Brasil de 64 clubes em jogo único, calendário de 2027, peso de divisão, telas e 20 acontecimentos
+summary: desenho de E05, com estadual de três jogos, Copa do Brasil de 64 clubes em jogo único, calendário de 2027, peso de divisão, telas e 20 acontecimentos
 
 Decisões do responsável pelo jogo em 01/01/2027. Números de partida, em `Resources/Data/cups.json`. Referência: `../data/sample/competicoes/copa-do-brasil-2027.ron`, `estadual-*.ron` e `../crates/core/src/competitions/`.
 
@@ -10,23 +10,26 @@ O ano começa com um campeonato curto contra vizinhos e, no meio da liga, uma qu
 ## O que mudou em relação ao jogo antigo
 | No Rust | Aqui | Motivo |
 |---|---|---|
-| 27 estaduais, cada um com a sua fórmula e até 11 datas | Uma fórmula só, 8 clubes, 3 a 5 jogos | Cabe em 30 minutos e se explica em uma linha |
+| 27 estaduais, cada um com a sua fórmula e até 11 datas | Uma fórmula só: 8 clubes, mata-mata, 1 a 3 jogos | Cabe em 10 minutos, se explica em uma linha e usa a mesma regra da copa |
 | Copa do Brasil com 126 clubes, bye e jogos de ida e volta | 64 clubes, seis fases, jogo único | Cada quarta decide alguma coisa |
 | Nordeste, Verde, Sul-Sudeste, Supercopa | Fora | Repetem a mesma emoção |
 
 ## Estadual
 - **Quem joga:** os 8 clubes mais fortes do estado de quem treina; o seu entra sempre. Todos os 27 estados têm 8 ou mais clubes nos dados.
-- **Fórmula:** dois grupos de 4, jogos só de ida (3 rodadas). Os 2 primeiros vão à semifinal: 1º de um grupo em casa contra o 2º do outro. Final em jogo único, na casa de quem fez mais pontos.
-- **Empate** na semifinal e na final: direto para os pênaltis.
-- **Grupos:** o sorteio separa os 2 mais fortes, e o resto é livre.
-- **Meta:** não muda a da diretoria. Título +6 na diretoria, +10 na torcida, +4 de reputação. Cair na primeira fase: -3 na torcida.
-- **Nos outros 26 estados** ninguém joga: o campeão sai de um sorteio com peso pela força, para o jornal.
-- Cartões do estadual zeram no fim dele. Cansaço, moral e lesão são os da carreira.
+- **Fórmula:** quartas, semifinal e final, jogo único. Chave pronta no primeiro dia: o sorteio põe os 4 mais fortes em jogos diferentes, e eles jogam em casa nas quartas. Depois, casa por sorteio.
+- **Empate:** direto para os pênaltis.
+- **Meta:** não muda a da diretoria. Título +6 na diretoria, +10 na torcida, +4 de reputação. Cair nas quartas: -3 na torcida.
+- **Nos outros 26 estados** ninguém joga.
+- Clube contratado no meio do ano em outro estado: o estadual já acabou.
+
+**Mudou em 02/01/2027:** eram dois grupos de quatro. O teto de 3 horas por temporada pediu uma fase só, e a regra de mata-mata passou a servir às duas competições.
 
 ## Copa do Brasil
 - **Quem joga:** os 60 clubes das três séries e os 4 mais fortes da reserva. Potes: 32 mais fortes contra 32 outros, só na primeira fase. Depois, sorteio livre a cada fase, sem chave pronta.
 - **Jogo único.** O sorteio diz quem joga em casa. Empate: prorrogação de 30 minutos e pênaltis, com a tela de pênalti.
-- **Suspensão por amarelos** é separada da liga: 2 na copa. Vermelho cumpre na próxima da copa.
+- **Cartões:** amarelo de copa e de estadual não conta para suspensão. Vermelho tira do próximo jogo, seja de qual competição for.
+- **Ultimato:** jogo de copa não conta ponto nem jogo.
+- **Gols** de copa e estadual contam na carreira e no clube, e não na artilharia da liga.
 - **Prêmio por fase vencida,** com E04: 60, 90, 150, 250, 400 e 900 mil. Sem E04, só confiança.
 
 | Fase | Diretoria ao passar | Torcida ao passar | Ao cair |
@@ -55,25 +58,35 @@ Com o mando por sorteio, a média de C contra A fica em 24%, dentro dos 10 a 25%
 ## Calendário de 2027
 | Data | O que é |
 |---|---|
-| Seg 08/02 | O ano começa: janela, elenco, "Quem mudou" |
-| Dom 14/02, 21/02, 28/02 | Estadual, 3 rodadas |
-| Dom 07/03 e 14/03 | Semifinal e final |
-| Qua 31/03 | Copa, 1ª fase |
+| Qui 18/03 | O ano começa: janela, elenco, "Quem mudou" |
+| Qua 24/03, dom 28/03, qua 31/03 | Estadual: quartas, semifinal, final |
 | Dom 04/04 a 11/07 | Liga, 19 rodadas, com as quartas 21/04, 19/05, 16/06 e 07/07 |
-| Qua 14/04, 28/04, 12/05, 02/06 | Copa: 2ª fase, oitavas, quartas, semifinal |
-| Dom 18/07 | Final da Copa, e depois o fim da temporada |
+| Dom 04/04, à noite | Sorteio da 1ª fase da copa |
+| Qua 14/04, 28/04, 12/05, 02/06, 23/06 | Copa: 1ª fase, 2ª fase, oitavas, quartas, semifinal |
+| Qua 14/07 | Final da copa, e depois o fim da temporada |
 
-- Regra para qualquer ano: estadual nos 5 domingos que começam 7 semanas antes da 1ª rodada; copa na quarta anterior à rodada 1 e nas quartas depois do 2º, 4º, 6º e 9º domingos; final no domingo depois da última rodada.
-- Entre dois jogos do mesmo clube há sempre 3 dias ou mais. Nenhuma quarta tem liga e copa.
-- Quem não está na data vê "Folga: a copa segue sem você" e avança direto.
-- **Tempo:** no máximo 5 jogos do estadual e 6 da copa. No comum, 4 e 2: perto de 40 minutos a mais. A temporada fica em 3 h 20, e em 4 h 30 para quem chega às finais.
-- **Chega no meio do ano** em outro clube: assume o que o clube novo ainda disputa.
+- **Regra para qualquer ano,** contando do 1º domingo da liga: o ano começa 17 dias antes; estadual 11, 7 e 4 dias antes; copa na quarta depois do 2º, 4º, 6º, 9º, 12º e 15º domingos.
+- As quartas da liga vêm depois do 3º, 7º, 11º e 14º domingos: nunca batem com a copa. Entre dois jogos do mesmo clube há sempre 3 dias ou mais.
+- **Quem não joga na data não para:** o dia da copa passa sozinho, e quem joga descansa e treina. Se o clube de quem treina não está na final, ela é jogada logo depois da última rodada, sem espera.
+
+### Tempo da temporada: no máximo 3 horas
+| Parte | Conta | Minutos |
+|---|---|---|
+| Temporada de E02 | `season.md` | 157 |
+| Jogo de copa ou estadual: escalar, jogo rápido, resultado | 3 por jogo, de 2 a 9 jogos | 6 a 27 |
+| Duas semanas a mais no começo | 1 decisão cada | 2 |
+| Sorteios | 6 s cada, até 6, puláveis | 0 a 1 |
+| Semana com copa: 1 decisão em vez de 2 ou 3 | menos 0,9 por jogo | -2 a -8 |
+| **Total** | caiu cedo nas duas | **163 (2 h 43)** |
+| | campeão das duas | **179 (2 h 59)** |
+
+A conta supõe jogo rápido nas copas. T024 mede com gente. Passou de 3 horas: tirar primeiro a decisão da semana de copa.
 
 ## O que torna cada decisão interessante
 | Decisão | Um lado | O outro |
 |---|---|---|
 | Poupar na quarta | Pernas para domingo | Torcida, prêmio, e a chance da vida |
-| Entrar fechado contra um gigante | Empate leva aos pênaltis, que são meio a meio | Trinta minutos a mais nas pernas |
+| Entrar fechado contra um gigante | Empate leva aos pênaltis, que são meio a meio | Na copa, trinta minutos a mais nas pernas |
 | Ordem dos batedores | O melhor primeiro | O melhor por último, se chegar lá |
 | Estadual como teste | Ensaiar um jeito novo sem perder ponto | Perder do vizinho dói o ano inteiro |
 | Usar os garotos | Crescem com 10 jogos | O adversário não está testando nada |
@@ -81,13 +94,14 @@ Com o mando por sorteio, a média de C contra A fica em 24%, dentro dos 10 a 25%
 ## Casos difíceis
 | Caso | Regra |
 |---|---|
-| Copa na véspera de decisão aberta | O prazo das decisões conta a copa como dia de jogo |
+| Decisão aberta com copa na semana | O prazo conta o jogo da copa: vence na véspera |
 | Menos de 14 disponíveis | A mesma liberação de emergência da liga |
 | Dois clubes do mesmo estado na copa | Podem se cruzar. É clássico se forem rivais |
-| Clube da reserva na copa ou no estadual | Joga com o elenco de origem, condição 95 e moral 55: não tem ficha na carreira |
+| Clube da reserva, ou menor, na copa ou no estadual | Joga com a escalação dos dados, sem cansaço nem cartão: não tem ficha na carreira |
 | Demissão no meio da copa | O clube antigo segue sozinho |
 | Fim da temporada com a final da copa por jogar | O fechamento espera. Demissão por meta só depois dela |
-| Empate total no grupo do estadual | Critérios da liga, depois sorteio |
+| Quem treina é demitido com a copa em andamento e assume clube vivo nela | Segue de onde o clube novo está |
+| Última rodada da liga com ultimato não cumprido e final de copa por jogar | A conversa da demissão espera a final |
 | Walkover ou W.O. na copa | Passa o outro |
 | Save de E04 aberto em E05 no meio do ano | Copa e estadual começam só na temporada seguinte |
 | Estado com mais de 8 fortes e o seu é o mais fraco | Entra no lugar do 8º |
@@ -101,7 +115,7 @@ Com o mando por sorteio, a média de C contra A fica em 24%, dentro dos 10 a 25%
 | Campeão da copa de fora da Série A | 15 a 40% dos anos |
 | Dias entre jogos do mesmo clube | mínimo 3 |
 | Pontos na liga de quem poupa na quarta contra quem não poupa | poupar vale de 1 a 3 por temporada |
-| Duração da temporada | até 5 horas |
+| Duração da temporada | até 3 horas |
 
 ## Telas
 Conteúdo em x 288 a 1592 e y 104 a 892. "Campeonato" vira "Competições", com abas em x 288, y 104, 1304x52: Série, Copa, Estadual.
@@ -111,15 +125,15 @@ Conteúdo em x 288 a 1592 e y 104 a 892. "Campeonato" vira "Competições", com 
 |---|---|---|---|
 | Cabeçalho | 288, 160 | 1304x72 | Taça 48, fase, próxima data, prêmio |
 | Chave | 288, 240 | 1304x652 | Só das oitavas em diante: 4 colunas de 300, cartões de 288x64. Linha do meu caminho em siena. Antes das oitavas, lista da fase em duas colunas, com o meu jogo no alto, 640x120 |
-| Passado | dentro do cartão | | Placar, e "(5 x 4 pên.)" |
+| Placar | dentro do cartão | | 2 x 1, e "(5 x 4 pên.)" |
 
 Eliminado: faixa "Paramos aqui" e a chave continua navegável. **Anima:** quando um jogo acaba, o escudo do vencedor desliza para o próximo cartão em 0,3 s.
 
 ### Sorteio (E05-02), cena
-Tela inteira, 6 s, pulável. Mesa de 1120x240 em x 240, y 520; globo com bolinhas 192x192 em x 704, y 300; Astolfo à esquerda e a moça do sorteio à direita, 192x192. A bolinha roda, abre, e o escudo do adversário cresce até 288x336. Mostra mando e divisão.
+Tela inteira, 6 s, pulável. Fundo `cup/stage` (480x270, com lugares prontos em `layout`: `bowl`, `home`, `away`, `slip`). `cup/curtain` abre, `cup/bowl-mix` roda, `cup/hand` tira a bola, `cup/ball-open` mostra o papel, e os dois escudos entram nos lugares de mandante e visitante. Embaixo, divisão do outro e a data.
 
 ### Estadual (E05-03)
-Dois grupos lado a lado, painéis de 644x360 em x 288 e 948, y 160: 4 linhas de 56, os 2 primeiros marcados com ícone e "semi". Embaixo, 1304x364 em y 528: jogos da rodada à esquerda; semifinais e final à direita.
+A mesma chave, com 3 colunas de 420 e cartões de 400x72: quartas, semifinal e final. Taça no fim da linha. Cabeçalho com o nome do estado.
 
 ### Noite de copa (E05-04)
 Variação do pré-jogo: céu escuro, refletores acesos, faixa com a fase e, se for o caso, "Eles jogam duas divisões acima". A torcida do menor aparece com papel picado.
@@ -128,28 +142,24 @@ Variação do pré-jogo: céu escuro, refletores acesos, faixa com a fase e, se 
 `FullTime` com uma faixa de 1536x96: "Classificado!" ou "Fim da linha", prêmio contando e a próxima data.
 
 ### Taça (E05-06), cena
-Reaproveita a festa do título com a taça `trophy-copa-nacional` ou `trophy-estadual`, já feitas. No estadual, a taça é a jarra amassada.
+Usa a cena de `SeasonEndView` com `ceremony/stage-cup` e `ceremony/lift-cup`, ou `ceremony/stage-state` e `ceremony/lift-state`; `ceremony/squad` embaixo. Cinco segundos, pulável.
 
 ### Vídeo na copa (E05-07)
 A cena de revisão que já existe na partida (`DecisionReviewed`) passa a valer nas copas, da semifinal em diante. O motor já faz.
 
-## Arte pedida
-| Peça | Tamanho |
-|---|---|
-| Globo do sorteio, 8 quadros; bolinha abrindo, 6 | 48x48; 16x16 |
-| Moça do sorteio, parada e mostrando | 48x48, 4 quadros |
-| Mesa do sorteio | 280x60 |
-| Céu de noite e refletor aceso | 480x120; 32x64, 2 quadros |
-| Papel picado caindo, 8 quadros | 120x80 |
-| Linhas da chave: reta, canto, encontro | 8x8 cada |
-| Faixas "Classificado" e "Fim da linha" | 192x24 |
-| Jarra amassada | 48x64 |
-| Ícones: copa, estadual, sorteio, degrau de divisão | 16x16 |
+## Arte
+Tudo pronto em `Resources/UI16/stage2/`: `cup/` (sorteio, chave, faixas, noite, jarra, ícones), `ceremony/` (palcos e taças erguidas), `empty/cup-draw`, `video/`. Taças da galeria em `extra/gallery`.
 
-Taças da copa e do estadual, acesas e apagadas, já estão em `extra/gallery`.
+## Avisos
+Mesmo formato da tabela "Avisos" de `inbox-events.md`, lida pelo mesmo script. Textos **(sugestão)**.
+
+| id | Quando | Quem | Texto |
+|---|---|---|---|
+| estadual | Primeiro dia do ano | PREFEITO | Começa o estadual! O primeiro adversário é {opp}. A taça já está comigo. Está guardada, polida e um pouquinho torta. |
+| copa-sorteio | Sorteio com o clube vivo | TIAO | Saiu o sorteio da copa: {opp}. Se empatar, tem prorrogação. Avisa em casa que o jantar atrasa. |
 
 ## Acontecimentos
-Formato de `inbox-events.md`. Textos **(sugestão)**. Gatilhos novos: `CupDraw` (até 2 dias depois do sorteio), `CupWeek`, `GiantWeek` (o próximo jogo da copa é contra divisão acima), `CupWon` e `CupLost` (até 3 dias), `CupFinal`, `CupDerby`, `AwayTrip` (próximo jogo da copa fora, em outro estado), `StateWeek`, `StateFinal`, `AfterExtraTime` (até 2 dias). Cerca de um em cada três acontecimentos do período vem daqui. `Cash` e `Drill` são de E04 e E03.
+Formato de `inbox-events.md`. Textos **(sugestão)**. Gatilhos novos: `CupDraw` (até 3 dias depois do sorteio, clube vivo), `CupWeek` (jogo de copa ou estadual em até 6 dias), `GiantWeek` (o próximo jogo da copa é contra divisão acima), `CupWon` e `CupLost` (até 3 dias), `CupFinal`, `CupDerby`, `AwayTrip` (próximo jogo da copa fora, em outro estado), `StateWeek` e `StateFinal` (próximo jogo é do estadual; é a final), `AfterExtraTime` (até 2 dias). Na semana de copa chega só 1 decisão, e os daqui têm preferência: se algum couber, é ele. `Cash` e `Drill` são de E04 e E03.
 
 ### sorteio · As bolinhas do sorteio
 quando: CupDraw | sujeito: None | peso: 14

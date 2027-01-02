@@ -1,3 +1,4 @@
 date,work,files,by,checked,why
 2027-01-02,"Desenho de E03 a E06, inventário de telas, contratos de E03 e E04, 84 acontecimentos",docs/design/screens.md;docs/design/tactics.md;docs/design/market.md;docs/design/cups.md;docs/design/club.md;docs/technical/tactics.md;docs/technical/market.md,game-planner,,subagente sozinho; falta game-story-editor nos 84 textos e game-reviewer nos contratos
 2027-01-02,Falas das dicas e da tela de carregamento,Assets/UaiFoot/Game/UI/TipsLayer.cs;Assets/UaiFoot/Game/UI/LoadingView.cs,game-programmer,,falta game-story-editor ler as falas
+2027-01-02,"Contratos, tarefas e planos de E05 e E06, requisitos de E07, estados das telas",docs/technical/cups.md;docs/technical/club.md;docs/technical/career.md;docs/design/cups.md;docs/design/club.md;docs/design/screens.md,game-planner,,subagente sozinho; falta game-reviewer nos contratos e game-story-editor nos 4 avisos

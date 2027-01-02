@@ -435,6 +435,8 @@ namespace UaiFoot.Game
 
             root = document.rootVisualElement;
             root.AddToClassList("root");
+            // a phone: nothing under 24 panel px (UaiFoot.uss)
+            root.EnableInClassList("small", Ui.Touch);
             host = Ui.Element("host");
             host.pickingMode = PickingMode.Ignore;
             root.Add(host);
@@ -642,12 +644,61 @@ namespace UaiFoot.Game
             return true;
         }
 
+        // A press on a button must never be spent on the animation alone: what is moving ends and the button acts on
+        // the press, since it may not be under the finger any more when the press is let go.
         private void OnPointer(PointerDownEvent e)
         {
-            if (FinishTransition())
+            if (transition.Busy)
+            {
+                // before the swap the finger is on a screen that is leaving
+                bool arrived = pending == null;
+                Button under = arrived ? ButtonUnder(e.position) : null;
+                FinishTransition();
                 e.StopImmediatePropagation();
-            else
-                Current?.Skip();
+                if (under != null)
+                {
+                    swallowFrame = -1;
+                    Current?.Skip();
+                    Press(under);
+                }
+                return;
+            }
+            Button button = Motion.Busy ? Pressable(e.target as VisualElement) : null;
+            Current?.Skip();
+            if (button != null)
+            {
+                e.StopImmediatePropagation();
+                Press(button);
+            }
+        }
+
+        // the first thing under the point that is not the curtain
+        private Button ButtonUnder(Vector2 point)
+        {
+            var picked = new List<VisualElement>();
+            root.panel.PickAll(point, picked);
+            foreach (VisualElement element in picked)
+            {
+                if (element != curtain && !curtain.Contains(element))
+                    return Pressable(element);
+            }
+            return null;
+        }
+
+        private static Button Pressable(VisualElement element)
+        {
+            while (element != null && !(element is Button))
+                element = element.parent;
+            return element != null && element.enabledInHierarchy ? (Button)element : null;
+        }
+
+        private static void Press(Button button)
+        {
+            using (NavigationSubmitEvent submit = NavigationSubmitEvent.GetPooled())
+            {
+                submit.target = button;
+                button.SendEvent(submit);
+            }
         }
 
         private void OnKey(KeyDownEvent e)

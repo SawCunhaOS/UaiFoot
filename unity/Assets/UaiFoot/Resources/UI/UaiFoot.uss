@@ -631,3 +631,20 @@ Label { color: rgb(8, 34, 47); margin: 0; padding: 0; white-space: normal; }
 .approach-strip { flex-direction: row; align-items: center; justify-content: center; flex-shrink: 0; height: 128px; margin: 0 32px; padding: 0 16px; }
 .approach-strip > * { margin-left: 12px; margin-right: 12px; }
 .approach-side { align-items: center; }
+
+.backdrop-wing { position: absolute; left: 50%; bottom: 0; scale: -1 1; }
+.slot-locker { align-self: center; flex-shrink: 0; margin-top: 8px; }
+.root .btn.room-leave { position: absolute; left: 0; top: 4px; }
+
+/* ---- a phone (App adds "small"): nothing under 24 panel px. Each rule outweighs the one it raises. ---- */
+.root.small { font-size: 24px; }
+.root.small .btn.plain, .root.small .club-name, .root.small .tunnel-sign,
+.root.small .approach-fit, .root.small .approach-message, .root.small .approach-line, .root.small .approach-posture-name,
+.root.small .approach-chances-name, .root.small .approach-percent, .root.small .approach-next-name, .root.small .approach-next-way,
+.root.small .credits-licence, .root.small .parade-name,
+.root.small .locker-line, .root.small .locker-effect, .root.small .locker-left, .root.small .btn.locker-pick, .root.small .home-focus-text,
+.root.small .row-who > Label, .root.small .chip-reason,
+.root.small .card-position, .root.small .card-what, .root.small .card-number, .root.small .card-text, .root.small .btn.card-name,
+.root.small .tool-row .btn.tool, .root.small .btn.pitch-card, .root.small .pitch-card > Label,
+.root.small .col-name > Label, .root.small .player-head > Label { font-size: 24px; }
+.root.small .locker-tag, .root.small .locker-name { font-size: 24px; height: 32px; }

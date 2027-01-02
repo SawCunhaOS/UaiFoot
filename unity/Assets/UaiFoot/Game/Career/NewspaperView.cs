@@ -94,7 +94,7 @@ namespace UaiFoot.Game
         private Label Words(RectInt box, string text, int size, string classes = null)
         {
             Label label = Ui.Text(text, "paper-words " + classes);
-            label.style.fontSize = size;
+            label.style.fontSize = Ui.Touch ? Mathf.Max(24, size) : size;
             return sheet.Fit(label, box);
         }
 

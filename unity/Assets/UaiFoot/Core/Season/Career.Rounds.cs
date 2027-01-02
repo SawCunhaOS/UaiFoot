@@ -123,6 +123,8 @@ namespace UaiFoot.Core
                 f.AwayReds = away.Reds;
                 ApplyMatch(f, match, report);
             }
+            PayRound(today);
+            YearChanges = Array.Empty<YearChange>();
             FriendlyMatch played = _userMatch;
             if (user != null)
             {

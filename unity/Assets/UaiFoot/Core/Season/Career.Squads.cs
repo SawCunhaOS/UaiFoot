@@ -162,8 +162,18 @@ namespace UaiFoot.Core
             {
                 throw new InvalidOperationException(check.Message);
             }
-            PlayerState player = FindPlayer(playerId);
-            int from = player.ClubId;
+            Relocate(FindPlayer(playerId), toClub, kind);
+            FindPlayer(playerId).PaidPrice = price;
+            if (price != 0 && State.Deals.Count > 0)
+            {
+                State.Deals[State.Deals.Count - 1].Price = price;
+            }
+        }
+
+        // without the limits: the turn of the year must get everybody home, and mends the squads afterwards
+        private void Relocate(PlayerState player, int toClub, DealKind kind)
+        {
+            int from = player.ClubId, playerId = player.Id;
             // his place in the lineup stays empty, and CheckLineup says so
             if (from == State.ClubId && State.Lineup != null)
             {
@@ -182,11 +192,15 @@ namespace UaiFoot.Core
                 player.OwnerId = toClub;
             }
             player.Joined = State.Date;
-            player.PaidPrice = price;
+            player.PaidPrice = 0;
+            if (toClub < 0)
+            {
+                player.Wage = 0;
+            }
             _squadIndex = null;
             _strengths.Remove(from);
             _strengths.Remove(toClub);
-            State.Deals.Add(new Deal { Date = State.Date, PlayerId = playerId, From = from, To = toClub, Price = price, Kind = kind });
+            State.Deals.Add(new Deal { Date = State.Date, PlayerId = playerId, From = from, To = toClub, Kind = kind });
             if (State.Deals.Count > MaxDeals)
             {
                 State.Deals.RemoveAt(0);

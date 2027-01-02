@@ -62,7 +62,21 @@ namespace UaiFoot.Game
             ground.Add(sky);
             SceneView scene = SeasonArt.Scene(name, kit, Art.Pixel);
             if (scene != null)
+            {
+                // a panel wider than the drawing shows it again, mirrored, on both sides: no bare edge, whole pixels
+                float width = scene.style.width.value.value, height = scene.style.height.value.value;
+                Texture2D drawing = SeasonArt.Texture("scene/" + name);
+                foreach (int side in new[] { -1, 1 })
+                {
+                    var wing = new Image { image = drawing, scaleMode = ScaleMode.StretchToFill, pickingMode = PickingMode.Ignore };
+                    wing.AddToClassList("backdrop-wing");
+                    wing.style.width = width;
+                    wing.style.height = height;
+                    wing.style.marginLeft = side * width - width / 2f;
+                    sky.Add(wing);
+                }
                 sky.Add(scene);
+            }
             return scene;
         }
 

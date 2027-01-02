@@ -16,7 +16,7 @@ Uma obra por vez, um patrocinador e uma garotada: quem joga deixa no clube uma m
 | Show, gramado de 0 a 100, clima, altitude | Gramado é uma obra; o resto sai | Não se decide nada com eles |
 
 ## Ritmo
-**Uma decisão por mês.** A cada 4 rodadas chega a "Conversa do mês" do Astolfo, no máximo 5 por ano, sempre com uma destas, nesta ordem: patrocinador vencendo, obra pronta, base, obra parada por falta de escolha, sobra de caixa. Ela leva à tela do clube. Quem não quer cuidar disso responde "Você decide", e ele escolhe a mais barata.
+**Uma decisão por mês.** A cada 4 rodadas chega a "Conversa do mês" do Astolfo, no máximo 5 por ano, sempre com uma destas, nesta ordem: patrocinador vencendo, obra pronta, base, obra parada por falta de escolha, sobra de caixa. É um aviso com o botão "Ver o clube". Ignorar não custa nada: a proposta de patrocínio espera 2 rodadas, e a obra espera sempre.
 
 ## Obras
 Uma por vez. Paga metade no começo e metade na entrega. Prazo em rodadas; dias sem jogo fora da temporada contam 1 rodada por semana.
@@ -24,14 +24,15 @@ Uma por vez. Paga metade no começo e metade na entrega. Prazo em rodadas; dias 
 | Obra | Nível 1, 2, 3: custo em mil (Série C) | Rodadas | Muda no jogo | Muda na cena |
 |---|---|---|---|---|
 | Arquibancada | 300, 700, 1.500 | 5, 8, 12 | Bilheteria +12% por nível | Tábuas, cimento, anel coberto |
-| Gramado | 120, 260, 500 | 2, 3, 4 | Risco de lesão em casa -10% por nível; Toque curto e Pelas pontas +1% nas chances em casa | Terra, remendo, listras |
-| Centro de treino | 200, 450, 900 | 4, 6, 9 | +1 de condição por dia no nível 2; ensaio tático +0,5 por dia por nível | Campinho, galpão, academia |
+| Gramado | 120, 260, 500 | 2, 3, 4 | Risco de lesão em casa -10% por nível | Terra, remendo, listras |
+| Centro de treino | 200, 450, 900 | 4, 6, 9 | Foco tático: +1 de ensaio a cada 2 dias no nível 1, e +1 por dia no 2 e no 3. Nível 3: +1 de condição por dia sem jogo | Campinho, galpão, academia |
 | Casa da base | 180, 400, 800 | 4, 6, 9 | Peneira com +1 candidato por nível; talento +1 por nível | Varal, beliche, biblioteca |
 | Vestiário | 100, 220, 400 | 2, 3, 4 | Moral volta para +1 por nível (56, 57, 58) | A cena do vestiário ganha pintura, ventilador, sofá |
 
 - Custo x 1,2 na B e x 1,6 na A.
 - Cada clube começa com níveis pela divisão e pela força: soma 1 a 3 na C, 4 a 7 na B, 7 a 11 na A. Os níveis são do clube e ficam quando você sai. Voltou anos depois? Estão lá, com uma placa: "Obra do tempo de (seu nome)".
-- **Os outros clubes** sobem um nível a cada 3 anos, em média. Não simulam obra.
+- **Efeito só no clube de quem joga.** Os outros 59 têm níveis para mostrar na cena quando alguém assume, tirados da divisão, da força e do ano. Assim a economia de `market.md` não muda para eles.
+- Os níveis dos outros sobem um a cada 3 anos, em média. Não simulam obra.
 - Durante a obra da arquibancada, bilheteria -15%. Nas outras, nenhum prejuízo.
 - Falta dinheiro na entrega: a obra para, com lona, até haver. Não se perde o que foi pago.
 
@@ -44,7 +45,7 @@ No começo do ano, ou quando o contrato acaba, chegam **3 propostas**. Contrato 
 | Com meta | 24 | Uma, conferida na data | Paga metade dali em diante |
 | Ousado | 36 | Uma difícil, e um pedido estranho pela caixa de entrada | Vai embora na hora, diretoria -4 |
 
-x 1,3 na B e x 2 na A, e +1% por ponto de reputação acima de 20. Exigências possíveis: estar até a posição da meta na rodada 10; 3 vitórias seguidas em algum momento; 20 gols até a rodada 12; usar sempre a Ofensiva em casa; ter alguém da base em 5 jogos; não receber vermelho por 5 rodadas; passar da 1ª fase da copa.
+x 1,3 na B e x 2 na A, e +1% por ponto de reputação acima de 20. Exigências possíveis: estar até a posição da meta na rodada 10; 3 vitórias seguidas em algum momento; 20 gols até a rodada 12; começar 3 jogos em casa na Ofensiva ou acima; ter alguém da base em 5 jogos; não receber vermelho por 5 rodadas; passar da 1ª fase da copa.
 
 As marcas são inventadas e engraçadas, com logotipo de 2 cores: Guaraná do Bigode, Colchões Soneca, Funerária Boa Viagem, Parafusos Aperta Mais, Rádio Roça, Supermercado Leve Dois, Tratores Devagar, Pão de Queijo da Cida (o favorito do elenco: +2 de moral ao assinar). Nenhuma parecida com marca de verdade, e **nenhuma casa de aposta**.
 
@@ -53,7 +54,7 @@ A marca aparece na camisa da cena do clube, na placa do campo e no jornal.
 ## Base
 - **Peneira:** uma por ano, na semana depois da rodada 6. Vêm de 3 a 6 garotos de 16 a 18 anos. Cada um faz uma cena curta (drible, chute, defesa) e tem um comentário do Tião. Escolhem-se até 2.
 - O comentário acerta o talento em 75% dos casos: "nunca vi igual", "promete", "esforçado". Quem joga aposta.
-- **Casa da base:** até 6 garotos. Crescem na virada como os outros, com +1 por nível da casa.
+- **Casa da base:** até 6 garotos. Crescem na virada como os outros, com +1 por nível da casa. São do clube: quem sai não leva.
 - **Subir ao profissional:** qualquer hora, um toque. Salário de 1 mil por rodada, contrato de 3 anos. Aos 19 anos, sobe ou vai embora.
 - **Estreia:** na primeira vez em campo, a partida para 2 s: nome, idade, "da casa" e a mãe na arquibancada. Gol na estreia vira capa do jornal.
 - Quem veio da base tem um ícone de casa para sempre, e a torcida aceita pior a venda dele (-5).
@@ -126,21 +127,16 @@ Tela inteira no campinho. Cada garoto entra, faz o lance em 2 s e fica na fila: 
 ### Placa (E06-06)
 Na cena, tocar na placa mostra as obras do seu tempo. Vai para a aba Clube da galeria.
 
-## Arte pedida
-| Peça | Tamanho em pixel de arte |
-|---|---|
-| Fundo do estádio, com céu | 324x117 |
-| Arquibancada, 3 níveis e obra | 324x48 cada |
-| Gramado, 3 níveis e obra | 200x40 cada |
-| Centro de treino, 3 níveis e obra | 72x48 cada |
-| Casa da base, 3 níveis e obra | 72x48 cada |
-| Vestiário, porta com 3 níveis; interior em 3 versões de `lockers` | 40x40; 480x120 |
-| Pedreiro, martelando e acenando | 32x32, 6 quadros |
-| Garotos da base, 4 tons, correndo e chutando | 24x24, 6 quadros |
-| Logotipos das 8 marcas | 32x16 |
-| Prefeito com tesoura, fita | 48x48; 96x16, 6 quadros |
-| Mãe com cartaz | 48x48, 4 quadros |
-| Ícones das 5 obras, casa da base, patrocínio | 16x16 |
+## Arte
+Tudo pronto em `Resources/UI16/stage2/club/`: `scene` com os cinco lugares em `layout`; `stands`, `pitch`, `training`, `house` e `door` em `-1`, `-2`, `-3` e `-work`; `lockers-1` a `-3`; `worker-hammer`, `worker-wave`; `kid-1` a `kid-4` em `-run` e `-kick`; `sponsor-` das 8 marcas; `mayor`, `ribbon`, `mother`; ícones `mini-`. Vazios: `empty/academy`, `empty/sponsor`. As peças `stadium-1` a `-5`, `icon-` e `level-pip` são da primeira versão do desenho, com 5 níveis, e ficam sem uso.
+
+## Avisos
+Mesmo formato da tabela "Avisos" de `inbox-events.md`, lida pelo mesmo script. Textos **(sugestão)**.
+
+| id | Quando | Quem | Texto |
+|---|---|---|---|
+| conversa-mes | Rodadas 4, 8, 12 e 16, e primeiro dia do ano, se houver assunto | PRESI | Nossa conversa do mês está marcada. Trouxe a planta do clube, um café e uma régua que é só minha. |
+| obra-pronta | Obra entregue | TIAO | A obra acabou, chefe. O pedreiro chorou, o prefeito já está a caminho e a tesoura é dele. |
 
 ## Acontecimentos
 Formato de `inbox-events.md`. Textos **(sugestão)**. Efeitos novos: `Works±n` (rodadas a menos ou a mais na obra; positivo adianta) e `Youth±n` (pontos de evolução para um garoto da casa, sorteado, aplicados na virada). Gatilhos novos: `Building`, `BuildDone` (até 7 dias), `SponsorOn`, `NoSponsor`, `YouthTrial` (semana da peneira), `YouthUp` (garoto subiu há até 7 dias), `MonthReview` (semana da conversa). Sujeito novo: `Academy` (veio da base e está no elenco).

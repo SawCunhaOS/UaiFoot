@@ -64,6 +64,9 @@ namespace UaiFoot.Game
             numbers.Add(statBlock);
             takeOver = Bind("take-over", TakeOver);
             Bind("result", SeeResult);
+            // touch has no Esc
+            Button leave = Bind("leave", AskLeave);
+            leave.EnableInClassList("hidden", !Ui.Touch);
             DrawPostures();
         }
 
@@ -211,6 +214,7 @@ namespace UaiFoot.Game
             AddApproach(panel);
             Button resume = CareerUi.Button(app, "Começar o 2º tempo", Go, "btn-primary ordinal", "resume");
             panel.Add(resume);
+            AddLeave(panel);
             resume.schedule.Execute(() => resume.Focus());
         }
 
@@ -264,6 +268,7 @@ namespace UaiFoot.Game
             Button on = CareerUi.Button(app, "Seguir o jogo", Go, null, "resume");
             panel.Add(on);
             panel.Add(CareerUi.Button(app, "Assumir", TakeOver, null, "take-over-hurt"));
+            AddLeave(panel);
             focus = focus ?? on;
             focus.schedule.Execute(() => focus.Focus());
         }
@@ -350,10 +355,22 @@ namespace UaiFoot.Game
                 stopped = !stop.ClassListContains("hidden");
                 return true;
             }
+            AskLeave();
+            return true;
+        }
+
+        // the stop panels cover the top bar: on touch they carry the way out too
+        private void AddLeave(VisualElement panel)
+        {
+            if (Ui.Touch)
+                panel.Add(CareerUi.Button(app, "Abandonar", AskLeave, null, "leave-stop"));
+        }
+
+        private void AskLeave()
+        {
             stopped = true;
             CareerUi.Confirm(app, Root, "Sair da partida? Ela recomeça do apito.", "Sair", () => CareerMatchFlow.Leave(app), "Continuar jogando");
             Root.Q<Button>("confirm-no").clicked += () => stopped = !stop.ClassListContains("hidden");
-            return true;
         }
     }
 }

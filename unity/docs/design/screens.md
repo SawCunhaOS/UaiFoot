@@ -8,7 +8,7 @@ Levantado em 01/01/2027, no código em `Assets/UaiFoot/Game`, nos marcos, em `de
 
 | Campo | Valores |
 |---|---|
-| Estado | Conferido em 02/01/2027, 0h. **Pronta**: está no repositório; falta o aceite da tarefa (nenhuma tarefa foi fechada ainda). **Em código**: a tela, ou o motor que a alimenta, está sendo feito agora. **Falta**: nada de código |
+| Estado | Conferido no código em 02/01/2027, 1h40, no commit `e91f322`. **Pronta**: está no repositório e ligada ao jogo; falta o aceite da tarefa (nenhuma foi fechada). **Em código**: escrita, mas desligada ou pela metade. **Falta**: nada da tela. Não abri o jogo para conferir |
 | Arte | **Existe**; **em feitura**; **falta**, com o que falta |
 | Tipo | T tela, J janela sobre a tela, C cena que só se assiste, M momento dentro de outra tela |
 
@@ -19,14 +19,14 @@ Levantado em 01/01/2027, no código em `Assets/UaiFoot/Game`, nos marcos, em `de
 |---|---|---|---|---|
 | E01 | 19 | 19 | 0 | 0 |
 | E02 | 27 | 27 | 0 | 0 |
-| E03 | 7 | 0 | 7 | 0 |
-| E04 | 9 | 0 | 0 | 9 |
+| E03 | 7 | 7 | 0 | 0 |
+| E04 | 9 | 0 | 7 | 2 |
 | E05 | 8 | 0 | 0 | 8 |
 | E06 | 6 | 0 | 0 | 6 |
 | E07 | 7 | 0 | 0 | 7 |
-| E08 | 8 | 0 | 0 | 8 |
-| E09 | 4 | 0 | 0 | 4 |
-| **Jogo** | **95** | **46** | **7** | **42** |
+| E08 | 8 | 3 | 1 | 4 |
+| E09 | 4 | 1 | 0 | 3 |
+| **Jogo** | **95** | **57** | **8** | **30** |
 
 ## Mapa
 
@@ -94,7 +94,7 @@ O menu da carreira termina com 9 itens e cabe em 1600x900 (60 cada). Nada novo e
 | E01-09 | Gol | M | Comemora | Faixa, pulos, confete, letras | Existe | Pronta |
 | E01-10 | Cartão | M | Vê quem levou | Cartão gira | Existe | Pronta |
 | E01-11 | Lesão e atendimento | M | Troca quem caiu | Jogador no chão, faixa | Maca falta: cai bem com a maleta que existe | Pronta |
-| E01-12 | Revisão do vídeo | M | Espera a decisão | Faixa de decisão revista | Tela do juiz no monitor falta | Pronta na tela; só acontece nas copas, E05-07 |
+| E01-12 | Revisão do vídeo | M | Espera a decisão | Faixa de decisão revista | Existe | Pronta na tela; só acontece nas copas, E05-07 |
 | E01-13 | Banco de reservas | J | Tira um, põe outro | Padrão | Existe | Pronta |
 | E01-14 | Intervalo e fala | M | Escolhe 1 de 3 falas | Números contam | Existe | Pronta |
 | E01-15 | Prorrogação | M | Segue, com uma troca a mais | Faixa | Existe | Pronta |
@@ -140,27 +140,27 @@ Posições em `tactics.md`, "Telas".
 
 | Id | Nome | Tipo | O que se faz | Anima | Arte | Estado |
 |---|---|---|---|---|---|---|
-| E03-01 | Jeito de jogar | T | Lê o adversário, escolhe jeito e postura | Seta do duelo acende, barras contam | Em feitura: 5 ícones de jeito, 5 posturas, setas | Em código (motor, T013) |
-| E03-02 | Vestiário | T | Escolhe o foco, vê promessas e o grupo | Até 8 jogadores, objetos do foco | `lockers` existe; objetos e ícones em feitura | Em código (motor, T013) |
-| E03-03 | Ficha do jogador | J | Vê personalidade, posições, números e promessa | Jogador respira | Em feitura: 7 ícones de personalidade | Em código (motor, T013) |
-| E03-04 | Plano no pré-jogo | M | Confere o duelo e muda o jeito | Ícones se empurram | A mesma de E03-01 | Em código (motor, T013) |
-| E03-05 | Mudar o jeito na partida | J | Uma troca por tempo | Faixa do Tião | Retrato existe | Em código (motor, T013) |
-| E03-06 | Eles mudaram! | M | Lê o aviso e decide se responde | Faixa de 2 s | Existe | Em código (motor, T013) |
-| E03-07 | O que a semana deu | M | Vê ensaio e duelo no fim de jogo | Número conta | Existe | Em código (motor, T013) |
+| E03-01 | Jeito de jogar | T | Lê o adversário, escolhe jeito e postura | Seta do duelo acende, barras contam | Existe | Pronta |
+| E03-02 | Vestiário | T | Escolhe o foco, vê promessas e o grupo | Até 8 jogadores, objetos do foco | Existe | Pronta |
+| E03-03 | Ficha do jogador | J | Vê personalidade, posições, números e promessa | Jogador respira | Existe | Pronta |
+| E03-04 | Plano no pré-jogo | M | Confere o duelo e muda o jeito | Ícones se empurram | Existe | Pronta |
+| E03-05 | Mudar o jeito na partida | J | Uma troca por tempo | Faixa do Tião | Existe | Pronta |
+| E03-06 | Eles mudaram! | M | Lê o aviso e decide se responde | Faixa de 2 s | Existe | Pronta |
+| E03-07 | O que a semana deu | M | Vê ensaio e duelo no fim de jogo | Número conta | Existe | Pronta |
 
 ## E04 Mercado da bola
 Posições em `market.md`, "Telas".
 
 | Id | Nome | Tipo | O que se faz | Anima | Arte | Estado |
 |---|---|---|---|---|---|---|
-| E04-01 | Mercado, busca | T | Filtra, compara com o titular, chama para conversa | Jogador veste a camisa | Ícones em feitura | Falta |
-| E04-02 | Mesa de negociação | J | Preço, contrato, assinar | Pasta atravessa, rosto muda, carimbo | Em feitura: representante, mesa, pasta, carimbo | Falta |
-| E04-03 | Chegou proposta | J | Aceita, pede mais, recusa | Valor conta | Existe | Falta |
-| E04-04 | Contratos e dinheiro | T | Renova, põe à venda, dispensa | Padrão | Existe | Falta |
-| E04-05 | Chegada do reforço | C | Assiste 2 s | Mala, roupeiro com a camisa | Em feitura: portão com mala | Falta |
-| E04-06 | Último dia da janela | M | Vê quanto falta | Relógio | Em feitura: relógio | Falta |
-| E04-07 | Quem mudou | J | Vê quem cresceu, caiu, parou e chegou | Setas, três em destaque | Existe | Falta |
-| E04-08 | Aperto de caixa | M | Escolhe quem vender, ou recusa | Astolfo com o porquinho | Falta: porquinho | Falta |
+| E04-01 | Mercado, busca | T | Filtra, compara com o titular, chama para conversa | Jogador veste a camisa | Existe | Em código (tela escrita e desligada; espera o motor, T017 e T018) |
+| E04-02 | Mesa de negociação | J | Preço, contrato, assinar | Pasta atravessa, rosto muda, carimbo | Existe | Em código (tela escrita e desligada; espera o motor, T017 e T018) |
+| E04-03 | Chegou proposta | J | Aceita, pede mais, recusa | Valor conta | Existe | Em código (tela escrita e desligada; espera o motor, T017 e T018) |
+| E04-04 | Contratos e dinheiro | T | Renova, põe à venda, dispensa | Padrão | Existe | Em código (tela escrita e desligada; espera o motor, T017 e T018) |
+| E04-05 | Chegada do reforço | C | Assiste 2 s | Mala, roupeiro com a camisa | Existe | Em código (tela escrita e desligada; espera o motor, T017 e T018) |
+| E04-06 | Último dia da janela | M | Vê quanto falta | Relógio | Existe | Em código (tela escrita e desligada; espera o motor, T017 e T018) |
+| E04-07 | Quem mudou | J | Vê quem cresceu, caiu, parou e chegou | Setas, três em destaque | Existe | Em código (tela escrita e desligada; espera o motor, T017 e T018) |
+| E04-08 | Aperto de caixa | M | Escolhe quem vender, ou recusa | Astolfo com o porquinho | Falta: porquinho | Falta a tela; o motor está em T017 e T018 |
 | E04-09 | Despedida de quem para | M | Lê o último recado do veterano | Jogador acena | Existe (`clap`) | Falta |
 
 ## E05 Copas e estadual
@@ -168,57 +168,57 @@ Posições em `cups.md`, "Telas".
 
 | Id | Nome | Tipo | O que se faz | Anima | Arte | Estado |
 |---|---|---|---|---|---|---|
-| E05-01 | Copa, a chave | T | Vê o caminho e os outros jogos | Escudo desliza para a próxima fase | Em feitura: linhas da chave | Falta |
-| E05-02 | Sorteio | C | Descobre o adversário | Globo gira, bolinha abre | Em feitura: globo, mesa, pessoa | Falta |
-| E05-03 | Estadual | T | Dois grupos, semifinais e final | Padrão | Existe | Falta |
-| E05-04 | Noite de copa | M | Entra em campo à noite | Refletores, papel picado | Em feitura: céu de noite, papel | Falta |
-| E05-05 | Classificado, ou fim da linha | M | Vê a fase, o prêmio e a data | Faixa | Em feitura: faixas | Falta |
-| E05-06 | Taça da copa e do estadual | C | Assiste ou pula | A da festa do título | Taças existem; jarra em feitura | Falta |
-| E05-07 | Vídeo nas copas | M | Espera a decisão | Juiz no monitor | A de E01-12 | Falta |
-| E05-08 | Folga: a copa segue sem você | M | Avança | Plaquinhas dos outros jogos | Existe | Falta |
+| E05-01 | Copa, a chave | T | Vê o caminho e os outros jogos | Escudo desliza para a próxima fase | Existe | Falta (plano T024) |
+| E05-02 | Sorteio | C | Descobre o adversário | Globo gira, bolinha abre | Existe | Falta (plano T024) |
+| E05-03 | Estadual | T | Quartas, semifinal e final, na mesma chave da copa | Padrão | Existe | Falta (plano T024) |
+| E05-04 | Noite de copa | M | Entra em campo à noite | Refletores, papel picado | Existe | Falta (plano T024) |
+| E05-05 | Classificado, ou fim da linha | M | Vê a fase, o prêmio e a data | Faixa | Existe | Falta (plano T024) |
+| E05-06 | Taça da copa e do estadual | C | Assiste ou pula | A da festa do título | Existe | Falta (plano T024) |
+| E05-07 | Vídeo nas copas | M | Espera a decisão | Juiz no monitor | Existe | Falta (plano T024) |
+| E05-08 | Dia de copa sem você | M | Nada: o dia passa sozinho, e os placares ficam em Competições | Nenhuma | Não pede | Falta (motor em T022; não tem tela) |
 
 ## E06 Meu clube
 Posições em `club.md`, "Telas".
 
 | Id | Nome | Tipo | O que se faz | Anima | Arte | Estado |
 |---|---|---|---|---|---|---|
-| E06-01 | Meu clube | T | Escolhe obra, vê patrocínio e base | Estádio vivo, pedreiro, garotos | Em feitura: estádio e cinco lugares em 3 níveis | Falta |
-| E06-02 | Inauguração | C | Assiste ou pula | Antes e depois, fita cortada | Em feitura: fita, prefeito com tesoura | Falta |
-| E06-03 | Três patrocinadores | J | Escolhe um | Marca na camisa | Em feitura: 8 marcas | Falta |
-| E06-04 | Peneira | T | Assiste aos garotos e fica com até 2 | Lance de cada um | Em feitura: garotos | Falta |
-| E06-05 | Estreia de quem é da casa | M | Assiste 2 s | Mãe com cartaz | Em feitura: mãe com cartaz | Falta |
-| E06-06 | Placa das obras | J | Lê o que deixou no clube | Nenhuma | Existe | Falta |
+| E06-01 | Meu clube | T | Escolhe obra, vê patrocínio e base | Estádio vivo, pedreiro, garotos | Existe | Falta (plano T027) |
+| E06-02 | Inauguração | C | Assiste ou pula | Antes e depois, fita cortada | Existe | Falta (plano T027) |
+| E06-03 | Três patrocinadores | J | Escolhe um | Marca na camisa | Existe | Falta (plano T027) |
+| E06-04 | Peneira | T | Assiste aos garotos e fica com até 2 | Lance de cada um | Existe | Falta (plano T027) |
+| E06-05 | Estreia de quem é da casa | M | Assiste 2 s | Mãe com cartaz | Existe | Falta (plano T027) |
+| E06-06 | Placa das obras | J | Lê o que deixou no clube | Nenhuma | Existe | Falta (plano T027) |
 
 ## E07 Carreira longa
 
 | Id | Nome | Tipo | O que se faz | Anima | Arte | Estado |
 |---|---|---|---|---|---|---|
-| E07-01 | Retrospectiva do ano | C | Passa por até 6 quadros com fatos de verdade: maior vitória, pior dia, artilheiro, decisão mais cara, quem apareceu, frase da Bia | Álbum que vira a página | Falta: álbum; fotos do jornal servem | Falta |
+| E07-01 | Retrospectiva do ano | C | Passa por até 6 quadros com fatos de verdade: maior vitória, pior dia, artilheiro, decisão mais cara, quem apareceu, frase da Bia | Álbum que vira a página | Existe | Falta |
 | E07-02 | Recordes | T | Aba da galeria: do clube, da carreira e das três séries | Recorde novo pisca | Existe | Falta |
 | E07-03 | Jogadores marcantes | T | Aba da galeria: até 11 que marcaram a carreira, com a história em uma linha | Jogador veste a camisa da época | Existe | Falta |
-| E07-04 | Libertadores | T | Grupos e chave, na mesma tela da copa | A da copa | Taça existe; fundo de viagem falta | Falta |
+| E07-04 | Libertadores | T | Grupos e chave, na mesma tela da copa; viagem de ônibus ou avião | A da copa | Existe | Falta |
 | E07-05 | Alguém do passado | M | Reencontra um ex-jogador ou rival no pré-jogo | Balão com a lembrança | Existe | Falta |
 | E07-06 | Ex-jogador vira técnico | M | Lê a notícia, e o enfrenta | Capa do jornal | Existe | Falta |
-| E07-07 | Encerrar a carreira | C | Decide parar, vê a história em 1 minuto e guarda no espaço | Livro fecha, todos acenam | Falta: livro | Falta |
+| E07-07 | Encerrar a carreira | C | Decide parar, vê a história em 1 minuto e guarda no espaço | Livro fecha, todos acenam | Existe | Falta |
 
 ## E08 Teste aberto no navegador
 
 | Id | Nome | Tipo | O que se faz | Anima | Arte | Estado |
 |---|---|---|---|---|---|---|
-| E08-01 | Carregando | T | Espera, lendo uma frase do Tião | Bola rola conforme o que já baixou | Bola existe | Falta |
-| E08-02 | Toque para começar | M | Primeiro clique, que libera o som do navegador | Botão pulsa | Existe | Falta |
-| E08-03 | Dicas da primeira vez | M | Uma frase do Tião na primeira visita a cada tela; "Não mostrar mais" | Balão | Existe | Falta |
+| E08-01 | Carregando | T | Espera, lendo uma frase do Tião | Bola rola conforme o que já baixou | Existe | Pronta |
+| E08-02 | Toque para começar | M | Primeiro clique, que libera o som do navegador | Botão pulsa | Existe | Pronta: o primeiro toque na página libera o som |
+| E08-03 | Dicas da primeira vez | M | Uma frase do Tião na primeira visita a cada tela; "Não mostrar mais" | Balão | Existe | Pronta |
 | E08-04 | Contar um problema | J | Escreve o que houve; versão e save vão junto | Nenhuma | Existe | Falta |
 | E08-05 | Levar ou trazer o save | J | Exporta ou importa um arquivo | Nenhuma | Existe | Falta |
-| E08-06 | Algo deu errado | J | Volta ao último dia salvo, com o relato à mão | Nenhuma | Ventania com plaquinha | Falta |
-| E08-07 | Espaço cheio, aba privada, tela pequena | J | Entende por que não salva ou não cabe | Nenhuma | Existe | Falta |
+| E08-06 | Algo deu errado | J | Volta ao último dia salvo, com o relato à mão | Nenhuma | Existe | Falta: save estragado e filme ausente já têm tela; erro inesperado, não |
+| E08-07 | Espaço cheio, aba privada, tela pequena | J | Entende por que não salva ou não cabe | Nenhuma | Existe | Em código: falta de espaço pronta; aba privada e tela pequena, não |
 | E08-08 | Nova versão disponível | M | Atualiza agora ou depois | Nenhuma | Existe | Falta |
 
 ## E09 Lançamento
 
 | Id | Nome | Tipo | O que se faz | Anima | Arte | Estado |
 |---|---|---|---|---|---|---|
-| E09-01 | Créditos e licenças | T | Lê quem fez, as fontes OFL e as bibliotecas | Elenco passa andando atrás | Existe | Falta |
+| E09-01 | Créditos e licenças | T | Lê quem fez, as fontes OFL e as bibliotecas | Elenco passa andando atrás | Existe | Pronta |
 | E09-02 | O que há de novo | J | Lê as 3 mudanças da versão, uma vez | Nenhuma | Existe | Falta |
 | E09-03 | Sair do jogo? | J | Confirma, só no PC, se houver algo por salvar | Nenhuma | Existe | Falta |
 | E09-04 | Só no teclado | M | Foco, atalhos à vista com a tecla `?` | Anel de foco | Existe | Falta |
@@ -235,8 +235,8 @@ Cada um tem frase própria e, quando dá, o botão que resolve.
 | Busca de clube sem resultado | Nenhum clube com esse nome. | Pronta |
 | Sem propostas de emprego | O telefone não tocou. | Pronta |
 | Estante sem taça, sem recortes | De `newspaper.md` | Pronta |
-| Sem promessas; fim da temporada na tela de tática | De `tactics.md` | Falta |
-| Mercado sem resultado, janela fechada | De `market.md` | Falta |
+| Sem promessas; fim da temporada na tela de tática | De `tactics.md` | Pronta |
+| Mercado sem resultado, janela fechada | De `market.md` | Em código |
 | Copa antes do sorteio | "As bolinhas ainda estão no saco." | Falta |
 | Base vazia; sem patrocinador | "Só o Ventania, por enquanto."; "Camisa limpa, caixa também." | Falta |
 
@@ -266,7 +266,7 @@ Cada um tem frase própria e, quando dá, o botão que resolve.
 | Finanças em tela própria, patrocínios, estádio | Planilha | Contratos (E04-04) e Meu clube (E06-01) |
 | Comparar dois jogadores | O cartão do mercado já compara com o titular | E04-01 |
 | Busca global, atalhos em tela própria | Nove itens de menu | Controles, em Configurações |
-| Tema claro, versões de celular | A tela é de 1600x900 para cima | Nenhum lugar |
+| Tema claro, telas desenhadas para celular | A tela é de 1600x900 para cima | No navegador do celular o jogo abre deitado, com toque, e a página pede para virar o aparelho |
 | Anunciar amistosos, torneio de pré-temporada | O estadual faz esse papel | E05-03 |
 | Funções individuais na partida | A troca de jeito é a decisão | E03-05 |
 | Entrevista coletiva depois de cada jogo | Repetitiva na quinta vez | Apresentação e recados da Kátia |
@@ -274,10 +274,8 @@ Cada um tem frase própria e, quando dá, o botão que resolve.
 | Conquistas do sistema da loja | Medalhas já fazem isso no jogo | Galeria; ligar à loja em E09 se for grátis |
 
 ## Ordem para ganhar tempo
-Sem depender de GitHub, com o que já anda hoje (motor de T013, arte em `extra/locker`, `extra/market` e `stage2`):
-
-1. Leitura dos 84 acontecimentos novos pela `game-story-editor`, e em voz alta.
-2. T013-P2 e P3, T014-P1 e P2: quatro programadores ao mesmo tempo.
-3. T015-P1 e P2 logo depois, com a arte do vestiário pronta.
-4. T017-P1 sozinho, e em seguida quatro de novo: T017-P2, T017-P3, T018-P1, T018-P2.
-5. Livro de despedida, álbum e maca: as peças de arte que ninguém começou.
+1. T017 e T018 (motor do mercado): ligam de uma vez as 7 telas de E04 já escritas. Falta desenhar o porquinho e fazer a tela do aperto de caixa.
+2. T022-P1, e em seguida T022-P2, T022-P3 e T023-P1 ao mesmo tempo.
+3. T024 com a arte pronta: nenhuma peça de E05 ou E06 falta.
+4. Save de formato 5 guardado, e E06 (T025 a T027).
+5. Antes de publicar o teste: erro inesperado, relato, exportar e importar o save (E08-04 a E08-06).

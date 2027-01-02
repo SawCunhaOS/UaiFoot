@@ -172,6 +172,18 @@ namespace UaiFoot.Game
                 pause.Focus();
             };
 
+            // touch has no Esc, and the locker room covers the pause button
+            Button walkOut = Ui.Button("Abandonar", () =>
+            {
+                app.Play("clique");
+                pauseBox.RemoveFromClassList("hidden");
+                ShowAbandon(true);
+                abandonNo.Focus();
+            }, "room-leave");
+            walkOut.name = "room-leave";
+            walkOut.EnableInClassList("hidden", !Ui.Touch);
+            talkBox.Add(walkOut);
+
             BuildPostures();
             talkFirst = BuildTalks();
             BuildApproach();
@@ -322,6 +334,12 @@ namespace UaiFoot.Game
         private void CloseAbandon()
         {
             ShowAbandon(false);
+            if (session.AtHalfTime)
+            {
+                pauseBox.AddToClassList("hidden");
+                resume.Focus();
+                return;
+            }
             Get<Button>("continue").Focus();
         }
 

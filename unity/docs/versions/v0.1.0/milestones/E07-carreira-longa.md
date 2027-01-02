@@ -19,7 +19,7 @@ Jogar dez temporadas: propostas melhores, rivais que voltam, recordes, sala de t
 **Fora desta entrega:** seleções, Mundial de Clubes, ligas de outros países.
 
 ## Tarefas
-Só quando a entrega anterior fechar: plano feito cedo envelhece. Ver tasks/ desta versão, com este id em milestone.
+Só quando E06 fechar. O que E05 e E06 já gravam para esta etapa está em `technical/career.md`.
 
 ## Fechamento
 Funcionou:

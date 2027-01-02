@@ -82,7 +82,7 @@ Os dois amarelos que expulsam não contam para os três. Cartões e suspensões 
 | Derrota por 3 ou mais | -2 a mais | 1 a 4 |
 | Titular, e quem ficou sem jogar | +1, -1 | 0 a 2 |
 | Fez gol | +2 | 1 a 3 |
-| Toda segunda-feira | volta (55 - moral) / 8 | divisor 6 a 12 |
+| Toda segunda-feira | volta (55 - moral) / 3, arredondado para longe do zero | divisor 2 a 8 |
 | Limites da moral | 5 a 95 | |
 | Entrosamento inicial | 50 | |
 | Repetiu 9 ou mais titulares; 7 ou 8; 5 ou 6; até 4 | +3, +1, -1, -4 | |
@@ -93,7 +93,7 @@ Medido: moral 80 contra 30 vale 0,42 ponto por jogo, de longe o maior peso que a
 ## Confiança
 Duas barras de 0 a 100. A diretoria começa em 60 e pode demitir. A torcida começa em 50 e empurra a diretoria.
 
-`favoritismo = limitar((força minha - força do outro) x 10 + 5 em casa ou -5 fora, -50, 50)`, em por cento.
+`favoritismo = limitar((força minha - força do outro) x 4 + 5 em casa ou -5 fora, -50, 50)`, em por cento.
 
 | Resultado | Diretoria | Torcida |
 |---|---|---|
@@ -106,7 +106,7 @@ Duas barras de 0 a 100. A diretoria começa em 60 e pode demitir. A torcida come
 
 Divisão inteira, sempre truncada para zero. A variação da diretoria é multiplicada pelo perfil do clube (`id % 3`): paciente 80%, equilibrada 100%, exigente 125%. Domingo com torcida abaixo de 30: protesto, -2 na diretoria.
 
-**Demissão tem aviso.** Abaixo de 40, alerta. Abaixo de 30, depois de 5 jogos no cargo, ultimato: 4 pontos em 3 jogos. Cumpriu: a diretoria volta a pelo menos 45. Não cumpriu: demissão. O ultimato fica na tela inicial com os jogos que faltam. Se a temporada acabar antes dos 3 jogos, vale a avaliação do fim de ano.
+**Demissão tem aviso.** Abaixo de 40, alerta. Abaixo de 25, depois de 5 jogos no cargo, ultimato: 4 pontos em 3 jogos. Cumpriu: a diretoria volta a pelo menos 45. Não cumpriu: demissão. O ultimato fica na tela inicial com os jogos que faltam. Se a temporada acabar antes dos 3 jogos, vale a avaliação do fim de ano.
 
 Demitido no meio do ano, a pessoa recebe 3 propostas e assume na hora, na mesma rodada. Sem proposta aceita, a carreira fica parada na tela de propostas; encerrar mostra o resumo.
 
@@ -134,7 +134,7 @@ Três pontos por vitória. Desempate na ordem oficial dos dados (`serie-a.ron`, 
 1. Cena da taça para quem foi campeão, com os jogadores pulando; senão, a campanha em uma frase.
 2. Tabela final com quem subiu e quem caiu nas três divisões.
 3. Prêmios: campeão, artilheiro, craque (melhor média com 10 jogos ou mais) e técnico do ano (maior diferença entre a força prevista e a posição). Troféus ficam no histórico. **Não há dinheiro em E02:** prêmio é troféu, reputação e confiança.
-4. Conversa com a diretoria: cumpriu a meta, segue. Caiu de divisão tendo meta até 10º, ou terminou 8 ou mais posições abaixo da meta: demissão.
+4. Conversa com a diretoria: cumpriu a meta, segue. Caiu de divisão tendo meta até 10º, ou terminou 12 ou mais posições abaixo da meta: demissão.
 5. Continuar: próxima temporada, ou propostas.
 
 | Fato | Reputação (0 a 100) | Diretoria no ano seguinte |
@@ -183,7 +183,8 @@ A ferramenta roda 200 temporadas e reprova fora da faixa. "Hoje" foi medido em 0
 | Suspensões por clube | não medido | 8 a 18 |
 | Demissão no piloto cuidadoso | 4% | 3 a 10% |
 | Demissão no piloto descuidado | não medido | 12 a 30% |
-| Pontos a mais do cuidadoso | não medido | 4 a 9 |
+| Pontos a mais do cuidadoso | não medido | 5 a 10 com tática; 2 a 6 sem `tactics.json` |
+| Demissão dos fortes menos a dos fracos, pontos | não medido | até 3 (forte não cai mais que fraco) |
 | Jogador disponível no pior dia, por clube | não medido | 14 ou mais em 99% dos dias |
 
 **Achado que pesa no desenho:** as cinco posturas dão quase os mesmos pontos (1,19 a 1,30 por jogo), e o parâmetro de caos não muda nada que se veja. Em E02 quem decide são condição, moral e entrosamento. Fazer a tática valer é a razão de E03.
@@ -220,6 +221,33 @@ A ferramenta roda 200 temporadas e reprova fora da faixa. "Hoje" foi medido em 0
 | O mesmo, com `MoraleTarget` 35 | 3,8 | Ainda fora, e muda o que é moral normal |
 
 Os 4 pontos não saíram de `season-tuning.json`. Quem decide bem já faz de 2 a 2,5 pontos a mais (perto de 9%). Para abrir mais, o caminho é aumentar os efeitos de moral em `inbox-events.md`, ou aceitar a faixa de 2 a 6.
+
+### Medição depois da tática (02/01/2027)
+200 temporadas por piloto, seed 1, com `tactics.json`. O piloto cuidadoso agora lê o relatório: escolhe o jeito e a postura, treina o jeito do próximo jogo, dá folga com moral baixa e, do minuto 70 em diante, segura a vitória ou vai atrás. O descuidado não toca na tática.
+
+| Medida | Série A | Série B | Série C | Faixa |
+|---|---|---|---|---|
+| Gols por partida | 3,10 | 3,06 | 3,07 | 2,6 a 3,5 |
+| Vitória do mandante | 45,3% | 45,7% | 45,5% | 42 a 50% |
+| Empates | 20,1% | **20,0% no limite** | 20,2% | 20 a 28% |
+| Demissão, cuidadoso | 7,0% | 8,5% | 8,0% | 3 a 10% |
+| Demissão, descuidado | 18,5% | 16,5% | 12,5% | 12 a 30% |
+| Fortes menos fracos | **5,0 FORA** | 0,0 | -0,7 | até 3 |
+| Pontos a mais do cuidadoso | **4,1 FORA** | **3,4 FORA** | **3,3 FORA** | 5 a 10 |
+| Moral no fim (cuidadoso, descuidado) | 72, 59 | 72, 60 | 72, 60 | volta para perto de 55 a 60 |
+
+As outras faixas ficaram dentro. Sem `tactics.json` (motor de E02, só para comparar): o cuidadoso faz só 1,3 a 1,5 a mais e é demitido 11 a 13%.
+
+**Mudanças em `season-tuning.json`, uma de cada vez:**
+
+| Número | De | Para | Motivo |
+|---|---|---|---|
+| `FavourPerStrength` | 10 | 4 | O favoritismo cobrava do forte muito mais do que a força entrega em campo |
+| `MoraleDivisor` | 8 | 3 | A moral de quem joga subia até 91 |
+| `UltimatumBoard` | 30 | 25 | Com menos moral, a demissão no cuidadoso passou de 10% |
+| `SackPositionsBelow` | 8 | 12 | O forte era o que mais caía no fim do ano |
+
+**O que falta:** os 5 pontos do cuidadoso. A moral que volta depressa tirou cerca de 1 ponto dessa diferença, e a tática entre times iguais vale 0,27 por jogo para quem erra sempre, não para quem só deixa o padrão. Na Série A, o forte ainda cai mais que o fraco entre os descuidados (24% contra 13%), quase sempre pela regra "caiu de divisão tendo meta até 10º".
 
 ## Casos difíceis
 | Caso | Regra |

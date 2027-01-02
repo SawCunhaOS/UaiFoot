@@ -186,10 +186,16 @@ namespace UaiFoot.Core
             var clubs = new ClubState[clubIds.Count];
             var players = new SortedDictionary<int, PlayerState>();
             // who stays: the free agents and who plays for a club that was and still is in the divisions
-            foreach (PlayerState p in State.Players ?? Array.Empty<PlayerState>())
+            foreach (PlayerState p in State.Players ?? Array.Empty<PlayerState>()) // by id
             {
                 if (p.ClubId < 0 || clubIds.Contains(p.ClubId))
                 {
+                    players.Add(p.Id, p);
+                }
+                else if (!Contains(Content.Squad(p.ClubId), p.Id))
+                {
+                    p.ClubId = p.OwnerId = -1;
+                    p.Wage = 0;
                     players.Add(p.Id, p);
                 }
             }

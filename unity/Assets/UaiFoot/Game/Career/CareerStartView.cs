@@ -142,7 +142,15 @@ namespace UaiFoot.Game
                 string text = error == LoadError.Empty ? "Vazio"
                     : error == LoadError.TooNew ? "Salvo por uma versão mais nova do jogo. Atualize para abrir."
                     : "Este arquivo está estragado e não abre.";
-                card.Add(Ui.Text(text, "offer-line slot-empty"));
+                bool empty = error == LoadError.Empty;
+                // the drawing is 112x176; smaller when a long message and three buttons share the card
+                SeasonStrip locker = SeasonArt.Picture(empty ? "slots/locker-empty" : "slots/locker-damaged", empty ? 2 : 1);
+                if (locker != null)
+                {
+                    locker.AddToClassList("slot-locker");
+                    card.Add(locker);
+                }
+                card.Add(Ui.Text(text, empty && locker != null ? "offer-line bold" : "offer-line slot-empty"));
                 if (error == LoadError.Damaged)
                     card.Add(CareerUi.Button(app, "O que houve?", () => app.Push(ErrorView.DamagedSave(app)), null, "slot-why-" + index));
                 main = CareerUi.Button(app, "Nova carreira", () => New(index), "btn-primary", "slot-new-" + index);

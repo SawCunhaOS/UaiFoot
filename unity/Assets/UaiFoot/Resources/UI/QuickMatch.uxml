@@ -5,6 +5,7 @@
             <ui:Label text="Jogo rápido" class="screen-title j t72" />
             <ui:Button name="take-over" text="Assumir" class="btn btn-primary" />
             <ui:Button name="result" text="Ver resultado" class="btn" />
+            <ui:Button name="leave" text="Abandonar" class="btn" />
         </ui:VisualElement>
         <ui:VisualElement name="result-panel" class="panel result">
             <ui:VisualElement class="result-row">

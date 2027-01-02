@@ -8,7 +8,7 @@
  "fairYears":2, "raiseYears":3, "raisePercent":25, "promiseWagePercent":85,
  "tv":[200,150,125], "gateBase":140, "gatePerStrength":28, "gateFromStrength":62, "gateLevelPercent":[160,120,100], "gateCrowdPercent":[80,120],
  "winBonus":[48,36,30], "prizePerPlace":25, "prizeLevelPercent":[160,120,100], "startCashRounds":6, "maxWagePercent":115,
- "lowCashRounds":2, "redBoard":3, "redRounds":3, "refuseRescueBoard":10,
+ "lowCashRounds":2, "redBoard":3, "redRounds":3, "refuseRescueBoard":10, "expectedWinPercent":38,
  "firstWindowClosesRound":4, "secondWindowOpensAfterRound":9, "secondWindowClosesRound":13, "lastDays":3, "doorDays":10,
  "loanFeePercent":15, "loanWagePercent":50, "loanMaxAge":23, "loanStrengthBelow":4, "loanMax":3,
  "listedPercent":[80,110], "listedDays":[1,4], "bidEveryDays":8, "bidPercent":[95,130], "askMorePercent":15, "askMoreChance":50,

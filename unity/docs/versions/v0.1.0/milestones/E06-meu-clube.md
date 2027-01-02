@@ -19,7 +19,7 @@ Deixar uma marca no clube: uma obra por vez no estádio, um patrocinador com exi
 **Fora desta entrega:** ingresso por setor, empréstimo em banco, contabilidade detalhada.
 
 ## Tarefas
-Só quando a entrega anterior fechar: plano feito cedo envelhece. Ver tasks/ desta versão, com este id em milestone.
+T025 motor do clube, T026 recados e equilíbrio, T027 telas. Desenho em `design/club.md`, contratos em `technical/club.md`. Conferir os planos com o código do dia antes de começar.
 
 ## Fechamento
 Funcionou:

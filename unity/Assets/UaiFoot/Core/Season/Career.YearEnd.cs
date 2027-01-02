@@ -55,6 +55,10 @@ namespace UaiFoot.Core
             }
             DropDecisions();
             DropPromises();
+            State.Bids.Clear();
+            State.Doors.Clear();
+            State.Listings.Clear();
+            State.RoundsInRed = 0;
             State.ClubId = clubId;
             State.OfferClubIds = Array.Empty<int>();
             // StartNextSeason does the rest
@@ -106,6 +110,7 @@ namespace UaiFoot.Core
             }
             SeasonRecord record = State.History[State.History.Count - 1];
             Next next = NextSeason();
+            TurnYear();
             State.Divisions = next.Divisions;
             State.Pool = next.Pool;
             State.Year++;
@@ -129,7 +134,22 @@ namespace UaiFoot.Core
                 State.FarewellDue = false;
                 ArriveAtClub();
             }
+            var stayedUp = new HashSet<int>();
+            foreach (ClubState club in State.Clubs)
+            {
+                stayedUp.Add(club.Id);
+            }
             EnrolClubs();
+            StartContracts();
+            RescueSquads();
+            foreach (ClubState club in State.Clubs)
+            {
+                if (!stayedUp.Contains(club.Id))
+                {
+                    StartMoney(club.Id);
+                }
+            }
+            SyncData();
             BuildSeason();
             ResetPeople(false);
             DropPromises();
@@ -164,6 +184,7 @@ namespace UaiFoot.Core
                 || (record.Relegated && record.Goal <= Tuning.SackRelegatedGoal)
                 || record.Position - record.Goal >= Tuning.SackPositionsBelow;
             record.CoachOfYear = CoachOfYear(record.Level) == record.ClubId;
+            PayYearEnd();
             State.History.Add(record);
             State.Reputation = Bar(State.Reputation + ReputationChange(record));
             State.Phase = CareerPhase.SeasonOver;
@@ -205,6 +226,10 @@ namespace UaiFoot.Core
         {
             DropDecisions();
             DropPromises();
+            State.Bids.Clear();
+            State.Doors.Clear();
+            State.Listings.Clear();
+            State.RoundsInRed = 0;
             SeasonRecord record = Record();
             record.Sacked = true;
             State.History.Add(record);

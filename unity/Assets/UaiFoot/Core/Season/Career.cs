@@ -73,7 +73,10 @@ namespace UaiFoot.Core
             var career = new Career(content, state);
             career.EnrolClubs();
             career.BuildSeason();
+            state.MarketOn = content.Market != null;
             career.ResetPeople(true);
+            career.StartContracts();
+            career.StartMoney();
             career.SyncData();
             career.StartWeeks();
             career.PostNotice("bem-vindo", -1, state.Goal);
@@ -110,6 +113,7 @@ namespace UaiFoot.Core
             }
             State.Date++;
             RecoverDay();
+            RunMarketDay();
             bool matchDay = TodayFixtures().Count > 0;
             if (!matchDay && Schedule.DayOfWeek(State.Date) == DayOfWeek.Sunday)
             {
@@ -155,6 +159,7 @@ namespace UaiFoot.Core
             }
             foreach (PlayerState state in State.Players)
             {
+                Grown(state);
                 Player player = Data.GetPlayer(state.Id);
                 player.Condition = state.Condition;
                 player.Morale = state.Morale;
